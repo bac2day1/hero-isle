@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const HEROES = [
-  { id: 'Knight', label: 'Knight', cls: 'Knight', color: '#9fd8ff', peak: 'Early–Mid', role: 'Unbreakable Tank', util: 28, hpM: 1.0, taken: 0.8, basic: { dmg: 13, cd: 0.9, targets: 2.1, type: 'melee' } },
-  { id: 'Paladin', label: 'Paladin', cls: 'Knight', color: '#ffd27a', peak: 'Early–Mid', role: 'Team Healer / Base Mender', util: 42, hpM: 1.0, killHeal: 0.03, sig: 'holyBeacon', basic: { dmg: 18, cd: 1.0, targets: 1.9, type: 'hybrid' } },
-  { id: 'Barbarian', label: 'Barbarian', cls: 'Knight', color: '#ff7a5a', peak: 'Early–Mid', role: 'Tempo Camp Breaker', util: 12, hpM: 0.88, lust: true, abCd: [1, 0.82, 1], basic: { dmg: 18, cd: 1.08, targets: 2.9, type: 'melee' } },
-  { id: 'Ranger', label: 'Ranger', cls: 'Ranger', color: '#9dffb8', peak: 'Early–Mid', role: 'Fast Scout / Portal Sealer', util: 24, hpM: 1.0, spd: 1.15, abCd: [0.85, 1, 1], basic: { dmg: 15, cd: 0.72, targets: 1.0, type: 'ranged' } },
-  { id: 'Marksman', label: 'Marksman', cls: 'Ranger', color: '#ffd27a', peak: 'Late', role: 'Boss & Line Executioner', util: 10, hpM: 0.92, crit: 0.16, vsElite: 1.2, basic: { dmg: 25, cd: 1.45, targets: 2.4, pierce: true, type: 'ranged' } },
-  { id: 'Rogue_Hooded', label: 'Hooded Rogue', cls: 'Ranger', color: '#b9a6d8', peak: 'Mid', role: 'Slippery Burst Assassin', util: 18, hpM: 1.0, abCd: [1, 0.5, 1], basic: { dmg: 7, n: 2, cd: 0.50, targets: 1.0, type: 'ranged' } },
-  { id: 'Ninja', label: 'Ninja', cls: 'Ranger', color: '#8aa0ff', peak: 'Mid', role: 'Evasive Skirmisher', util: 22, hpM: 1.0, dodge: 0.15, spd: 1.08, basic: { dmg: 8.5, n: 3, cd: 0.90, targets: 1.0, spreadHits: 0.82, type: 'ranged' } },
-  { id: 'Mage', label: 'Mage', cls: 'Mage', color: '#c9a6ff', peak: 'Mid–Late', role: 'Pure Arcane Nuke', util: 16, hpM: 1.0, abCd: [0.88, 0.88, 0.88], basic: { dmg: 17, cd: 0.88, targets: 1.0, type: 'ranged' } },
-  { id: 'Witch', label: 'Witch', cls: 'Mage', color: '#7dffc8', peak: 'Mid–Late', role: 'Team +25% Hex Amplifier', util: 45, hpM: 0.95, vsSlow: 1.25, slows: true, sig: 'hexNova', basic: { dmg: 14, cd: 0.85, targets: 1.0, type: 'ranged' } },
-  { id: 'Necromancer', label: 'Necromancer', cls: 'Mage', color: '#8dff6a', peak: 'Late', role: 'Scaling Hyper-Carry', util: 12, hpM: 1.1, souls: true, basic: { dmg: 16, cd: 0.92, targets: 1.0, type: 'ranged' } },
-  { id: 'MagicalGirl', label: 'Spark Mage', cls: 'Mage', color: '#ff8ad8', peak: 'Mid–Late', role: 'Glass-Cannon Chain AoE', util: 8, hpM: 0.88, crit: 0.12, chain: 0.7, basic: { dmg: 11.5, cd: 0.68, targets: 1.0, type: 'ranged' } },
-  { id: 'Druid', label: 'Druid', cls: 'Mage', color: '#9bd05a', peak: 'Mid–Late', role: 'Grove Healer / Root Warden', util: 44, hpM: 1.25, regen: 0.015, dot: 7, sig: 'wildBloom', basic: { dmg: 10, cd: 0.95, targets: 1.0, type: 'ranged' } },
-  { id: 'Vampire', label: 'Vampire', cls: 'Mage', color: '#ff5a7a', peak: 'Mid–Late', role: 'Immortal Drain Flanker', util: 20, hpM: 1.2, steal: 0.16, sig: 'bloodNova', basic: { dmg: 15, cd: 0.85, targets: 1.0, type: 'ranged' } },
+  { id: 'Knight', label: 'Knight', cls: 'Knight', color: '#9fd8ff', peak: 'Early–Mid', role: 'Unbreakable Tank', util: 28, hpM: 1.0, taken: 0.8, range: 1.7, curve: { d0: 1.12, dLvl: 0.055, hpLvl: 16 }, basic: { dmg: 13, cd: 0.9, targets: 2.1, type: 'melee' } },
+  { id: 'Paladin', label: 'Paladin', cls: 'Knight', color: '#ffd27a', peak: 'Early–Mid', role: 'Team Healer / Base Mender', util: 42, hpM: 1.0, killHeal: 0.03, sig: 'holyBeacon', range: 6.0, curve: { d0: 1.16, dLvl: 0.05, hpLvl: 15 }, basic: { dmg: 18, cd: 1.0, targets: 1.9, type: 'hybrid' } },
+  { id: 'Barbarian', label: 'Barbarian', cls: 'Knight', color: '#ff7a5a', peak: 'Early', role: 'Early Tempo Camp Breaker', util: 12, hpM: 0.88, lust: true, abCd: [1, 0.82, 1], range: 2.0, curve: { d0: 1.24, dLvl: 0.042, hpLvl: 13 }, basic: { dmg: 16.5, cd: 1.08, targets: 2.9, type: 'melee' } },
+  { id: 'Ranger', label: 'Ranger', cls: 'Ranger', color: '#9dffb8', peak: 'Early–Mid', role: 'Fast Scout / Harvester', util: 28, hpM: 1.0, spd: 1.15, abCd: [0.82, 1, 1], range: 9.5, curve: { d0: 1.18, dLvl: 0.06, mid: 0.12 }, basic: { dmg: 16, cd: 0.70, targets: 1.0, type: 'ranged' } },
+  { id: 'Marksman', label: 'Marksman', cls: 'Ranger', color: '#ffd27a', peak: 'Late', role: 'Boss & Line Executioner', util: 10, hpM: 0.92, crit: 0.16, vsElite: 1.2, range: 11.5, curve: { d0: 0.80, dLvl: 0.105 }, basic: { dmg: 23.5, cd: 1.5, targets: 2.4, pierce: true, type: 'ranged' } },
+  { id: 'Rogue_Hooded', label: 'Hooded Rogue', cls: 'Ranger', color: '#b9a6d8', peak: 'Mid', role: 'Slippery Burst Assassin', util: 18, hpM: 1.0, abCd: [1, 0.5, 1], smoke: true, range: 7.0, curve: { d0: 0.95, dLvl: 0.072, mid: 0.24 }, basic: { dmg: 8.2, n: 2, cd: 0.48, targets: 1.0, type: 'ranged' } },
+  { id: 'Ninja', label: 'Ninja', cls: 'Ranger', color: '#8aa0ff', peak: 'Mid', role: 'Evasive Skirmisher', util: 22, hpM: 1.0, dodge: 0.15, spd: 1.10, range: 6.5, curve: { d0: 0.96, dLvl: 0.07, mid: 0.24 }, basic: { dmg: 10.5, n: 3, cd: 0.85, targets: 1.0, spreadHits: 0.82, type: 'ranged' } },
+  { id: 'Mage', label: 'Mage', cls: 'Mage', color: '#c9a6ff', peak: 'Late', role: 'Pure Arcane Burst', util: 16, hpM: 1.0, abCd: [0.85, 0.85, 0.85], range: 8.5, curve: { d0: 0.86, dLvl: 0.11 }, basic: { dmg: 19, cd: 0.84, targets: 1.0, type: 'ranged' } },
+  { id: 'Witch', label: 'Witch', cls: 'Mage', color: '#7dffc8', peak: 'Mid', role: 'Team +25% Hex Amplifier', util: 45, hpM: 0.95, vsSlow: 1.25, slows: true, sig: 'hexNova', range: 8.5, curve: { d0: 0.94, dLvl: 0.075, mid: 0.18 }, basic: { dmg: 14, cd: 0.85, targets: 1.0, type: 'ranged' } },
+  { id: 'Necromancer', label: 'Necromancer', cls: 'Mage', color: '#8dff6a', peak: 'Late', role: 'Scaling Hyper-Carry', util: 12, hpM: 1.1, souls: true, range: 8.5, curve: { d0: 0.76, dLvl: 0.095 }, basic: { dmg: 16, cd: 0.92, targets: 1.0, type: 'ranged' } },
+  { id: 'MagicalGirl', label: 'Spark Mage', cls: 'Mage', color: '#ff8ad8', peak: 'Late', role: 'Glass-Cannon Chain AoE', util: 8, hpM: 0.88, crit: 0.12, chain: 0.7, range: 8.5, curve: { d0: 0.82, dLvl: 0.115 }, basic: { dmg: 11.5, cd: 0.68, targets: 1.0, type: 'ranged' } },
+  { id: 'Druid', label: 'Druid', cls: 'Mage', color: '#9bd05a', peak: 'Mid–Late', role: 'Grove Healer / Root Warden', util: 44, hpM: 1.25, regen: 0.015, dot: 8, sig: 'wildBloom', range: 8.5, curve: { d0: 0.92, dLvl: 0.088, hpLvl: 15 }, basic: { dmg: 11.5, cd: 0.90, targets: 1.0, type: 'ranged' } },
+  { id: 'Vampire', label: 'Vampire', cls: 'Mage', color: '#ff5a7a', peak: 'Mid', role: 'Immortal Drain Flanker', util: 20, hpM: 1.2, steal: 0.16, sig: 'bloodNova', range: 8.5, curve: { d0: 0.86, dLvl: 0.085, mid: 0.18, hpLvl: 14 }, basic: { dmg: 15.5, cd: 0.84, targets: 1.0, type: 'ranged' } },
 ];
 
 const CLS_HP = { Knight: 150, Ranger: 90, Mage: 80 };
@@ -79,13 +79,14 @@ const draftPerks = (cls, picks) => {
 const levelAtMin = (m) => Math.max(1, Math.min(14, Math.floor(1 + 0.72 * m - 0.005 * m * m)));
 
 const evalHero = (h, minute, pm, scenario) => {
-  const lvl = levelAtMin(minute);
+  const lvl = levelAtMin(minute), lv = lvl - 1, cv = h.curve || {};
   const baseHp = Math.round(CLS_HP[h.cls] * h.hpM);
-  const maxHp = Math.round((baseHp + 12 * (lvl - 1)) * pm.hp);
-  const dmgStat = (1 + 0.08 * (lvl - 1)) * pm.dmg;
-  const cdMul = Math.max(0.45, (1 - 0.03 * (lvl - 1)) * pm.cd);
+  const maxHp = Math.round((baseHp + (cv.hpLvl ?? 12) * lv) * pm.hp);
+  const midBump = cv.mid ? cv.mid * Math.exp(-((lv - 6.5) ** 2) / 14) : 0;
+  const dmgStat = ((cv.d0 ?? 1) + (cv.dLvl ?? 0.08) * lv + midBump) * pm.dmg;
+  const cdMul = Math.max(0.45, (1 - 0.03 * lv) * pm.cd);
   const critChance = Math.min(0.85, 0.1 + (h.crit || 0) + pm.crit);
-  const critMul = 1 + critChance * 0.8; // crits deal 1.8x
+  const critMul = 1 + critChance * 0.8;
   const eliteShare = scenario === 'boss' ? 1 : scenario === 'mixed' ? 0.15 : 0.08;
   const eliteMul = (1 - eliteShare) + eliteShare * pm.elite * (h.vsElite || 1);
   const pack = scenario === 'boss' ? 1 : scenario === 'pack' ? 5.5 : 2.8;
@@ -93,18 +94,13 @@ const evalHero = (h, minute, pm, scenario) => {
   // Variant multipliers
   const souls = h.souls ? Math.min(30, Math.floor(minute * 2.2)) : 0;
   const soulMul = 1 + 0.015 * souls;
-  const slowMul = h.vsSlow ? (scenario === 'boss' ? 1.20 : 1.18) : 1; // Witch slows on hit, +25% to slowed
-  const hexSelf = h.sig === 'hexNova' ? 1.15 : 1; // Witch benefits from her own +25% Hex Nova uptime
+  const slowMul = h.vsSlow ? (scenario === 'boss' ? 1.20 : 1.18) : 1;
+  const hexSelf = h.sig === 'hexNova' ? 1.15 : 1;
   const lustSpd = h.lust ? 1 - 0.35 * 0.32 : 1;
   const rallyUptime = h.cls === 'Knight' && h.sig !== 'holyBeacon' ? (6 + 0.8 * (pm.ab[2] - 1)) / Math.max(8, 20 * cdMul * (1 - 0.06 * (pm.ab[2] - 1))) : 0;
   const buffMul = 1 + 0.3 * Math.min(0.65, rallyUptime);
 
-  // Combat uptime factor (melee loses slightly more time closing gaps than ranged)
-  const uptime = scenario === 'boss'
-    ? (h.basic.type === 'melee' ? 0.82 : 0.92)
-    : (h.basic.type === 'melee' ? 0.68 : h.basic.type === 'hybrid' ? 0.76 : 0.82);
-
-  // ---- Basic attack DPS
+  // ---- Basic & Ability raw combat DPS (before real-world uptime)
   const b = h.basic;
   const bCd = b.cd * cdMul * lustSpd;
   let bTargets = 1;
@@ -112,24 +108,23 @@ const evalHero = (h, minute, pm, scenario) => {
   else if (b.pierce) bTargets = Math.min(pack, b.targets);
   else if (b.n) bTargets = b.n * (scenario === 'boss' ? (b.spreadHits ? 0.72 : 1) : (b.spreadHits || 0.92));
   let bHit = b.dmg * bTargets;
-  if (h.chain && pack > 1) bHit += b.dmg * h.chain; // Spark Mage bounces to 2nd target
-  const dotDps = h.dot ? h.dot * Math.min(pack, 2.2) : 0; // Druid poison DoT (noCrit)
-  const basicDps = ((bHit / bCd) * dmgStat * critMul + dotDps * dmgStat) * soulMul * slowMul * hexSelf * eliteMul * buffMul;
+  if (h.chain && pack > 1) bHit += b.dmg * h.chain;
+  const dotDps = h.dot ? h.dot * Math.min(pack, 2.2) : 0;
+  const basicRaw = ((bHit / bCd) * dmgStat * critMul + dotDps * dmgStat) * soulMul * slowMul * hexSelf * eliteMul * buffMul;
 
-  // ---- Q / E / R ability DPS (including signature abilities, rank scaling & Ascended 80% echo)
   const abMult = (i) => (1 + 0.07 * (pm.ab[i] - 1)) * (pm.up[i] ? 1.8 : 1);
   const abCd = (i, base) => base * cdMul * (h.abCd ? h.abCd[i] : 1) * (1 - 0.06 * (pm.ab[i] - 1));
-  let abDps = 0, bonusHeal = 0;
+  let abRaw = 0, bonusHeal = 0;
   if (h.cls === 'Knight') {
     const qD = (12 * Math.min(pack, 2.3) * abMult(0) * dmgStat * critMul) / abCd(0, 7);
     const eD = (27 * Math.min(pack, 3.5) * abMult(1) * dmgStat * critMul) / abCd(1, 6.5);
-    abDps = (qD + eD) * eliteMul * buffMul;
+    abRaw = (qD + eD) * eliteMul * buffMul;
   } else if (h.cls === 'Ranger') {
     const qHits = scenario === 'boss' ? 2.4 : Math.min(5, 1.4 + pack * 0.72);
     const qD = (11 * qHits * abMult(0) * dmgStat * critMul) / abCd(0, 6);
     const rHits = scenario === 'boss' ? 7.5 : Math.min(18 * pack * 0.32, 18 * 1.9);
     const rD = (7 * rHits * abMult(2) * dmgStat * critMul) / abCd(2, 16);
-    abDps = (qD + rD) * eliteMul;
+    abRaw = (qD + rD) * eliteMul;
   } else {
     const qBase = h.sig === 'bloodNova' ? 16 : h.sig === 'hexNova' ? 11 : 13;
     const qCd = h.sig === 'bloodNova' ? 7 : h.sig === 'hexNova' ? 7.5 : 8;
@@ -142,23 +137,39 @@ const evalHero = (h, minute, pm, scenario) => {
     } else {
       rD = (85 * Math.min(pack, 3.4) * abMult(2) * dmgStat) / abCd(2, 16);
     }
-    abDps = (qD + rD) * soulMul * slowMul * hexSelf * eliteMul;
+    abRaw = (qD + rD) * soulMul * slowMul * hexSelf * eliteMul;
   }
 
-  const totalDps = (basicDps + abDps) * uptime;
-
-  // ---- Health & Effective Survivability
+  // ---- Health, EHP & Sustain
   const takenMul = (h.taken || 1) * pm.taken;
   const dodgeMul = 1 - (h.dodge || 0);
   const ehp = Math.round(maxHp / (takenMul * dodgeMul));
   const kps = scenario === 'boss' ? 0.04 : 0.42;
   const killHeal = ((h.killHeal ? maxHp * h.killHeal : 0) + (h.souls ? 2 : 0) + pm.kh) * kps;
   const regenS = h.regen ? maxHp * h.regen : 0;
-  const stealS = h.steal ? (bHit / bCd) * dmgStat * critMul * uptime * h.steal : 0;
+  const stealS = h.steal ? (bHit / bCd) * dmgStat * critMul * 0.78 * h.steal : 0;
   const rallyS = h.cls === 'Knight' ? (maxHp * (h.sig === 'holyBeacon' ? 0.28 : 0.33) * (1 + 0.12 * (pm.ab[2] - 1))) / abCd(2, h.sig === 'holyBeacon' ? 18 : 20) : 0;
   const sustain = +(killHeal + regenS + stealS + rallyS + bonusHeal).toFixed(1);
 
-  return { lvl, maxHp, ehp, sustain, dps: +totalDps.toFixed(1), basicDps: +(basicDps * uptime).toFixed(1), abDps: +(abDps * uptime).toFixed(1), uptime: Math.round(uptime * 100) };
+  // ---- Real-World Battlefield Uptime Model:
+  // Reach + move speed + escape mobility push uptime UP; late-game incoming threat vs (EHP + sustain) pushes uptime DOWN via retreats & deaths!
+  const reachBase = scenario === 'boss'
+    ? (b.type === 'melee' ? 0.78 : b.type === 'hybrid' ? 0.85 : 0.90)
+    : (b.type === 'melee' ? 0.65 : b.type === 'hybrid' ? 0.74 : 0.76 + Math.min(0.06, ((h.range || 8.5) - 6.5) * 0.012));
+  const effSpd = (h.spd || 1) * pm.spd;
+  const speedGain = (effSpd - 1) * 0.36; // faster heroes spend less time walking between targets/lanes
+  const escapeGain = h.smoke ? 0.055 : h.cls === 'Ranger' ? 0.025 : h.cls === 'Mage' ? 0.02 : 0;
+  // Incoming threat exposure: melee takes 1.38x pressure, slows/smoke reduce exposure; grows with match minute
+  const threat = (8 + minute * 1.45) * (scenario === 'boss' ? 1.3 : 1) * (b.type === 'melee' ? 1.38 : b.type === 'hybrid' ? 1.15 : 0.86) * (h.slows ? 0.82 : 1) * (h.smoke ? 0.85 : 1);
+  // Survival cushion: effective HP buffer + sustain over an 8-second skirmish window
+  const cushion = ehp / 8 + sustain;
+  const risk = Math.max(0, (threat - cushion * 0.42) / Math.max(12, cushion));
+  const retreatLoss = Math.min(0.20, risk * 0.18); // retreating behind walls + death/respawn timer downtime
+  const uptime = Math.max(0.45, Math.min(0.95, reachBase + speedGain + escapeGain - retreatLoss));
+  const estDeaths = +(risk * 2.4).toFixed(2); // expected falls across a 20m run
+
+  const totalDps = (basicRaw + abRaw) * uptime;
+  return { lvl, maxHp, ehp, sustain, dps: +totalDps.toFixed(1), rawDps: +(basicRaw + abRaw).toFixed(1), basicDps: +(basicRaw * uptime).toFixed(1), abDps: +(abRaw * uptime).toFixed(1), uptime: Math.round(uptime * 100), estDeaths };
 };
 
 const TRIALS = 60;
@@ -170,12 +181,10 @@ const out = { minutes: MINUTES, heroes: [], classes: {} };
 for (const h of HEROES) {
   const perScen = {};
   for (const sc of SCENARIOS) {
-    const series = MINUTES.map((m) => ({ m, dps: 0, basicDps: 0, abDps: 0, maxHp: 0, ehp: 0, sustain: 0 }));
+    const series = MINUTES.map((m) => ({ m, dps: 0, basicDps: 0, abDps: 0, maxHp: 0, ehp: 0, sustain: 0, uptime: 0, deaths: 0 }));
     for (let t = 0; t < TRIALS; t++) {
       // Simulate one continuous perk draft trajectory per trial
       const picksByMin = MINUTES.map((m) => levelAtMin(m) - 1);
-      const pmMax = draftPerks(h.cls, picksByMin[picksByMin.length - 1]);
-      // Re-draft incrementally for accurate curve across minutes
       let pm = { dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, kh: 0, elite: 1, taken: 1, ab: [1, 1, 1], up: [0, 0, 0] };
       const have = {};
       let picked = 0;
@@ -197,25 +206,32 @@ for (const h of HEROES) {
         series[i].maxHp += res.maxHp / TRIALS;
         series[i].ehp += res.ehp / TRIALS;
         series[i].sustain += res.sustain / TRIALS;
+        series[i].uptime += res.uptime / TRIALS;
+        series[i].deaths += res.estDeaths / TRIALS;
       }
-      void pmMax;
     }
     const clean = series.map((s) => ({
       m: s.m, dps: +s.dps.toFixed(1), basicDps: +s.basicDps.toFixed(1), abDps: +s.abDps.toFixed(1),
-      maxHp: Math.round(s.maxHp), ehp: Math.round(s.ehp), sustain: +s.sustain.toFixed(1),
+      maxHp: Math.round(s.maxHp), ehp: Math.round(s.ehp), sustain: +s.sustain.toFixed(1), uptime: Math.round(s.uptime),
     }));
-    // Total 20m damage contribution (trapezoidal integral over 1200s)
+    // Total 20m damage contribution + Early (0-6m), Mid (6-14m), Late (14-20m) averages!
     let totalDmg = 0;
     for (let i = 1; i < clean.length; i++) totalDmg += 0.5 * (clean[i - 1].dps + clean[i].dps) * (clean[i].m - clean[i - 1].m) * 60;
+    const avgUp = Math.round(clean.reduce((s, x) => s + x.uptime, 0) / clean.length);
+    const earlyDps = +(clean.slice(0, 4).reduce((s, x) => s + x.dps, 0) / 4).toFixed(1);
+    const midDps = +(clean.slice(3, 8).reduce((s, x) => s + x.dps, 0) / 5).toFixed(1);
+    const lateDps = +(clean.slice(7).reduce((s, x) => s + x.dps, 0) / 4).toFixed(1);
     perScen[sc] = {
       series: clean,
       totalDmg: Math.round(totalDmg),
       avgDps: +(totalDmg / 1200).toFixed(1),
+      earlyDps, midDps, lateDps, avgUp,
       endDps: clean[clean.length - 1].dps,
       startHp: clean[0].maxHp,
       endHp: clean[clean.length - 1].maxHp,
       endEhp: clean[clean.length - 1].ehp,
       endSustain: clean[clean.length - 1].sustain,
+      estDeaths: +series[series.length - 1].deaths.toFixed(1),
     };
   }
   out.heroes.push({ id: h.id, label: h.label, cls: h.cls, color: h.color, peak: h.peak, role: h.role, util: h.util, ...perScen });
@@ -244,10 +260,11 @@ for (const cls of ['Knight', 'Ranger', 'Mage']) {
 const outPath = path.join(import.meta.dirname, '..', 'data', 'balance-sim.json');
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, JSON.stringify(out, null, 2));
-console.log('=== 20-MINUTE HERO BALANCE SIM (Mixed Waves, 60 trials/hero) ===');
+console.log('=== 20-MINUTE HERO BALANCE SIM (Pass 2: Real Uptime + Early/Mid/Late Curves) ===');
 const sorted = [...out.heroes].sort((a, b) => b.mixed.totalDmg - a.mixed.totalDmg);
 for (const h of sorted) {
-  console.log(`${h.label.padEnd(14)} [${h.cls.padEnd(6)}]  TotalDmg: ${String(h.mixed.totalDmg).padStart(7)}  AvgDPS: ${String(h.mixed.avgDps).padStart(5)}  EndDPS: ${String(h.mixed.endDps).padStart(5)}  BossDPS: ${String(h.boss.avgDps).padStart(5)}  HP: ${h.mixed.startHp}->${h.mixed.endHp}  EHP: ${h.mixed.endEhp}  Heal/s: ${h.mixed.endSustain}`);
+  const m = h.mixed;
+  console.log(`${h.label.padEnd(13)} [${h.peak.padEnd(9)}] 20m:${String(m.totalDmg).padStart(7)} Avg:${String(m.avgDps).padStart(5)} (E:${String(m.earlyDps).padStart(4)} M:${String(m.midDps).padStart(5)} L:${String(m.lateDps).padStart(5)}) Up:${m.avgUp}% Fall:${m.estDeaths} EHP:${m.endEhp} Heal/s:${m.endSustain}`);
 }
 console.log('=== CLASS AVERAGES (Mixed) ===');
 for (const cls of ['Knight', 'Ranger', 'Mage']) {

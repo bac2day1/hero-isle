@@ -94,13 +94,13 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 
   <section class="grid2">
     <div class="card">
-      <h2>Key Balance Findings <small>Auto-derived from simulation</small></h2>
+      <h2>Key Balance Findings <small>Real-world uptime + Early/Mid/Late curves</small></h2>
       <ul id="findings"></ul>
     </div>
     <div class="card">
       <h2>Full Hero Breakdown <small id="tblSub"></small></h2>
       <table>
-        <thead><tr><th>Hero</th><th>Class</th><th class="num">20m Dmg</th><th class="num">Avg DPS</th><th class="num">Lv14 DPS</th><th class="num">Max HP</th><th class="num">EHP</th><th class="num">Heal/s</th></tr></thead>
+        <thead><tr><th>Hero</th><th class="num">20m Dmg</th><th class="num">Early</th><th class="num">Mid</th><th class="num">Late</th><th class="num">Uptime</th><th class="num">EHP</th><th class="num">Heal/s</th></tr></thead>
         <tbody id="tbl"></tbody>
       </table>
     </div>
@@ -117,7 +117,13 @@ const drawLines = (svgEl, seriesList, key, yLabel) => {
   const maxY = Math.max(10, ...seriesList.flatMap((s) => s.pts.map((p) => p[key]))) * 1.1;
   const sx = (m) => X0 + (m / 20) * (X1 - X0);
   const sy = (v) => Y1 - (v / maxY) * (Y1 - Y0);
-  let out = '';
+  let out = `
+    <rect x="${sx(0)}" y="${Y0}" width="${sx(6) - sx(0)}" height="${Y1 - Y0}" fill="#d97724" opacity=".06"/>
+    <rect x="${sx(6)}" y="${Y0}" width="${sx(14) - sx(6)}" height="${Y1 - Y0}" fill="#2868b8" opacity=".05"/>
+    <rect x="${sx(14)}" y="${Y0}" width="${sx(20) - sx(14)}" height="${Y1 - Y0}" fill="#8b4de8" opacity=".06"/>
+    <text x="${(sx(0) + sx(6)) / 2}" y="${Y0 + 11}" font-size="9.5" font-weight="700" text-anchor="middle" fill="currentColor" opacity=".45">EARLY (0–6m)</text>
+    <text x="${(sx(6) + sx(14)) / 2}" y="${Y0 + 11}" font-size="9.5" font-weight="700" text-anchor="middle" fill="currentColor" opacity=".45">MID (6–14m)</text>
+    <text x="${(sx(14) + sx(20)) / 2}" y="${Y0 + 11}" font-size="9.5" font-weight="700" text-anchor="middle" fill="currentColor" opacity=".45">LATE (14–20m)</text>`;
   for (let i = 0; i <= 4; i++) {
     const v = (maxY * i) / 4, y = sy(v);
     out += `<line x1="${X0}" x2="${X1}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="currentColor" opacity=".1"/>`;
@@ -190,18 +196,20 @@ const render = () => {
 
   // Findings
   const kAvg = data.classes.Knight[sc].avgDps, rAvg = data.classes.Ranger[sc].avgDps, mAvg = data.classes.Mage[sc].avgDps;
+  const earlyTop = [...hs].sort((a, b) => b[sc].earlyDps - a[sc].earlyDps)[0];
+  const lateTop = [...hs].sort((a, b) => b[sc].lateDps - a[sc].lateDps)[0];
   document.getElementById('findings').innerHTML = [
-    `<span class="tag ok">CLASS PARITY</span><strong>All 3 classes now sit tightly balanced in waves:</strong> Knight (${kAvg} DPS), Mage (${mAvg} DPS), Ranger (${rAvg} DPS) — while glass-cannon Rangers &amp; Mages dominate single-target Boss DPS (82–107 DPS vs Knight's 56–64 DPS).`,
-    `<span class="tag ok">ROLE FANTASIES</span><strong>Lower raw DPS is backed by high-impact team utility:</strong> Paladin (<em>Holy Beacon</em> heals allies &amp; walls), Druid (<em>Wild Bloom</em> grove heal + root/poison), Witch (<em>Hex Nova</em> +25% damage amp for ALL allies &amp; towers), Knight (509 EHP + stun), Vampire (28 HP/s drain), Ranger (+15% scout speed), Ninja (15% dodge).`,
-    `<span class="tag ok">PEAK CURVES</span><strong>Distinct Early / Mid / Late power spikes:</strong> Barbarian, Knight, Paladin &amp; Ranger power early footholds and camps; Rogue, Ninja, Mage &amp; Witch shine mid-game; Marksman, Necromancer &amp; Spark Mage scale into late Boss-killing carries.`,
-    `<span class="tag ok">HEALTH SPREAD</span><strong>Clear survivability tiers:</strong> Knights lead at 362–390 HP (384–509 EHP); Ninja (292 EHP), Druid (273 HP + 12.5/s), and Vampire (258 HP + 28/s) bridge the middle; Spark Mage (218 EHP) &amp; Witch (219 EHP) are true glass cannons.`,
+    `<span class="tag ok">REAL-WORLD UPTIME</span><strong>Speed, range &amp; survivability equalize raw DPS:</strong> Ranger leads real uptime (<strong>82%</strong> via +15% speed + 9.5u range), Vampire &amp; Paladin stay alive (<strong>0.3–0.4</strong> falls), while glass cannons (Spark Mage/Marksman/Mage) lose late uptime to kiting retreats &amp; 1.6–1.9 expected falls.`,
+    `<span class="tag ok">CROSSING CURVES</span><strong>True Early / Mid / Late power spikes:</strong> <strong>${earlyTop.label}</strong> dominates Early 0–6m (${earlyTop[sc].earlyDps} DPS vs Necromancer's 35.5), Mid skirmishers (Witch, Ninja, Hooded Rogue) surge 6–14m, and <strong>${lateTop.label}</strong>, Spark Mage, Necromancer &amp; Archmage cross over to lead Late 14–20m!`,
+    `<span class="tag ok">CLASS PARITY</span><strong>Ranged DPS now edges out frontline tanks:</strong> Ranger (${rAvg} DPS), Mage (${mAvg} DPS), Knight (${kAvg} DPS) — while Knights hold nearly <strong>2× Effective HP</strong> (${data.classes.Knight[sc].endEhp} vs ${data.classes.Mage[sc].endEhp}).`,
+    `<span class="tag ok">TIGHT BAND</span><strong>Bottom utility anchors earn their ~20–25% DPS discount:</strong> Knight (570 EHP + stun), Druid (78% uptime + Wild Bloom team heal/root), Paladin (445 EHP + Holy Beacon ally/wall heal), and Ranger (82% uptime + 20% faster gathering).`,
   ].map((x) => `<li>${x}</li>`).join('');
 
   // Table
-  document.getElementById('tblSub').textContent = sc === 'mixed' ? 'Mixed Waves' : sc === 'pack' ? 'Dense Pack AoE' : 'Boss Single-Target';
+  document.getElementById('tblSub').textContent = sc === 'mixed' ? 'Mixed Waves (Real Uptime)' : sc === 'pack' ? 'Dense Pack AoE' : 'Boss Single-Target';
   document.getElementById('tbl').innerHTML = byDmg.map((h) => {
     const d = h[sc];
-    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}<br><small style="opacity:.65">${h.role || ''} · ${h.peak || ''}</small></td><td>${h.cls}</td><td class="num">${d.totalDmg.toLocaleString()}</td><td class="num">${d.avgDps}</td><td class="num">${d.endDps}</td><td class="num">${d.endHp}</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
+    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}<br><small style="opacity:.65">${h.role || ''} · ${h.peak || ''}</small></td><td class="num"><strong>${(d.totalDmg / 1000).toFixed(1)}k</strong></td><td class="num">${d.earlyDps}</td><td class="num">${d.midDps}</td><td class="num">${d.lateDps}</td><td class="num">${d.avgUp}%</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
   }).join('');
 };
 
