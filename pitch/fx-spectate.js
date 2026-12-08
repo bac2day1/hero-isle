@@ -14,10 +14,11 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
 
   const style = document.createElement('style');
   style.textContent = `
-  .sp-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;gap:10px;
+  .sp-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;
     padding:0 82px 0 12px;background:rgba(10,16,28,.82);
     color:#eaf1ff;font:600 11.5px/1 system-ui,sans-serif;backdrop-filter:blur(6px);pointer-events:auto}
   body.attract .sp-bar{display:flex}
+  .sp-center{position:absolute;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
   .sp-xpbar{position:absolute;left:0;right:0;top:40px;height:4px;z-index:6;display:none;background:rgba(10,16,28,.85);border-bottom:1px solid rgba(159,216,255,.18);pointer-events:none}
   body.attract .sp-xpbar{display:block}
   .sp-xpbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a9bd8,#7dffa0);transition:width .3s ease-out}
@@ -63,22 +64,25 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
 
   const bar = document.createElement('div');
   bar.className = 'sp-bar';
-  bar.innerHTML = `<span class="sp-badge"><i></i><span data-f="title">HERO ISLE (#7)</span></span><span class="sp-sep"></span>
-    <span class="sp-kv">
-      <span title="Team level">⭐<b data-f="lv">1</b></span>
-      <span title="Command Post health">🏰<b data-f="post">—</b></span>
-      <span title="Towers">🗼<b data-f="tw">0</b></span>
-      <span title="Walls">🧱<b data-f="wl">0</b></span>
-      <span title="Helper bots">🤖<b data-f="bots">0</b></span>
-    </span><span class="sp-sep"></span>
-    <span class="sp-res" data-f="res"></span>
-    <span class="sp-right">
+  bar.innerHTML = `<span class="sp-badge"><i></i><span data-f="title">HERO ISLE (#7)</span></span>
+    <div class="sp-center">
+      <span class="sp-kv">
+        <span title="Command Post health">🏰<b data-f="post">—</b></span>
+        <span title="Team level">⭐<b data-f="lv">1</b></span>
+      </span>
       <span class="sp-sep"></span>
       <span class="sp-kv">
+        <span title="Towers">🗼<b data-f="tw">0</b></span>
+        <span title="Walls">🧱<b data-f="wl">0</b></span>
+        <span title="Helper bots">🤖<b data-f="bots">0</b></span>
+      </span>
+      <span class="sp-sep"></span>
+      <span class="sp-kv">
+        <span class="sp-res" data-f="res"></span>
         <span title="Enemies defeated">☠<b data-f="felled">0</b></span>
         <span title="Enemies alive">⚔<b data-f="alive">0</b></span>
       </span>
-    </span>`;
+    </div>`;
   stage.appendChild(bar);
 
   const xpBar = document.createElement('div');
