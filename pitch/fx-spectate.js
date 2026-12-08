@@ -21,17 +21,24 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   .sp-xpbar{position:absolute;left:0;right:0;top:40px;height:4px;z-index:6;display:none;background:rgba(10,16,28,.85);border-bottom:1px solid rgba(159,216,255,.18);pointer-events:none}
   body.attract .sp-xpbar{display:block}
   .sp-xpbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a9bd8,#7dffa0);transition:width .3s ease-out}
+  .sp-status{position:absolute;left:50%;top:50px;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:6px;
+    padding:4px 12px;border-radius:999px;background:rgba(10,16,28,.72);border:1px solid rgba(255,211,77,.35);
+    color:#ffd34d;font:800 11px/1.1 system-ui,sans-serif;letter-spacing:.03em;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  body.attract .sp-status{display:inline-flex}
+  .sp-minibar{position:absolute;right:10px;top:52px;z-index:5;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
+    padding:5px 9px;border-radius:9px 9px 0 0;background:rgba(10,16,28,.78);border:1px solid rgba(159,216,255,.22);border-bottom:none;
+    color:#eaf1ff;font:800 11px/1 system-ui,sans-serif;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap}
+  body.attract .sp-minibar{display:flex}
+  .sp-minibar .sp-wv{color:#ffb98a}
   .sp-badge{display:inline-flex;align-items:center;gap:6px;font:900 11.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap}
   .sp-badge i{width:7px;height:7px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0;animation:sppulse 1.5s infinite}
   @keyframes sppulse{50%{opacity:.35}}
-  .sp-sep{width:1px;height:15px;background:rgba(255,255,255,.16);flex:none}
-  .sp-phase{color:#ffd34d;font-weight:800;white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+  .sp-sep{width:1px;height:15px;background:rgba(255,255,255,.18);flex:none}
   .sp-kv{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
   .sp-kv span{display:inline-flex;align-items:center;gap:3px}
   .sp-kv b{color:#fff;font-weight:800}
   .sp-res{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-weight:700}
-  .sp-right{margin-left:auto;display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
-  .sp-wv{color:#ffb98a;font-weight:800}
+  .sp-right{margin-left:auto;display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
   .sp-new{position:absolute;top:4px;right:44px;z-index:8;width:32px;height:32px;border-radius:50%;display:none;place-items:center;
     border:1px solid rgba(255,255,255,.25);background:rgba(12,18,30,.85);color:#fff;font:16px system-ui,sans-serif;cursor:pointer;padding:0;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.4)}
   body.attract .sp-new{display:grid}
@@ -51,13 +58,12 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   .sp-bot.low .sp-hp u{background:#ff5a4a}
   .sp-hint{font:600 9px system-ui,sans-serif;opacity:.58;text-align:center;padding-top:2px;border-top:1px solid rgba(255,255,255,.1)}
   body.attract .st-gear{top:4px;right:6px;width:32px;height:32px;font-size:16px}
-  body.attract .wx-mini{top:52px !important}`;
+  body.attract .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}`;
   document.head.appendChild(style);
 
   const bar = document.createElement('div');
   bar.className = 'sp-bar';
   bar.innerHTML = `<span class="sp-badge"><i></i><span data-f="title">HERO ISLE (#7)</span></span><span class="sp-sep"></span>
-    <span class="sp-phase" data-f="phase">Starting…</span><span class="sp-sep"></span>
     <span class="sp-kv">
       <span title="Team level">⭐<b data-f="lv">1</b></span>
       <span title="Command Post health">🏰<b data-f="post">—</b></span>
@@ -67,11 +73,10 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     </span><span class="sp-sep"></span>
     <span class="sp-res" data-f="res"></span>
     <span class="sp-right">
+      <span class="sp-sep"></span>
       <span class="sp-kv">
-        <span title="Time remaining">⏱<b data-f="time">20:00</b></span>
         <span title="Enemies defeated">☠<b data-f="felled">0</b></span>
-        <span title="Enemies active">⚔<b data-f="coming">0</b></span>
-        <span class="sp-wv" title="Wave timer" data-f="wv"></span>
+        <span title="Enemies alive">⚔<b data-f="alive">0</b></span>
       </span>
     </span>`;
   stage.appendChild(bar);
@@ -80,6 +85,17 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   xpBar.className = 'sp-xpbar';
   xpBar.innerHTML = `<u data-f="xp"></u>`;
   stage.appendChild(xpBar);
+
+  const statusChip = document.createElement('div');
+  statusChip.className = 'sp-status';
+  statusChip.setAttribute('data-f', 'phase');
+  statusChip.textContent = 'Starting…';
+  stage.appendChild(statusChip);
+
+  const miniBar = document.createElement('div');
+  miniBar.className = 'sp-minibar';
+  miniBar.innerHTML = `<span class="sp-wv" title="Current wave and countdown" data-f="wv">W1 · 0:42</span><span title="Total match time">⏱ <b data-f="time">0:00</b></span>`;
+  stage.appendChild(miniBar);
 
   const newBtn = document.createElement('button');
   newBtn.className = 'sp-new';
@@ -92,7 +108,12 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   squadEl.className = 'sp-squad';
   stage.appendChild(squadEl);
 
-  const f = (k) => bar.querySelector(`[data-f="${k}"]`) || xpBar.querySelector(`[data-f="${k}"]`);
+  const f = (k) => (k === 'phase' ? statusChip : bar.querySelector(`[data-f="${k}"]`) || xpBar.querySelector(`[data-f="${k}"]`) || miniBar.querySelector(`[data-f="${k}"]`));
+  const syncMiniBar = () => {
+    const m = stage.querySelector('.wx-mini');
+    if (m) miniBar.style.width = m.getBoundingClientRect().width + 'px';
+  };
+  new ResizeObserver(syncMiniBar).observe(stage);
 
   // Free-roam camera keys (WASD / Arrows pan across the battlefield; Q/E adjust altitude)
   const CAM_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyQ', 'KeyE']);
@@ -165,11 +186,12 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     f('bots').textContent = String((BT()?.bots?.() || []).filter((b) => b.state !== 'dead').length);
     const resKeys = [['wood', '🪵'], ['stone', '🪨'], ['copper', '🟠'], ['iron', '⚙️'], ['silver', '🪙'], ['gold', '👑']];
     f('res').innerHTML = resKeys.filter(([k]) => (st[k] || 0) > 0 || k === 'wood' || k === 'stone').map(([k, ic]) => `<span>${ic}${st[k] || 0}</span>`).join('');
-    const left = Math.max(0, (c.run.len || 1200) - (c.run.t || 0));
-    f('time').textContent = fmt(left);
+    const elapsed = Math.max(0, c.run.t || 0);
+    f('time').textContent = fmt(elapsed);
     f('felled').textContent = String(c.run.kills || 0);
-    f('coming').textContent = String(c.comingCount?.() ?? 0);
+    f('alive').textContent = String(c.comingCount?.() ?? 0);
     f('wv').textContent = c.waveShort?.() || '';
+    syncMiniBar();
 
     const botsNow = c.botStatus?.() || [];
     squadEl.innerHTML = botsNow.map((b) => {
