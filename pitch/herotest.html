@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Hero head check</title>
+<style>html,body{margin:0;height:100%;background:#cfe3f3}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+// ?cells=Character:Clip:seconds,...   (Clip "bind" = no animation)   &rot=degrees   &d=camera distance   &up=height offset
+const q = new URLSearchParams(location.search);
+const cells = (q.get('cells') || 'Knight,Barbarian,Rogue,Ranger,Mage,Witch,Necromancer,Engineer').split(',').map((s) => { const [n, c = 'Idle_A', t = '0.6'] = s.split(':'); return { n, c, t: +t }; });
+const rot = (+q.get('rot') || 0) * Math.PI / 180, D = +q.get('d') || 9, UP = q.get('up') === null ? 0.45 : +q.get('up'), EL = (+q.get('el') || 0) * Math.PI / 180;
+const R = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); R.setSize(innerWidth, innerHeight); R.setScissorTest(true); document.body.append(R.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xcfe3f3);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x778899, 1.8)); const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(3, 6, 5); scene.add(sun);
+const L = new GLTFLoader(), clips = {};
+for (const n of ['General', 'MovementBasic', 'CombatMelee', 'CombatRanged', 'Special', 'MovementAdvanced', 'Simulation', 'Tools']) for (const a of (await L.loadAsync(`assets/anim/Rig_Medium_${n}.glb`)).animations) clips[a.name] = a;
+const objs = [];
+for (const [i, x] of cells.entries()) {
+  const g = await L.loadAsync(`assets/${x.n}.glb`), o = clone(g.scene); o.position.set(i * 3, 0, 0); o.rotation.y = rot; scene.add(o);
+  if (x.c !== 'bind') { if (!clips[x.c]) console.warn('no clip', x.c); const m = new THREE.AnimationMixer(o); m.clipAction(clips[x.c]).play(); m.update(x.t); }
+  o.traverse((c) => { c.frustumCulled = false; if (!q.get('raw')) for (const mt of [].concat(c.material || [])) if (mt.isMeshStandardMaterial && !mt.userData.tamed) { mt.userData.tamed = true; if (mt.metalness > 0.2) { mt.metalness = 0.15; mt.roughness = Math.max(mt.roughness, 0.55); } } });
+  const hatQ = q.get('hat'); if (hatQ && x.n === 'Mage') { const [dy, dz, rx] = hatQ.split(',').map(Number); o.traverse((c) => { if (c.name === 'Mage_Hat') { c.geometry = c.geometry.clone(); c.geometry.translate(0, -1.5, 0); c.geometry.rotateX(rx || 0); c.geometry.translate(0, 1.5 + dy, dz); } }); }
+  o.updateMatrixWorld(true);
+  const hp = new THREE.Vector3(); o.getObjectByName('head').getWorldPosition(hp);
+  objs.push({ ...x, hp });
+}
+const w = innerWidth / cells.length, h = innerHeight;
+const cam = new THREE.PerspectiveCamera(22, w / h, 0.1, 50);
+objs.forEach((x, i) => { const t = x.hp.clone(); t.y += UP; cam.position.set(t.x, t.y + Math.sin(EL) * D, t.z + Math.cos(EL) * D); cam.lookAt(t); R.setViewport(i * w, 0, w, h); R.setScissor(i * w, 0, w, h); R.render(scene, cam); });
+document.title = 'ready';
+</script>

@@ -1,0 +1,32 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>River mouth test</title>
+<style>html,body{margin:0;height:100%;background:#9bc6e8}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { generate } from './world-gen.js';
+const q = new URLSearchParams(location.search), seed = +(q.get('seed') || 7), pick = +(q.get('pick') || 0), view = q.get('view') || 'sea', R = +(q.get('r') || 4);
+const W = generate(seed, { R: 20 });
+const mouths = W.tiles.filter((t) => t.river && t.tile.f.includes('mouth')), m = mouths[pick] || mouths[0];
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9bc6e8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a7a60, 1.7)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-6, 12, 8); scene.add(sun);
+const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 300);
+const loader = new GLTFLoader(), cache = new Map(), tex = new THREE.TextureLoader().load('assets/hexagons_medieval.png'); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
+const get = (f) => cache.get(f) || (cache.set(f, loader.loadAsync('assets/' + f + '.gltf')), cache.get(f));
+const near = W.tiles.filter((t) => Math.hypot(t.x - m.x, t.z - m.z) < R * 2);
+for (const t of near) {
+  const gl = await get(t.tile.f), o = gl.scene.clone(true); o.position.set(t.x, t.y, t.z); o.rotation.y = t.tile.rot * Math.PI / 3;
+  o.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.map = tex; c.material.flatShading = false; } });
+  scene.add(o);
+}
+const sea = DIRSV(m.river.out);
+function DIRSV(k) { const d = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]][k]; return new THREE.Vector3(2 * d[0] + d[1], 0, 1.7320508 * d[1]).normalize(); }
+const tgt = new THREE.Vector3(m.x, 0, m.z), side = new THREE.Vector3(-sea.z, 0, sea.x);
+const pos = view === 'sea' ? tgt.clone().addScaledVector(sea, 6.5).setY(4.5) : view === 'low' ? tgt.clone().addScaledVector(sea, 2.6).addScaledVector(side, 0.6).setY(0.45) : view === 'high' ? tgt.clone().addScaledVector(sea, 3.4).setY(3.2) : view === 'top' ? tgt.clone().setY(15).add(new THREE.Vector3(0, 0, 0.01)) : tgt.clone().addScaledVector(sea, 3).addScaledVector(side, 5).setY(2.2);
+if (view === 'low' || view === 'high') tgt.addScaledVector(sea, -0.2);
+cam.position.copy(pos); cam.lookAt(tgt); renderer.render(scene, cam);
+document.title = 'ready ' + mouths.length + ' ' + m.tile.f + ' rot' + m.tile.rot; document.documentElement.dataset.ready = '1';
+</script>

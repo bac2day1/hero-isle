@@ -1,0 +1,351 @@
+// Helper bots (roadmap step 5): small workers bought at the Command Post. Left alone they do whatever the base needs most
+// (fix damaged pieces, finish building sites, then gather the resource you are lowest on). Anyone can send one somewhere with the order wheel (C).
+// Bots do not fight, but they can be hurt: enemies that reach one chew on it, so a bot runs home when an enemy gets close (unless it was told to Defend,
+// which makes it hold the spot you ordered it to and fix what it can reach). A bot that is lost has to be bought again; resting at the Command Post heals it.
+// Shift-click queues a to-do; bots an ability summoned belong to that player only.
+import { V, onTick, sparks, ring, popText, sfx, debris, holdTool, dropTool } from './fx-core.js';
+import { RES, DIRS, isWalkable, canStep, hexDist } from './world-gen.js';
+import { TOOL, toolFile } from './fx-economy.js';
+import { bus } from './fx-bus.js';
+
+export const MAX_BOTS = 6;
+const BOT_HP = 60;
+const FILES = ['Helper_A.glb', 'Engineer.glb', 'Farmer_A.glb', 'Helper_B.glb', 'Farmer_B.glb', 'Robot_One.glb'];
+const METAL = ['copper', 'iron', 'silver', 'gold'];
+export const ORDERS = [
+  { id: 'wood', icon: '🪓', name: 'Chop wood', ord: { role: 'harvest', pref: 'wood', left: 3 } },
+  { id: 'stone', icon: '⛏️', name: 'Mine stone', ord: { role: 'harvest', pref: 'stone', left: 3 } },
+  { id: 'ore', icon: '🪙', name: 'Mine ore', ord: { role: 'harvest', pref: 'ore', left: 3 } },
+  { id: 'build', icon: '🔨', name: 'Build sites', ord: { role: 'build', left: 2 } },
+  { id: 'repair', icon: '🔧', name: 'Repair', ord: { role: 'repair', left: 3 } },
+  { id: 'follow', icon: '🧭', name: 'Follow me', ord: { role: 'follow', left: Infinity } },
+  { id: 'defend', icon: '🛡️', name: 'Defend here', ord: { role: 'defend', left: Infinity } },
+  { id: 'auto', icon: '🤖', name: 'Auto', ord: { role: 'auto', left: Infinity } },
+];
+const ICON = { harvest: '⛏️', build: '🔨', repair: '🔧', follow: '🧭', defend: '🛡️', auto: '🤖' };
+export const botCost = (n) => { const c = { wood: 8 + 4 * n, stone: 4 + 3 * n }; if (n >= 2) c.copper = n - 1; return c; };
+const auto = () => ({ role: 'auto', left: Infinity });
+const key = (t) => t.q + ',' + t.r;
+
+export const initBots = (cx) => {
+  const { ui, css, toast, addChip, getLeader, active, tileAt, gY, getW, makeBot } = cx;
+  const C = () => cx.combat(), EC = () => cx.econ(), BD = () => cx.build();
+  const bots = [], pool = [], listeners = [], chips = [], black = new WeakMap();
+  let gen = 0, wheelOpen = false, wheelKey = '', buying = 0, nextId = 0, sel = 0; // sel: the bot id the wheel commands (0 = whichever bot fits best)
+  const guest = () => bus.online && !bus.host;
+  // whoever gave a bot its order is the one "follow me" follows (the host's own hero when the order came from the host)
+  const fp = (b) => { const w = b.ord?.who; if (w != null && w !== bus.my) { const r = C()?.net?.remotes?.().find((q) => q.nid === w); if (r) return r; } return getLeader(); };
+  const emit = (type, d) => { for (const f of listeners) f(type, d); };
+  const live = () => { const c = C(); return active() && !!c?.on && !c.run.over && !!EC()?.post?.built && !EC().post.dead; };
+  const postTile = () => EC()?.post?.t;
+
+  css.textContent += `
+  .bt-tab{left:10px;top:calc(50% + 68px);background:rgba(12,18,30,.88);border:1px solid #6fe3d6;border-radius:10px;padding:8px 12px;font:800 13px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:3;color:#6fe3d6}
+  .bt-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.85);border:1px solid #6fe3d6;border-radius:8px;padding:1px 6px;font:800 11px system-ui,sans-serif;white-space:nowrap}
+  .bt-chip.sel{background:#6fe3d6;color:#0b1220;box-shadow:0 0 12px #6fe3d6}
+  .bt-ros{position:absolute;right:100%;top:6px;margin-right:4px;width:124px;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
+  .bt-r{display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:9px;border:2px solid rgba(255,255,255,.22);background:rgba(18,28,46,.95);color:#fff;font:800 11px system-ui,sans-serif;cursor:pointer;text-align:left}
+  .bt-r:hover{border-color:#6fe3d6}.bt-r.sel{border-color:#ffd34d;background:rgba(60,48,10,.95)}.bt-r.dead{opacity:.45}
+  .bt-r b{min-width:14px;color:#6fe3d6}.bt-r.sel b{color:#ffd34d}.bt-r small{opacity:.7;font-weight:700;margin-left:auto}
+  .bt-r u{display:block;width:100%;height:3px;border-radius:2px;background:rgba(255,255,255,.18);margin-top:2px;overflow:hidden}.bt-r u i{display:block;height:100%;background:#7dffa0}
+  .bt-wheel{left:50%;top:46%;width:330px;height:330px;margin:-165px 0 0 -165px;display:none;z-index:5;pointer-events:none}
+  .bt-wheel .bt-bg{position:absolute;inset:18px;border-radius:50%;background:rgba(10,16,28,.72);border:2px solid rgba(111,227,214,.5);box-shadow:0 0 40px rgba(0,0,0,.55)}
+  .bt-o{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;border:2px solid rgba(255,255,255,.28);background:rgba(18,28,46,.95);color:#fff;font:800 11px/1.15 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;transition:transform .12s,border-color .12s}
+  .bt-o:hover{transform:scale(1.12);border-color:#6fe3d6}.bt-o b{font-size:24px;line-height:1}.bt-o i{position:absolute;top:3px;left:9px;font:800 10px system-ui,sans-serif;opacity:.6;font-style:normal}
+  .bt-o.buy{width:92px;height:92px;margin:-46px 0 0 -46px;border-color:#ffd34d;background:rgba(40,32,10,.95)}.bt-o.buy.no{opacity:.55;border-color:#777}
+  .bt-hp{display:block;height:4px;margin:2px -3px 1px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.bt-hp i{display:block;height:100%;background:#7dffa0}
+  .bt-st{position:absolute;left:0;right:0;bottom:-22px;text-align:center;font:700 12px system-ui,sans-serif;color:#dff;text-shadow:0 1px 4px #000;pointer-events:none}`;
+  const wheel = document.createElement('div'); wheel.className = 'wx bt-wheel'; ui.appendChild(wheel);
+  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; ui.appendChild(tab); tab.onclick = () => setWheel(!wheelOpen);
+  const costTxt = (c) => Object.keys(c).map((k) => `${c[k]} ${RES[k].name.toLowerCase()}`).join(', ');
+  wheel.innerHTML = '<div class="bt-bg"></div><div class="bt-ros"></div>' + ORDERS.map((o, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / ORDERS.length; return `<button class="bt-o" data-o="${o.id}" style="left:${165 + Math.cos(a) * 118}px;top:${165 + Math.sin(a) * 118}px"><i>${i + 1}</i><b>${o.icon}</b>${o.name}</button>`; }).join('') + '<button class="bt-o buy" data-o="buy" style="left:165px;top:165px"></button><div class="bt-st"></div>';
+  const buyBtn = wheel.querySelector('.buy'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros');
+  wheel.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-b]'); if (r) { setSel(+r.dataset.b); return; }
+    const b = e.target.closest('[data-o]'); if (!b) return; if (b.dataset.o === 'buy') buy(); else order(b.dataset.o, { queue: e.shiftKey }); if (!e.shiftKey && b.dataset.o !== 'buy') setWheel(false);
+  });
+  const setSel = (id) => { sel = id; wheelKey = ''; sfx.ping?.(1.2); paintWheel(); };
+  // [ ] or the left/right arrows step through the bots: 0 = "any bot", then each bot by number
+  const stepSel = (d) => { const ids = [0, ...bots.filter((b) => b.state !== 'dead').map((b) => b.id)], i = Math.max(0, ids.indexOf(sel)); setSel(ids[(i + d + ids.length) % ids.length]); };
+  const paintWheel = () => {
+    const n = bots.length, c = botCost(n), full = n >= MAX_BOTS, ok = !full && EC()?.canPay(c);
+    if (sel && !bots.some((b) => b.id === sel && b.state !== 'dead')) sel = 0;
+    const k = n + '|' + ok + '|' + sel + '|' + bots.map((b) => b.id + b.ord.role + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join(); if (k === wheelKey) return; wheelKey = k;
+    buyBtn.classList.toggle('no', !ok);
+    buyBtn.innerHTML = full ? `<b>🤖</b>Full ${n}/${MAX_BOTS}` : `<i>9</i><b>➕</b>Buy bot<br><small>${costTxt(c)}</small>`;
+    rosEl.innerHTML = n ? `<button class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>Any bot</button>` + bots.map((b) => `<button class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}"><div style="flex:1"><span><b>${b.id}</b> ${ICON[b.ord.role]}</span><u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u></div>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`).join('') : '';
+    stEl.textContent = n ? `${sel ? 'Commanding bot ' + sel : 'Any bot'}  ·  [ ] pick a bot  ·  Shift queues` : 'No bots yet · buy one in the middle';
+  };
+  const setWheel = (on) => { wheelOpen = on && live(); wheel.style.display = wheelOpen ? 'block' : 'none'; wheelKey = ''; if (wheelOpen) paintWheel(); };
+
+  // ------------------------------------------------------------ walking over the hex grid
+  const nbr = (t, k) => getW().map.get((t.q + DIRS[k][0]) + ',' + (t.r + DIRS[k][1]));
+  const walkNear = (t) => { if (isWalkable(t)) return t; for (let k = 0; k < 6; k++) { const n = nbr(t, k); if (n && isWalkable(n)) return n; } return null; };
+  const route = (a, goal) => {
+    const prev = new Map([[key(a), null]]), q = [a];
+    for (let i = 0; i < q.length && i < 6000; i++) {
+      const t = q[i];
+      if (goal(t)) { const out = []; for (let c = t; c; c = prev.get(key(c))) out.push(c); return out.reverse(); }
+      for (let k = 0; k < 6; k++) { const n = nbr(t, k); if (!n || prev.has(key(n)) || !canStep(t, n, k)) continue; prev.set(key(n), t); q.push(n); }
+    }
+    return null;
+  };
+  const beside = (T) => (isWalkable(T) ? (t) => t === T : (t) => isWalkable(t) && hexDist(t.q, t.r, T.q, T.r) === 1);
+  const setAnim = (b, name, o) => { if (b.anim !== name) { b.anim = name; b.c.play(name, { fade: 0.15, ...o }); } };
+
+  // ------------------------------------------------------------ what a bot can do
+  const heal = (S, amt) => {
+    if (S.post) { const p = EC().post; p.hp = Math.min(EC().postMax, p.hp + amt); }
+    else if (S.type === 'wall' && BD().healWallGroup) BD().healWallGroup(S, amt);
+    else S.hp = Math.min(S.max, S.hp + amt);
+  };
+  const hurtList = () => [...(EC().structures() || []), ...(BD().structures() || [])];
+  const busyOn = (b, type, ref) => bots.some((o) => o !== b && o.job?.type === type && o.job.ref === ref);
+  const ok = (b, ref) => !(black.get(b)?.get(ref) > performance.now());
+  const pickRepair = (b, frac, anchor) => {
+    let best = null, bd = 1e9;
+    for (const S of hurtList()) { if (S.hp >= S.max * frac - 1 || !ok(b, S) || busyOn(b, 'repair', S)) continue; if (anchor && Math.hypot(S.x - anchor.x, S.z - anchor.z) > 12) continue; const d = Math.hypot(S.x - b.x, S.z - b.z); if (d < bd) { bd = d; best = S; } }
+    return best && { type: 'repair', ref: best };
+  };
+  const pickBuild = (b) => {
+    let best = null, bd = 1e9;
+    for (const S of BD().list()) { if (S.built || S.dead || !S.ready || !ok(b, S)) continue; const crowd = bots.filter((o) => o !== b && o.job?.ref === S).length; if (crowd >= 2) continue; const d = Math.hypot(S.x - b.x, S.z - b.z) + crowd * 6; if (d < bd) { bd = d; best = S; } }
+    return best && { type: 'build', ref: best };
+  };
+  const pickHarvest = (b, pref) => {
+    const st = EC().stock; let best = null, bs = 1e9;
+    for (const e of EC().nodes()) {
+      const k = e.node.kind; if (pref === 'ore' ? !METAL.includes(k) : pref && pref !== k) continue; if (!ok(b, e)) continue;
+      const crowd = bots.filter((o) => o !== b && o.job?.ref === e).length; if (crowd >= 2) continue;
+      const s = (pref ? 0 : st[k] + (METAL.includes(k) ? 10 : 0)) + Math.hypot(e.t.x - b.x, e.t.z - b.z) / 4 + crowd * 8;
+      if (s < bs) { bs = s; best = e; }
+    }
+    return best && { type: 'harvest', ref: best };
+  };
+
+  const dropProp = (b) => { if (b.prop) { cx.things.remove(b.prop); b.prop = null; } };
+  const loadProp = (b, kind) => cx.inst(TOOL[kind].prop).then((o) => { cx.patchObj(o); if (!b.carry || b.carry.kind !== kind || b.prop || bots.indexOf(b) < 0) return; o.scale.setScalar(TOOL[kind].sc * 0.8); cx.things.add(o); b.prop = o; });
+  const nextOrder = (b) => { b.ord = b.queue.shift() || auto(); };
+  const goal = (b, T, tail) => {
+    const here = tileAt(b.x, b.z); if (!here) return false;
+    const p = route(isWalkable(here) ? here : walkNear(here) || here, beside(T)); if (!p) return false;
+    b.path = p.slice(1).map((t) => ({ x: t.x, z: t.z, t }));
+    if (tail && p.length > 1) { const l = p[p.length - 1], f = p[p.length - 2], d = Math.hypot(f.x - l.x, f.z - l.z) || 1; if (isWalkable(T) && l === T) b.path.push({ x: l.x + (f.x - l.x) / d * 0.52, z: l.z + (f.z - l.z) / d * 0.52 }); }
+    return true;
+  };
+  const start = (b, j) => {
+    b.job = j; b.t = 0; let T = null, tail = false;
+    if (j.type === 'harvest') { T = j.ref.t; tail = true; } else if (j.type === 'build' || j.type === 'repair') T = tileAt(j.ref.x, j.ref.z);
+    else if (j.type === 'deliver' || j.type === 'home') T = postTile();
+    else if (j.type === 'follow') { const l = fp(b); T = tileAt(l.x, l.z); }
+    else if (j.type === 'guard') T = tileAt(b.ord.x, b.ord.z);
+    if (!T || !goal(b, T, tail)) { if (j.ref) { (black.get(b) || black.set(b, new Map()).get(b)).set(j.ref, performance.now() + 20000); } b.job = null; b.state = 'idle'; b.t = 0; return; }
+    b.state = 'go';
+  };
+  // an awake enemy close to a bot (sleeping camp guards and enemies still rising from a portal do not count)
+  const threat = (b, r) => { const c = C(); if (!c?.mobs) return null; let best = null, bd = r * r; for (const m of c.mobs()) { if (m.state === 'dead' || m.state === 'spawn' || m.state === 'idle') continue; const d = (m.x - b.x) ** 2 + (m.z - b.z) ** 2; if (d < bd) { bd = d; best = m; } } return best; };
+  const think = (b) => {
+    b.path = []; if (b.carry) { start(b, { type: 'deliver' }); return; }
+    const o = b.ord; let j = null;
+    if (o.role !== 'defend' && threat(b, 8)) { b.state = 'idle'; b.t = 0; b.job = { type: 'home' }; start(b, b.job); return; }
+    if (o.role === 'follow') j = { type: 'follow' };
+    else if (o.role === 'defend') j = pickRepair(b, 1, o) || { type: 'guard' };
+    else {
+      if (o.role === 'repair' || o.role === 'auto') j = pickRepair(b, o.role === 'auto' ? 0.7 : 1);
+      if (!j && (o.role === 'build' || o.role === 'auto')) j = pickBuild(b);
+      if (!j && (o.role === 'harvest' || o.role === 'auto')) j = pickHarvest(b, o.pref);
+    }
+    if (!j) { if (o.role !== 'auto') { popText(V(b.x, b.y + 1.6, b.z), 'NOTHING TO DO', { color: '#9fd8ff', size: 0.3 }); nextOrder(b); } b.state = 'idle'; b.t = 0; b.job = { type: 'home' }; start(b, b.job); return; }
+    start(b, j);
+  };
+  const arrive = (b) => {
+    const j = b.job; b.path = [];
+    if (!j) { b.state = 'idle'; return; }
+    b.t = 0; b.tick = 0;
+    if (j.type === 'deliver') {
+      const k = b.carry.kind, n = b.carry.n; EC().pay({ [k]: n }, 1); b.carry = null; dropProp(b); const p = EC().post;
+      popText(V(p.t.x, p.t.y + 2.6, p.t.z), `+${n} ${RES[k].name}`, { color: RES[k].color, size: 0.45 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); sfx.chime?.();
+      if (b.ord.role === 'harvest' && --b.ord.left <= 0) nextOrder(b); b.state = 'think'; return;
+    }
+    if (j.type === 'home') { b.state = 'idle'; return; }
+    if (j.type === 'follow' || j.type === 'guard') { b.state = 'hold'; return; }
+    b.state = 'work'; const r = j.ref, x = r.x ?? r.t.x, z = r.z ?? r.t.z; b.ry = Math.atan2(x - b.x, z - b.z);
+    setAnim(b, j.type === 'harvest' ? TOOL[r.node.kind].anim : 'Hammering');
+  };
+
+  const near = (b) => { const l = getLeader(); return Math.hypot(l.x - b.x, l.z - b.z) < 14; };
+  const work = (b, dt) => {
+    const j = b.job; b.t += dt; b.tick -= dt;
+    if (j.type === 'harvest') {
+      const e = j.ref, T = TOOL[e.node.kind];
+      if (e.node.amount <= 0) { b.state = 'think'; return; }
+      if (b.tick <= 0) { b.tick = 0.85; debris(V(e.t.x, e.t.y + 0.8, e.t.z), { n: 4, speed: 2.5, size: 0.07 }); if (near(b)) sfx.hammer?.(); }
+      if (b.t >= T.time * 1.25) {
+        const n = EC().take(e, T.n); if (n <= 0) { b.state = 'think'; return; }
+        b.carry = { kind: e.node.kind, n }; b.anim = null; sparks(V(b.x, b.y + 1, b.z), { n: 8, speed: 2.5, color: 0xffe08a, mult: 4, life: 0.35 });
+        loadProp(b, e.node.kind);
+        b.state = 'think';
+      }
+    } else if (j.type === 'repair') {
+      const S = j.ref; if ((!S.post && (S.dead || !S.built)) || (S.post && EC().post?.dead)) { b.state = 'think'; return; }
+      heal(S, S.max * 0.13 * dt);
+      if (b.tick <= 0) { b.tick = 0.7; sparks(V(S.x, (S.t?.y ?? 0) + 1.2, S.z), { n: 4, speed: 2, color: 0x9dffb8, mult: 4, life: 0.4 }); if (near(b)) sfx.hammer?.(); }
+      if (S.hp >= S.max - 1) { popText(V(S.x, (S.t?.y ?? 0) + 2.4, S.z), 'FIXED', { color: '#9dffb8', size: 0.3 }); if (b.ord.role === 'repair' && --b.ord.left <= 0) nextOrder(b); b.state = 'think'; }
+    } else if (j.type === 'build') {
+      const S = j.ref; if (S.built || S.dead) { if (S.built && b.ord.role === 'build' && --b.ord.left <= 0) nextOrder(b); b.state = 'think'; }
+    }
+  };
+
+  // ------------------------------------------------------------ online: guests only show the host's bots
+  const puppet = (b, dt) => {
+    if (b.tx === undefined) return;
+    const k = Math.min(1, dt * 10); b.x += (b.tx - b.x) * k; b.z += (b.tz - b.z) * k;
+    let da = b.try - b.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); b.ry += da * Math.min(1, dt * 12);
+    setAnim(b, b.tanim || 'Idle_A');
+  };
+  bus.reg('bots', () => {
+    if (guest()) return undefined;
+    const a = bots.filter((b) => !b.spawning && b.state !== 'dead').map((b) => [b.id, +b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), b.anim || 'Idle_A', b.carry ? b.carry.kind : 0, b.carry ? b.carry.n : 0, b.ord.role, Math.round(b.hp), b.ord.pref || 0, b.ord.x ?? 0, b.ord.z ?? 0]);
+    return a.length ? a : undefined;
+  }, (a) => {
+    for (const [id, x, z, ry, anim, ck, cn, role, hp, pref, ax, az] of a) {
+      const b = bots.find((q) => q.id === id); if (!b || b.state === 'dead') continue;
+      b.tx = x; b.tz = z; b.try = ry; b.tanim = anim; b.ord = { role, left: Infinity, pref: pref || undefined, x: ax, z: az }; if (hp < b.hp - 0.5) hitFx(b); b.hp = hp;
+      if (!ck) { if (b.carry) { b.carry = null; dropProp(b); } } else if (!b.carry) { b.carry = { kind: ck, n: cn }; loadProp(b, ck); } else b.carry.n = cn;
+    }
+  });
+  bus.on('bot', (d) => { if (!bots.some((q) => q.id === d.id)) spawnBot(d.id, d.file, d.x, d.z, d.ry, null, true); });
+  bus.on('botx', (d) => { const b = bots.find((q) => q.id === d.id); if (b) lose(b); });
+  // the old host left and this browser now runs the game: take over the bots that were only copies
+  bus.on('promote', () => { for (const b of bots) { b.owner = null; if (b.state === 'puppet') { b.state = 'think'; b.path = []; b.job = null; b.anim = null; b.queue = []; delete b.tx; } } });
+  bus.on('ask:buy', () => buy());
+  bus.on('ask:order', (d, from) => { if (ORDERS.some((o) => o.id === d.id)) order(d.id, { queue: !!d.queue, by: from, pick: Number.isInteger(d.bid) ? d.bid : 0, at: Number.isFinite(d.x) && Number.isFinite(d.z) ? d : null }); });
+
+  // ------------------------------------------------------------ getting hurt (the host decides; guests only see the bar and the loss)
+  const hitFx = (b) => { sparks(V(b.x, b.y + 0.9, b.z), { n: 5, speed: 3, color: 0xff6a5a, mult: 5, life: 0.25 }); if (Math.hypot(getLeader().x - b.x, getLeader().z - b.z) < 14) sfx.thud?.(); };
+  const lose = (b) => {
+    if (b.state === 'dead') return; b.state = 'dead'; b.dead = 0; b.job = null; b.path = []; b.carry = null; dropProp(b); b.c.play('Death_A', { once: true, fade: 0.05 }); b.anim = 'Death_A';
+    sparks(V(b.x, b.y + 0.9, b.z), { n: 14, speed: 4, color: 0xff6a5a, mult: 5, life: 0.5 }); popText(V(b.x, b.y + 1.8, b.z), `BOT ${b.id} LOST`, { color: '#ff6a5a', size: 0.4 }); sfx.thud?.();
+    toast(`<b>Bot ${b.id} was lost</b> · buy another at the Command Post (C)`, '#ff8a7a'); emit('lost', { id: b.id });
+  };
+  // enemies swing at whatever is within reach; a bot resting beside the Command Post slowly heals
+  const hurtBots = (dt) => {
+    const ms = C()?.mobs?.(), pt = postTile(); if (!ms) return;
+    for (const b of bots) {
+      if (b.spawning || b.state === 'dead' || b.state === 'puppet') continue;
+      let dps = 0;
+      for (const m of ms) { if (m.state === 'dead' || m.state === 'spawn' || m.state === 'idle') continue; const d = m.d, reach = (d.ranged ? 4.5 : d.rng + 0.8) + m.rad; if ((m.x - b.x) ** 2 + (m.z - b.z) ** 2 < reach * reach) dps += d.dmg / d.cd * (d.ranged ? 0.4 : 0.55); }
+      if (dps > 0) {
+        b.hp -= dps * (b.ord.role === 'defend' ? 0.5 : 1) * dt; b.hurtT = (b.hurtT || 0) - dt; if (b.hurtT <= 0) { b.hurtT = 0.5; hitFx(b); }
+        if (b.hp <= 0) { lose(b); bus.tell('botx', { id: b.id }, true, 'bot' + b.id); }
+      } else if (b.hp < BOT_HP && pt && Math.hypot(pt.x - b.x, pt.z - b.z) < 5) b.hp = Math.min(BOT_HP, b.hp + 5 * dt);
+    }
+  };
+
+  // ------------------------------------------------------------ per frame
+  const slotChip = (i) => chips[i] ||= (() => { const pos = V(), el = addChip('bt-chip', '', '#6fe3d6', pos, () => !!bots[i]); return { el, pos, k: '' }; })();
+  onTick((dt0) => {
+    const dt = Math.min(dt0, 0.05), on = live();
+    tab.style.display = on && !wheelOpen ? 'block' : 'none'; if (on) tab.textContent = `🤖 Bots · C  ${bots.length}/${MAX_BOTS}`; else if (wheelOpen) setWheel(false);
+    if (wheelOpen) paintWheel();
+    if (!active()) return;
+    if (on && !guest()) hurtBots(dt);
+    bots.forEach((b, i) => {
+      if (b.spawning) return;
+      if (b.state === 'dead') { if (b.c.__tool || b.c.__held) dropTool(b.c); b.dead += dt; b.c.wrap.position.set(b.x, b.y, b.z); const ch = slotChip(i); if (ch.k !== 'x') { ch.k = 'x'; ch.el.innerHTML = '💀'; } ch.pos.set(b.x, b.y + 1.2, b.z); return; }
+      if (on) {
+        if (!guest() && b.state !== 'puppet' && b.ord.role !== 'defend' && b.job?.type !== 'deliver' && b.job?.type !== 'home' && (b.state === 'go' || b.state === 'work' || b.state === 'hold') && (b.thr = (b.thr || 0) - dt) <= 0) { b.thr = 0.3; if (threat(b, 6)) b.state = 'think'; }
+        if (guest()) puppet(b, dt);
+        else if (b.state === 'think') think(b);
+        else if (b.state === 'idle') { b.t += dt; if (b.t > 1.2) b.state = 'think'; }
+        else if (b.state === 'hold') {
+          b.t += dt;
+          if (b.job?.type === 'guard') { if (b.ord.role !== 'defend' || b.t > 1.5) b.state = 'think'; }
+          else { const l = fp(b); if (b.job?.type === 'follow' && b.t > 0.6) { b.t = 0; if (Math.hypot(l.x - b.x, l.z - b.z) > 3.4) start(b, { type: 'follow' }); } if (b.ord.role !== 'follow') b.state = 'think'; }
+        } else if (b.state === 'go') {
+          let m = b.path[0]; if (m?.t && !isWalkable(m.t)) { b.state = 'think'; m = null; }
+          if (m) {
+            const dx = m.x - b.x, dz = m.z - b.z, d = Math.hypot(dx, dz), st = 4.1 * dt; const a = Math.atan2(dx, dz);
+            let da = a - b.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); b.ry += da * Math.min(1, dt * 14);
+            if (d <= st) { b.x = m.x; b.z = m.z; b.path.shift(); } else { b.x += dx / d * st; b.z += dz / d * st; }
+            setAnim(b, 'Running_A');
+            if (b.job?.type === 'follow' && Math.hypot(fp(b).x - b.x, fp(b).z - b.z) < 2.6) { b.path = []; }
+          }
+          if (!b.path.length && b.state === 'go') arrive(b);
+        } else if (b.state === 'work') work(b, dt);
+        if (b.state === 'idle' || b.state === 'hold') setAnim(b, 'Idle_A');
+      } else setAnim(b, 'Idle_A');
+      const ty = gY(tileAt(b.x, b.z), b.x, b.z); b.y += (ty - b.y) * Math.min(1, dt * 12);
+      b.c.wrap.position.set(b.x, b.y, b.z); b.c.wrap.rotation.y = b.ry;
+      const want = b.anim === 'Chopping' ? toolFile('wood') : b.anim === 'Pickaxing' ? toolFile('stone') : null;
+      if (want) holdTool(b.c, want); else if (b.c.__tool || b.c.__held) dropTool(b.c);
+      if (b.prop) { b.prop.position.set(b.x, b.y + 1.15, b.z); b.prop.rotation.y += dt * 2; }
+      const ch = slotChip(i), hpq = Math.round(b.hp / BOT_HP * 10), k = `${i + 1}${ICON[b.ord.role]}${b.carry ? RES[b.carry.kind].name : ''}|${hpq}|${sel === b.id}`; ch.pos.set(b.x, b.y + 1.55, b.z);
+      if (k !== ch.k) { ch.k = k; ch.el.classList.toggle('sel', sel === b.id); ch.el.innerHTML = `${b.id} ${ICON[b.ord.role]}${b.carry ? ` <small>${b.carry.n} ${RES[b.carry.kind].name}</small>` : ''}${hpq < 10 ? `<span class="bt-hp"><i style="width:${hpq * 10}%;background:${hpq < 4 ? '#ff6a5a' : '#7dffa0'}"></i></span>` : ''}`; }
+    });
+    for (const b of bots.filter((q) => q.state === 'dead' && q.dead > 1.8)) { b.c.wrap.visible = false; b.c.mixer.sleep = true; pool.push({ file: b.file, c: b.c }); bots.splice(bots.indexOf(b), 1); }
+  });
+
+  // ------------------------------------------------------------ buying and ordering
+  const spawnBot = async (id, file, x, z, ry, by, puppetBot) => {
+    const me = gen, t = tileAt(x, z), ch = pool.findIndex((p) => p.file === file), c0 = ch >= 0 ? pool.splice(ch, 1)[0].c : await makeBot(file); if (me !== gen) { c0.wrap.visible = false; return null; }
+    c0.wrap.visible = true; c0.mixer.sleep = false;
+    const b = { id, owner: by, file, c: c0, x, z, y: gY(t, x, z), ry, ord: auto(), queue: [], job: null, path: [], state: 'idle', t: 0, tick: 0, carry: null, prop: null, anim: null, spawning: true, hp: BOT_HP, dead: 0 }; nextId = Math.max(nextId, id);
+    bots.push(b); bots.sort((p, q) => p.id - q.id); c0.wrap.position.set(b.x, b.y, b.z); b.c.play('Spawn_Ground', { once: true, fade: 0.05 }); sfx.chime?.();
+    ring(V(x, b.y + 0.1, z), { r: 1.6, color: 0x6fe3d6, life: 0.5, mult: 3 }); sparks(V(x, b.y + 0.8, z), { n: 16, speed: 4, color: 0x9ffff2, mult: 5, life: 0.5 });
+    popText(V(x, b.y + 1.8, z), `BOT ${b.id} READY`, { color: '#6fe3d6', size: 0.4 }); toast(`<b>Bot ${b.id} joined</b> · it works on its own; press C to send it somewhere`, '#6fe3d6');
+    setTimeout(() => { if (me === gen) { b.spawning = false; b.anim = null; b.state = puppetBot ? 'puppet' : 'think'; } }, 1000);
+    return b;
+  };
+  const buy = async (by = null) => {
+    if (!live()) return false;
+    const n = bots.length + buying;
+    if (n >= MAX_BOTS) { toast('<b>Bot limit</b> · six helpers is the most one base can feed', '#ffb83a'); return false; }
+    const c = botCost(n); if (!EC().canPay(c)) { sfx.thud?.(); toast(`<b>Not enough</b> · a bot costs ${costTxt(c)}`, '#ff8a7a'); return false; }
+    if (guest()) { bus.ask('buy'); sfx.chime?.(); return true; }
+    EC().pay(c); buying++;
+    try {
+      const i = n, id = nextId + 1, file = FILES[(id - 1) % FILES.length], pt = postTile(), t = walkNear(pt) && [0, 1, 2, 3, 4, 5].map((k) => nbr(pt, (k + i) % 6)).find((q) => q && isWalkable(q)) || pt;
+      nextId = id; const b = await spawnBot(id, file, t.x, t.z, Math.atan2(pt.x - t.x, pt.z - t.z), by); if (!b) return false;
+      bus.tell('bot', { id: b.id, file, x: t.x, z: t.z, ry: b.ry }, true, 'bot' + b.id); emit('buy', { id: b.id, by }); return true;
+    } finally { buying--; }
+  };
+  const order = (id, { queue = false, by = null, bot = null, at = null, pick = sel } = {}) => {
+    const o = ORDERS.find((x) => x.id === id); if (!o || !live()) return null;
+    const mine = bots.filter((b) => !b.spawning && b.state !== 'dead' && (b.owner === null || b.owner === by)); if (!mine.length) { toast('<b>No bots to command</b> · open the wheel (C) and buy one in the middle', '#ffb83a'); return null; }
+    const l = at || getLeader(), dl = (b) => Math.hypot(b.x - l.x, b.z - l.z);
+    if (guest()) { bus.ask('order', { id, queue, x: l.x, z: l.z, bid: pick }); sfx.ping?.(1); return null; }
+    const chosen = bot || (pick ? mine.find((b) => b.id === pick) : null);
+    if (pick && !chosen) { toast(`<b>Bot ${pick} isn't available</b>`, '#ffb83a'); return null; }
+    const b = chosen || (queue ? [...mine].sort((p, q) => p.queue.length - q.queue.length || dl(p) - dl(q))[0] : [...mine].sort((p, q) => (p.ord.role === 'auto' ? 0 : 1) - (q.ord.role === 'auto' ? 0 : 1) || dl(p) - dl(q))[0]);
+    const spot = o.ord.role === 'defend' ? { x: l.x, z: l.z } : {};
+    if (queue && b.ord.role !== 'auto') { if (b.queue.length >= 3) { toast('<b>Queue full</b> · three to-dos per bot', '#ffb83a'); return null; } b.queue.push({ ...o.ord, ...spot, who: by }); }
+    else { b.ord = { ...o.ord, ...spot, who: by }; b.queue = []; b.state = 'think'; }
+    popText(V(b.x, b.y + 1.9, b.z), `${o.icon} ${o.name.toUpperCase()}`, { color: '#6fe3d6', size: 0.34 }); sfx.ping?.(1);
+    toast(`<b>Bot ${b.id}</b> · ${o.icon} ${o.name}${queue ? ' (queued)' : ''}`, '#6fe3d6'); emit('order', { id: b.id, order: id, queue, by }); return b;
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if (!active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyC' && !e.repeat) { if (live()) { setWheel(!wheelOpen); e.preventDefault(); } return; }
+    if (!wheelOpen) return;
+    if (e.code === 'Escape') { setWheel(false); e.preventDefault(); e.stopImmediatePropagation(); return; }
+    const step = { BracketLeft: -1, ArrowLeft: -1, BracketRight: 1, ArrowRight: 1 }[e.code];
+    if (step) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) stepSel(step); return; }
+    const m = /^Digit([1-9])$/.exec(e.code); if (!m) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
+    const n = +m[1]; if (n === 9) buy(); else { order(ORDERS[n - 1]?.id, { queue: e.shiftKey }); if (!e.shiftKey) setWheel(false); }
+  }, true);
+
+  const reset = () => {
+    gen++; for (const b of bots) { dropProp(b); b.c.wrap.visible = false; b.c.mixer.sleep = true; pool.push({ file: b.file, c: b.c }); }
+    bots.length = 0; nextId = 0; sel = 0; setWheel(false);
+  };
+  C()?.onWorld?.((type) => { if (type === 'reset') reset(); });
+  for (let i = 0; i < MAX_BOTS; i++) BD().addWorker(() => { const b = bots[i]; return b && b.state === 'work' && b.job?.type === 'build' ? { x: b.x, z: b.z, rate: 0.8 } : null; });
+
+  return {
+    ORDERS, buy, order, reset, bots: () => bots, cost: () => botCost(bots.length), on: (f) => listeners.push(f), setWheel,
+    mini: (c, mx, my) => { c.fillStyle = '#6fe3d6'; c.strokeStyle = '#0b1220'; c.lineWidth = 2; for (const b of bots) { c.beginPath(); c.arc(mx(b.x), my(b.z), 4, 0, 6.3); c.fill(); c.stroke(); } },
+  };
+};

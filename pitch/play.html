@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Hero Isle: play</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<link rel="stylesheet" href="pitch.css">
+<style>
+html,body{height:100%;margin:0;overflow:hidden;background:#141b2b;overscroll-behavior:none;touch-action:none}
+#stagebox{position:fixed;inset:0;overflow:hidden;background:#141b2b}
+#stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;max-height:none}
+#stage canvas{width:100%;height:100%;display:block}
+.cpu{position:absolute;right:10px;bottom:10px;color:#cfe0ff;font:600 11px ui-monospace,monospace;background:rgba(15,20,32,.6);padding:2px 7px;border-radius:8px;z-index:2;opacity:.55}
+#boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:14px;background:#141b2b;color:#dbe6ff;font:700 16px system-ui,sans-serif;transition:opacity .35s}
+#boot.clear{background:rgba(20,27,43,.55);pointer-events:none}#boot.off{opacity:0;pointer-events:none}
+#boot i{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#7dffa0;animation:bootspin .9s linear infinite}@keyframes bootspin{to{transform:rotate(360deg)}}
+#labchrome{display:none}
+body.attract .wx > :not(.cb-cta):not(.cb-banner):not(.wx-mini):not(canvas), body.attract .cpu{display:none !important}
+</style>
+</head>
+<body>
+<div id="stagebox">
+  <div id="stage"></div>
+  <div id="boot"><i></i><span id="boot-t">Loading Hero Isle…</span></div>
+  <div class="cpu" id="cpu">…</div>
+</div>
+<div id="labchrome">
+  <div id="tabs"></div><div id="views" hidden></div><div id="btns"></div>
+  <h2 id="sc-title"></h2><p id="sc-blurb"></p><h3 id="recipe-h"></h3><ol id="recipe"></ol><ul id="rules"></ul>
+  <div class="fxhud"><button id="juice"></button><button id="slow"></button><button id="snd"></button></div>
+</div>
+<script>window.__PLAY = 1; window.__playReady = function(){ if (!(window.__net && window.__net.autoJoin())) { if (window.__attract) window.__attract.start(); else window.__combat.showPicker(); } };</script>
+<script type="module">
+  import { S } from './fx-core.js';
+  window.fxBusy = (t) => { const b = document.getElementById('boot'); if (t) { document.getElementById('boot-t').textContent = t; b.classList.remove('off'); } else b.classList.add('off'); };
+  const c = document.getElementById('cpu');
+  setInterval(() => { c.textContent = Math.round(1 / (S.gap || 1)) + ' fps'; }, 500);
+</script>
+<script type="module" src="fx.js"></script>
+</body>
+</html>

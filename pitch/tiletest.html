@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Tile test</title>
+<style>html,body{margin:0;height:100%;background:#9bc6e8}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const q = new URLSearchParams(location.search), files = (q.get('f') || 'hex_river_C').split(','), season = +(q.get('s') || 0), rot = +(q.get('rot') || 0), cols = +(q.get('cols') || 4), zoom = +(q.get('z') || 1);
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9bc6e8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a7a60, 1.7)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-6, 12, 8); scene.add(sun);
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 300);
+const names = ['hexagons_medieval.png', 'hexagons_medieval_Summer.png', 'hexagons_medieval_Fall.png', 'hexagons_medieval_Winter.png'];
+const tex = new THREE.TextureLoader().load('assets/' + names[season]); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
+const loader = new GLTFLoader(); let i = 0;
+for (const f of files) {
+  const gl = await loader.loadAsync('assets/' + f + '.gltf'), o = gl.scene;
+  o.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.map = tex; } });
+  o.position.set((i % cols) * 2.5, 0, Math.floor(i / cols) * 2.5); o.rotation.y = rot * Math.PI / 3; scene.add(o); i++;
+}
+const w = Math.min(i, cols) * 2.5 / 2 - 1.25, h = (Math.ceil(i / cols) * 2.5) / 2 - 1.25;
+cam.position.set(w, (6 + Math.max(w, h) * 2.2) / zoom, h + (4 + Math.max(w, h) * 1.2) / zoom); cam.lookAt(w, 0, h); renderer.render(scene, cam);
+document.title = 'ready'; document.documentElement.dataset.ready = '1';
+</script>

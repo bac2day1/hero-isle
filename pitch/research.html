@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Art, FX and sound research (Siege Lab)</title>
+<link rel="stylesheet" href="pitch.css">
+<link rel="stylesheet" href="pages.css">
+<style>
+.shop{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:start;padding:12px 14px;border-radius:14px;background:var(--card);border:1.5px solid var(--line)}
+.item.on{border-color:var(--green);box-shadow:0 0 0 2px color-mix(in srgb,var(--green) 25%,transparent)}
+.item h3{margin:0 0 2px;font-size:1rem}
+.item p{margin:2px 0;font-size:.88rem;color:var(--muted)}
+.item input[type=checkbox]{width:22px;height:22px;margin-top:4px;accent-color:var(--green)}
+.price{font-weight:900;white-space:nowrap;text-align:right}
+.price small{display:block;font-weight:700;color:var(--muted)}
+.fit{letter-spacing:2px;color:var(--yellow)}
+.lic{display:inline-block;padding:1px 8px;border-radius:99px;font-size:.74rem;font-weight:800;background:var(--soft)}
+.lic.ok{background:color-mix(in srgb,var(--green) 22%,var(--soft))}
+.lic.maybe{background:color-mix(in srgb,var(--yellow) 30%,var(--soft))}
+.total{position:sticky;bottom:10px;z-index:5;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 16px;border-radius:16px;background:var(--ink);color:var(--bg);box-shadow:var(--shadow)}
+.total b{font-size:1.3rem}
+.nok{margin:0;padding-left:1.1em}
+@media(max-width:520px){.item{grid-template-columns:auto 1fr}.price{grid-column:2;text-align:left}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><span class="logo">⚔</span> Siege Lab</a>
+  <nav><a href="index.html">← Pitch</a><a href="modes.html">Modes</a><a href="maps.html">Maps</a><a href="landscape.html">Landscape</a><a href="fx.html">FX Lab</a><a href="atlas.html">Assets</a></nav>
+  <button id="theme" class="pill" aria-label="Switch light or dark theme">🌙 Dark</button>
+</header>
+<main class="pg">
+  <p class="eyebrow">Research · fill the gaps around KayKit</p>
+  <h1>What to add: art, effects and sound</h1>
+  <ul class="lead">
+    <li>KayKit covers most of the game. We only need <b>mining art, a few extra monsters, particles and sound</b>.</li>
+    <li>The epic feel is mostly <b>built in code</b> (see the FX Lab). Packs just supply the raw parts.</li>
+    <li>Tick items to build your shopping list. The total updates live.</li>
+  </ul>
+  <nav class="pg-nav"><a href="#art">3D art</a><a href="#fx">Effects</a><a href="#snd">Sound</a><a href="#skip">Skip these</a><a href="#learn">Learn from</a><a href="#ship">Shipping</a></nav>
+
+  <section class="sec" id="art">
+    <h2><span class="n">1</span> 3D art</h2>
+    <ul class="shop" data-cat="art"></ul>
+  </section>
+  <section class="sec" id="fx">
+    <h2><span class="n">2</span> Effects</h2>
+    <ul class="shop" data-cat="fx"></ul>
+  </section>
+  <section class="sec" id="snd">
+    <h2><span class="n">3</span> Sound and music</h2>
+    <ul class="shop" data-cat="snd"></ul>
+  </section>
+
+  <div class="total" id="total"></div>
+
+  <section class="sec" id="skip">
+    <h2><span class="n">4</span> Skip these</h2>
+    <div class="cols">
+      <div class="card bad"><h3>Not recommended</h3><ul class="nok">
+        <li><b>Synty packs</b>: web-game licence unclear, $100+.</li>
+        <li><b>AI-generated sets</b> (a gate, dragons and ores sold on marketplaces): inconsistent style and unclear rights.</li>
+        <li><b>AI-generated sound packs</b> (MoodFrog, Blacis): rights are murky.</li>
+        <li><b>Unity Cartoon FX</b>: great to study, but unclear for web. Reference only.</li>
+      </ul></div>
+      <div class="card warn"><h3>Gaps no pack fills</h3><ul>
+        <li><b>Enemy portal:</b> no good free model. We build it as a glowing ring plus a swirl shader (already in the FX Lab).</li>
+        <li><b>Spell and hit effects:</b> built in code with bloom, shockwaves and hit-stop.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="learn">
+    <h2><span class="n">5</span> Learn the "epic" craft</h2>
+    <div class="cols">
+      <div class="card"><h3>Talks and videos</h3><ul>
+        <li>GDC: <i>Juice It or Lose It</i></li>
+        <li>GDC: <i>The Art of Screenshake</i></li>
+        <li>GMTK: <i>Secrets of Game Feel and Juice</i></li>
+        <li>GDC VFX Bootcamp</li>
+        <li>Ryan Rosanky VFX interview</li>
+        <li>CGHOW hit-effect recipe</li>
+      </ul></div>
+      <div class="card"><h3>Code tools</h3><ul>
+        <li><b>three.quarks</b> (MIT): particles that react to physics.</li>
+        <li><b>postprocessing</b> (Zlib): bloom, vignette, glow.</li>
+        <li><b>three-nebula</b> (MIT): alternative particles.</li>
+        <li>Codrops dissolve tutorial: for death and portal fades.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="ship">
+    <h2><span class="n">6</span> Shipping to the browser</h2>
+    <ul class="lead">
+      <li><b>glTF-Transform</b>: shrink models (Draco) and textures (WebP).</li>
+      <li><b>Howler.js</b>: pack sounds into one file ("audio sprites").</li>
+      <li>Fast first load matters for viral play: tiny loader first, extras stream later.</li>
+    </ul>
+    <div class="card warn"><h3>Not verified yet</h3><ul class="nok">
+      <li>Prices were checked on the research date and can change.</li>
+      <li>Licence wording should be re-read at purchase time.</li>
+      <li>Synty and YouTube pages could not be opened by the research tool.</li>
+      <li>Quarks licence text, Kenney model formats and Quaternius paid prices are unconfirmed.</li>
+    </ul></div>
+  </section>
+</main>
+<script src="page.js"></script>
+<script src="research.js"></script>
+</body>
+</html>

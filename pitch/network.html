@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle: staying fast online</title>
+<style>
+:root{--bg:#f4f2ec;--card:#fff;--ink:#1c2430;--mut:#667085;--line:#e3dfd3;--acc:#e8553d;--ok:#2f9e5b;--warn:#d98a00;--chip:#eef1f6}
+body.dark{--bg:#12161d;--card:#1b212b;--ink:#e8ecf3;--mut:#93a0b4;--line:#2a3340;--chip:#252d39}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+h1{margin:0 0 4px;font-size:28px}h2{margin:32px 0 10px;font-size:19px}
+.sub{color:var(--mut);margin:0 0 14px}
+#t{position:fixed;top:14px;right:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 15px}
+.card h3{margin:0 0 6px;font-size:16px}.card ul{margin:4px 0 0;padding-left:18px}.card li{margin:3px 0}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 8px;border-radius:99px;color:#fff;margin-left:6px;vertical-align:middle}
+.done{background:var(--ok)}.next{background:var(--warn)}
+.bar{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13.5px}
+.bar b{width:150px;flex:none}.bar .t{flex:1;height:14px;background:var(--chip);border-radius:99px;overflow:hidden}
+.bar .t i{display:block;height:100%;border-radius:99px;background:var(--acc)}.bar .t i.g{background:var(--ok)}
+.bar em{width:78px;flex:none;font-style:normal;color:var(--mut);text-align:right}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.flow i{font-style:normal;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}.flow u{text-decoration:none;color:var(--mut)}
+.note{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:10px 0;font-size:14px}
+</style></head><body>
+<button id="t">Dark mode</button>
+<main>
+<h1>Staying fast online</h1>
+<p class="sub">Hero Isle · what makes multiplayer feel instant, what is done, and what comes next. <a href="roadmap.html">Roadmap</a> · <a href="play.html#world">Play</a></p>
+
+<h2>How a spell cast travels</h2>
+<div class="flow"><i>You press Q</i><u>→</u><i>Your screen plays it <b>now</b></i><u>→</u><i>Message goes out at once</i><u>→</u><i>Host runs the real damage</i><u>→</u><i>Everyone sees the result</i></div>
+<p class="note">Players never wait for the round trip to <b>see</b> their own spell. The host only confirms the damage.</p>
+
+<h2>Done</h2>
+<div class="grid">
+<div class="card"><h3>Instant casts <span class="tag done">DONE</span></h3><ul><li>Spell visuals start on your screen the same frame you press</li><li>Cast messages skip the normal send timer and leave right away</li></ul></div>
+<div class="card"><h3>Smaller updates <span class="tag done">DONE</span></h3><ul><li>Only enemies that changed are sent, not all of them</li><li>Hero and base updates are sent in small slices</li></ul></div>
+<div class="card"><h3>Host leaves? Game goes on <span class="tag done">DONE</span></h3><ul><li>The oldest player in the room becomes host</li><li>The old host's hero turns into a normal bot you can order around</li><li>Everyone keeps their hero, base and progress</li></ul></div>
+<div class="card"><h3>Bots can die <span class="tag done">DONE</span></h3><ul><li>Bots avoid fights unless told to defend</li><li>They can be hurt and replaced</li></ul></div>
+<div class="card"><h3>Cheaper to draw <span class="tag done">DONE</span></h3><ul><li>Fog clouds are now grouped by area, so off-screen ones cost nothing</li><li>Draw jobs per frame dropped from about 1,240 to about 390</li><li>Triangles per frame dropped from about 2.6M to about 1.6M</li></ul></div>
+<div class="card"><h3>Everything looks the same <span class="tag done">DONE</span></h3><ul><li>No effect was removed: spells, sparks, gems and explosions all stay</li></ul></div>
+</div>
+
+<h2>Frame cost (measured here, weak laptop chip)</h2>
+<div class="bar"><b>Draw jobs before</b><div class="t"><i style="width:100%"></i></div><em>~1,240</em></div>
+<div class="bar"><b>Draw jobs now</b><div class="t"><i class="g" style="width:31%"></i></div><em>~390</em></div>
+<div class="bar"><b>Triangles before</b><div class="t"><i style="width:100%"></i></div><em>~2.6M</em></div>
+<div class="bar"><b>Triangles now</b><div class="t"><i class="g" style="width:63%"></i></div><em>~1.6M</em></div>
+<p class="sub">A test tab in the background runs slower than a real game window. Numbers on your real graphics card will be much better.</p>
+
+<h2>Next (not done yet)</h2>
+<div class="grid">
+<div class="card"><h3>Pack messages smaller <span class="tag next">NEXT</span></h3><ul><li>Switch from text to compact binary</li><li>Roughly half the data per update</li></ul></div>
+<div class="card"><h3>Only send what is near you <span class="tag next">NEXT</span></h3><ul><li>Each player only gets enemies around their own hero</li><li>Big win with 8 players on a big map</li></ul></div>
+<div class="card"><h3>Direct player-to-player link <span class="tag next">NEXT</span></h3><ul><li>Skip the middle server for lower delay</li><li>Needs a fallback for strict networks</li></ul></div>
+<div class="card"><h3>Cheaper far scenery <span class="tag next">NEXT</span></h3><ul><li>Simpler models for distant trees and mountains</li><li>Keeps the close-up look untouched</li></ul></div>
+</div>
+
+<p class="note"><b>Your call:</b> if you want, I can build "only send what is near you" next. It makes the biggest difference for 6 to 8 players.</p>
+</main>
+<script>
+const b=document.getElementById('t'),k='oz-theme';function s(d){document.body.classList.toggle('dark',d);b.textContent=d?'Light mode':'Dark mode';localStorage.setItem(k,d?'d':'l')}
+s(localStorage.getItem(k)==='d');b.onclick=()=>s(!document.body.classList.contains('dark'));
+</script></body></html>

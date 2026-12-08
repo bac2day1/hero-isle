@@ -1,0 +1,24 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Mountain palette test</title>
+<style>html,body{margin:0;height:100%;background:#9bc6e8}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setSize(innerWidth, innerHeight); document.body.append(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9bc6e8);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x6a7a60, 1.7)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-6, 12, 8); scene.add(sun);
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 300);
+const files = ['hexagons_medieval.png', 'hexagons_medieval_Summer.png', 'hexagons_medieval_Fall.png', 'hexagons_medieval_Winter.png'];
+const texs = files.map((f) => { const t = new THREE.TextureLoader().load('assets/' + f); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; return t; });
+const loader = new GLTFLoader();
+const rows = ['mountain_A', 'mountain_A_grass', 'mountain_A_grass_trees'];
+for (let r = 0; r < rows.length; r++) for (let s = 0; s < 4; s++) {
+  const gl = await loader.loadAsync('assets/' + rows[r] + '.gltf'), o = gl.scene;
+  o.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.map = texs[s]; } });
+  o.position.set(s * 3.2, 0, r * 3.2); scene.add(o);
+}
+cam.position.set(4.8, 11, 14); cam.lookAt(4.8, 0.5, 3.2); renderer.render(scene, cam);
+document.title = 'ready'; document.documentElement.dataset.ready = '1';
+</script>

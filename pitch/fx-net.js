@@ -1,0 +1,222 @@
+// Online play: connect to the room server, lobby (room code, hero picks), and the message router.
+// The host's browser runs the whole fight; guests send their moves and replay what the host reports (see api.net in fx-combat.js).
+import { bus } from './fx-bus.js';
+import { sfx } from './fx-core.js';
+
+export const initNet = (cx) => {
+  const { ui, css, toast } = cx;
+  const C = () => cx.combat(), N = () => C().net;
+  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0 };
+  const saved = () => { try { return localStorage.getItem('oz-name') || ''; } catch { return ''; } };
+  S.name = saved() || 'Hero' + Math.floor(100 + Math.random() * 900);
+
+  css.textContent += `
+  .nt{position:absolute;inset:0;z-index:30;display:none;place-items:center;background:rgba(8,12,22,.72);backdrop-filter:blur(4px);pointer-events:auto;font-family:system-ui,sans-serif;color:#eaf2ff}
+  .nt.on{display:grid}
+  .nt-card{width:min(980px,96vw);max-height:94vh;overflow:auto;background:rgba(16,24,40,.97);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  .nt h2{margin:0 0 4px;font:900 24px system-ui}.nt h3{margin:14px 0 6px;font:800 13px system-ui;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
+  .nt p{margin:4px 0;opacity:.8;font-size:14px}
+  .nt input{background:#0c1424;border:1px solid rgba(255,255,255,.25);border-radius:9px;color:#fff;padding:8px 12px;font:700 16px system-ui;width:180px}
+  .nt input.code{width:96px;text-transform:uppercase;letter-spacing:.2em;text-align:center}
+  .nt-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+  .nt-btn{border:0;border-radius:10px;background:#ffd34d;color:#241a00;font:800 15px system-ui;padding:9px 18px;cursor:pointer}
+  .nt-btn.alt{background:rgba(255,255,255,.12);color:#eaf2ff}.nt-btn[disabled]{opacity:.45;cursor:default}
+  .nt-code{font:900 44px ui-monospace,monospace;letter-spacing:.18em;color:#7dffa0;margin:0 10px 0 0}
+  .nt-err{color:#ff8a7a;font-weight:700;min-height:20px}
+  .nt-pl{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .nt-p{display:flex;gap:8px;align-items:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:6px 10px;min-height:52px;--c:#9fd8ff}
+  .nt-p img{width:42px;height:42px;border-radius:9px;object-fit:cover;background:#0c1424;border:2px solid var(--c)}
+  .nt-p b{display:block;font-size:14px}.nt-p span{font-size:11px;opacity:.7}.nt-p.empty{opacity:.35;border-style:dashed}.nt-p.me{border-color:var(--c)}
+  .nt-hero{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:7px}
+  .nt-h{background:rgba(255,255,255,.06);border:2px solid transparent;border-radius:11px;padding:4px;text-align:center;cursor:pointer;font:700 11px system-ui;--c:#fff}
+  .nt-h img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;background:#0c1424;display:block}
+  .nt-h.on{border-color:var(--c);box-shadow:0 0 14px -2px var(--c)}.nt-h small{display:block;opacity:.65;font-weight:600}
+  .nt-hud{position:absolute;left:10px;bottom:10px;z-index:4;font:700 12px system-ui;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:5px 10px;display:none;pointer-events:none;line-height:1.5}
+  .nt-hud.on{display:block}.nt-hud i{font-style:normal;color:#7dffa0}.nt-hud u{text-decoration:none;opacity:.7}
+  .nt-chat{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);z-index:31;display:none;pointer-events:auto}
+  .nt-chat input{width:360px}
+  @media(max-width:760px){.nt-pl{grid-template-columns:repeat(2,1fr)}.nt-code{font-size:32px}}`;
+  const el = document.createElement('div'); el.className = 'nt'; ui.appendChild(el);
+  const hud = document.createElement('div'); hud.className = 'nt-hud'; ui.appendChild(hud);
+  const chat = document.createElement('div'); chat.className = 'nt-chat'; chat.innerHTML = '<input maxlength="80" placeholder="Say something to your team… (Enter)">'; ui.appendChild(chat);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const roster = () => N().roster, heroOf = (f) => roster().find((r) => r.file === f), colorOf = (f) => heroOf(f)?.color || '#9fd8ff';
+  const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); };
+  const toPlayers = (o) => send({ ...o, to: 'all' });
+  const nameOf = (id) => S.players.find((p) => p.id === id)?.name || 'Player';
+
+  // ------------------------------------------------------------ connection
+  const connect = (create, room) => {
+    if (S.ws) return; S.msg = ''; S.busy = true; render();
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?name=${encodeURIComponent(S.name)}&${create ? 'create=1' : 'room=' + encodeURIComponent(room)}`;
+    let ws; try { ws = new WebSocket(url); } catch { S.msg = 'Could not open a connection.'; S.busy = false; render(); return; }
+    S.ws = ws; let opened = false;
+    ws.onopen = () => { opened = true; };
+    ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } onMsg(m); };
+    ws.onclose = () => { const was = S.ws === ws; if (was) { S.ws = null; if (!opened && !S.msg) S.msg = 'Could not reach the game server. Is it running?'; else if (!S.msg && S.phase !== 'off') S.msg = 'Connection lost.'; teardown(); } };
+    ws.onerror = () => { if (!S.msg) S.msg = 'Could not reach the game server.'; };
+  };
+  const teardown = () => {
+    const was = S.phase; S.phase = 'off'; S.id = 0; S.host = false; S.room = ''; S.players = []; S.picks = {}; S.busy = false; S.running = false; S.ready.clear();
+    bus.online = false; bus.host = false; bus.reset(); bus.out = null; N().end(); N().setSender(null); hud.classList.remove('on');
+    if (was === 'run' || was === 'loading') { try { C().endRun(); } catch { /* run already over */ } }
+    if (el.classList.contains('on') || was === 'run') { el.classList.add('on'); }
+    render();
+  };
+  const leave = () => { const w = S.ws; S.ws = null; w?.close(); S.msg = ''; teardown(); close(); window.__combat.showPicker(); };
+
+  const defaultPick = () => { const own = C().run.look; return own.Knight || roster()[0].file; };
+  const bcastLobby = () => { if (S.host) toPlayers({ t: 'lob', picks: S.picks, len: S.len, running: S.running }); };
+
+  const onMsg = (m) => {
+    switch (m.t) {
+      case 'hello':
+        S.id = m.id; S.hostId = m.host; S.host = m.host === m.id; S.room = m.room; S.players = m.players; S.phase = 'lobby'; S.busy = false; S.msg = '';
+        bus.online = true; bus.host = S.host; bus.my = S.id; bus.out = send; bus.reset(); N().setSender(send);
+        if (S.host) { S.picks = { [S.id]: S.pick || defaultPick() }; S.len = C().run.len; } else send({ t: 'pick', f: S.pick || defaultPick(), to: 'host' });
+        S.pick = S.pick || defaultPick(); startPing(); render(); break;
+      case 'join': S.players = m.players; if (S.host) { S.picks[m.id] ??= defaultPick(); bcastLobby(); } toast(`<b>${esc(m.name)}</b> joined`, '#7dffa0'); sfx.chime?.(); render(); break;
+      case 'leave': {
+        const who = nameOf(m.id); S.players = m.players; delete S.picks[m.id]; if (m.host) S.hostId = m.host;
+        if (m.wasHost) {
+          // the host dropped: the oldest player still here (lowest id) takes over, and the old host's hero turns into an AI helper
+          if (m.host === S.id && !S.host) {
+            S.host = true; bus.host = true; const ph = S.phase;
+            if (ph === 'run') N().promote(S.players.map((p) => p.id)); else if (ph === 'loading') backToLobby();
+            S.picks[S.id] ??= S.pick || defaultPick(); bcastLobby();
+            toast(`<b>${esc(who)}</b> (host) left · <b>you</b> are the host now`, '#ffd34d');
+          } else toast(`<b>${esc(who)}</b> (host) left · <b>${esc(nameOf(m.host))}</b> is hosting now`, '#ffd34d');
+        } else {
+          if (S.host) { N().dropRemote(m.id); bcastLobby(); } toast(`<b>${esc(who)}</b> left`, '#ff8a7a');
+        }
+        sfx.thud?.(); render(); break;
+      }
+      case 'closed': case 'error': S.msg = m.msg; { const w = S.ws; S.ws = null; w?.close(); } teardown(); break;
+      case 'pong': S.ping = Math.round(performance.now() - m.ts); break;
+      case 'pick': if (S.host) { S.picks[m.from] = m.f; bcastLobby(); render(); } break;
+      case 'lob': S.picks = m.picks; S.len = m.len; S.running = m.running; render(); break;
+      case 'prep': guestPrep(m); break;
+      case 'ready': S.ready.add(m.from); break;
+      case 'go': guestGo(m); break;
+      case 'late': guestLate(m); break;
+      case 'want': hostWant(m); break;
+      case 's': if (!S.host) N().apply(m); break;
+      case 'pos': if (S.host) N().input(m.from, m); break;
+      case 'cast': if (S.host) N().cast(m.from, m.i); break;
+      case 'tg': if (S.host) N().target(m.from, m.id); break;
+      case 'rs': if (S.host) N().respawnMe(m.from); break;
+      case 'w': if (m.k.startsWith('ask:') ? S.host : !S.host) { if (m.kp && !S.host) bus.record(m.k, m.d, m.key); bus.fire(m.k, m.d, m.from); } break;
+      case 'chat': toast(`<b style="color:${colorOf(S.picks[m.from])}">${esc(nameOf(m.from))}</b>: ${esc(m.txt)}`, '#9fd8ff'); sfx.ping?.(1.3); break;
+      case 'back': if (!S.host) backToLobby(); break;
+    }
+  };
+  let pingT = 0;
+  const startPing = () => { clearInterval(pingT); pingT = setInterval(() => { send({ t: 'ping', ts: performance.now() }); hudUpdate(); }, 1500); };
+
+  // ------------------------------------------------------------ starting a run
+  const clsOf = (f) => heroOf(f).cls;
+  const hostStart = async () => {
+    if (!S.host || S.phase !== 'lobby') return;
+    S.phase = 'loading'; S.ready.clear(); S.seed = Math.floor(1000 + Math.random() * 9000); render();
+    const guests = S.players.filter((p) => p.id !== S.id), R = C().run; R.len = S.len; R.team = 4;
+    toPlayers({ t: 'prep', seed: S.seed, len: S.len });
+    await N().loadSeed(S.seed);
+    const t0 = performance.now(); while (guests.some((p) => !S.ready.has(p.id)) && performance.now() - t0 < 25000) await new Promise((r) => setTimeout(r, 100));
+    const here = S.players.filter((p) => p.id === S.id || S.ready.has(p.id));
+    const remotes = here.filter((p) => p.id !== S.id).map((p) => ({ nid: p.id, file: S.picks[p.id] || defaultPick(), name: p.name }));
+    bus.reset(); N().begin({ host: true, my: S.id, name: S.name });
+    const f = S.picks[S.id]; R.look[clsOf(f)] = f; S.running = true; closeLobby();
+    await C().startRun(clsOf(f), { remotes });
+    const spots = {}; for (const r of remotes) spots[r.nid] = N().pos(r.nid);
+    toPlayers({ t: 'go', spots, picks: S.picks }); S.phase = 'run'; bcastLobby(); hudUpdate();
+  };
+  const guestPrep = async (m) => {
+    S.phase = 'loading'; S.len = m.len; C().run.len = m.len; S.running = true; render(); await N().loadSeed(m.seed); send({ t: 'ready', to: 'host' });
+  };
+  const guestGo = async (m) => {
+    S.picks = m.picks; const f = S.picks[S.id] || S.pick, R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: S.name }); closeLobby();
+    await C().startRun(clsOf(f), { ghost: true, spot: m.spots[S.id] || [0, 0] }); S.phase = 'run'; hudUpdate();
+  };
+  // someone arriving while a run is going: the host adds their hero and sends the world so far
+  const hostWant = async (m) => {
+    if (!S.host || S.phase !== 'run' || !C().run.on) return; S.picks[m.from] = m.f; const f = m.f;
+    const P = await N().addRemote({ nid: m.from, file: f, name: nameOf(m.from) }); if (!P) return;
+    send({ t: 'late', to: m.from, seed: S.seed, len: S.len, spot: N().pos(m.from), picks: S.picks, log: bus.log, time: C().run.t }); bcastLobby();
+  };
+  const guestLate = async (m) => {
+    S.phase = 'loading'; S.picks = m.picks; S.len = m.len; C().run.len = m.len; render(); await N().loadSeed(m.seed);
+    const f = S.picks[S.id], R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: S.name }); closeLobby();
+    await C().startRun(clsOf(f), { ghost: true, spot: m.spot || [0, 0] }); bus.replay = true; for (const [t, d, k] of m.log || []) { bus.record(t, d, k); bus.fire(t, d); } bus.replay = false; S.phase = 'run'; hudUpdate();
+  };
+  const backToLobby = () => { N().end(); N().begin({ host: S.host, my: S.id, name: S.name }); try { C().endRun(); } catch { /* ok */ } S.phase = 'lobby'; S.running = false; bus.reset(); hud.classList.remove('on'); open(); };
+
+  // end-of-run card: only the host decides what happens next
+  N().onEnd((card) => {
+    if (S.phase !== 'run') return;
+    const go = card.querySelector('#cb-go'), nw = card.querySelector('#cb-new');
+    if (!S.host) { go?.remove(); nw.textContent = 'Waiting for the host…'; nw.disabled = true; nw.style.opacity = 0.5; return; }
+    nw.textContent = 'Back to lobby'; nw.onclick = () => { card.style.display = 'none'; toPlayers({ t: 'back' }); backToLobby(); bcastLobby(); };
+  });
+
+  // ------------------------------------------------------------ lobby screen
+  const portrait = (f) => N().portrait(f);
+  const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}"><b>${r.label}</b><small>${r.cls}</small></div>`).join('');
+  const render = () => {
+    if (!el.classList.contains('on')) return;
+    if (S.phase === 'off') {
+      const link = new URLSearchParams(location.search).get('join') || '';
+      el.innerHTML = `<div class="nt-card"><h2>🌐 Play online</h2><p>Up to 8 players. Empty slots are filled by friendly AI heroes (up to a team of 4). The host's computer runs the battle.</p>
+        <h3>Your name</h3><div class="nt-row"><input id="nt-name" maxlength="14" value="${esc(S.name)}"></div>
+        <h3>Start a room</h3><div class="nt-row"><button class="nt-btn" id="nt-new" ${S.busy ? 'disabled' : ''}>Create a room</button><span style="opacity:.7">You get a 4-letter code to share.</span></div>
+        <h3>Join a friend</h3><div class="nt-row"><input class="code" id="nt-code" maxlength="4" placeholder="CODE" value="${esc(link)}"><button class="nt-btn" id="nt-join" ${S.busy ? 'disabled' : ''}>Join</button></div>
+        <div class="nt-err">${esc(S.msg)}${S.busy ? 'Connecting…' : ''}</div><div class="nt-row"><button class="nt-btn alt" id="nt-back">← Back to solo</button></div></div>`;
+      const nm = el.querySelector('#nt-name'); nm.oninput = () => { S.name = nm.value.trim() || S.name; try { localStorage.setItem('oz-name', S.name); } catch { /* private mode */ } };
+      el.querySelector('#nt-new').onclick = () => connect(true);
+      el.querySelector('#nt-join').onclick = () => { const c = el.querySelector('#nt-code').value.trim(); if (c.length === 4) connect(false, c); else { S.msg = 'Enter the 4-letter room code.'; render(); } };
+      el.querySelector('#nt-back').onclick = () => { closeLobby(); };
+      return;
+    }
+    const link = `${location.origin}${location.pathname}?join=${S.room}`, slots = Array.from({ length: 8 }, (_, i) => S.players[i]);
+    const status = S.phase === 'loading' ? 'Building the island…' : S.running ? 'A run is in progress.' : '';
+    el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${S.room}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy invite link</button></div><div style="margin-left:auto;text-align:right;opacity:.75">${S.host ? 'You are the host' : 'Host: ' + esc(nameOf(S.hostId))}<br>ping ${S.ping || '…'} ms</div></div>
+      <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>open slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div><b>${esc(p.name)}</b><span>${p.id === S.hostId ? 'HOST · ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
+      <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
+      <div class="nt-row" style="margin-top:14px">${S.host ? `<span style="opacity:.75">Run length</span>${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}` : `<span style="opacity:.75">Run length: ${S.len >= 600 ? 'Full · 20 min' : 'Quick · 3 min'}</span>`}
+        <span style="margin-left:auto"></span>${S.host ? `<button class="nt-btn" id="nt-start" ${S.phase !== 'lobby' ? 'disabled' : ''}>Start the run</button>` : S.running ? `<button class="nt-btn" id="nt-late" ${S.phase !== 'lobby' ? 'disabled' : ''}>Join the fight</button>` : '<span style="opacity:.75">Waiting for the host to start…</span>'}<button class="nt-btn alt" id="nt-leave">Leave</button></div>
+      <div class="nt-err" style="color:#ffd34d">${status}</div></div>`;
+    el.querySelectorAll('.nt-h').forEach((t) => (t.onclick = () => { S.pick = t.dataset.f; if (S.host) { S.picks[S.id] = S.pick; bcastLobby(); } else send({ t: 'pick', f: S.pick, to: 'host' }); render(); }));
+    el.querySelectorAll('[data-len]').forEach((b) => (b.onclick = () => { S.len = +b.dataset.len; C().run.len = S.len; bcastLobby(); render(); }));
+    el.querySelector('#nt-start')?.addEventListener('click', hostStart);
+    el.querySelector('#nt-late')?.addEventListener('click', () => { send({ t: 'want', f: S.pick, to: 'host' }); S.phase = 'loading'; render(); });
+    el.querySelector('#nt-leave').onclick = leave;
+    el.querySelector('#nt-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied', '#7dffa0'); } catch { prompt('Copy this link', link); } };
+  };
+  const open = (code) => {
+    el.classList.add('on'); N().portrait(roster()[0].file); render();
+    if (code && S.phase === 'off' && !S.ws) connect(false, code);
+  };
+  const closeLobby = () => { el.classList.remove('on'); };
+  const close = () => { closeLobby(); };
+  setInterval(() => { if (el.classList.contains('on') && S.phase !== 'off') { const act = document.activeElement; if (!act || act.tagName !== 'INPUT') render(); } }, 2500);
+
+  // ------------------------------------------------------------ in-run bits: status chip and quick chat
+  const hudUpdate = () => {
+    if (S.phase !== 'run' && S.phase !== 'loading') { hud.classList.remove('on'); return; }
+    hud.classList.add('on'); hud.innerHTML = `<i>●</i> ROOM ${S.room} · ${S.players.length} online · <u>${S.ping || '…'} ms</u><br><u>Enter: chat</u>`;
+  };
+  window.addEventListener('keydown', (e) => {
+    const inp = chat.firstChild;
+    if (e.target && e.target.tagName === 'INPUT' && e.target !== inp) { e.stopPropagation(); return; }
+    if (e.key === 'Enter' && S.phase === 'run' && !chat.style.display.includes('block')) { chat.style.display = 'block'; inp.value = ''; inp.focus(); e.preventDefault(); e.stopPropagation(); }
+    else if (document.activeElement === inp) {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const t = inp.value.trim(); if (t) { toPlayers({ t: 'chat', txt: t }); toast(`<b style="color:${colorOf(S.picks[S.id])}">${esc(S.name)}</b>: ${esc(t)}`, '#9fd8ff'); } chat.style.display = 'none'; inp.blur(); }
+      else if (e.key === 'Escape') { chat.style.display = 'none'; inp.blur(); }
+    }
+  }, true);
+
+  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
+  window.__net = api;
+  return api;
+};

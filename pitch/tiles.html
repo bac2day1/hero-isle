@@ -1,0 +1,143 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Tile sheet: river, mouth and coast tiles</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f6f4ee;--fg:#1d2433;--mute:#667089;--card:#fff;--line:#e2ded2;--acc:#e8553d;--sea:#9bc6e8}
+:root.dark{--bg:#0f1626;--fg:#eef3ff;--mute:#8d9ab6;--card:#18223a;--line:#27324d;--sea:#16304f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:28px 22px 60px}
+h1{margin:0 0 4px;font-size:30px}h2{margin:34px 0 4px;font-size:21px}p{margin:4px 0 12px;color:var(--mute)}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+button{font:600 13px system-ui;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;padding:7px 13px;cursor:pointer}
+.how{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:12px;padding:14px 18px;margin:16px 0}
+.how ol{margin:6px 0 0;padding-left:20px}.how li{margin:3px 0}
+code{background:rgba(128,128,128,.18);padding:1px 6px;border-radius:5px;font-size:13px}
+.grid{position:relative;background:var(--sea);border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.lbl{position:absolute;transform:translate(-50%,0);text-align:center;font:600 11.5px system-ui;color:#10203a;background:rgba(255,255,255,.88);padding:2px 7px;border-radius:6px;white-space:nowrap;pointer-events:none}
+.dark .lbl{background:rgba(10,18,34,.8);color:#eef3ff}
+.lbl b{display:block;font-size:12.5px}.lbl small{font-weight:500;opacity:.75}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:14px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px}
+.card canvas{display:block;width:100%;background:var(--sea)}.card div{padding:8px 11px;color:var(--mute)}.card b{color:var(--fg)}
+.yes{color:#2f9e5b;font-weight:700}.no{color:#c0392b;font-weight:700}td.c{text-align:center}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:700}.mine{background:#ffd9d2;color:#a3321f}.stock{background:#d9ecff;color:#1d4f86}
+.dark .mine{background:#5a2a24;color:#ffb7a8}.dark .stock{background:#1b3a5e;color:#a9d1ff}
+</style>
+<main>
+  <div class="top"><div><h1>Tile sheet</h1><p>Every river, river-mouth and coast tile the world uses, with its file name. Seed <b id="seed"></b>.</p></div><button id="theme">Dark mode</button></div>
+
+  <div class="how"><b>How to edit a tile yourself</b>
+    <ol>
+      <li>Find the tile below and note its file name (all live in <code>pitch/assets/</code>).</li>
+      <li>Copy the <code>.gltf</code> <b>and</b> its <code>.bin</code> into <code>pitch/assets/custom/</code>. Keep the same name.</li>
+      <li>Open the copy in Blender (File, Import, glTF), edit it, then export as <b>glTF Separate</b> with the same name. Keep the same texture (<code>hexagons_medieval.png</code>) so seasons still tint it.</li>
+      <li>Reload the lab (Ctrl+F5). Tiles in <code>custom/</code> are used instead of the stock ones; delete the copy to go back.</li>
+    </ol>
+    <p style="margin:8px 0 0">Tile edge rule: a hex is 2 wide (corner to corner), the water surface sits at the top of the tile, and the river must meet the neighbouring tile's river at the middle of the shared side.</p>
+  </div>
+
+  <h2>River mouths <span class="tag mine">custom-built</span></h2><p>Twelve tiles that open the river into the sea: three river shapes (straight, bend left, bend right), each cut for what sits either side of it: <b>b</b> = beach continues, <b>s</b> = open sea. Each is shown unrotated, with the sea on the right.</p><div class="grid" id="g-mouth"></div>
+  <h2>Where this map uses mouth tiles</h2><p>Position is in hex coordinates (q, r). "Rot" is how many sixths-of-a-turn the map spins the tile.</p><div id="used"></div>
+  <h2>What sits beside each mouth</h2><p>The two hexes either side of the sea hex decide where the beach continues. Each picture is a real mouth from the generator, turned so the sea is at the top. "Left" and "right" are as you see it.</p>
+  <div id="combo-note" class="how" style="border-left-color:#d9a400"></div><div id="combo-matrix"></div><div class="cards" id="combos"></div>
+  <h2>River pieces <span class="tag stock">stock KayKit</span></h2><p>A to L: straight, curvy, bends, forks and the spring (C is the river source).</p><div class="grid" id="g-river"></div>
+  <h2>Bridge crossings <span class="tag stock">stock KayKit</span></h2><div class="grid" id="g-cross"></div>
+  <h2>Coast <span class="tag stock">stock KayKit</span></h2><p>Beach tiles. The map picks by how many sides touch the sea.</p><div class="grid" id="g-coast"></div>
+</main>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { generate, DIRS } from './world-gen.js';
+const q = new URLSearchParams(location.search), seed = +(q.get('seed') || 7); document.getElementById('seed').textContent = seed;
+const root = document.documentElement, themeBtn = document.getElementById('theme');
+themeBtn.onclick = () => { root.classList.toggle('dark'); themeBtn.textContent = root.classList.contains('dark') ? 'Light mode' : 'Dark mode'; };
+const custom = await fetch('/__custom').then((r) => r.json()).catch(() => []);
+const loader = new GLTFLoader(), tex = new THREE.TextureLoader().load('assets/hexagons_medieval.png'); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
+const sections = {
+  mouth: ['A', 'Bp', 'Bm'].flatMap((s) => ['bb', 'bs', 'sb', 'ss'].map((x) => `hex_river_mouth_${s}_${x}`)),
+  river: 'ABCDEFGHIJKL'.split('').map((c) => 'hex_river_' + c),
+  cross: ['hex_river_crossing_A', 'hex_river_crossing_B'],
+  coast: ['hex_coast_A', 'hex_coast_A_waterless', 'hex_coast_B', 'hex_coast_C', 'hex_coast_D', 'hex_coast_E'],
+};
+const COLS = 4, CELL_W = 235, CELL_H = 190;
+for (const [key, files] of Object.entries(sections)) {
+  const host = document.getElementById('g-' + key), cols = Math.min(COLS, files.length), rows = Math.ceil(files.length / cols), W = cols * CELL_W, H = rows * CELL_H;
+  host.style.width = W + 'px'; host.style.maxWidth = '100%'; host.style.height = H + 'px'; host.style.margin = '0 auto 0 0';
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(devicePixelRatio); r.setSize(W, H); host.append(r.domElement);
+  const scene = new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xffffff, 0x6a7a60, 1.7)); const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-6, 12, 8); scene.add(sun);
+  const ppu = CELL_W / 3.4, cam = new THREE.OrthographicCamera(-W / 2 / ppu, W / 2 / ppu, H / 2 / ppu, -H / 2 / ppu, 0.1, 100), sx = 3.4, sz = CELL_H / ppu / 0.82, cx = (cols - 1) * sx / 2, cz = (rows - 1) * sz / 2;
+  const labels = [];
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i], isC = custom.includes(f + '.gltf'), gl = await loader.loadAsync((isC ? 'assets/custom/' : 'assets/') + f + '.gltf'), o = gl.scene;
+    o.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.map = tex; } });
+    o.position.set((i % cols) * sx, 0, Math.floor(i / cols) * sz); scene.add(o); labels.push({ f, isC, p: o.position.clone().add(new THREE.Vector3(0, 0, 1.15)) });
+  }
+  cam.position.set(cx, 20, cz + 14); cam.lookAt(cx, 0, cz); cam.updateMatrixWorld(); r.render(scene, cam);
+  for (const l of labels) {
+    const v = l.p.clone().project(cam), d = document.createElement('div'); d.className = 'lbl'; d.style.left = ((v.x + 1) / 2 * W) + 'px'; d.style.top = ((1 - v.y) / 2 * H) + 'px';
+    d.innerHTML = `<b>${l.f}</b><small>${l.isC ? 'using your custom copy' : key === 'mouth' ? 'custom-built' : 'stock'}</small>`; host.append(d);
+  }
+}
+const Wd = generate(seed, { R: 20 }), mouths = Wd.tiles.filter((t) => t.river && t.tile.f.includes('mouth'));
+document.getElementById('used').innerHTML = `<table><tr><th>#</th><th>Tile file</th><th>Rot</th><th>Position (q, r)</th><th>Flows toward sea side</th></tr>${mouths.map((t, i) => `<tr><td>${i + 1}</td><td><code>assets/${t.tile.f}.gltf</code></td><td>${t.tile.rot}</td><td>${t.q}, ${t.r}</td><td>side ${t.river.out}</td></tr>`).join('')}</table>
+<p>Open <a href="rivertest.html?seed=${seed}&pick=0&view=high&r=3" style="color:inherit">rivertest.html</a> to see each mouth in place (add <code>&amp;pick=1</code>, <code>2</code>, ... for the others, <code>&amp;view=top</code> for a top-down view).</p>`;
+
+// ---- neighbour combinations: scan many maps, keep every distinct (mouth, left, right) arrangement
+const SEEDS = 30, SHAPES = ['A', 'Bp', 'Bm'], MOUTHS = SHAPES.flatMap((s) => ['bb', 'bs', 'sb', 'ss'].map((x) => `hex_river_mouth_${s}_${x}`));
+const tileCache = new Map();
+const getTile = async (f) => {
+  if (!tileCache.has(f)) {
+    const gl = await loader.loadAsync((custom.includes(f + '.gltf') ? 'assets/custom/' : 'assets/') + f + '.gltf');
+    gl.scene.traverse((c) => { if (c.isMesh) { c.material = c.material.clone(); c.material.map = tex; } }); tileCache.set(f, gl.scene);
+  }
+  return tileCache.get(f).clone(true);
+};
+const vec = (k) => { const d = DIRS[k]; return { x: 2 * d[0] + d[1], z: 1.7320508 * d[1] }; };
+const seen = new Map(), matrix = Object.fromEntries(MOUTHS.map((m) => [m, 0]));
+for (let s = 1; s <= SEEDS; s++) {
+  document.getElementById('combo-note').textContent = `Scanning maps… ${s} of ${SEEDS}`; await new Promise((r) => setTimeout(r));
+  const w = generate(s, { R: 20 }), at = new Map(w.tiles.map((t) => [t.q + ',' + t.r, t]));
+  const nbk = (t, k) => at.get((t.q + DIRS[k][0]) + ',' + (t.r + DIRS[k][1]));
+  for (const t of w.tiles) {
+    if (!t.river || !MOUTHS.includes(t.tile.f)) continue;
+    const o = t.river.out, v = vec(o), theta = Math.atan2(v.z, v.x) + Math.PI / 2;
+    const info = (k) => {
+      const n = nbk(t, k), vk = vec(k), left = vk.x * Math.cos(theta) + vk.z * Math.sin(theta) < 0;
+      let st = 'land', label = 'grass';
+      if (!n || (n.type === 'water' && !n.river)) { st = 'sea'; label = 'open sea'; }
+      else if (n.river) { st = 'river'; label = 'another river hex'; }
+      else if (n.tile.f.startsWith('hex_coast')) label = 'beach (' + n.tile.f.replace('hex_', '') + ')';
+      else label = n.type === 'forest' ? 'forest' : n.tile.f.replace('hex_', '');
+      return { left, st, label };
+    };
+    const a = info((o + 1) % 6), b = info((o + 5) % 6), L = a.left ? a : b, R = a.left ? b : a;
+    const cls = L.st + '/' + R.st; matrix[t.tile.f]++;
+    const key = t.tile.f + '|' + L.label + '|' + R.label;
+    if (!seen.has(key)) seen.set(key, { t, w, theta, L, R, n: 0, seed: s });
+    seen.get(key).n++;
+  }
+}
+const yn = (n) => n ? `<span class="yes">✓ ${n}</span>` : '<span class="no">none seen</span>';
+document.getElementById('combo-matrix').innerHTML = `<table><tr><th>Shape</th><th>Beach both sides (<code>_bb</code>)</th><th>Sea on one side (<code>_sb</code>)</th><th>Sea on the other (<code>_bs</code>)</th><th>Sea both sides (<code>_ss</code>)</th></tr>${SHAPES.map((s) => `<tr><td><code>hex_river_mouth_${s}_..</code></td>${['bb', 'sb', 'bs', 'ss'].map((x) => `<td class="c">${yn(matrix['hex_river_mouth_' + s + '_' + x])}</td>`).join('')}</tr>`).join('')}</table><p>Counts are mouths found across ${SEEDS} maps. All 12 tiles exist, so every arrangement has a tile; the map picks the one that fits what is actually beside the mouth.</p>`;
+document.getElementById('combo-note').innerHTML = `<b>How to read this:</b> each picture is a real mouth with its real neighbours. Where the neighbour is <b>beach</b> the mouth's bank turns into sand and meets that beach; where it is <b>open sea</b> the water opens all the way across that side.`;
+
+const CW = 300, CH = 250, cr = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); cr.setSize(CW, CH);
+const cs = new THREE.Scene(); cs.add(new THREE.HemisphereLight(0xffffff, 0x6a7a60, 1.7)); const csun = new THREE.DirectionalLight(0xffffff, 2.2); csun.position.set(-6, 12, 8); cs.add(csun);
+const cppu = CW / 6.6, ccam = new THREE.OrthographicCamera(-CW / 2 / cppu, CW / 2 / cppu, CH / 2 / cppu, -CH / 2 / cppu, 0.1, 100);
+ccam.position.set(0, 20, 14); ccam.lookAt(0, 0, 0); ccam.updateMatrixWorld();
+const cards = document.getElementById('combos');
+for (const [key, c] of [...seen].sort((a, b) => a[0].localeCompare(b[0]))) {
+  const g = new THREE.Group(), at = new Map(c.w.tiles.map((t) => [t.q + ',' + t.r, t]));
+  const ring = [c.t, ...DIRS.map((d) => at.get((c.t.q + d[0]) + ',' + (c.t.r + d[1]))).filter(Boolean)];
+  for (const n of ring) { const o = await getTile(n.tile.f); o.position.set(n.x - c.t.x, n.y - c.t.y, n.z - c.t.z); o.rotation.y = n.tile.rot * Math.PI / 3; g.add(o); }
+  g.rotation.y = c.theta; cs.add(g); cr.render(cs, ccam);
+  const cv = document.createElement('canvas'); cv.width = CW * devicePixelRatio; cv.height = CH * devicePixelRatio; cv.getContext('2d').drawImage(cr.domElement, 0, 0, cv.width, cv.height);
+  cs.remove(g);
+  const d = document.createElement('div'); d.className = 'card'; d.append(cv);
+  const cap = document.createElement('div'); cap.innerHTML = `<b>${c.t.tile.f}</b> · seen ${c.n}×<br>Left: ${c.L.label}<br>Right: ${c.R.label}<br>e.g. seed ${c.seed} at ${c.t.q}, ${c.t.r}`; d.append(cap); cards.append(d);
+}
+</script>

@@ -1,0 +1,467 @@
+// Stage B: walls and towers. A built Command Post unlocks the build palette (B). Placing a piece pays for it and drops a construction site;
+// it only rises while a builder (your hero, later bots) stands close. Finished pieces are structures mobs can attack, and towers fight on their own.
+// Every change to the shared world goes through emit() so the multiplayer layer can replay it on other machines.
+import { THREE, V, rand, inst, onTick, spawn, sparks, debris, puff, ring, popText, sfx, explosion, flash, shake, scorch, star, trail, coldMist, iceSpikes } from './fx-core.js';
+import { RES, hexDist, isWalkable, DIRS } from './world-gen.js';
+import { bus } from './fx-bus.js';
+
+export const TYPES = {
+  wall: { name: 'Wall', icon: '🧱', cost: { wood: 1, stone: 2 }, hp: 500, need: 1.0, rad: 1.0, h: 1.5, tip: 'Blocks the way. Enemies have to chew through it.' },
+  arrow: { name: 'Arrow Tower', icon: '🏹', cost: { wood: 6, stone: 4 }, hp: 380, need: 4, rad: 1.0, h: 3.2, file: 'building_tower_A_blue.gltf', sc: 1.15, range: 10, dmg: 14, rate: 1.0, tip: 'Steady, fast shots at one enemy at a time.' },
+  frost: { name: 'Frost Tower', icon: '❄️', cost: { stone: 8, copper: 2 }, hp: 380, need: 4.5, rad: 1.0, h: 3.4, file: 'building_tower_B_blue.gltf', sc: 1.1, range: 7.5, dmg: 3, rate: 0.7, tip: 'Chills everyone near it to half speed.' },
+  cannon: { name: 'Cannon', icon: '💣', cost: { stone: 8, iron: 3 }, hp: 420, need: 5, rad: 1.0, h: 3.0, file: 'building_tower_cannon_blue.gltf', sc: 1.15, range: 11, dmg: 38, rate: 0.42, tip: 'Slow, heavy shells that hit a whole crowd.' },
+};
+const ORDER = ['wall', 'arrow', 'frost', 'cannon'];
+const POST_UP = [null, { cost: { wood: 20, stone: 20, copper: 5, iron: 5 }, hp: 800, r: 3 }, { cost: { stone: 40, iron: 10, gold: 4 }, hp: 1200, r: 3 }];
+const BUILD_R = 8, LVL_HP = [1, 1.6, 2.4], LVL_DMG = [1, 1.5, 2.2];
+
+export const initBuild = (cx) => {
+  const { things, toast, addChip, tileAt, groundHit, dom, getLeader, getW, setItem, evict, patchObj, gY, iconSvg, css, ui, combat, econ, active, keysDown } = cx;
+  const C = () => combat(), EC = () => econ();
+  const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
+  const B = { open: false, sel: 'wall', list: [], next: 1, tile: null, why: '', msgT: 0 };
+  const byTile = new Map(), rubble = new Map(), workers = [], listeners = [];
+  const emit = (type, d) => { for (const f of listeners) f(type, d); bus.tell('b', { type, d }, type !== 'repair', type === 'upgrade' || type === 'postlvl' ? `${type}:${d.id ?? ''}` : null); };
+  const guest = () => bus.online && !bus.host;
+  const byId = (id) => B.list.find((S) => S.id === id);
+  const tileQR = (d) => getW().map.get(d.q + ',' + d.r);
+  const hitMob = (m, d, o) => { if (!guest()) C()?.towerHit(m, d, o); };
+
+  css.textContent += `
+  .bd-pal{right:10px;bottom:40px;width:214px;background:rgba(12,18,30,.9);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:3}
+  .bd-pal h4{margin:0 2px 2px;font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#9fd8ff;display:flex;justify-content:space-between}.bd-pal h4 span{opacity:.6;font-weight:600}
+  .bd-card{display:grid;grid-template-columns:30px 1fr;gap:1px 8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.06);border:2px solid transparent;cursor:pointer;font:600 12px system-ui,sans-serif}
+  .bd-card.sel{border-color:#ffd34d;background:rgba(255,211,77,.12)}.bd-card.no{opacity:.55}.bd-card:hover{background:rgba(255,255,255,.12)}
+  .bd-card .ic{grid-row:1/3;font-size:22px;text-align:center;position:relative}.bd-card .ic u{position:absolute;left:-4px;top:-8px;font:800 9px system-ui,sans-serif;text-decoration:none;background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px}
+  .bd-card b{font-size:13px}.bd-cost{display:flex;gap:7px;flex-wrap:wrap;font:700 11px system-ui,sans-serif}.bd-cost .lack{color:#ff8a7a}
+  .bd-msg{font:600 11px/1.35 system-ui,sans-serif;color:#cfd8ea;padding:3px 4px 1px;min-height:30px}.bd-msg.bad{color:#ff9a8a}
+  .bd-tab{right:10px;bottom:40px;background:rgba(12,18,30,.88);border:1px solid #ffd34d;border-radius:10px;padding:8px 12px;font:800 13px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:3;color:#ffd34d}
+  .bd-bar{transform:translate(-50%,-100%);width:44px;background:rgba(8,12,20,.8);border:1px solid #ff6a5a;border-radius:5px;padding:2px;font:700 10px system-ui,sans-serif;text-align:center;white-space:nowrap}
+  .bd-bar span{display:none}.bd-bar.site span{display:block;margin-bottom:2px}
+  .bd-bar i{display:block;height:4px;border-radius:3px;background:#7dffa0;width:var(--p,100%)}.bd-bar.low i{background:#ff5a4a}.bd-bar.site{border-color:#ffd34d;width:96px;padding:2px 4px 3px}.bd-bar.site i{background:#ffd34d}
+  .bd-ctx{transform:translate(-50%,-100%);display:flex;align-items:center;gap:7px;background:rgba(12,18,30,.88);border:1px solid #9fd8ff;border-radius:999px;padding:2px 9px;font:700 10px system-ui,sans-serif;white-space:nowrap}
+  .bd-ctx em{font-style:normal;opacity:.7;font-weight:600}.bd-ctx .a{display:inline-flex;align-items:center;gap:2px}.bd-ctx .a i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:2px}
+  .bd-ctx kbd{background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px;font:800 9px system-ui,sans-serif;margin-right:2px}.bd-ctx .no{opacity:.45}`;
+  const pal = document.createElement('div'); pal.className = 'wx bd-pal'; ui.appendChild(pal);
+  const tab = document.createElement('div'); tab.className = 'wx bd-tab'; tab.textContent = '🔨 Build · B'; ui.appendChild(tab);
+  tab.onclick = (e) => { e.stopPropagation(); setOpen(true); };
+
+  // ---------------------------------------------------------------- shared helpers
+  const post = () => EC()?.post;
+  const unlocked = () => !!post()?.built && !post().dead;
+  const lvlPost = { v: 1 };
+  const buildR = () => BUILD_R + (lvlPost.v - 1) * 3;
+  const nbrs = (t) => DIRS.map(([a, b]) => getW().map.get((t.q + a) + ',' + (t.r + b))).filter(Boolean);
+  const hexW = () => { const p = post(); const n = p && getW().map.get((p.t.q + 1) + ',' + p.t.r); return n ? dist(n.x, n.z, p.t.x, p.t.z) : 1.94; };
+  const costHtml = (c) => Object.keys(c).map((k) => `<span class="${EC().canPay({ [k]: c[k] }) ? '' : 'lack'}">${iconSvg(k, RES[k].color, 12)}${c[k]}</span>`).join('');
+  const costText = (c) => Object.keys(c).map((k) => `${c[k]}<i style="background:${RES[k].color}"></i>`).join(' ');
+  const lack = (c) => Object.keys(c).filter((k) => !EC().canPay({ [k]: c[k] })).map((k) => `${c[k] - EC().stock[k]} more ${RES[k].name.toLowerCase()}`).join(' and ');
+  const cloneMats = (o) => o.traverse((x) => { if (x.material) x.material = Array.isArray(x.material) ? x.material.map((m) => m.clone()) : x.material.clone(); });
+  const prep = async (file, own) => { const o = await inst(file); if (own) cloneMats(o); patchObj(o); return o; };
+  let arrowSrc = null, ballSrc = null, wallSrc = null, pillarSrc = null;
+  const warm = (async () => { arrowSrc = await prep('arrow_bow.gltf'); ballSrc = await prep('projectile_cannonball.gltf'); wallSrc = await prep('wall_straight.gltf'); pillarSrc = await prep('building_tower_base_blue.gltf'); })();
+
+  // ---------------------------------------------------------------- can I build here?
+  const why = (t, type) => {
+    const p = post(); if (!unlocked()) return 'Build your Command Post first';
+    if (!t) return 'Point at the ground';
+    if (t.solid) return 'Something is built here';
+    if (!isWalkable(t) || t.type === 'bridge') return 'Needs dry, flat ground';
+    if (t.ramp || (t.type !== 'grass' && t.type !== 'forest' && t.type !== 'hill')) return 'Needs flat grass, forest or raised ground (not a ramp)';
+    if (t.node || t.portal || t.camp || t.poi || t.scenery || t.boss || t.mini) return 'Something is already here';
+    if (!getW().flood.dist.has(t.q + ',' + t.r)) return 'Your team cannot reach this spot';
+    if (hexDist(p.t.q, p.t.r, t.q, t.r) > buildR()) return `Too far from your Command Post (${buildR()} hexes max)`;
+    if (cx.getEnts().some((e) => e.kind === 'portal' && hexDist(e.t.q, e.t.r, t.q, t.r) < 3)) return 'Too close to a spawn portal';
+    const def = TYPES[type]; if (!EC().canPay(def.cost)) return `Need ${lack(def.cost)}`;
+    return '';
+  };
+
+  // ---------------------------------------------------------------- building a site
+  const mkSite = (t, type, id) => {
+    const def = TYPES[type];
+    if (rubble.has(t)) clearRubble(t);
+    if (t.type === 'forest') { for (const it of t.decor || []) setItem(it, 0.0001); t.type = 'grass'; debris(V(t.x, 0.5, t.z), { n: 10, speed: 4, colors: [0x4f8f3a, 0x6b4a2a], size: 0.12 }); }
+    const S = { id, type, def, t, x: t.x, z: t.z, rad: def.rad, hp: 0, max: def.hp, built: false, dead: false, prog: 0, vp: 0, level: 1, ready: false, cd: rand(0, 0.6), name: def.name, segs: [], hurt: 0, fixCd: 0, work: 0 };
+    S.hit = (d) => hitS(S, d);
+    t.solid = true; byTile.set(t, S); B.list.push(S); evict(t); C()?.refreshFlow?.();
+    sfx.chime?.(); ring(V(t.x, t.y + 0.1, t.z), { r: 1.8, color: 0xffd34d, life: 0.5, mult: 3 });
+    mkVisual(S); return S;
+  };
+  // src: nothing = this player's own click, 'remote' = the host carrying out another player's request
+  const place = (t, type, src) => {
+    const w = why(t, type); if (w) { if (!src) { sfx.thud?.(); setMsg(w, true, true); } return false; }
+    if (guest() && !src) { bus.ask('b:place', { q: t.q, r: t.r, type }); sfx.ping?.(1); return true; }
+    EC().pay(TYPES[type].cost);
+    const S = mkSite(t, type, B.next++);
+    emit('site', { id: S.id, type, q: t.q, r: t.r }); return true;
+  };
+  const clipSet = (o, pl) => o.traverse((x) => { if (x.material) for (const k of [].concat(x.material)) { k.clippingPlanes = pl ? [pl] : null; k.needsUpdate = true; } });
+  // Outward castle wall orientation: perpendicular to the ray from the Command Post so battlements face OUT toward enemies
+  const outwardAngle = (t) => {
+    const p = post(); if (!p) return 0;
+    const dx = t.x - p.t.x, dz = t.z - p.t.z;
+    return -Math.atan2(dz, dx) + Math.PI / 2;
+  };
+  const wallGroup = (S) => {
+    if (!S || S.type !== 'wall') return [S];
+    const seen = new Set([S]), q = [S];
+    for (let i = 0; i < q.length; i++) {
+      for (const n of nbrs(q[i].t)) {
+        const N = byTile.get(n);
+        if (N && N.built && !N.dead && N.type === 'wall' && !seen.has(N)) { seen.add(N); q.push(N); }
+      }
+    }
+    return q;
+  };
+  const ensurePillar = (S) => {
+    if (S.pillar || !pillarSrc) return;
+    const pl = pillarSrc.clone(true);
+    pl.position.set(S.x, S.t.y, S.z);
+    pl.scale.set(0.56, 0.86, 0.56);
+    pl.rotation.y = outwardAngle(S.t);
+    things.add(pl);
+    S.pillar = pl;
+  };
+  const mkVisual = async (S) => {
+    const { t, def } = S; await warm;
+    const o = await prep(def.file || 'wall_straight.gltf', true), sc = await prep('building_scaffolding.gltf', true);
+    if (S.removed) return;
+    if (S.type === 'wall') { o.scale.set(0.95, 1.3, 1.19); o.rotation.y = outwardAngle(t); } else o.scale.setScalar(def.sc);
+    o.position.set(t.x, t.y, t.z); sc.position.set(t.x, t.y, t.z); sc.scale.set(1, def.h / 3.2 + 0.25, 1); S.obj = o; S.sc = sc; things.add(o); things.add(sc);
+    S.below = new THREE.Plane(V(0, -1, 0), t.y + 0.01); S.above = new THREE.Plane(V(0, 1, 0), -t.y - 0.01); clipSet(o, S.below); clipSet(sc, S.above); S.ready = true;
+    if (S.type === 'cannon') S.turret = o.getObjectByName('cannon_turret_blue');
+    if (S.fin) finish(S);
+  };
+  const finish = (S) => {
+    const { t } = S; clipSet(S.obj, null); things.remove(S.sc); S.built = true; S.hp = S.max; S.cd = 0.4;
+    sfx.boom?.(0.3); ring(V(t.x, t.y + 0.1, t.z), { r: 2.6, color: 0x9fd8ff, life: 0.6, mult: 3 }); flash(V(t.x, t.y + 1.2, t.z), { color: 0x9fd8ff, k: 7, life: 0.3, dist: 5 });
+    popText(V(t.x, t.y + 2.2, t.z), S.name.toUpperCase() + ' BUILT', { color: '#bfe6ff', size: 0.3 });
+    if (S.type === 'wall') joinWalls(S);
+    C()?.refreshFlow?.(); emit('built', { id: S.id });
+  };
+  const joinWalls = (S) => {
+    for (const n of nbrs(S.t)) {
+      const N = byTile.get(n);
+      if (N && N !== S && N.built && !N.dead && N.type === 'wall' && N.t.lv === S.t.lv) addSeg(S, N);
+    }
+  };
+  const addSeg = (A, Bw) => {
+    const dx = Bw.x - A.x, dz = Bw.z - A.z, len = Math.hypot(dx, dz);
+    const ang = -Math.atan2(dz, dx), o = wallSrc.clone(true);
+    o.position.set((A.x + Bw.x) / 2, A.t.y, (A.z + Bw.z) / 2); o.rotation.y = ang; o.scale.set(len / 2 * 1.04, 0.05, 1.22); things.add(o);
+    let k = 0; spawn({ update(dt) { k = Math.min(1, k + dt * 4); o.scale.y = 1.28 * Math.max(0.05, k); return k < 1; } });
+    A.segs.push(o); Bw.segs.push(o);
+    // Anchor every joined wall node with a stone bastion pillar and hide awkward raw stubs so the curtain reads as one seamless castle wall
+    for (const W of [A, Bw]) {
+      ensurePillar(W);
+      if (W.obj) { W.obj.visible = false; }
+    }
+  };
+
+  // ---------------------------------------------------------------- damage, ruin, repair, upgrade, salvage
+  const hitS = (S, d) => {
+    if (!S.built || S.dead) return;
+    // Connected castle walls reinforce each other: up to 20% damage reduction for a linked wall curtain
+    const links = S.type === 'wall' ? Math.min(2, S.segs.length) : 0;
+    S.hp -= d * (1 - links * 0.1); S.hurt = 0.15;
+    if (S.obj) { S.obj.position.x = S.x + rand(-0.04, 0.04); S.obj.position.z = S.z + rand(-0.04, 0.04); }
+    if (S.hp <= 0) destroy(S);
+  };
+  const disposeGroup = (o) => { if (!o) return; o.traverse((m) => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt?.dispose?.(); }); };
+  const removeVisual = (S) => { S.removed = true; if (S.obj) things.remove(S.obj); if (S.sc) things.remove(S.sc); if (S.pillar) things.remove(S.pillar); for (const s of S.segs) things.remove(s); S.segs.length = 0; if (S.orb) { things.remove(S.orb); disposeGroup(S.orb); } if (S.rings) { things.remove(S.rings); disposeGroup(S.rings); } };
+  const unSolid = (S) => { byTile.delete(S.t); S.t.solid = false; B.list.splice(B.list.indexOf(S), 1); };
+  const destroy = (S) => {
+    S.dead = true; const { t } = S, v = V(t.x, t.y + 1, t.z);
+    explosion(v, S.type === 'wall' ? 0.7 : 1.1, { color: 0xff9a3a, dirt: false }); debris(v, { n: S.type === 'wall' ? 14 : 24, speed: 7, size: 0.2, colors: [0x8a8f98, 0x6d7683, 0x6b4a2a] }); shake(S.type === 'wall' ? 0.2 : 0.45); sfx.boom?.(0.45);
+    for (let i = 0; i < 3; i++) puff(v.clone().add(V(rand(-0.6, 0.6), rand(0, 0.8), rand(-0.6, 0.6))), { size: 1, grow: 2, life: 1.3, color: 0x4a4038, rise: 0.8, a0: 0.5 });
+    removeVisual(S); unSolid(S); C()?.refreshFlow?.(); emit('dead', { id: S.id });
+    prep('building_destroyed.gltf').then((r) => { if (t.solid || rubble.has(t)) return; r.position.set(t.x, t.y, t.z); r.rotation.y = rand(0, 6.28); r.scale.setScalar(S.type === 'wall' ? 0.6 : 0.9); things.add(r); rubble.set(t, r); setTimeout(() => { if (rubble.get(t) === r) clearRubble(t); }, 30000); });
+  };
+  const clearRubble = (t) => { const r = rubble.get(t); if (r) { things.remove(r); rubble.delete(t); } };
+  const missing = (S) => 1 - S.hp / S.max;
+  const repairCost = (S) => { const c = {}, base = S.post ? { wood: 10, stone: 10 } : S.def.cost; for (const k of Object.keys(base)) { const n = Math.ceil(base[k] * 0.6 * missing(S) * S.level); if (n > 0) c[k] = n; } return c; };
+  const upgCost = (S) => { const c = {}; for (const k of Object.keys(S.def.cost)) c[k] = Math.ceil(S.def.cost[k] * S.level); const a = S.type === 'wall' ? 1 : 2; if (S.level === 1) c.iron = (c.iron || 0) + a; else c.gold = (c.gold || 0) + a; return c; };
+  const repairFx = (S) => {
+    const grp = S.type === 'wall' ? wallGroup(S) : [S];
+    for (const W of grp) {
+      if (W.hp >= W.max - 1) continue;
+      W.hp = W.max;
+      sparks(V(W.x, W.t.y + 1, W.z), { n: W === S ? 14 : 8, speed: 3.5, color: 0x9dffb8, mult: 5, life: 0.5 });
+    }
+    popText(V(S.x, S.t.y + 2.2, S.z), grp.length > 1 ? 'WALL LINE REPAIRED' : 'REPAIRED', { color: '#9dffb8', size: 0.3 });
+  };
+  const healWallGroup = (S, amt) => {
+    const grp = S.type === 'wall' ? wallGroup(S) : [S];
+    const hurt = grp.filter((w) => w.hp < w.max - 0.5);
+    if (!hurt.length) return;
+    // primary segment gets full heal; connected damaged segments in the same wall curtain share 60% bonus cohesion heal
+    S.hp = Math.min(S.max, S.hp + amt);
+    for (const w of hurt) if (w !== S) w.hp = Math.min(w.max, w.hp + amt * 0.6);
+  };
+  const repair = (S, src) => {
+    if (!S.built || S.dead || S.hp >= S.max - 1 || S.fixCd > 0) return;
+    const c = repairCost(S); if (!EC().canPay(c)) { if (!src) { sfx.thud?.(); toast(`<b>Can't repair</b> · need ${lack(c)}`, '#ff8a7a'); } return; }
+    S.fixCd = 0.8; sfx.hammer?.(); if (!src) EC().animate('Hammering', 0.7);
+    if (guest() && !src) { bus.ask('b:repair', { id: S.id }); return; }
+    EC().pay(c); repairFx(S); emit('repair', { id: S.id });
+  };
+  // upgraded towers wear glowing rings: a foot ring from level 2, floating spinning halos on top (one at level 2, two at level 3)
+  const addRings = (S) => {
+    if (!S.rings) { S.rings = new THREE.Group(); S.rings.position.set(S.x, S.t.y, S.z); things.add(S.rings); S.halos = []; const f = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.04, 10, 56), new THREE.MeshBasicMaterial({ color: 0xffd34d, toneMapped: false })); f.rotation.x = Math.PI / 2; f.position.y = 0.08; S.rings.add(f); S.foot = f;
+      spawn({ update(dt) { if (S.removed || S.dead) return false; S.halos.forEach((p, i) => { p.rotation.y += dt * (0.9 + i * 0.5) * (i % 2 ? -1 : 1); }); return true; } }); }
+    const col = S.level >= 3 ? 0xbfe4ff : 0xffd34d; S.foot.material.color.set(col);
+    const i = S.halos.length, h = new THREE.Mesh(new THREE.TorusGeometry(1.15 + i * 0.12, 0.03, 10, 56), new THREE.MeshBasicMaterial({ color: col, toneMapped: false })), pv = new THREE.Group();
+    h.rotation.x = Math.PI / 2; pv.add(h); pv.position.y = 0.7 + i * 0.5; pv.rotation.set(0.25 * (i % 2 ? -1 : 1), i * 1.7, 0.16 * (i % 2 ? 1 : -1)); S.rings.add(pv); S.halos.push(pv);
+    if (S.level >= 3) S.halos.forEach((p) => p.children[0].material.color.set(col));
+  };
+  const lvlUp = (S) => {
+    const old = S.max; S.level++; S.max = Math.round(S.def.hp * LVL_HP[S.level - 1]); S.hp += S.max - old;
+    if (S.obj) S.obj.scale.multiplyScalar(1.05);
+    if (S.type !== 'wall' && !S.orb) { S.orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xffd34d, toneMapped: false })); S.orb.position.set(S.x, S.t.y + S.def.h * 1.02 + 0.5, S.z); things.add(S.orb); }
+    if (S.orb) S.orb.material.color.set(S.level === 3 ? 0xff7ad9 : 0xffd34d);
+    if (S.type !== 'wall') addRings(S);
+    sfx.chime?.(); ring(V(S.x, S.t.y + 0.1, S.z), { r: 3, color: 0xffd34d, life: 0.6, mult: 3 }); sparks(V(S.x, S.t.y + 1.5, S.z), { n: 20, speed: 5, color: 0xffe08a, mult: 6, life: 0.7 });
+    popText(V(S.x, S.t.y + 2.6, S.z), `LEVEL ${S.level}`, { color: '#ffd34d', size: 0.4 });
+  };
+  const upgrade = (S, src) => {
+    if (!S.built || S.dead || S.level >= 3) return;
+    const c = upgCost(S); if (!EC().canPay(c)) { if (!src) { sfx.thud?.(); toast(`<b>Can't upgrade</b> · need ${lack(c)}`, '#ff8a7a'); } return; }
+    if (guest() && !src) { bus.ask('b:upgrade', { id: S.id }); return; }
+    EC().pay(c); lvlUp(S); S.fixCd = 0.5; emit('upgrade', { id: S.id, level: S.level });
+  };
+  const goneFx = (S, full) => {
+    S.dead = true; removeVisual(S); unSolid(S); sfx.thud?.(); puff(V(S.x, S.t.y + 0.6, S.z), { size: 1, grow: 2, life: 0.8, color: 0x8a8070, rise: 0.4, a0: 0.5 });
+    popText(V(S.x, S.t.y + 1.8, S.z), full ? 'CANCELLED' : 'SALVAGED', { color: '#ffb83a', size: 0.3 }); C()?.refreshFlow?.();
+  };
+  const salvage = (S, src) => {
+    if (S.dead) return; if (guest() && !src) { bus.ask('b:salvage', { id: S.id }); return; }
+    const full = !S.built, c = {};
+    for (const k of Object.keys(S.def.cost)) c[k] = Math.floor(S.def.cost[k] * (full ? 1 : 0.5)); EC().pay(c, 1);
+    goneFx(S, full); emit('dead', { id: S.id, salvage: true, full });
+  };
+  const postLvlFx = () => {
+    const p = post(); sfx.chime?.(); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 6, color: 0xffd34d, life: 0.9, mult: 3 }); sparks(V(p.t.x, p.t.y + 2, p.t.z), { n: 40, speed: 7, color: 0xffe08a, mult: 6, life: 1 });
+    popText(V(p.t.x, p.t.y + 3.4, p.t.z), `COMMAND POST LEVEL ${lvlPost.v}`, { color: '#ffd34d', size: 0.45 });
+    toast(`<b>Command Post level ${lvlPost.v}</b> · tougher, and you can build ${buildR()} hexes out`, '#7dffa0'); renderPal(true);
+  };
+  const upgradePost = (src) => {
+    const nx = POST_UP[lvlPost.v]; if (!nx || !unlocked()) return;
+    if (!EC().canPay(nx.cost)) { if (!src) { sfx.thud?.(); toast(`<b>Can't upgrade the Command Post</b> · need ${lack(nx.cost)}`, '#ff8a7a'); } return; }
+    if (guest() && !src) { bus.ask('b:upost'); return; }
+    EC().pay(nx.cost); lvlPost.v++; EC().upgradePost(nx.hp); postLvlFx(); emit('postlvl', { v: lvlPost.v });
+  };
+
+  // ---------------------------------------------------------------- the palette and the ghost
+  let palKey = '', ghost = null, rangeRing = null, zone = null;
+  const setMsg = (m, bad, sticky) => { const el = pal.querySelector('.bd-msg'); if (el) { el.textContent = m; el.classList.toggle('bad', !!bad); } if (sticky) B.msgT = 2.5; };
+  const defaultMsg = () => TYPES[B.sel]?.tip + ' Click a hex to place it, then stand close to build.';
+  const renderPal = (force) => {
+    const sk = B.sel + '|' + lvlPost.v + '|' + Object.values(EC().stock).join(',');
+    if (!force && sk === palKey) return; palKey = sk;
+    const up = POST_UP[lvlPost.v];
+    pal.innerHTML = `<h4>BUILD <span>B · Esc closes</span></h4>` + ORDER.map((k, i) => { const d = TYPES[k], ok = EC().canPay(d.cost); return `<div class="bd-card${B.sel === k ? ' sel' : ''}${ok ? '' : ' no'}" data-k="${k}"><div class="ic"><u>${i + 1}</u>${d.icon}</div><b>${d.name}</b><div class="bd-cost">${costHtml(d.cost)}</div></div>`; }).join('') +
+      (up ? `<div class="bd-card${EC().canPay(up.cost) ? '' : ' no'}" data-k="post"><div class="ic"><u>5</u>🏰</div><b>Post → Lv ${lvlPost.v + 1}</b><div class="bd-cost">${costHtml(up.cost)}</div></div>` : '') +
+      `<div class="bd-msg">${defaultMsg()}</div>`;
+    for (const c of pal.querySelectorAll('.bd-card')) c.onclick = (e) => { e.stopPropagation(); choose(c.dataset.k); };
+    if (B.open && ghost) updateGhost();
+  };
+  const choose = (k) => { if (k === 'post') { upgradePost(); return; } B.sel = k; renderPal(true); updateGhost(); };
+  const mkGhost = () => {
+    const pts = Array.from({ length: 6 }, (_, k) => { const a = Math.PI / 6 + k * Math.PI / 3; return V(Math.cos(a) * 1.12, 0.14, Math.sin(a) * 1.15); });
+    ghost = new THREE.Group(); ghost.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x58ff9a, toneMapped: false })));
+    const f = new THREE.Mesh(new THREE.CircleGeometry(1.1, 6), new THREE.MeshBasicMaterial({ color: 0x58ff9a, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false })); f.rotation.x = -Math.PI / 2; f.rotation.z = Math.PI / 6; f.position.y = 0.13; ghost.add(f); ghost.userData.f = f;
+    rangeRing = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false })); rangeRing.position.y = 0.16; ghost.add(rangeRing);
+    zone = new THREE.Mesh(new THREE.RingGeometry(0.99, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.4, depthWrite: false, toneMapped: false }));
+  };
+  const updateGhost = () => {
+    if (!B.open) return; if (!ghost) mkGhost();
+    const t = B.tile, def = TYPES[B.sel]; B.why = t ? why(t, B.sel) : 'Point at the ground'; const col = B.why ? 0xff5a4a : 0x58ff9a;
+    ghost.visible = !!t; if (t) ghost.position.set(t.x, t.y, t.z);
+    ghost.children[0].material.color.set(col); ghost.userData.f.material.color.set(col);
+    rangeRing.visible = !!def.range; if (def.range) rangeRing.scale.setScalar(def.range + (B.sel === 'arrow' ? 0 : 0));
+    if (post()) { zone.position.set(post().t.x, post().t.y + 0.15, post().t.z); zone.scale.setScalar(buildR() * hexW() + 0.9); }
+    if (!B.msgT) setMsg(B.why || defaultMsg(), !!B.why);
+  };
+  const setOpen = (v) => {
+    if (v && !unlocked()) return; if (v === B.open) return; B.open = v;
+    if (v) { if (!ghost) mkGhost(); things.add(ghost); things.add(zone); renderPal(true); updateGhost(); sfx.ping?.(1); } else { if (ghost) { things.remove(ghost); things.remove(zone); } }
+  };
+  dom.addEventListener('pointermove', (e) => { if (!B.open) return; const P = groundHit(e); B.tile = P ? tileAt(P.x, P.z) : null; updateGhost(); });
+  const tileClick = (t) => { if (!B.open) return false; B.tile = t; if (place(t, B.sel)) updateGhost(); return true; };
+  window.addEventListener('keydown', (e) => {
+    if (!active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyB' && !e.repeat && unlocked()) { setOpen(!B.open); e.preventDefault(); return; }
+    if (B.open && /^Digit[1-5]$/.test(e.code)) { const n = +e.code.slice(5); if (n <= 4) choose(ORDER[n - 1]); else choose('post'); e.stopImmediatePropagation(); e.preventDefault(); return; }
+    if (B.open && e.code === 'Escape' && !e.repeat) { setOpen(false); return; }
+    if (e.repeat) return;
+    const S = near(); if (!S) return;
+    if (e.code === 'KeyH') repairAny(S); else if (e.code === 'KeyU') upgradeAny(S); else if (e.code === 'KeyX' && !S.post) salvage(S);
+  }, true);
+  const repairAny = (S, src) => {
+    if (!S.post) return repair(S, src);
+    const p = post(), miss = 1 - p.hp / EC().postMax; if (miss < 0.01) return; const c = repairCost({ post: true, level: lvlPost.v, def: null, ...{ hp: p.hp, max: EC().postMax } });
+    if (!EC().canPay(c)) { if (!src) { sfx.thud?.(); toast(`<b>Can't repair</b> · need ${lack(c)}`, '#ff8a7a'); } return; }
+    if (guest() && !src) { bus.ask('b:rpost'); sfx.hammer?.(); return; }
+    EC().pay(c); p.hp = EC().postMax; postRepairFx(); emit('repair', { post: true });
+  };
+  const postRepairFx = () => { const p = post(); sfx.hammer?.(); sparks(V(p.t.x, p.t.y + 2, p.t.z), { n: 20, speed: 5, color: 0x9dffb8, mult: 5, life: 0.6 }); popText(V(p.t.x, p.t.y + 3, p.t.z), 'REPAIRED', { color: '#9dffb8', size: 0.35 }); };
+  const upgradeAny = (S) => { if (S.post) upgradePost(); else upgrade(S); };
+
+  // online: the host decides, everyone else asks; these replay what the host announced
+  bus.on('ask:b:place', (d) => { const t = tileQR(d); if (t && TYPES[d.type]) place(t, d.type, 'remote'); });
+  bus.on('ask:b:repair', (d) => { const S = byId(d.id); if (S) repair(S, 'remote'); });
+  bus.on('ask:b:upgrade', (d) => { const S = byId(d.id); if (S) upgrade(S, 'remote'); });
+  bus.on('ask:b:salvage', (d) => { const S = byId(d.id); if (S) salvage(S, 'remote'); });
+  bus.on('ask:b:upost', () => upgradePost('remote'));
+  bus.on('ask:b:rpost', () => { if (unlocked()) repairAny(postRef(), 'remote'); });
+  bus.on('b', ({ type, d }) => {
+    const S = d.id != null ? byId(d.id) : null;
+    if (type === 'site') { const t = tileQR(d); if (t && !S) mkSite(t, d.type, d.id); }
+    else if (type === 'built') { if (S && !S.built) { if (S.ready) finish(S); else S.fin = true; } }
+    else if (type === 'dead') { if (S && !S.dead) { if (d.salvage) goneFx(S, d.full); else destroy(S); } }
+    else if (type === 'repair') { if (d.post) { if (post()) postRepairFx(); } else if (S) repairFx(S); }
+    else if (type === 'upgrade') { if (S) while (S.level < d.level) lvlUp(S); }
+    else if (type === 'postlvl') { while (lvlPost.v < d.v) { lvlPost.v++; postLvlFx(); } }
+  });
+  // hp and construction progress ride in the host's snapshot
+  bus.reg('bd', () => (B.list.length ? B.list.map((S) => [S.id, Math.round(S.prog * 100), Math.round(S.hp)]) : undefined), (arr) => {
+    for (const [id, pg, hp] of arr) {
+      const S = byId(id); if (!S || S.dead) continue;
+      if (!S.built) { const p = pg / 100; if (p > S.prog + 0.001) S.wt = performance.now(); S.prog = Math.max(S.prog, p); }
+      else { if (hp < S.hp - 0.5) { S.hurt = 0.15; if (S.obj) { S.obj.position.x = S.x + rand(-0.04, 0.04); S.obj.position.z = S.z + rand(-0.04, 0.04); } } S.hp = hp; }
+    }
+  });
+
+  // ---------------------------------------------------------------- what the hero is standing next to (repair / upgrade / salvage prompt)
+  let ctx = null;
+  const near = () => {
+    const l = getLeader(); let best = null, bd = 2.8; if (!unlocked()) return null;
+    for (const S of B.list) { if (!S.built || S.dead) continue; const d = dist(l.x, l.z, S.x, S.z); if (d < bd) { bd = d; best = S; } }
+    const p = post(); if (p && dist(l.x, l.z, p.t.x, p.t.z) < Math.min(bd, 3.2) - 0.01) return postRef();
+    return best;
+  };
+  let pr = null; const postRef = () => (pr ||= { post: true, name: 'Command Post', get hp() { return post().hp; }, get max() { return EC().postMax; }, get level() { return lvlPost.v; }, get x() { return post().t.x; }, get z() { return post().t.z; }, t: { get y() { return post().t.y; } }, def: null });
+  const ctxHtml = (S) => {
+    const hurt = S.hp < S.max - 1, rc = hurt ? (S.post ? repairCost({ post: true, hp: S.hp, max: S.max, level: S.level }) : repairCost(S)) : null;
+    const up = S.post ? POST_UP[lvlPost.v] && POST_UP[lvlPost.v].cost : S.level < 3 ? upgCost(S) : null;
+    const row = (key, label, c) => `<span class="a ${c && EC().canPay(c) ? '' : 'no'}"><kbd>${key}</kbd>${label}${c ? ' ' + costText(c) : ''}</span>`;
+    return `<b>${S.name}</b><em>Lv ${S.level}${hurt ? ` · ${Math.ceil(S.hp)}/${S.max}` : ''}</em>` + (hurt ? row('H', 'Fix', rc) : '') + (up ? row('U', 'Upgrade', up) : '') + (S.post ? '' : row('X', 'Salvage', null));
+  };
+
+  // ---------------------------------------------------------------- towers
+  const mobsIn = (S, r) => (C()?.mobs() || []).filter((m) => (m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad);
+  const chest = (m) => V(m.x, gY(tileAt(m.x, m.z), m.x, m.z) + 0.7 * (m.sc || 1), m.z);
+  const topOf = (S) => V(S.x, S.t.y + S.def.h * 0.85, S.z);
+  const rangeOf = (S) => S.def.range + (S.level - 1) * 0.8 + (C()?.mods.towerRange || 0);
+  const fireArrow = (S, m) => {
+    const o = arrowSrc.clone(true), from = topOf(S), tr = trail({ color: S.level >= 2 ? 0xffd27a : 0xdfe8ff, width: 0.06, life: 0.22, mult: 2.5 });
+    o.position.copy(from); tr.head.copy(from); things.add(o); sfx.swish?.(); let life = 0;
+    spawn({ update(dt) {
+      life += dt; const to = chest(m), d = to.clone().sub(o.position), l = d.length();
+      if (l < 0.5 || life > 1.2 || m.state === 'dead') { things.remove(o); tr.stop(); if (m.state !== 'dead') { sparks(to, { n: 5, speed: 4, color: 0xffe0a0, mult: 5, life: 0.25 }); hitMob(m, S.def.dmg * LVL_DMG[S.level - 1]); } return false; }
+      o.position.addScaledVector(d, Math.min(1, 28 * dt / l)); o.lookAt(to); tr.head.copy(o.position); return true;
+    } });
+  };
+  const fireCannon = (S, m) => {
+    const T = 0.85, from = topOf(S).add(V(0, 0.2, 0)), vx = (m.vx || 0) * T * 0.6, vz = (m.vz || 0) * T * 0.6, gx = m.x + vx, gz = m.z + vz, gy = gY(tileAt(gx, gz), gx, gz) + 0.2;
+    const o = ballSrc.clone(true), tr = trail({ color: 0xff8a30, width: 0.14, life: 0.35, mult: 2 }); o.scale.setScalar(1.3); tr.head.copy(from); things.add(o); let t = 0; sfx.boom?.(0.25);
+    if (S.turret) S.turret.rotation.y = Math.atan2(gx - S.x, gz - S.z);
+    flash(from, { color: 0xffb050, k: 18, life: 0.18, dist: 7 }); star(from, { size: 1.0, color: 0xffd090, mult: 6, life: 0.18, v: V() });
+    sparks(from, { n: 12, speed: 6, color: 0xffc070, mult: 6, life: 0.35 }); puff(from, { size: 0.5, grow: 2.2, life: 0.9, color: 0x9a9ea8, rise: 0.4, a0: 0.5 });
+    spawn({ update(dt) {
+      t += dt; const k = Math.min(1, t / T); o.position.set(from.x + (gx - from.x) * k, from.y + (gy - from.y) * k + Math.sin(k * Math.PI) * 4, from.z + (gz - from.z) * k);
+      tr.head.copy(o.position);
+      if (k < 1) return true;
+      things.remove(o); tr.stop(); const v = V(gx, gy, gz); explosion(v.clone().setY(gy + 0.3), 0.95, { color: 0xff9a3a, dirt: false }); scorch(V(gx, gy - 0.1, gz), 1.2 + S.level * 0.25, 12); sfx.boom?.(0.45); shake(0.12);
+      for (const e of mobsIn({ x: gx, z: gz }, 2.6)) { const dd = dist(e.x, e.z, gx, gz); hitMob(e, S.def.dmg * LVL_DMG[S.level - 1] * (1 - Math.min(0.5, dd / 5.2)), { quiet: true }); }
+      return false;
+    } });
+  };
+  const firePulse = (S, list) => {
+    const p = V(S.x, S.t.y + 0.25, S.z), r = rangeOf(S);
+    coldMist(p, Math.min(r * 0.65, 4.5), 7);
+    if (list[0]) iceSpikes(V(list[0].x, gY(tileAt(list[0].x, list[0].z), list[0].x, list[0].z), list[0].z), 1.6, 5);
+    sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 14, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.();
+    for (const m of list) hitMob(m, S.def.dmg * LVL_DMG[S.level - 1], { slow: 0.5, slowT: 2.2, quiet: true });
+  };
+  const towerTick = (S, dt) => {
+    S.cd -= dt; if (S.cd > 0) return; const r = rangeOf(S), list = mobsIn(S, r); if (!list.length) { S.cd = 0.15; return; }
+    list.sort((a, b) => dist(a.x, a.z, S.x, S.z) - dist(b.x, b.z, S.x, S.z)); S.cd = 1 / (S.def.rate * (C()?.mods.towerRate || 1) * (C()?.mods.drive > 0 ? 2 : 1));
+    if (S.type === 'arrow') fireArrow(S, list[0]); else if (S.type === 'cannon') fireCannon(S, list.reduce((b, m) => { const n = list.filter((o) => dist(o.x, o.z, m.x, m.z) < 2.6).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m); else if (S.type === 'frost') firePulse(S, list);
+  };
+
+  // ---------------------------------------------------------------- every frame
+  const barPool = []; let ctxChip = null, ctxPos = V(), ctxShow = false, ctxKey = '';
+  const getBar = (i) => { if (!barPool[i]) { const pos = V(), o = { pos, on: false }; o.el = addChip('bd-bar', '<span></span><i></i>', '#ff6a5a', pos, () => o.on); barPool[i] = o; } return barPool[i]; };
+  onTick((dt) => {
+    if (!active()) return;
+    const c = C(), liveRun = !!c?.on && !c.run.over, l = getLeader();
+    tab.style.display = unlocked() && !B.open && c?.on ? 'block' : 'none'; if (!unlocked() && B.open) setOpen(false);
+    if (B.open) { renderPal(false); if (B.msgT > 0 && (B.msgT -= dt) <= 0) { B.msgT = 0; updateGhost(); } }
+    pal.style.display = B.open ? 'flex' : 'none';
+    // construction: any living hero (human or AI) and any builder bot standing close pushes a site along
+    const ws = workers.map((f) => f()).filter(Boolean);
+    if (liveRun && !guest()) {
+      for (const P of c.players || []) {
+        if (P.H.dead) continue;
+        const e = P.host ? l : P.ent; if (!e) continue;
+        ws.push({ x: e.x, z: e.z, rate: 1, hero: P.host && !P.ai });
+      }
+    }
+    if (bus.online && bus.host) for (const r of C()?.net?.remotes?.() || []) ws.push({ x: r.x, z: r.z, rate: 1 });
+    let heroWorks = false;
+    for (const S of B.list) {
+      S.fixCd -= dt; if (S.hurt > 0) S.hurt -= dt; if (S.obj && S.built && S.obj.position.x !== S.x && S.hurt <= 0) { S.obj.position.x = S.x; S.obj.position.z = S.z; }
+      if (S.built || S.dead) continue; S.work = 0;
+      if (!S.ready) continue;
+      if (guest()) { // the host builds; this machine only shows the rising structure and the hammering
+        S.work = performance.now() - (S.wt || 0) < 500 ? 1 : 0; const was = S.vp; S.vp += (S.prog - S.vp) * Math.min(1, dt * 10); const y = S.t.y + S.vp * (S.def.h + 0.1); S.below.constant = y; S.above.constant = -y;
+        if (S.work > 0 && Math.floor(was * S.def.need * 2.2) !== Math.floor(S.vp * S.def.need * 2.2)) { sfx.hammer?.(); debris(V(S.x + rand(-0.5, 0.5), S.t.y + 0.4 + S.vp * S.def.h * 0.6, S.z + rand(-0.5, 0.5)), { n: 3, speed: 2.5, size: 0.08, colors: [0x8a5a2a, 0x9aa3b0] }); }
+        if (S.work > 0 && liveRun && !c.dead && dist(l.x, l.z, S.x, S.z) < 2.4) heroWorks = true;
+        continue;
+      }
+      for (const w of ws) if (dist(w.x, w.z, S.x, S.z) < 2.4) { S.work += w.rate * (C()?.mods.build || 1); if (w.hero) heroWorks = true; }
+      if (S.work > 0) {
+        const was = S.prog; S.prog = Math.min(1, S.prog + S.work * dt / S.def.need); const y = S.t.y + S.prog * (S.def.h + 0.1);
+        S.below.constant = y; S.above.constant = -y;
+        if (Math.floor(was * S.def.need * 2.2) !== Math.floor(S.prog * S.def.need * 2.2)) { sfx.hammer?.(); debris(V(S.x + rand(-0.5, 0.5), S.t.y + 0.4 + S.prog * S.def.h * 0.6, S.z + rand(-0.5, 0.5)), { n: 3, speed: 2.5, size: 0.08, colors: [0x8a5a2a, 0x9aa3b0] }); }
+        if (S.prog >= 1) finish(S);
+      }
+    }
+    if (heroWorks && !keysDown()) EC().animate('Hammering', 0.3);
+    // towers fight
+    if (liveRun) for (const S of B.list) if (S.built && !S.dead && S.type !== 'wall') towerTick(S, dt);
+    for (const S of B.list) if (S.orb) S.orb.rotation.y += dt * 2;
+    // health and progress bars: sites in progress, and damaged pieces close to the hero (the piece you stand next to shows its health in its action pill)
+    let n = 0; const nearS = liveRun && !c.dead ? near() : null;
+    for (const S of B.list) {
+      if (n >= 8) break; const site = !S.built, hurt = S.built && S.hp < S.max - 1; if (!site && !hurt) continue; if (site && !S.ready) continue;
+      if (hurt && (S === nearS || dist(S.x, S.z, l.x, l.z) > 20)) continue;
+      const b = getBar(n++); b.pos.set(S.x, S.t.y + S.def.h + 0.5, S.z); b.on = true; const p = site ? S.prog : S.hp / S.max;
+      b.el.classList.toggle('site', site); b.el.classList.toggle('low', !site && p < 0.35); b.el.style.setProperty('--p', p * 100 + '%'); b.el.style.borderColor = site ? '#ffd34d' : '#ff6a5a';
+      b.el.querySelector('span').textContent = site ? (S.work > 0 ? `Building… ${Math.round(p * 100)}%` : 'Stand close to build') : `${S.name} ${Math.ceil(S.hp)}`;
+    }
+    for (let i = n; i < barPool.length; i++) barPool[i].on = false;
+    // context prompt
+    const S = nearS;
+    if (S) {
+      if (!ctxChip) { ctxChip = { el: addChip('bd-ctx', '', '#9fd8ff', ctxPos, () => ctxShow) }; }
+      ctxPos.set(S.x, S.t.y + (S.post ? 2.7 : S.def.h + 1.3), S.z); const k = ctxHtml(S); if (k !== ctxKey) { ctxKey = k; ctxChip.el.innerHTML = k; }
+    }
+    ctxShow = !!S;
+    if (B.open && ghost) { const t = B.tile; if (t && ghost.visible) { const k = 0.6 + Math.sin(performance.now() / 180) * 0.4; ghost.userData.f.material.opacity = 0.16 + 0.12 * k; } }
+  });
+
+  const reset = () => {
+    for (const S of B.list) { removeVisual(S); S.t.solid = false; S.dead = true; } B.list.length = 0; byTile.clear();
+    for (const t of [...rubble.keys()]) clearRubble(t);
+    B.next = 1; lvlPost.v = 1; setOpen(false); palKey = ''; for (const b of barPool) b.on = false; ctxShow = false;
+  };
+  const structures = () => B.list.filter((S) => S.built && !S.dead);
+  return {
+    tileClick, reset, structures, upgradePost, place, salvage, repair, repairAny, healWallGroup, wallGroup, upgrade, why, buildR, upgCost, repairCost, postUp: () => POST_UP[lvlPost.v], postRef, TYPES,
+    get open() { return B.open; }, get level() { return lvlPost.v; }, list: () => B.list, open_: setOpen,
+    on: (f) => listeners.push(f), addWorker: (f) => workers.push(f),
+    mini: (c, mx, my) => { for (const S of B.list) { c.fillStyle = S.type === 'wall' ? '#b8c0cc' : S.type === 'frost' ? '#7fd8ff' : S.type === 'cannon' ? '#ffb060' : '#5aa8ff'; c.globalAlpha = S.built ? 1 : 0.45; const r = S.type === 'wall' ? 5 : 8; c.fillRect(mx(S.x) - r / 2, my(S.z) - r / 2, r, r); } c.globalAlpha = 1; },
+  };
+};

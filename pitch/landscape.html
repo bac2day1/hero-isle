@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landscape science (Siege Lab)</title>
+<link rel="stylesheet" href="pitch.css">
+<link rel="stylesheet" href="pages.css">
+<style>
+.mapcv{width:100%;max-width:700px;margin:0 auto;border-radius:14px;background:#12263d}
+.ctl{display:grid;gap:10px;margin-bottom:12px}
+.ctl input[type=number]{width:120px;font:inherit;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.chk{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.chk li{display:flex;gap:8px;padding:7px 10px;border-radius:12px;background:var(--soft);font-size:.88rem}
+.chk b.ok{color:var(--green)}.chk b.no{color:var(--red)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.82rem;font-weight:700;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.seas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.seas div{border-radius:14px;padding:12px;font-weight:800;color:#1c2a1a;min-height:70px}
+.seas small{display:block;font-weight:600;opacity:.8}
+.src{font-size:.82rem;color:var(--muted)}
+.src a{color:inherit}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><span class="logo">⚔</span> Siege Lab</a>
+  <nav><a href="index.html">← Pitch</a><a href="fx.html#world">FX Lab</a><a href="maps.html">Maps</a><a href="modes.html">Modes</a><a href="research.html">Research</a></nav>
+  <button id="theme" class="pill" aria-label="Switch light or dark theme">🌙 Dark</button>
+</header>
+<main class="pg">
+  <p class="eyebrow">Design pages · the landscape recipe</p>
+  <h1>How every island gets built</h1>
+  <ul class="lead">
+    <li>Think like <b>a god</b> first (mountains, sea, rivers), then like <b>a settler</b> (camps, roads, bridges).</li>
+    <li>Then like <b>a game designer</b>: place resources so each minute of the run has a decision.</li>
+    <li>Every seed is checked by 15 rules. Bad islands are quietly re-rolled.</li>
+  </ul>
+  <nav class="pg-nav"><a href="#live">1 · Make one</a><a href="#steps">2 · The recipe</a><a href="#look">3 · Looks and variety</a><a href="#cam">4 · Size and camera</a><a href="#poi">5 · Points of interest</a><a href="#src">6 · Research</a></nav>
+
+  <section class="sec" id="live">
+    <h2><span class="n">1</span> Roll an island</h2>
+    <p class="tagline">Same seed = same island. Everything below is drawn by the real generator.</p>
+    <div class="cols">
+      <div class="viz"><canvas id="cv" class="mapcv" width="700" height="620" aria-label="Generated island"></canvas>
+        <div class="legend" id="legend"></div></div>
+      <div>
+        <div class="card ctl">
+          <div class="row"><span class="lbl" style="min-width:60px">Seed</span><input id="seed" type="number" value="7"><button class="pill go" id="reroll">🎲 New island</button></div>
+          <div class="row"><button class="chip on" id="v-all">Everything</button><button class="chip" id="v-geo">Land only</button><button class="chip" id="v-road">Roads and rivers</button></div>
+          <div class="kpi" id="kpi"></div>
+        </div>
+        <div class="card"><h3>Pacing checks <span class="tag" id="att"></span></h3><ul class="chk" id="checks"></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="steps">
+    <h2><span class="n">2</span> The recipe, in order</h2>
+    <div class="cols">
+      <div class="card"><h3>🌍 God view</h3><ul>
+        <li><b>Outline:</b> a squashed oval with a wobble, 0–2 bays and ragged shores. No two maps share a silhouette.</li>
+        <li><b>Height:</b> 2–3 mountain ridges plus noise; land sinks toward the sea.</li>
+        <li><b>Ranks, not thresholds:</b> top 9% = mountains (two levels up), next band = <b>plateaus</b> (one level up), forest from a second noise field. Every seed gets the same <i>amount</i> of each.</li>
+        <li><b>Plateaus are real ledges</b> you climb by <b>ramps</b> (half-height slope tiles). Mountains are walls with passes cut where a region would otherwise be sealed off.</li>
+        <li><b>Rivers:</b> start beside snowy peaks, walk downhill, must reach the sea. 2–4 per island.</li>
+        <li><b>Coast:</b> sand edge pieces, longest sea run decides the tile. Plateaus and mountains never touch the beach.</li>
+        <li><b>Two ways in and out:</b> a repair pass finds any hex whose loss would strand a patch of land, then adds a ramp, a bridge or a pass until nothing is cut off.</li>
+      </ul></div>
+      <div class="card"><h3>🏕 Settler view</h3><ul>
+        <li>Camps, portals, mini-boss lairs and deposits are <b>hubs</b>.</li>
+        <li>Only <b>some</b> places get a road (starters, nearest copper and iron, most portals, a few lairs). The rest are for scouts to find.</li>
+        <li>Joined places form a <b>tree</b> with no loops, and a junction never has more than 3 arms: no stubs, no dead-end spurs.</li>
+        <li>Each road is found by <b>slope-aware pathfinding</b>: flat is cheap, forest and hills cost more, steep climbs cost extra.</li>
+        <li>Existing roads are 4× cheaper, so paths merge into trunk roads like real ones do.</li>
+        <li>Roads that meet a river <b>build their own bridge</b> where they cross, so a road never wiggles to find a crossing. Rivers get 2 bridges (3 if long) and any extra bridge keeps its distance from the others unless it opens a new route.</li>
+        <li>A bridge runs along any of the 3 hex lines, and river bends get their own curved deck. A click on the water or a plank walks you across.</li>
+      </ul></div>
+      <div class="card"><h3>🎮 Game view</h3><ul>
+        <li><b>Wood and stone</b> within a few hexes, in different directions: the team has to split.</li>
+        <li><b>Copper and iron</b> a short trip from those. <b>Silver and gold</b> far, hidden behind rock or trees. <b>Gems</b> farthest.</li>
+        <li><b>Portals</b> ring the start and are never close to it.</li>
+        <li><b>Ships</b> sail in at 2–3 beaches: moving spawn points that dock, unload, leave.</li>
+        <li>Mini-bosses guard the middle ground; the boss lair sits at the far edge.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="look">
+    <h2><span class="n">3</span> Looks and variety</h2>
+    <div class="cols">
+      <div class="card good"><h3>Four seasons, one island</h3>
+        <div class="seas">
+          <div style="background:#9fcf6a">Spring<small>between water and dry</small></div>
+          <div style="background:#6fb84a">Summer<small>near rivers and sea</small></div>
+          <div style="background:#d6a24a">Fall<small>far from any water</small></div>
+          <div style="background:#e6eef4">Winter<small>high snow, river sources</small></div>
+        </div>
+        <ul style="margin-top:10px"><li><b>Snow line:</b> each map picks a height. Every peak above it is snow-capped, every peak below it is bare rock.</li><li><b>Melt-water chain:</b> ground touching a snowy peak is winter (run-off), next to that is summer, then spring, then fall. Water = Snow &gt; Summer &gt; Spring &gt; Fall.</li><li>The start is always lush.</li></ul>
+      </div>
+      <div class="card good"><h3>Not the same tile twice</h3><ul>
+        <li>Every hex turns a random one of 6 ways.</li>
+        <li>Each gets a small tint shift, brighter on high ground.</li>
+        <li>Forests mix big stands with 1–3 single trees; edges thin out into grass.</li>
+        <li>Foothills get loose rocks; plateaus get boulders and windswept trees.</li><li><b>Forests are wood:</b> every grove has its own wood deposit.</li>
+        <li>Lily pads float on some river tiles.</li>
+      </ul></div>
+      <div class="card warn"><h3>Bridges, cliffs and peaks</h3><ul>
+        <li>New wooden deck with rails and posts: wide enough for a hero to walk, arched over the water.</li>
+        <li><b>Cliffs:</b> any edge where neighbouring ground differs in height (and no ramp joins it) gets a pale lip and a dark shadow, so "you cannot step here" reads at a glance.</li>
+        <li><b>Taller peaks:</b> the model's wide base is kept and only the middle is stretched, so mountains grow 2x without looking smeared.</li>
+        <li>Bridges follow the road, so a bridge always lands on a river hex with road on both sides.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="cam">
+    <h2><span class="n">4</span> Size and camera</h2>
+    <div class="cols">
+      <div class="card"><h3>Camera</h3><ul>
+        <li>Steep angle (about 55°), like <i>Hades</i>: readable, never flat.</li>
+        <li><b>Drag</b> turns the view around the spot under your mouse; the <b>wheel</b> zooms toward the mouse. The camera cannot sink into a mountain.</li>
+        <li>Zoom-out is <b>capped</b>: you see a screen or two around the party, not the whole map.</li>
+        <li>The cap is set so you never feel "a little more would help". Scouting, towers and the minimap give the rest.</li>
+      </ul></div>
+      <div class="card"><h3>Scale</h3><ul>
+        <li>One hex is a few hero-widths across, so a bridge, a gap or a gate is clearly passable.</li>
+        <li>Minimap: small, see-through, no hex grid, shows only what you found.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="poi">
+    <h2><span class="n">5</span> Points of interest: places with a story</h2>
+    <p class="tagline">Already on the map as scenery (no prize yet). Next: let players capture and repair them.</p>
+    <div class="cols">
+      <div class="card good"><h3>🛒 Abandoned caravan</h3><ul><li>Beside a road. 3 per island.</li><li>Tells scouts "someone lived here".</li><li><b>Idea:</b> salvage it for a small supply drop.</li></ul></div>
+      <div class="card good"><h3>🏚 Ruined hamlet</h3><ul><li>Off the roads, in lowland. 2 per island.</li><li>A few broken houses and a well.</li><li><b>Idea:</b> clear the rubble to unlock a free build slot.</li></ul></div>
+      <div class="card good"><h3>🏰 Wrecked outpost</h3><ul><li>On high ground, watching a pass. 2 per island.</li><li>Broken wall and a fallen tower.</li></ul>
+        <ul><li><b>Idea:</b> repair it to get a forward fort on a choke point.</li></ul></div>
+    </div>
+    <div class="cols" style="margin-top:12px">
+      <div class="card warn"><h3>🔧 Capture and repair (to design)</h3><ol>
+        <li><b>Find</b> the wreck. It shows on the map as a ruin icon.</li>
+        <li><b>Clear</b> any guards around it.</li>
+        <li><b>Repair</b> with wood and stone. A builder bot can help.</li>
+        <li><b>Hold</b> it: it becomes a mini fort that raiders now target.</li>
+      </ol></div>
+      <div class="card warn"><h3>Open questions</h3><ul>
+        <li>Does a repaired outpost need its own defenders, or only the party?</li>
+        <li>Can raiders retake it? That gives a reason to go back.</li>
+        <li>How many can the team hold before the base is stretched too thin?</li>
+        <li>Does it extend the fog-of-war reach, like a watchtower?</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="src">
+    <h2><span class="n">6</span> What the research said</h2>
+    <div class="tbl-wrap card"><table class="tbl">
+      <thead><tr><th>Idea</th><th>Used for</th></tr></thead>
+      <tbody>
+        <tr><td><a href="https://www.redblobgames.com/maps/mapgen4/" target="_blank" rel="noopener">Red Blob Games: mapgen4</a></td><td>Height first, then rivers that follow it downhill to the sea.</td></tr>
+        <tr><td>Tobler's hiking function</td><td>Walking gets slow above roughly a 12% slope: our road cost has a slope penalty.</td></tr>
+        <tr><td>Slope-cost A* road building</td><td>Roads that wind around hills and join into trunk roads.</td></tr>
+        <tr><td>Survival-game pacing (capability graph)</td><td>What you can reach decides what you can build: resources are tiered by distance and risk.</td></tr>
+        <tr><td><i>Hades</i> fixed camera</td><td>A steady camera angle with limited zoom keeps the screen readable.</td></tr>
+      </tbody></table></div>
+    <p class="src">Rules of thumb from these sources, tuned by testing 40 seeds: all passed the 15 checks.</p>
+  </section>
+</main>
+<script src="page.js"></script>
+<script type="module">
+import { generate, toWorld, DIRS, RES } from './world-gen.js';
+const $ = (id) => document.getElementById(id), cv = $('cv'), g = cv.getContext('2d');
+const SEAS = [[158, 192, 96], [80, 170, 74], [200, 150, 66], [226, 234, 240]];
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
+const rgb = (c) => `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+let view = 'all', W;
+const col = (t) => {
+  if (t.type === 'water') return t.river ? [86, 160, 224] : [38, 86, 140];
+  const s = SEAS[t.season || 0];
+  if (t.type === 'bridge') return [193, 138, 74];
+  if (t.type === 'mountain') return t.snow ? [238, 242, 246] : [141, 144, 154];
+  if (t.coast) return mix(s, [222, 206, 150], 0.7);
+  if (t.type === 'forest') return mix(s, [20, 70, 36], 0.6);
+  if (t.type === 'hill') return mix(s, [186, 160, 110], 0.5);
+  return s;
+};
+const draw = () => {
+  const S = 15.2, ox = cv.width / 2, oy = cv.height / 2;
+  g.clearRect(0, 0, cv.width, cv.height); g.fillStyle = '#12263d'; g.fillRect(0, 0, cv.width, cv.height);
+  const sc = S / 2;
+  const px = (t) => [ox + t.x * sc, oy + t.z * sc];
+  const hexR = 2 * sc / 1.7320508;
+  for (const t of W.tiles) {
+    const [x, y] = px(t); g.beginPath();
+    for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * hexR * 1.02, y + Math.sin(a) * hexR * 1.02); }
+    g.closePath();
+    let c = col(t); if (view === 'road' && !t.river && t.type !== 'water') c = mix(c, [120, 120, 120], 0.55);
+    g.fillStyle = rgb(c); g.fill();
+    if (view !== 'road' && t.type === 'mountain') { g.fillStyle = t.snow ? '#fff' : '#6b6e78'; g.beginPath(); g.moveTo(x - 5, y + 4); g.lineTo(x, y - 6); g.lineTo(x + 5, y + 4); g.fill(); }
+    if (view === 'all' && t.type === 'forest') { g.fillStyle = 'rgba(10,50,20,.55)'; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }
+  }
+  if (view !== 'road') for (const t of W.tiles) {
+    if (t.lv === 1 && t.type !== 'mountain') { const [x, y] = px(t); g.strokeStyle = 'rgba(70,45,15,.55)'; g.lineWidth = 1.6; g.beginPath(); for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * hexR * 0.82, y + Math.sin(a) * hexR * 0.82); } g.closePath(); g.stroke(); }
+    if (t.ramp) { const [x, y] = px(t), d = DIRS[t.ramp.up], n = toWorld(t.q + d[0], t.r + d[1]), [nx, ny] = px(n), a = Math.atan2(ny - y, nx - x); g.fillStyle = '#fff3c4'; g.strokeStyle = '#5a3a12'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); g.lineTo(x + Math.cos(a + 2.4) * 4.6, y + Math.sin(a + 2.4) * 4.6); g.lineTo(x + Math.cos(a - 2.4) * 4.6, y + Math.sin(a - 2.4) * 4.6); g.closePath(); g.fill(); g.stroke(); }
+  }
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  if (view !== 'geo') for (const t of W.tiles) if (t.road && t.road.size) {
+    const [x, y] = px(t); g.strokeStyle = '#6b5233'; g.lineWidth = 2.4; g.beginPath();
+    for (const k of t.road) { const d = DIRS[k], n = toWorld(t.q + d[0], t.r + d[1]), [nx, ny] = px(n); g.moveTo(x, y); g.lineTo((x + nx) / 2, (y + ny) / 2); }
+    g.stroke();
+  }
+  for (const t of W.tiles) if (t.type === 'bridge') { const [x, y] = px(t); g.fillStyle = '#7a4a1e'; g.fillRect(x - 5, y - 2.5, 10, 5); }
+  if (view !== 'road') {
+    g.strokeStyle = '#2a1608'; g.lineWidth = 2.2;
+    for (const t of W.tiles) {
+      if (t.type === 'water' || t.type === 'mountain' || t.ramp || t.type === 'bridge') continue;
+      const [x, y] = px(t);
+      for (const d of DIRS) {
+        const n = W.map.get((t.q + d[0]) + ',' + (t.r + d[1]));
+        if (!n || n.type === 'water' || n.type === 'mountain' || n.ramp || n.type === 'bridge' || n.lv >= t.lv) continue;
+        const [nx, ny] = px(n), mx = (x + nx) / 2, my = (y + ny) / 2, dx = nx - x, dy = ny - y, l = Math.hypot(dx, dy) || 1, h = hexR * 0.5;
+        g.beginPath(); g.moveTo(mx - dy / l * h, my + dx / l * h); g.lineTo(mx + dy / l * h, my - dx / l * h); g.stroke();
+      }
+    }
+    const SC = { caravan: ['#e8d27a', 'C'], hamlet: ['#d9a07a', 'H'], outpost: ['#c9c9d6', 'O'] };
+    for (const s of W.scenery || []) {
+      const [x, y] = px(W.map.get(s.q + ',' + s.r)), [c, ch] = SC[s.kind] || ['#fff', '?'];
+      g.fillStyle = c; g.strokeStyle = '#000'; g.lineWidth = 1; g.beginPath(); g.rect(x - 5, y - 5, 10, 10); g.fill(); g.stroke();
+      g.fillStyle = '#000'; g.font = 'bold 8px sans-serif'; g.textAlign = 'center'; g.fillText(ch, x, y + 3);
+    }
+  }
+  if (view === 'all') {
+    const dot = (t, c, r) => { const [x, y] = px(t); g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.strokeStyle = '#000'; g.lineWidth = 1; g.stroke(); };
+    for (const t of W.tiles) {
+      if (t.node) dot(t, RES[t.node.kind || t.node]?.color || '#fff', 4.2);
+      if (t.portal) dot(t, '#b050ff', 5.5);
+      if (t.camp) dot(t, '#ff9a4a', 4.2);
+      if (t.mini) dot(t, '#ff7a3a', 5.5);
+      if (t.boss) dot(t, '#ff4040', 7);
+    }
+    for (const s of W.ships) { const b = W.map.get(s.q + ',' + s.r); if (b) dot(b, '#5ad1ff', 5); }
+    dot(W.map.get('0,0'), '#fff', 5);
+  }
+};
+const run = () => {
+  const seed = +$('seed').value | 0; W = generate(seed); draw();
+  $('att').textContent = `attempt ${W.attempt}`;
+  $('checks').innerHTML = W.checks.map((c) => `<li><b class="${c.ok ? 'ok' : 'no'}">${c.ok ? '✓' : '✗'}</b><span>${c.label}<br><small>${c.detail || ''}</small></span></li>`).join('');
+  const bridges = W.tiles.filter((t) => t.type === 'bridge').length, road = W.tiles.filter((t) => t.road && t.road.size).length;
+  $('kpi').innerHTML = [`🏝 ${W.name}`, `🌊 ${W.rivers.length} rivers`, `🌉 ${bridges} bridges`, `🏚 ${(W.scenery || []).length} ruins`, `❄ snow line ${Math.round(W.snowLine * 100)}%`, `🛤 ${road} road hexes`, `⚓ ${W.ships.length} ship berths`].map((s) => `<span>${s}</span>`).join('');
+};
+$('legend').innerHTML = [['Water', '#265690'], ['River', '#56a0e0'], ['Summer (near water)', '#50aa4a'], ['Spring', '#9ec060'], ['Fall (far from water)', '#c89642'], ['Snow', '#e2eaf0'], ['Plateau (ramps ▶)', '#baa06e'], ['Forest (wood)', '#2f6b3a'], ['Road', '#6b5233'], ['Portal', '#b050ff'], ['Ship', '#5ad1ff'], ['Boss', '#ff4040'], ['Cliff edge (no crossing)', '#2a1608'], ['Ruin: caravan / hamlet / outpost', '#d9a07a']].map(([n, c]) => `<span><i style="background:${c}"></i>${n}</span>`).join('');
+$('reroll').onclick = () => { $('seed').value = 1 + Math.floor(Math.random() * 9999); run(); };
+$('seed').onchange = run;
+for (const [id, v] of [['v-all', 'all'], ['v-geo', 'geo'], ['v-road', 'road']]) $(id).onclick = () => { view = v; for (const x of ['v-all', 'v-geo', 'v-road']) $(x).classList.toggle('on', x === id); draw(); };
+run();
+</script>
+</body>
+</html>

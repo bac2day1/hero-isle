@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle — Pacing, Scaling &amp; Finite Economy</title>
+<style>
+:root{--bg:#f5f2eb;--card:#ffffff;--ink:#1b2232;--mute:#5d6880;--bd:#dfd8ca;--ac:#1f7a53;--warn:#c75c18;--red:#c43232;--blue:#2868b8;--pill:#ece6d9}
+[data-theme="dark"]{--bg:#0d1422;--card:#151f33;--ink:#eaf1ff;--mute:#93a3c2;--bd:#263452;--ac:#7dffa0;--warn:#ffb83a;--red:#ff6a5a;--blue:#6ab4ff;--pill:#1c2942}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 14px/1.45 system-ui,-apple-system,sans-serif;padding:22px}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:16px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font:900 26px/1.1 system-ui,sans-serif;letter-spacing:-.02em}
+header p{margin:3px 0 0;color:var(--mute);font-size:13px}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--bd);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 13px;font:700 12px system-ui,sans-serif;cursor:pointer}
+.pill.on{background:var(--ac);color:#0b1410;border-color:var(--ac)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:15px 16px}
+.card h2{margin:0 0 8px;font:800 15px system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between}
+.card h2 small{font:700 11px system-ui,sans-serif;color:var(--mute)}
+ul{margin:0;padding-left:18px;display:grid;gap:5px}
+li strong{color:var(--ink)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px}
+.kpi b{display:block;font:900 22px system-ui,sans-serif;color:var(--ac)}
+.kpi span{font:700 11px system-ui,sans-serif;color:var(--mute)}
+.timeline{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px}
+.ms{background:var(--pill);border-left:4px solid var(--c);border-radius:10px;padding:10px 11px}
+.ms .t{font:800 11px system-ui,sans-serif;color:var(--c);letter-spacing:.04em}
+.ms b{display:block;font:800 14px system-ui,sans-serif;margin:2px 0 5px}
+.ms ul{padding-left:15px;font-size:12px;gap:3px;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--bd)}
+th{font:800 11px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.bar{height:8px;border-radius:6px;background:var(--pill);overflow:hidden;min-width:90px}
+.bar i{display:block;height:100%;background:var(--c,var(--ac))}
+svg{width:100%;height:auto;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Hero Isle · Pacing, Threat &amp; Finite Resources</h1>
+      <p>20-minute co-op survival curve: 75–80% combat focus, scary outer discovery, finite starter nodes forcing expansion.</p>
+    </div>
+    <div class="ctrl">
+      <span style="font:700 12px system-ui,sans-serif;color:var(--mute)">Squad Size:</span>
+      <button class="pill" data-n="1">1 Hero</button>
+      <button class="pill" data-n="2">2 Heroes</button>
+      <button class="pill" data-n="3">3 Heroes</button>
+      <button class="pill on" data-n="4">4 Heroes</button>
+      <button class="pill" id="th">☾ Dark</button>
+      <a class="pill" href="play.html" style="text-decoration:none">▶ Play Hero Isle</a>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="card">
+    <h2>20-Minute Run Milestones <small>Target pacing &amp; island discovery</small></h2>
+    <div class="timeline">
+      <div class="ms" style="--c:#d97724"><div class="t">0:00 – 2:30 · LANDING</div><b>Command Post + Starter Pocket</b><ul><li>Claim choke near wood (48) &amp; stone (42)</li><li>3 heroes fight trickle; 1 gathers</li><li><strong>~15%</strong> island discovered</li></ul></div>
+      <div class="ms" style="--c:#c49000"><div class="t">2:30 – 5:30 · FOOTHOLD</div><b>Walls, First Towers &amp; Depletion</b><ul><li>2–3 Arrow Towers behind outward walls</li><li>1–2 Helper Bots take over chores</li><li>Starter wood/stone runs dry → must expand</li><li><strong>~30%</strong> island discovered</li></ul></div>
+      <div class="ms" style="--c:#1f7a53"><div class="t">5:30 – 10:00 · COPPER &amp; IRON</div><b>Enclosed Castle &amp; First Camps</b><ul><li>Clear Tier-2 camps for Copper &amp; Iron</li><li>Frost Towers + Cannons stabilize waves</li><li>Warlords hit every 2nd wave</li><li><strong>~50%</strong> island discovered</li></ul></div>
+      <div class="ms" style="--c:#2868b8"><div class="t">10:00 – 15:00 · SILVER &amp; GOLD</div><b>Scary Frontier &amp; Mini-Bosses</b><ul><li>Tier-3 camps &amp; 1,450 HP Mini-Bosses</li><li>Command Post Lv 2–3 + Tower Upgrades</li><li>Seal 1–2 portals during quiet lanes</li><li><strong>~75%</strong> island discovered</li></ul></div>
+      <div class="ms" style="--c:#b83232"><div class="t">15:00 – 20:00 · BOSS RAID</div><b>3-Phase Boss Golem</b><ul><li>Towers hold ~75% of home-front mobs</li><li>Full Lv 8–12 squad pushes Boss Lair</li><li>Phase 2 (66%) &amp; Phase 3 (33%) summons</li><li><strong>~90%</strong> island discovered</li></ul></div>
+    </div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <h2>Wave Pressure &amp; Team Focus Curve <small id="curve-sub"></small></h2>
+      <svg id="chart" viewBox="0 0 560 210"></svg>
+    </div>
+    <div class="card">
+      <h2>Why Finite Nodes Work Best <small>Expansion driver</small></h2>
+      <ul>
+        <li><strong>Starter pocket (48 Wood / 42 Stone):</strong> Enough for Command Post + first 2 towers + starter wall curtain, then runs dry around <strong>min 3–5</strong>.</li>
+        <li><strong>Forces real choices:</strong> You cannot turtle on spawn nodes forever — scouts and helper bots must push into outer forests and guarded quarries.</li>
+        <li><strong>Risk vs reward:</strong> Tier-2 Copper/Iron (55 each) sits beside guarded camps; Tier-3 Silver/Gold (35 each) requires multi-hero pushes past scary Mini-Bosses.</li>
+        <li><strong>Zero soft-lock:</strong> Total map supply (~450+ wood, ~340+ stone, ~220+ copper/iron, ~105+ silver/gold) easily funds a maxed Lv 3 castle + full workshop — you just have to claim it.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Threat &amp; Encounter Scaling <small>Live numbers tuned in fx-combat.js</small></h2>
+    <table>
+      <thead><tr><th>Encounter</th><th>Base HP</th><th>Scaled HP (Selected Squad)</th><th>Danger Level</th><th>Expected Team Commitment</th></tr></thead>
+      <tbody id="threats"></tbody>
+    </table>
+  </section>
+</div>
+<script>
+let N = 4;
+const pressure = (n) => 1 + 0.72 * (n - 1);
+const render = () => {
+  const p = pressure(N);
+  const w1 = Math.round((8 + 4.5 * 1) * Math.min(p, 3.6));
+  const w6 = Math.round((8 + 4.5 * 6) * Math.min(p, 3.6));
+  const bossHp = Math.round(9500 * (1 + 0.35 * (p - 1)));
+  document.getElementById('kpis').innerHTML = [
+    [p.toFixed(2) + '×', 'Team Pressure Multiplier'],
+    ['75–80%', 'Target Combat Attention'],
+    [w1 + ' → ' + w6, 'Mobs per Wave (W1 → W6)'],
+    [bossHp.toLocaleString() + ' HP', '3-Phase Boss Golem HP'],
+    ['48 / 42', 'Starter Wood / Stone Cap'],
+  ].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join('');
+
+  document.getElementById('curve-sub').textContent = `${N} hero${N > 1 ? 'es' : ''} · ${p.toFixed(2)}× pressure`;
+  const ptsMob = [], ptsFocus = [];
+  for (let m = 0; m <= 20; m++) {
+    const x = 42 + (m / 20) * 500;
+    const prog = m / 20;
+    const mobPow = (1 + 1.65 * prog + 0.14 * Math.min(11, m * 0.6)) * (1 + 0.18 * (p - 1));
+    const yMob = 178 - Math.min(155, mobPow * 22);
+    const focus = Math.min(92, 68 + 12 * Math.sin(prog * Math.PI) + (N > 1 ? 6 : 0));
+    const yFoc = 178 - (focus / 100) * 155;
+    ptsMob.push(`${x.toFixed(1)},${yMob.toFixed(1)}`);
+    ptsFocus.push(`${x.toFixed(1)},${yFoc.toFixed(1)}`);
+  }
+  document.getElementById('chart').innerHTML = `
+    <rect x="42" y="${178 - 0.8 * 155}" width="500" height="${0.1 * 155}" fill="currentColor" opacity=".08"/>
+    <text x="48" y="${178 - 0.82 * 155}" font-size="10" fill="currentColor" opacity=".55">Target 75–80% combat focus zone</text>
+    <polyline fill="none" stroke="#d97724" stroke-width="3" points="${ptsMob.join(' ')}"/>
+    <polyline fill="none" stroke="#1f7a53" stroke-width="2.5" stroke-dasharray="6 4" points="${ptsFocus.join(' ')}"/>
+    <text x="42" y="198" font-size="11" fill="currentColor" opacity=".6">0m</text>
+    <text x="167" y="198" font-size="11" fill="currentColor" opacity=".6">5m</text>
+    <text x="292" y="198" font-size="11" fill="currentColor" opacity=".6">10m</text>
+    <text x="417" y="198" font-size="11" fill="currentColor" opacity=".6">15m</text>
+    <text x="520" y="198" font-size="11" fill="currentColor" opacity=".6">20m</text>
+    <text x="420" y="22" font-size="11" font-weight="700" fill="#d97724">━ Mob Power</text>
+    <text x="420" y="38" font-size="11" font-weight="700" fill="#1f7a53">┅ Team Focus %</text>`;
+
+  const rows = [
+    ['Wave Warrior (min 5)', 48, Math.round(48 * (1 + 1.65 * 0.25 + 0.42) * (1 + 0.18 * (p - 1))), '#c49000', '35%', 'Hold line behind walls'],
+    ['Wave Warlord (min 10)', 520, Math.round(520 * (1 + 1.65 * 0.5 + 0.84) * (1 + 0.18 * (p - 1))), '#d97724', '65%', 'Focus-fire + dodge earth slam'],
+    ['Tier-2 Camp (Copper/Iron)', 74, Math.round(74 * 3), '#d97724', '55%', '2 heroes (Lv 3+) · dangerous solo'],
+    ['Tier-3 Camp (Silver/Gold)', 116, Math.round(116 * 4), '#c43232', '75%', '2–3 heroes (Lv 5+) · scary early'],
+    ['Mini-Boss Lair (+50% summons)', 1450, 1450, '#c43232', '85%', '3 heroes (Lv 6+) · lethal to scouts'],
+    ['Boss Golem (3 Phases + Warlord)', 9500, bossHp, '#9b1c1c', '100%', 'Full Lv 8–12 squad + fortified base'],
+  ];
+  document.getElementById('threats').innerHTML = rows.map(([n, b, s, c, w, note]) =>
+    `<tr><td><strong>${n}</strong></td><td>${b.toLocaleString()}</td><td><strong>${s.toLocaleString()}</strong></td><td><div class="bar"><i style="width:${w};--c:${c}"></i></div></td><td>${note}</td></tr>`
+  ).join('');
+};
+document.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => {
+  N = +b.dataset.n;
+  document.querySelectorAll('[data-n]').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+});
+const th = document.getElementById('th');
+th.onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  th.textContent = dark ? '☾ Dark' : '☀ Light';
+};
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siege Lab: viral tower defense pitch (built from your KayKit library)</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/jsm/"}}</script>
+<link rel="stylesheet" href="pitch.css">
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#top"><span class="logo">⚔</span> Siege Lab</a>
+  <nav>
+    <a href="#live">Live</a><a href="#outpost">Hero Isle</a><a href="#assets">Assets</a><a href="#why">Why now</a><a href="#ideas">15 ideas</a><a href="#map">Map</a><a href="#esports">Esports</a><a href="#plan">Plan</a><a href="fx.html">FX Lab</a><a href="modes.html">Modes</a><a href="maps.html">Maps</a><a href="landscape.html">Landscape</a><a href="atlas.html">Atlas</a><a href="research.html">Research</a>
+  </nav>
+  <button id="theme" class="pill" aria-label="Switch light or dark theme">🌙 Dark</button>
+</header>
+
+<main id="top">
+
+<section class="hero">
+  <p class="eyebrow">Pitch · built from your real KayKit library</p>
+  <h1>Tower defense, but <em>everyone</em> is in the same fight.</h1>
+  <ul class="lead">
+    <li><b>15 ideas</b> (12 game modes + 3 "viral boosters") you can build from art you already own.</li>
+    <li><b>New:</b> <a href="#outpost"><b>Hero Isle</b></a>, your survive-fortify-hunt idea, has its own deep-dive below the live scene.</li>
+    <li><b>New design pages:</b> <a href="fx.html"><b>FX Lab</b></a> (epic effects) · <a href="modes.html"><b>Modes</b></a> (6 designs) · <a href="maps.html"><b>Maps</b></a> (random but fair) · <a href="landscape.html"><b>Landscape</b></a> (how islands are built) · <a href="atlas.html"><b>Asset atlas</b></a> (corrected) · <a href="research.html"><b>Research</b></a> (art, FX, sound).</li>
+    <li><b>3 headline picks</b> mixing battle royale, survivor-style hordes, hero fights and esports.</li>
+    <li>The 3D scene below is <b>real</b>: your Knight, skeletons, cannon towers and hex tiles, running live.</li>
+  </ul>
+</section>
+
+<section id="live" class="block">
+  <div class="stage-wrap">
+    <div id="stage">
+      <div id="stage-loading">Loading your models…</div>
+      <div class="hud">
+        <div class="hud-row"><span>WAVE <b id="hud-wave">1</b></span><span>KILLS <b id="hud-kills">0</b></span><span>HERO LV <b id="hud-lvl">1</b></span></div>
+        <div class="bars"><label>Castle<div class="bar hp"><i id="hud-hp"></i></div></label><label>Gems → tower power<div class="bar xp"><i id="hud-xp"></i></div></label></div>
+      </div>
+      <div id="hud-banner"></div>
+      <div class="chip live">● LIVE · drag to orbit · scroll to zoom</div>
+    </div>
+    <div class="controls" id="controls">
+      <div class="grp"><span>Chaos</span><button data-surge="1" class="on">×1</button><button data-surge="2">×2</button><button data-surge="4">×4</button></div>
+      <div class="grp"><span>Hero</span><button data-hero="knight" class="on">Knight</button><button data-hero="mage">Mage</button><button data-hero="ranger">Ranger</button></div>
+      <div class="grp"><span>Camera</span><button data-view="iso" class="on">Iso</button><button data-view="top">Top</button><button data-view="low">Low</button><button data-view="lane">Lane</button></div>
+      <div class="grp"><button id="boss" class="hot">Summon golem</button><button id="spin">Auto-orbit: on</button></div>
+    </div>
+    <p class="caption">What you're seeing: <b>hero slashes</b> (survivor-style), <b>towers lob cannonballs</b> (tower defense), kills <b>drop gems</b>, and gems <b>speed up the towers</b>. That loop is the seed of everything below.</p>
+  </div>
+</section>
+
+<section id="outpost" class="block">
+  <p class="eyebrow">New · from your idea</p>
+  <h2>Hero Isle: survive, fortify, hunt</h2>
+  <ul class="lead">
+    <li>Squad of up to <b>8</b> drops into the middle of a <b>randomised</b> map. Mobs come from <b>every direction</b>.</li>
+    <li><b>3 goals in order:</b> 1. Survive. 2. Wall in a fort around resources. 3. Send a hunting party for portals, bosses and loot.</li>
+    <li><b>Mini Metro-style items:</b> level-ups and resource combos hand you a few random picks; where you place them is the skill.</li>
+    <li>One run = <b>15–30 min</b>. Everything below is clickable. Try the map first.</li>
+  </ul>
+
+  <div class="op-top">
+    <div class="op-arena-card">
+      <div class="op-bar">
+        <div class="op-tabs" id="op-tabs"></div>
+        <div class="grp"><button id="op-reroll" class="pill">🎲 Re-roll map <small id="op-seed"></small></button><button id="op-lull" class="pill hot">🌗 Call a lull <small>one side goes quiet</small></button></div>
+      </div>
+      <div id="op-arena" class="op-arena"></div>
+      <p class="muted small">Mock-up drawn with your real asset images. Heroes in the ring, mobs marching in, resource nodes shift every time you re-roll (the map is randomised each run).</p>
+    </div>
+    <aside class="op-cap" id="op-cap"></aside>
+  </div>
+
+  <h3 class="sub">How a 15–30 minute run flows</h3>
+  <div class="op-len"><span>Run length</span><div id="op-len" class="op-tabs"></div></div>
+  <div class="op-timeline" id="op-timeline"></div>
+  <ul class="chips" id="op-beats"></ul>
+
+  <h3 class="sub">Where items come from (test these)</h3>
+  <div class="cards3 tight" id="op-ways"></div>
+
+  <h3 class="sub">Try it: level up, get 3 random picks</h3>
+  <div class="op-pick">
+    <div class="op-pick-head"><button id="op-roll" class="pill hot">⬆ Level up!</button><span class="muted small" id="op-pick-hint">Press to get 3 random offers, like a Mini Metro week start. Pick 1.</span></div>
+    <div class="op-offers" id="op-offers"></div>
+    <div class="op-loadout"><b>Your loadout <small id="op-slots">0/6</small></b><div id="op-load"></div></div>
+  </div>
+
+  <h3 class="sub">Resource combos (click two resources)</h3>
+  <p class="muted small">6 resources give 21 combinations. Names and effects are my first draft, a menu to test, not a final list.</p>
+  <div class="op-mixer">
+    <div class="op-res" id="op-res"></div>
+    <div class="op-mixout" id="op-mixout"></div>
+  </div>
+  <div class="toolbar"><div class="filters" id="op-cats"></div></div>
+  <div class="op-items" id="op-items"></div>
+
+  <div class="note op-team"><h3>New: how a team of 1, 3 or 8 plays it</h3><ul>
+    <li><b>Jobs, not classes:</b> some defend, some run for resources, some build. Anyone can switch any time.</li>
+    <li><b>Lulls, not pauses:</b> the game never stops. One side goes quiet and frees one player.</li>
+    <li><b>Helper bots:</b> they take simple orders. Slower and weaker than a human, so they help without cheating.</li>
+    <li><b>The feel:</b> always a little too much to do. Talking to your team is how you win.</li>
+  </ul></div>
+
+  <h3 class="sub">Jobs, not classes: always a little too much to do</h3>
+  <p class="muted small">Pick a team size and watch who covers what. The goal is "almost covered, never fully". All numbers are my made-up starting values to test.</p>
+  <div class="op-jobs">
+    <div class="op-ctl">
+      <div class="op-tabs" id="jb-pre"></div>
+      <label>Humans <b id="jb-hn">3</b><input type="range" id="jb-h" min="1" max="8" value="3"></label>
+      <label>Helper bots <b id="jb-bn">0</b><input type="range" id="jb-b" min="0" max="6" value="0"></label>
+    </div>
+    <div id="jb-rows"></div>
+    <div id="jb-sum" class="op-sum"></div>
+  </div>
+  <div class="cards3 tight" id="jb-roles"></div>
+
+  <h3 class="sub">Lulls instead of pauses</h3>
+  <p class="muted small">Pressure rotates around the map. When a side goes quiet, one player is free to do something big while everyone else keeps fighting. Press play on the map above for a taste, or watch the rotation here.</p>
+  <div class="op-lull">
+    <div class="op-len"><span>Sides</span><div id="ll-n" class="op-tabs"></div></div>
+    <div id="ll-chart"></div>
+    <div class="op-now" id="ll-now"></div>
+    <div class="op-legend"><span><i class="hot"></i> Mobs pushing</span><span><i class="calm"></i> Lull (regroup)</span></div>
+  </div>
+  <div class="cards3 tight" id="ll-rules"></div>
+
+  <h3 class="sub">Helper bots: useful, never cheating</h3>
+  <p class="muted small">Bought with resources at the command post, or summoned with mana by caster heroes. Names, prices and numbers are first drafts.</p>
+  <div class="cards3 tight" id="bt-types"></div>
+  <div class="op-bots">
+    <div class="op-bot-card">
+      <h4>Try it: give a bot an order</h4>
+      <p class="muted small">Anyone on the team can tap an order. The nearest free bot of the right kind goes.</p>
+      <div class="op-botmap" id="bt-map"></div>
+      <div class="op-tabs" id="bt-btns"></div>
+      <ul class="op-log" id="bt-log"></ul>
+    </div>
+    <div class="op-bot-card">
+      <h4>Fair-play rules (so bots help, not cheat)</h4>
+      <ul class="pts" id="bt-rules"></ul>
+    </div>
+  </div>
+  <h3 class="sub">Who commands the bots? (pick one to test)</h3>
+  <div class="cards3 tight" id="bt-ctrl"></div>
+  <div class="note good op-rec"><h3>My suggestion</h3><ul>
+    <li><b>Start with the order wheel.</b> Anyone can order, a short shared queue (max 5), every order shows who gave it.</li>
+    <li><b>Make the orders visible.</b> "Rogue ordered: repair west wall" gives your team something to talk about.</li>
+    <li><b>Test "too much to do" first.</b> If a team of 3 is ever bored, add pressure before adding bots.</li>
+  </ul></div>
+
+  <h3 class="sub">8 players: which parts compete?</h3>
+  <p class="muted small">You said "could be all". Each path reuses the same core. They can also be switched on as modifiers.</p>
+  <div class="grid" id="op-paths"></div>
+  <div class="note good op-rec" id="op-rec"></div>
+
+  <div class="two">
+    <div class="note warn"><h3>Honest risks for this idea</h3><ul>
+      <li><b>Crowds:</b> 8 players plus mobs from every side is the heaviest load of any idea here.</li>
+      <li><b>Readability:</b> the screen must stay clear when 100+ things move. Strong colours, simple shapes.</li>
+      <li><b>Placing things mid-chaos:</b> needs a very fast build UI, hence lulls that free one player at a time.</li>
+      <li><b>Balance:</b> difficulty must scale from 1 to 8 players.</li>
+      <li><b>Random maps:</b> need rules so no run starts unwinnable.</li>
+      <li><b>Mines, ore and tools are in the library:</b> 4 colours of Building Mine, Drill Structure, tunnels, 9 gem types, ore piles, 120+ rocks and cliffs. Portals are built from gates, arches and shrines plus a lit swirl effect.</li>
+    </ul></div>
+    <div class="note good"><h3>First 6 things to test (a playable test)</h3><ul>
+      <li>Does a team of 3 feel "a little too much to do", never bored, never drowning?</li>
+      <li>Is the first 3 minutes of "mobs everywhere" thrilling, not unfair?</li>
+      <li>Do players pick the command post spot on purpose?</li>
+      <li>Which item delivery feels best: picks, crafting or hybrid?</li>
+      <li>Do players argue about who stays vs who hunts? (Good sign.)</li>
+      <li>How many mobs before a normal laptop stutters?</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="assets" class="block">
+  <h2>What you already own</h2>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs"></div>
+  <div class="thumbs" id="thumbs"></div>
+  <div class="two">
+    <div class="note good"><h3>Superpowers</h3><ul>
+      <li><b>Every character shares 2 skeletons</b> (medium + large), so all 131 animations work on every hero and monster. Swap a hero or enemy in minutes.</li>
+      <li><b>4 team colours built in</b> (blue / red / green / yellow) on towers, barracks, castles, carts, banners. 4-team modes need no new art.</li>
+      <li><b>Hex roads, rivers, coasts</b> = ready-made lanes, bridges and a "shrinking island".</li>
+      <li><b>Real trap kit</b>: saws, spikes, hammers, cannons, bombs, bear traps.</li>
+      <li><b>CC0 licence</b>: free for commercial use, no credit required.</li>
+    </ul></div>
+    <div class="note warn"><h3>Gaps to plan for</h3><ul>
+      <li>No visual effects or audio: explosions, magic and hit sparks are built in code (see the <a href="fx.html">FX Lab</a>); sound and extra art are on the <a href="research.html">Research</a> page.</li>
+      <li>Big enemies exist (2 golems, 8 mechs and robots, 2 orcs, 2 werewolves, 30 skeletons) but there is no dragon or flyer. Extra monsters come from CC0 packs.</li>
+      <li>No UI art.</li>
+      <li>KayKit is popular: <b>our look comes from lighting, effects and rules</b>, not the models alone.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="why" class="block">
+  <h2>What's working in the world right now</h2>
+  <div class="cards3">
+    <article class="fact"><b>1M+</b><p>Megabonk (solo dev, "Vampire Survivors in 3D") sold over a million copies in two weeks. Streamers + chaotic, unpredictable runs + "one more try" drove it.</p><a href="https://respawn.outlookindia.com/gaming/gaming-guides/megabonk-the-3d-vampire-survivors-like-taking-over-steam">Outlook Respawn</a></article>
+    <article class="fact"><b>3–5 min</b><p>Rush Royale, the most-downloaded PvP tower defense on mobile: both players build, kills get sent to the opponent's side. Short matches, instant rivalry.</p><a href="https://www.switchbladegaming.com/strategy-games/best-tower-defense-2026/">Switchblade Gaming</a></article>
+    <article class="fact"><b>Sends</b><p>Legion TD's "send units at your opponent" loop creates bluffing, team calls and comeback drama. It's the depth esports fans love, but it has no hero and no spectacle.</p><a href="https://legionladder.com/blog/legion-td-sends-guide">Legion Ladder</a></article>
+    <article class="fact"><b>70/30</b><p>Sanctum 2 hybrid: about 70–80% of damage comes from towers, yet the player's aim decides elite waves. Hero + towers reinforcing each other is the sweet spot.</p><a href="https://www.switchbladegaming.com/strategy-games/best-tower-defense-2026/">Switchblade Gaming</a></article>
+    <article class="fact"><b>Firefighting</b><p>Kingdom Rush, Dungeon Defenders, Orcs Must Die: the joy is planning a defense, then sprinting in to save the leak. Co-op splits builder vs fighter roles.</p><a href="https://towerward.com/blog/best-tower-defense-games-with-heroes">TowerWard</a></article>
+    <article class="fact"><b>One link</b><p>Browser hits (io games, abeto's three.js "Messenger") win on instant join and tiny sessions. Messenger syncs 3D players over WebSockets with small deltas.</p><a href="https://rickcreates.com/r/2025-11-10-messenger">Rick Creates</a></article>
+  </div>
+  <div class="note"><h3>What "viral" needs (my read of the above)</h3>
+    <ul class="chips"><li>Clip-able moments</li><li>Betrayal / rivalry</li><li>Watch-friendly chaos</li><li>One-link join</li><li>Under 10 min per match</li><li>A result you want to share</li></ul>
+    <p class="muted">Each idea below is scored against these. Nobody can guarantee a hit; this is a bet on design features that have repeatedly spread.</p></div>
+</section>
+
+<section id="ideas" class="block">
+  <h2>15 ideas</h2>
+  <div class="toolbar">
+    <div class="filters" id="filters"></div>
+    <label class="sort">Sort by <select id="sort"><option value="n">Pitch order</option><option value="viral">Viral potential</option><option value="esports">Esports potential</option><option value="ease">Easiest to build</option></select></label>
+  </div>
+  <div class="grid" id="grid"></div>
+</section>
+
+<section id="map" class="block">
+  <h2>Pick-a-lane map</h2>
+  <p class="muted">Higher = more likely to spread. Further right = easier to build. Bigger bubble = better for esports. Click a bubble.</p>
+  <div class="chart-wrap"><svg id="chart" viewBox="0 0 760 460" role="img" aria-label="Ideas plotted by build ease and viral potential"></svg></div>
+</section>
+
+<section id="esports" class="block">
+  <h2>The esports layer (works on any mode)</h2>
+  <div class="cards3 tight">
+    <article class="tile"><h3>Short, readable rounds</h3><p>Best-of-3, 3–5 min each. A viewer should understand who's winning in 5 seconds: big castle HP bars, team colours.</p></article>
+    <article class="tile"><h3>Skill you can see</h3><p>Hero dodges, tower hops, perfect-timed traps, "save vs send" calls. Casters get things to talk about.</p></article>
+    <article class="tile"><h3>Auto-director camera</h3><p>Spectator view that cuts to the biggest leak, boss, or clutch save. Instant replays for the top 3 moments.</p></article>
+    <article class="tile"><h3>Draft + bans</h3><p>Pick from 12+ hero archetypes; ban 1 each. Gives a meta, tier lists, and hot takes.</p></article>
+    <article class="tile"><h3>Ranked ladder + seasons</h3><p>Seasonal resets, weekend cups, one-click shareable bracket link.</p></article>
+    <article class="tile"><h3>Watch by link</h3><p>Anyone opens a URL and is spectating in seconds. No install, no account.</p></article>
+  </div>
+</section>
+
+<section id="plan" class="block">
+  <h2>How I'd build it (plain language)</h2>
+  <div class="steps" id="steps"></div>
+  <div class="two">
+    <div class="note good"><h3>Why this is realistic</h3><ul>
+      <li>Your other projects (Laser League, Smash TV) already run 3D multiplayer in the browser with a central game server. Same recipe.</li>
+      <li>The live scene above was built in one sitting from the library files, with no new art.</li>
+      <li>Hordes of skeletons are cheap: low-poly models, shared animations.</li>
+    </ul></div>
+    <div class="note warn"><h3>Honest risks</h3><ul>
+      <li><b>Crowds</b>: 24 players × hordes means lots of characters on screen. Needs special efficient rendering; solvable, not free.</li>
+      <li><b>Lag fairness</b> in PvP: the server must be the referee.</li>
+      <li><b>Balance</b>: send-style modes need weeks of tuning.</li>
+      <li><b>Standing out</b>: many games use KayKit art. We stand out through feel.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section class="block" id="sources">
+  <h2>Sources &amp; method</h2>
+  <ul class="muted small">
+    <li>Asset counts come from the library catalog (26 packs, 4,517 unique assets, 63 rigged heroes and monsters, 131 shared animation clips on the medium rig). Names and images are straight from the library.</li>
+    <li>Market claims: <a href="https://respawn.outlookindia.com/gaming/gaming-guides/megabonk-the-3d-vampire-survivors-like-taking-over-steam">Megabonk</a>, <a href="https://www.switchbladegaming.com/strategy-games/best-tower-defense-2026/">best TD 2026</a>, <a href="https://legionladder.com/blog/legion-td-sends-guide">Legion TD sends</a>, <a href="https://towerward.com/blog/best-tower-defense-games-with-heroes">hero TD</a>, <a href="https://rickcreates.com/r/2025-11-10-messenger">Messenger (three.js multiplayer)</a>.</li>
+    <li>Scores (viral / esports / ease) are my own judgment calls, not data. Treat them as discussion starters.</li>
+  </ul>
+</section>
+
+</main>
+
+<script type="module" src="pitch.js"></script>
+<script type="module" src="outpost.js"></script>
+<script type="module" src="team.js"></script>
+<script type="module" src="demo.js" onerror="document.getElementById('stage-loading').textContent='3D preview needs the local server (node serve.mjs).'"></script>
+</body>
+</html>

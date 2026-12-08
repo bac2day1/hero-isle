@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle: leveling and perks</title>
+<style>
+:root{--bg:#f4f2ec;--card:#fff;--ink:#1c2430;--mut:#667085;--line:#e3dfd3;--acc:#e8553d;--gold:#d99a00;--ok:#2f9e5b;--chip:#eef1f6;--bar:#5b8def}
+body.dark{--bg:#12161d;--card:#1b212b;--ink:#e8ecf3;--mut:#93a0b4;--line:#2a3340;--chip:#252d39;--gold:#ffd34d;--bar:#6fa0ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+h1{margin:0 0 4px;font-size:28px}h2{margin:32px 0 10px;font-size:19px}
+.sub{color:var(--mut);margin:0 0 14px}
+#t{position:fixed;top:14px;right:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer;z-index:5}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:14px}
+.card h3{margin:0 0 4px;font-size:16px}
+ul{margin:4px 0 6px;padding-left:18px}li{margin:2px 0}
+.draft{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.dc{background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+.dc b{display:block;font-size:15px;margin-bottom:2px}.dc.a{border-color:var(--bar)}.dc.p{border-color:var(--ok)}.dc.w{border-color:var(--acc)}
+.dc small{color:var(--mut)}
+.ranks{display:flex;gap:6px;align-items:stretch}
+.rk{flex:1;background:var(--chip);border-radius:8px;padding:8px 4px;text-align:center;font-size:13px}.rk b{display:block;font-size:17px}
+.rk.u{background:linear-gradient(135deg,#ffe38a,#ffb84a);color:#3a2600;font-weight:700}
+.chart{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.row{display:grid;grid-template-columns:70px 1fr 120px;gap:8px;align-items:center;font-size:13px;margin:3px 0}
+.row i{display:block;height:12px;border-radius:6px;background:var(--bar)}
+.row span{color:var(--mut);text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chips span{background:var(--chip);border-radius:99px;padding:3px 10px;font-size:13px}
+.chips .g{background:#fff1c9;color:#4a3300}body.dark .chips .g{background:#4a3a10;color:#ffe38a}
+.k{display:inline-block;background:var(--chip);border:1px solid var(--line);border-radius:5px;padding:0 6px;font-size:12px;font-weight:700}
+</style></head><body>
+<button id="t">Dark mode</button>
+<main>
+<h1>Leveling and perks</h1>
+<p class="sub">Hero Isle · slower levels, real choices. <a href="play.html#world">Play it</a> · <a href="roadmap.html">Roadmap</a> · <a href="fx.html">FX Lab</a></p>
+
+<h2>What was wrong</h2>
+<ul>
+<li>Levels came too fast (about level 20 after ~1,500 gems).</li>
+<li>Every level offered 3 plain stat bumps, so nothing felt like a build.</li>
+</ul>
+
+<h2>What good games do (the pattern we copied)</h2>
+<div class="grid">
+<div class="card"><h3>Vampire Survivors / Survivor.io</h3><ul><li>Few levels per run, each one matters</li><li>Weapons climb to a max rank, then "evolve"</li><li>Reroll so a bad draft is never a dead end</li></ul></div>
+<div class="card"><h3>Hades</h3><ul><li>Every pick is mostly a named ability, not +2%</li><li>You see your build at a glance</li><li>Rare choices feel like a moment</li></ul></div>
+<div class="card"><h3>Team games</h3><ul><li>Each hero drafts on their own, so roles split</li><li>Everyone can see what teammates picked</li><li>Bots pick sensibly for their class</li></ul></div>
+</div>
+
+<h2>The pace</h2>
+<p class="sub">Team XP from gems. Each bar is the cost of that level, so you can see it ramp. Target: about level 13 in a 20-minute run.</p>
+<div class="chart" id="chart"></div>
+
+<h2>Every level-up is a draft of 3 cards</h2>
+<div class="draft">
+<div class="dc a"><b>1 · Ability card</b><small>Rank up Q, E or R. Once one is rank 5 you are offered its Ascend card here first.</small></div>
+<div class="dc p"><b>2 · Hero perk</b><small>A named perk with a real trade-off or a clear job.</small></div>
+<div class="dc w"><b>3 · Wildcard</b><small>45% another ability rank · 25% team perk · else a hero perk.</small></div>
+</div>
+<ul>
+<li>🎲 <b>Reroll</b> with the button or key <span class="k">4</span>. Rerolls available = 2 + (level ÷ 5), minus the ones you used.</li>
+<li>Every hero drafts every level, including AI teammates.</li>
+</ul>
+
+<h2>Ability ranks (Q, E, R)</h2>
+<div class="ranks">
+<div class="rk"><b>1</b>Start</div><div class="rk"><b>2</b>+dmg, faster</div><div class="rk"><b>3</b>+dmg, faster</div><div class="rk"><b>4</b>+dmg, faster</div><div class="rk"><b>5</b>MAX</div><div class="rk u"><b>★</b>ASCENDED</div>
+</div>
+<ul>
+<li>Each rank: about +15% damage and 6% faster cooldown. Rally Cry also heals more and buffs longer.</li>
+<li><b>Ascended</b>: every cast repeats 0.8 seconds later at 80% power, with a gold ring so everyone sees it.</li>
+<li>Ascended names: Twin Volley, Double Roll, Twin Storm, Shockwave Bash, Double Whirl, Rally Encore, Twin Nova, Twin Blink, Twin Meteor.</li>
+<li>Cost to fully ascend one ability: 5 picks. Ascending all three is a whole run, so you choose a build.</li>
+</ul>
+
+<h2>New hero perks</h2>
+<div class="grid">
+<div class="card"><h3>Glass Cannon</h3>+30% damage, +15% damage taken. Max 2.</div>
+<div class="card"><h3>Giant Slayer</h3>+25% damage to elites and bosses. Max 3.</div>
+<div class="card"><h3>Stoneskin</h3>8% less damage taken. Max 3.</div>
+<div class="card"><h3>Steady Hands</h3>Revive allies 40% faster. Max 2.</div>
+</div>
+<p class="sub" style="margin-top:10px">The older perks (speed, magnet, regen, crit and so on) are still in the pool, now sharing it with the ability cards.</p>
+
+<h2>Where you see it</h2>
+<ul>
+<li><b>Ability bar</b>: small badge on each slot, <span class="k">R2</span> to <span class="k">R5</span>, then <span class="k">★5</span> when ascended.</li>
+<li><b>⭐ Perks panel (key N)</b>: every hero's picks as chips, like <span class="k">Q·R3</span> and <span class="k">★Q</span>.</li>
+<li>Draft cards show a key badge, rank pips and a gold glow for Ascend.</li>
+</ul>
+<div class="chips"><span>Q·R3</span><span>E·R2</span><span class="g">★Q</span><span>Giant Slayer ×2</span><span>Stoneskin</span></div>
+
+<h2>Honest trade-offs</h2>
+<ul>
+<li>Pace numbers come from design maths plus short tests; a full 20-minute run on a fast machine will tune it further.</li>
+<li>If runs feel too slow, change one number (the XP curve). If too easy, lower the rank bonus.</li>
+<li>Rank damage stacks a little more than it reads, because the old damage formula applies hero damage twice to abilities. Left alone so existing balance does not shift.</li>
+</ul>
+</main>
+<script>
+const need=l=>Math.round(16+9*(l-1)+1.2*(l-1)**2);let tot=0,h='';const mx=need(14);
+for(let l=1;l<=14;l++){const n=need(l);tot+=n;h+=`<div class="row"><b>Lv ${l}→${l+1}</b><i style="width:${n/mx*100}%"></i><span>${n} · total ${tot}</span></div>`}
+document.getElementById('chart').innerHTML=h;
+const b=document.getElementById('t'),k='oz-theme';function s(d){document.body.classList.toggle('dark',d);b.textContent=d?'Light mode':'Dark mode';localStorage.setItem(k,d?'d':'l')}
+s(localStorage.getItem(k)==='d');b.onclick=()=>s(!document.body.classList.contains('dark'));
+</script></body></html>

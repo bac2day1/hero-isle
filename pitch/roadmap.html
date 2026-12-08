@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle: path to a full game</title>
+<style>
+:root{--bg:#f4f2ec;--card:#fff;--ink:#1c2430;--mut:#667085;--line:#e3dfd3;--acc:#e8553d;--ok:#2f9e5b;--now:#e8553d;--chip:#eef1f6}
+body.dark{--bg:#12161d;--card:#1b212b;--ink:#e8ecf3;--mut:#93a0b4;--line:#2a3340;--chip:#252d39}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Segoe UI,sans-serif}
+main{max-width:980px;margin:0 auto;padding:28px 18px 60px}
+h1{margin:0 0 4px;font-size:28px}h2{margin:34px 0 10px;font-size:19px}
+.sub{color:var(--mut);margin:0 0 14px}
+button{position:fixed;top:14px;right:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:7px 12px;border-radius:8px;cursor:pointer}
+.have{display:flex;flex-wrap:wrap;gap:8px}.have span{background:var(--chip);border-radius:99px;padding:4px 11px;font-size:13px}.have span:before{content:"✓ ";color:var(--ok);font-weight:700}
+.step{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:12px 0;display:grid;grid-template-columns:54px 1fr;gap:14px}
+.num{font-size:26px;font-weight:800;color:var(--acc);line-height:1}
+.step h3{margin:0 0 2px;font-size:17px}.goal{color:var(--mut);margin:0 0 8px}
+ul{margin:4px 0 8px;padding-left:18px}li{margin:2px 0}
+.test{background:var(--chip);border-radius:8px;padding:7px 10px;font-size:13.5px}.test b{color:var(--acc)}
+.ask{border-left:3px solid var(--acc);padding:2px 0 2px 10px;margin:8px 0 0;font-size:13.5px}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 8px;border-radius:99px;background:var(--acc);color:#fff;margin-left:6px;vertical-align:middle}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.flow i{font-style:normal;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:13px}.flow u{text-decoration:none;color:var(--mut)}
+.dec{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}.dec div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px}
+</style></head><body>
+<button id="t">Dark mode</button>
+<main>
+<h1>Path to a full game</h1>
+<p class="sub">Hero Isle · all 8 steps are now built. <a href="play.html#world">Play it</a> · <a href="sounds.html">Pick the sounds</a> · <a href="network.html">Network + speed</a> · <a href="progression.html">Leveling + perks</a> · <a href="index.html">Pitch</a></p>
+
+<h2>What works now</h2>
+<div class="have"><span>Random world with rivers, coast, mountains</span><span>Resources, camps, portals, boss lair</span><span>13 heroes with a picker + ability reel</span><span>Auto-fight, abilities, respawn rules</span><span>Command Post, walls, towers, upgrades</span><span>Waves that scale with team size</span><span>Craft power-ups from resources</span><span>Helper bots + quick order wheel</span><span>Hunt: portals, camps, chests, mini-bosses, boss</span><span>Online rooms for up to 8 + AI heroes</span><span>Touch controls</span><span>Tutorial coach</span><span>Music + synthesized sound effects</span><span>Sound picker + shopping list</span><span>Hold-K force respawn</span><span>Bot heroes that work as a team</span><span>31 class abilities in the FX Lab (Knight, Ranger, Caster kits)</span><span>Slower levels, ability ranks 1-5 + Ascended form, reroll</span><span>Full death sequence: tombstone, rez flag, channeled revive</span><span>Paladin hammer throw + catch</span><span>Glowing-ring towers</span></div>
+
+<h2>How online works</h2>
+<p class="sub">One player's browser is the "host" and runs the whole fight; everyone else sends their moves and sees the host's world. A small server on this PC just connects people (room code or share link).</p>
+
+<h2>Not perfect yet (honest list)</h2>
+<div class="dec">
+<div><b>Host leaves? Handled</b><br>The oldest player takes over; the old host's hero becomes a bot.</div>
+<div><b>Small delays for guests</b><br>Spells now play instantly on your own screen; only the damage waits for the host.</div>
+<div><b>Bots can be hurt</b><br>They avoid fights unless told to defend.</div>
+<div><b>No summon-bot spell yet</b><br>Mage-style summoned helpers are not hooked up.</div>
+<div><b>Phones untested</b><br>Touch controls were tried with a mouse on a small window, not a real phone.</div>
+<div><b>Slow in hidden browser tabs</b><br>Late in a run, a busy map is heavy on a weak laptop graphics chip; fog clouds are the biggest cost. Not measured on your RTX card.</div>
+<div><b>Sounds are placeholders</b><br>Use the Sound picker to choose real packs.</div>
+<div><b>Not seen in play</b><br>Boss kill, mini-boss loot, seal progress bar.</div>
+</div>
+
+<h2>One run, start to finish</h2>
+<div class="flow"><i>Land in the middle</i><u>→</u><i>Mobs from every side</i><u>→</u><i>Gather + build command post</i><u>→</u><i>Walls + towers</i><u>→</u><i>Hunt portals + boss</i><u>→</u><i>Win or fall</i></div>
+
+<h2>Steps (in order)</h2>
+
+<div class="step"><div class="num">1</div><div>
+<h3>Mobs that chase you <span class="tag">BUILT</span></h3>
+<p class="goal">You alone on the map, with enemies to fight.</p>
+<ul><li>Mobs spawn from the portals and walk toward you</li><li>Your hero attacks (auto-aim, one ability)</li><li>Health bar, getting hurt, dying and respawning</li><li>Kills drop gems that raise the team level</li></ul>
+<div class="test"><b>You can test:</b> survive 3 minutes on the real map and it feels busy but fair.</div></div></div>
+
+<div class="step"><div class="num">2</div><div>
+<h3>Gather and build <span class="tag">BUILT</span></h3>
+<p class="goal">Turn the resources you found into a base.</p>
+<ul><li>Walk to a deposit to harvest it; a backpack carries it</li><li>Place a command post on any flat spot</li><li>Build menu: wall, 2 towers, each with a cost</li><li>Mobs target walls and towers, not just you</li></ul>
+<div class="test"><b>You can test:</b> build a small fort and watch it hold a wave.</div></div></div>
+
+<div class="step"><div class="num">3</div><div>
+<h3>Waves with a rhythm <span class="tag">BUILT</span></h3>
+<p class="goal">Pressure that rises and breathes, never a dead pause.</p>
+<ul><li>Waves from all sides, growing over time</li><li>A "lull" on one side lets you act there</li><li>Mini-mobs, tough mobs, and an elite every few waves</li><li>Fail state: the command post falls</li></ul>
+<div class="test"><b>You can test:</b> a 10-minute run with a clear win or loss.</div></div></div>
+
+<div class="step"><div class="num">4</div><div>
+<h3>Mini-metro upgrades <span class="tag">BUILT</span></h3>
+<p class="goal">The "pick one of three" moments.</p>
+<ul><li>Level-up and resource-combo picks (slow tower, gravity path, screen blast)</li><li>Hero classes: Knight, Ranger, Mage with their own ability</li><li>Tower upgrades with metals</li></ul>
+<div class="test"><b>You can test:</b> two different runs that feel different.</div></div></div>
+
+<div class="step"><div class="num">5</div><div>
+<h3>Helper bots <span class="tag">BUILT</span></h3>
+<p class="goal">Helpful, never cheating.</p>
+<ul><li>Harvester, builder, repairer bots you buy with metal</li><li>One-click orders: repair, harvest, build</li><li>A bot teammate that plays a hero slot</li></ul>
+<div class="test"><b>You can test:</b> solo with bots feels like a small team.</div></div></div>
+
+<div class="step"><div class="num">6</div><div>
+<h3>Hunt and boss <span class="tag">BUILT</span></h3>
+<p class="goal">Leave the fort and finish the map.</p>
+<ul><li>Close portals (stops that side's waves)</li><li>Guard camps and chests with loot</li><li>Boss lair fight; beating it wins the run</li></ul>
+<div class="test"><b>You can test:</b> full 20 to 30 minute run, start to win.</div></div></div>
+
+<div class="step"><div class="num">7</div><div>
+<h3>Friends online <span class="tag">BUILT</span></h3>
+<p class="goal">Up to 8 players in one room.</p>
+<ul><li>Join by link, no account</li><li>Shared base, shared gems, split roles</li><li>Pings and quick chat for the "communication wins" feel</li></ul>
+<div class="test"><b>You can test:</b> two browsers, one world.</div>
+<p class="ask">This is the biggest technical jump. Steps 1 to 6 are built so a single-player run works first, then we plug in the network.</p></div></div>
+
+<div class="step"><div class="num">8</div><div>
+<h3>Polish and launch feel <span class="tag">BUILT</span></h3>
+<ul><li>Synthesized sound effects now; real packs once you pick them in the Sound picker</li><li>Tutorial first 3 minutes, mobile controls, share-a-run link</li><li>Performance pass on slower laptops</li></ul></div></div>
+
+<h2>Try these first</h2>
+<div class="dec">
+<div><b>1 · Solo run</b><br>Open play, pick a hero, build the Command Post and follow the coach card.</div>
+<div><b>2 · Two tabs</b><br>Host a room, copy the share link into a second tab, start, and cast abilities from the guest.</div>
+<div><b>3 · Bots</b><br>Hire a helper and use the quick order wheel to send it to harvest or repair.</div>
+<div><b>4 · Real phone</b><br>Open the same address on a phone on your Wi-Fi to test the touch controls.</div>
+</div>
+</main>
+<script>
+const b=document.getElementById('t'),k='oz-theme';function s(d){document.body.classList.toggle('dark',d);b.textContent=d?'Light mode':'Dark mode';localStorage.setItem(k,d?'d':'l')}
+s(localStorage.getItem(k)==='d');b.onclick=()=>s(!document.body.classList.contains('dark'));
+</script></body></html>

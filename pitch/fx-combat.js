@@ -1,0 +1,1893 @@
+// Combat layer for the world scene (roadmap step 1): mobs pour out of the portals and chase you, your hero fights automatically,
+// you can pick out a warlord or boss to focus, and every ability shows its cooldown. Gems from kills are shared team XP.
+// The world scene hands in the few things combat needs (tile lookups, walking rules, fog) so this file never touches terrain code.
+import { THREE, S, rand, clamp, lerp, V, char, inst, equip, onTick, spawn as spawnCore, after as afterCore, sparks, debris, puff, ring, flash, lightning, dome, sfx, shake, hitstop, handBone, wpos, spot, camera, explosion, coldMist, trail, popText, holdTool, dropTool, tameMetal, scorch, setEmissive, sweep, star } from './fx-core.js';
+import { earthReady, tremble, blob, spike, eruptField, setSchool } from './fx-earth.js';
+import { lightColumn } from './fx-kit.js';
+import { entomb } from './fx-grave.js';
+import { ROSTER, CLASSES, createStudio } from './fx-heroes.js';
+import { DIRS, canStep, isWalkable, hexDist, RES } from './world-gen.js';
+import { TOOL, toolFile } from './fx-economy.js';
+import { bus } from './fx-bus.js';
+import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy } from './fx-ai.js';
+
+const ICON = {
+  bow: '<path d="M6 4c8 2 12 8 12 16M6 4v16c4-1 8-1 12 0" fill="none"/><path d="M5 12h13M15 9l3 3-3 3" fill="none"/>',
+  volley: '<path d="M12 21V6M12 6l-3 3M12 6l3 3M5 19L9 7M5 19l.3-4M5 19l4-.5M19 19L15 7M19 19l-.3-4M19 19l-4-.5" fill="none"/>',
+  roll: '<path d="M5 12a7 7 0 1 0 3-5.7M5 4v4h4" fill="none"/>',
+  storm: '<path d="M6 11a4 4 0 0 1 7-2.5 3 3 0 0 1 4 3H6z"/><path d="M8 15l-1 5M12 15l-1 5M16 15l-1 5" fill="none"/>',
+  slash: '<path d="M4 20L16 8M14 4h6v6M7 17l-3 3" fill="none"/>',
+  bash: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
+  whirl: '<path d="M12 5a7 7 0 1 1-7 7M5 12l-2-3M5 12l3-1M12 8a4 4 0 1 1-4 4" fill="none"/>',
+  rally: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/>',
+  bolt: '<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>',
+  nova: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5" fill="none"/>',
+  blink: '<path d="M3 12h10M9 7l5 5-5 5M19 5v14" fill="none"/>',
+  meteor: '<circle cx="16" cy="8" r="4"/><path d="M3 21l9-9M6 21l8-8M3 18l6-6" fill="none"/>',
+  axe: '<path d="M5 21L15 7" fill="none"/><path d="M12 4c4-2 8 0 9 4-3 1-6 1-8 0z"/>',
+  hammer: '<path d="M5 21l9-9" fill="none"/><rect x="11" y="3" width="10" height="7" rx="1.5" transform="rotate(45 16 6.5)"/>',
+  xbow: '<path d="M3 9c6-4 12-4 18 0M12 6v15M9 18l3 3 3-3" fill="none"/><path d="M12 9h0"/>',
+  knife: '<path d="M5 19L17 5l2 2-11 14zM4 20l3-1" />',
+  star: '<path d="M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.2 1.3-6.6L2.5 9l6.6-.8z"/>',
+  skull: '<path d="M12 3c-5 0-8 3-8 7 0 3 1.500 4.500 3 5.500V20h10v-4.500c1.500-1 3-2.500 3-5.500 0-4-3-7-8-7z"/><path d="M9 11h.1M15 11h.1M10 20v-3M14 20v-3" fill="none"/>',
+  leaf: '<path d="M5 19C4 9 10 4 20 4c0 10-5 16-15 15zM5 19l9-9" />',
+  drop: '<path d="M12 3s7 7.500 7 12a7 7 0 0 1-14 0c0-4.500 7-12 7-12z"/>',
+  hex: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z" fill="none"/><path d="M12 8v5M12 16h0" fill="none"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none"/><circle cx="12" cy="12" r="3"/>',
+  sun: '<circle cx="12" cy="12" r="4.500"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" fill="none"/>',
+  wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 18h7" fill="none"/>',
+  cloud: '<path d="M7 18a4 4 0 0 1-.5-8 5.500 5.500 0 0 1 10.500 1A3.500 3.500 0 0 1 17 18z"/>',
+  book: '<path d="M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2z"/><path d="M12 7v13" fill="none"/>',
+};
+const svg = (k, c) => `<svg viewBox="0 0 24 24" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="${c}" fill-opacity=".28">${ICON[k]}</svg>`;
+
+export const initCombat = (cx) => {
+  const { g, ui, css, HERO, getLeader, setLeader, getW, getEnts, tileAt, roomAt, walkAt, gY, seenAt, shown, toast, teleport, cancelWalk, walkToXZ, setKeys, stage, isMoving } = cx;
+  const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
+  const ang = (dx, dz) => Math.atan2(dx, dz);
+  const adiff = (a, b) => { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); };
+  const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+
+  // ------------------------------------------------------------------ enemies
+  const MOB = {
+    minion: { name: 'Skeleton minion', file: 'Skeleton_Minion.glb', h: 0.8, gear: [], hp: 20, sp: 3.15, dmg: 5, rng: 0.85, cd: 1.15, rad: 0.32, gems: 1, anim: 'Melee_Unarmed_Attack_Punch_A' },
+    warrior: { name: 'Skeleton warrior', file: 'Skeleton_Warrior.glb', h: 1.0, gear: [['Skeleton_Blade.gltf', 'r'], ['Skeleton_Shield_Small_A.gltf', 'l']], hp: 48, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 2, anim: 'Melee_1H_Attack_Chop' },
+    rogue: { name: 'Skeleton rogue', file: 'Skeleton_Rogue.glb', h: 0.95, gear: [['Skeleton_Dagger.gltf', 'r']], hp: 30, sp: 4.1, dmg: 8, rng: 0.9, cd: 0.9, rad: 0.33, gems: 2, anim: 'Melee_1H_Attack_Stab' },
+    mage: { name: 'Skeleton mage', file: 'Skeleton_Mage.glb', h: 1.0, gear: [], hp: 28, sp: 2.2, dmg: 9, rng: 6.5, cd: 2.15, rad: 0.35, gems: 3, ranged: true, anim: 'Ranged_Magic_Shoot' },
+    warlord: { name: 'Warlord', file: 'Skeleton_Warrior.glb', h: 1.0, sc: 1.75, gear: [['Skeleton_Axe.gltf', 'r']], hp: 520, sp: 2.45, dmg: 22, rng: 1.55, cd: 1.5, rad: 0.7, gems: 16, elite: true, tag: 'WARLORD', slam: { r: 2.8, dmg: 34, wind: 1.0, cd: 5.5 }, anim: 'Melee_1H_Attack_Chop', tint: 0xffb83a },
+    guard: { name: 'Camp guard', hp: 55, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 3, aggro: 7.5, leash: 15, anim: 'Melee_1H_Attack_Chop' },
+    mini: { name: 'Mini-boss', hp: 1450, sp: 2.55, dmg: 24, rng: 1.75, cd: 1.5, rad: 0.8, gems: 26, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.2, dmg: 42, wind: 1.05, cd: 5.2 }, anim: 'Melee_1H_Attack_Chop' },
+    golem: { name: 'Boss golem', hp: 9500, sp: 2.15, dmg: 58, rng: 2.35, cd: 2.1, rad: 1.3, gems: 120, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.2, dmg: 70, wind: 1.2, cd: 4.4 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
+  };
+  const POOL = { minion: 48, warrior: 30, rogue: 18, mage: 14, warlord: 6 };
+  const pool = {}; let warmed = false, warming = null;
+  const tintChar = (c, hex) => c.body.traverse((n) => { if (n.material && n.material.color) { n.userData.c0 ||= n.material.color.clone(); n.material.color.copy(n.userData.c0).lerp(new THREE.Color(hex), 0.5); } });
+  const makeChar = async (type) => {
+    const d = MOB[type], c = await char(d.file, d.h);
+    for (const [f, s] of d.gear) await equip(c, f, s);
+    if (d.tint) tintChar(c, d.tint);
+    if (d.sc) c.wrap.scale.setScalar(d.sc);
+    c.wrap.visible = false; c.mixer.sleep = true; g.add(c.wrap); return c;
+  };
+  const arrowPool = [], gemPool = [], knifePool = [], hammerPool = [], decals = [];
+  const warm = () => warming ||= (async () => {
+    await earthReady;
+    for (const [t, n] of Object.entries(POOL)) { pool[t] ||= []; for (let i = 0; i < n; i++) pool[t].push(await makeChar(t)); }
+    for (let i = 0; i < 36; i++) { const o = await inst('arrow_bow.gltf'), w = new THREE.Group(); o.scale.setScalar(0.75); w.add(o); w.visible = false; g.add(w); arrowPool.push(w); }
+    for (let i = 0; i < 4; i++) { const o = await inst('paladin_hammer.gltf'), w = new THREE.Group(); tameMetal(o); w.add(o); w.visible = false; g.add(w); hammerPool.push(w); }
+    for (let i = 0; i < 24; i++) { const o = await inst('dagger.gltf'), w = new THREE.Group(); o.scale.setScalar(1.1); o.rotation.x = Math.PI / 2; w.add(o); w.visible = false; g.add(w); knifePool.push(w); }
+    // same stock gem models and colours as the lab's loot (Small, Medium and Large), untouched materials
+    for (let i = 0; i < 70; i++) {
+      const o = await inst(['Gem_Small.gltf', 'Gem_Medium.gltf', 'Gem_Large.gltf'][i % 3]);
+      o.userData.gs = [1.5, 1.0, 0.6][i % 3]; // Medium and Large models are much bigger than Small, so scale each to a similar pickup size
+      o.visible = false; g.add(o); gemPool.push(o);
+    }
+    warmed = true;
+  })();
+
+  // ------------------------------------------------------------------ state
+  const mkH = () => ({ name: '', kit: null, hp: 1, max: 1, lvl: 1, xp: 0, need: 16, dead: false, rt: 0, inv: 0, atkCd: 0, cds: [0, 0, 0], auto: [true, true, true], autoAll: true, target: null, lock: 0, dash: null, buff: 0, dmg: 1, cdMul: 1, calm: 0, hitT: 0, v: {}, souls: 0 });
+  // Team-wide perks (towers, building, the post) and crafted-item timers live here; perks that make a hero stronger belong to that hero (P.pm, see hm).
+  const baseMods = () => ({ towerDmg: 1, towerRate: 1, towerRange: 0, build: 1, surge: 0, drive: 0, stack: {} });
+  // ab = rank (1-5) of the Q / E / R abilities, up = Ascended form unlocked (see fx-upgrades.js)
+  const hm = () => ({ dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, magnet: 1, kh: 0, respawn: 1, elite: 1, taken: 1, rez: 1, ab: [1, 1, 1], up: [0, 0, 0] });
+  // Team XP curve: slow enough that a 20 minute run ends around level 13, each level a little further apart than the last.
+  const needFor = (lvl) => Math.round(16 + 9 * (lvl - 1) + 1.2 * (lvl - 1) * (lvl - 1));
+  const abRank = (i) => 1 + 0.07 * (CUR.pm.ab[i] - 1), ECHO_AT = 0.8, ECHO_POW = 0.8;
+  const abInfo = (P) => (P.H.kit ? P.H.kit.ab.map((a) => ({ name: a.name, key: a.key, color: a.color, desc: a.desc })) : []);
+  const mods = baseMods();
+  // Every hero (you, AI teammates, other players) is a "player" with its own state H. The kit code reads the current hero through H and L();
+  // as(P, fn) runs fn as that hero, and delayed effects (after, spawn, shots) remember who cast them. P.perks is what the hero picked; P.pm the resulting multipliers.
+  const P0 = { id: 0, slot: 0, host: true, ai: false, H: mkH(), ent: null, flow: { key: '', d: new Map(), t: 0 }, perks: {}, pm: hm(), brain: { retreat: false, t: 0 } };
+  const players = [P0]; let H = P0.H, CASTER = null, CUR = P0;
+  const enter = (P) => { CUR = P; H = P.H; CASTER = P.host ? null : P.ent; };
+  const as = (P, fn) => { if (P === CUR) return fn(); const o = CUR; enter(P); try { return fn(); } finally { enter(o); } };
+  // A ranked-up ability scales H.dmg while it casts; delayed parts (after, spawn, shots) pin that same value so the rank still counts when they land.
+  const pin = (dm, fn) => { const o = H.dmg; H.dmg = dm; try { return fn(); } finally { H.dmg = o; } };
+  const after = (sec, fn) => { const P = CUR, dm = H.dmg; afterCore(sec, () => as(P, () => pin(dm, fn))); };
+  const spawn = (fx) => { const P = CUR, dm = H.dmg, u = fx.update; return spawnCore({ ...fx, update: (dt) => as(P, () => pin(dm, () => u(dt))) }); };
+  const R = { on: false, over: false, endless: false, allBots: false, t: 0, len: 180, kills: 0, taken: 0, deaths: 0, gems: 0, lords: 0, hunt: { portals: 0, camps: 0, chests: 0, minis: 0 }, picking: false, dirty: false, look: {}, team: window.__PLAY ? 4 : 1, ghost: false, kinds: {} };
+  // Online play: the host's browser runs the real game; guests ("ghost" mode) only show what the host reports and send their moves and button presses.
+  const NET = { host: false, ev: [], gid: 0, hsig: '', hsT: 0, snapT: 0, my: 0, ep: 0, cur: {}, pend: new Set(), pressT: [0, 0, 0], wave: '', alive: 0, wvT: 0, wv: null, key: 0, pred: [], bytes: 0 };
+  // a cast is time-critical: send it the moment it happens instead of waiting for the next world update
+  const netEv = (e, d) => { if (!NET.host) return; NET.ev.push({ e, ...d }); if (e === 'cast' && NET.out) NET.out({ t: 's', to: 'all', ev: NET.ev.splice(0) }); };
+  let mobs = [], live = [], uid = 0; const gems = [], shots = [], floats = [], fxList = [];
+  const dir = { next: 2, acc: 0, lord: 100, n: 0 };
+  const L = () => CASTER || getLeader();
+  // enemy pressure grows strongly with team size so waves demand 75-80% of the squad's focus
+  const pressure = () => 1 + 0.72 * (players.reduce((s, P) => s + (P.ai ? 0.9 : 1), 0) - 1);
+
+  // ------------------------------------------------------------------ damage numbers, hit sounds
+  let hitSfxT = 0;
+  const floater = (x, y, z, text, color = '#fff', k = 1) => { floats.push({ x: x + rand(-0.25, 0.25), y, z, text, color, k, t: 0 }); if (floats.length > 60) floats.shift(); };
+  const hitSound = () => { if (hitSfxT <= 0) { hitSfxT = 0.09; sfx.hammer(); } };
+
+  // ------------------------------------------------------------------ mobs
+  // attract mode (the live bots-only match): runs with real rules and notifies the spectator layer when a match ends
+  const ATT = { on: false, progOv: null, onEnd: null };
+  const prog = () => ATT.progOv ?? R.t / R.len;
+  // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
+  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0 }); return s; };
+  const TL = [], EV = []; let tlAcc = 0;
+  const hpMul = () => (1 + 1.65 * prog() + 0.14 * Math.max(0, P0.H.lvl - 1)) * (1 + 0.18 * (pressure() - 1));
+  const dmgMul = (m) => (m?.d?.boss ? 1 : (1 + 0.55 * Math.min(prog(), 1.5))) * (m?.tierMul || 1);
+  const addMob = (type, x, z, o = {}) => {
+    const d = o.def || MOB[type], c = o.c || (pool[type] || []).pop(); if (!c) return null;
+    const bossScale = d.boss ? (1 + 0.35 * (pressure() - 1)) : 1;
+    const hp = Math.round((o.hp || d.hp) * (o.lair ? bossScale : hpMul())), sc = o.sc || d.sc || 1;
+    const m = { type, d, c, x, z, y: 0, hp, max: hp, state: o.sleep ? 'idle' : 'spawn', t: 0, ry: 0, vx: 0, vz: 0, kx: 0, kz: 0, stun: 0, slow: 0, slowT: 0, cdT: rand(0.2, 0.9), rad: d.rad, id: ++uid, vis: false, anim: '', hitT: 0, slamT: rand(2.5, 4.5), home: o.home || null, lair: o.lair || null, own: !o.c, name: o.name || d.name, tag: d.tag || '', stuck: 0, hit: false, kind: o.kind || type, tierMul: o.tierMul || 1, phase: 1, phaseCol: 0, phaseGlow: 0 };
+    if (o.id) m.id = o.id; else m.id = ++uid;
+    m.c.resetPose?.();
+    m.c.wrap.scale.setScalar(sc); m.sc = sc; m.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); m.c.wrap.visible = false;
+    m.c.mixer.sleep = cx.deepFog ? cx.deepFog(x, z) : false;
+    m.nap = m.c.mixer.sleep;
+    mobs.push(m); if (m.state === 'spawn') play(m, 'Spawn_Ground', true); else play(m, 'Idle_A');
+    return m;
+  };
+  const play = (m, name, once = false, speed = 1) => { const key = name + (once ? '!' : ''); if (m.anim === key && !once) return; m.anim = key; m.c.play(name, { once, speed, fade: once ? 0.06 : 0.15 }); };
+  const mobY = (m) => gY(tileAt(m.x, m.z), m.x, m.z);
+  const retire = (m) => {
+    m.c.resetPose?.(); m.c.wrap.visible = false; m.c.mixer.sleep = true; mobs.splice(mobs.indexOf(m), 1);
+    if (m.own) { m.c.wrap.scale.setScalar(m.d.sc || 1); pool[m.type]?.push(m.c); }
+  };
+  const aggro = (m) => {
+    if (m.state !== 'idle') return;
+    for (const o of mobs) if (o.state === 'idle' && (o === m || (m.lair && o.lair === m.lair))) { o.state = 'chase'; o.t = 0; play(o, 'Running_A'); }
+  };
+  const kill = (m) => {
+    if (m.state === 'dead') return;
+    const gh = R.ghost;
+    m.state = 'dead'; m.t = 0; if (!gh) { R.kills++; stOf(CUR).kills++; R.kinds[m.name] = (R.kinds[m.name] || 0) + 1; } if (H.target === m) H.target = null;
+    play(m, 'Death_A', true); hitSound();
+    if (!gh) {
+      const n = m.d.gems || 1, big = n >= 8, each = big ? 3 : 1, pieces = Math.ceil(n / each);
+      for (let i = 0; i < pieces; i++) dropGem(m.x, m.z, Math.min(each, n - i * each));
+      netEv('kill', { id: m.id, by: CUR.nid });
+    }
+    debris(V(m.x, 0.6, m.z), { n: m.d.elite ? 16 : 7, speed: 4, colors: [0xe8e2d0, 0xcfc8b4], size: 0.1, life: 2.2 });
+    killFx(m);
+    const v = H.v;
+    if (!gh) {
+      if (CUR.pm.kh && !H.dead) H.hp = Math.min(H.max, H.hp + CUR.pm.kh);
+      if (v.killHeal && !H.dead) { const h = Math.round(H.max * v.killHeal); H.hp = Math.min(H.max, H.hp + h); floater(L().x, g0y(L()) + 1.4, L().z, '+' + h, '#ffd27a', 0.9); }
+      if (v.souls && !H.dead) { H.souls = Math.min(25, H.souls + 1); H.hp = Math.min(H.max, H.hp + 2); }
+    }
+    if (m.d.elite) { if (!gh) R.lords++; sfx.boom(0.5); shake(0.6); toast(`<b style="color:#ffb83a">${m.name.toUpperCase()}</b> FELLED · +${m.d.gems || 1} team XP`, '#ffb83a'); }
+    if (m.lair && !gh) {
+      const left = mobs.filter((o) => o.lair === m.lair && o.state !== 'dead').length;
+      if (!left) {
+        m.lair.cleared = true; if (m.lair.kind === 'camp') { R.hunt.camps++; toast('<b style="color:#ff9a4a">GUARD CAMP CLEARED</b>', '#ff9a4a'); } else if (m.lair.kind === 'mini') R.hunt.minis++;
+        wemit('lair', { kind: m.lair.kind, x: m.lair.t.x, z: m.lair.t.z });
+      }
+    }
+  };
+  // what the fallen leave behind depends on who killed them: soft, matte, organic ground soaks that fit KayKit's stylized terrain (no cartoon outlines)
+  const decalGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
+  const splatCache = new Map();
+  const splatTex = (color) => {
+    const k = color + ':' + Math.floor(rand(0, 3));
+    if (!splatCache.has(k)) {
+      const c = document.createElement('canvas'); c.width = c.height = 192; const x = c.getContext('2d');
+      const col = new THREE.Color(color), r0 = Math.round(col.r * 255), g0 = Math.round(col.g * 255), b0 = Math.round(col.b * 255);
+      const dark = `rgba(${Math.round(r0 * 0.55)},${Math.round(g0 * 0.55)},${Math.round(b0 * 0.55)},`;
+      const mid = `rgba(${r0},${g0},${b0},`;
+      const dab = (cx, cy, rad, alpha) => {
+        const gr = x.createRadialGradient(cx, cy, rad * 0.12, cx, cy, rad);
+        gr.addColorStop(0, dark + (alpha * 0.95).toFixed(2) + ')');
+        gr.addColorStop(0.55, mid + (alpha * 0.72).toFixed(2) + ')');
+        gr.addColorStop(0.85, mid + (alpha * 0.25).toFixed(2) + ')');
+        gr.addColorStop(1, mid + '0)');
+        x.fillStyle = gr; x.beginPath(); x.arc(cx, cy, rad, 0, 6.283); x.fill();
+      };
+      // soft central soak + 4 overlapping organic lobes + a few muted droplets
+      dab(96, 96, rand(34, 44), 0.78);
+      for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.283 + rand(-0.4, 0.4), d = rand(14, 28); dab(96 + Math.cos(a) * d, 96 + Math.sin(a) * d, rand(18, 28), 0.58); }
+      for (let i = 0; i < 6; i++) { const a = rand(0, 6.283), d = rand(38, 66); dab(96 + Math.cos(a) * d, 96 + Math.sin(a) * d, rand(5, 11), 0.46); }
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; splatCache.set(k, t);
+    }
+    return splatCache.get(k);
+  };
+  const stain = (x, z, color, r = 0.65) => {
+    let d = decals.length < 40 ? null : decals.shift(); if (!d) { d = { o: new THREE.Mesh(decalGeo, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })), t: 0 }; g.add(d.o); }
+    decals.push(d); d.t = 0; d.r = r * rand(0.75, 1.15); d.o.material.map = splatTex(color); d.o.material.color.set(0xffffff); d.o.material.opacity = 0.62; d.o.scale.setScalar(d.r * 1.1); d.o.rotation.y = rand(0, 6.28); d.o.position.set(x + rand(-0.25, 0.25), gY(tileAt(x, z), x, z) + 0.05, z + rand(-0.25, 0.25)); d.o.visible = true;
+  };
+  const updateDecals = (dt) => { for (const d of decals) { d.t += dt; if (d.t > 12) d.o.material.opacity = Math.max(0, 0.62 - (d.t - 12) * 0.14); if (d.o.material.opacity <= 0) d.o.visible = false; } };
+  const clearDecals = () => { for (const d of decals) { g.remove(d.o); d.o.material.dispose(); } decals.length = 0; };
+  const killFx = (m) => {
+    const th = H.v.kill; if (!th) return; const p = pos3(m.x, m.z, 0.5 * m.sc), s = m.d.elite ? 2 : 1;
+    switch (th) {
+      case 'steel': sparks(p, { n: 12 * s, speed: 6, color: 0xcfe8ff, mult: 6, life: 0.35 }); break;
+      case 'holy': ring(pos3(m.x, m.z, 0.1), { r: 1.3 * s, color: 0xffe08a, life: 0.5, mult: 3 }); sparks(p, { n: 10 * s, speed: 2.5, dir: V(0, 1, 0), cone: 0.5, color: 0xffe08a, mult: 6, life: 0.9, grav: -1.2 }); break;
+      case 'blood': debris(p, { n: 8 * s, speed: 4.5, colors: [0x6e181c, 0x8a2228, 0x4a1014], size: 0.08, life: 1.1, up: 1.1 }); puff(p, { size: 0.55, grow: 1.4, life: 0.5, color: 0x5c161b, mult: 1, rise: 0.12, a0: 0.36 }); stain(m.x, m.z, 0x6b181c, 0.72 * s); break;
+      case 'leaf': sparks(p, { n: 9 * s, speed: 3, dir: V(1, 0.6, 0.3), cone: 1.2, color: 0x7be06a, mult: 5, life: 0.9, grav: 1, size: 1.1 }); break;
+      case 'flash': flash(p, { color: 0xffffff, k: 6, life: 0.14, dist: 5 }); sparks(p, { n: 8 * s, speed: 7, color: 0xffffff, mult: 6, life: 0.2 }); break;
+      case 'smoke': puff(p, { size: 0.8, grow: 1.8, life: 0.9, color: 0x4a4560, mult: 1, rise: 0.5, a0: 0.55 }); puff(p, { size: 0.5, grow: 1.6, life: 0.7, color: 0x5a5470, mult: 1, rise: 0.8, a0: 0.45 }); break;
+      case 'ink': debris(p, { n: 7 * s, speed: 4, colors: [0x2a2444, 0x483b7a], size: 0.08, life: 1.0 }); stain(m.x, m.z, 0x3b3168, 0.65 * s); break;
+      case 'arcane': sparks(p, { n: 12 * s, speed: 5, color: 0xc9a6ff, mult: 6, life: 0.4 }); break;
+      case 'bubble': sparks(p, { n: 9 * s, speed: 1.6, dir: V(0, 1, 0), cone: 0.8, color: 0x7dffc8, mult: 5, life: 1.0, grav: -1.5, size: 1.3 }); stain(m.x, m.z, 0x2c7d5c, 0.55 * s); break;
+      case 'soul': sparks(p, { n: 6 * s, speed: 2, dir: V(0, 1, 0), cone: 0.25, color: 0x9dff7a, mult: 8, life: 1.4, grav: -2.5, size: 1.4 }); break;
+      case 'star': sparks(p, { n: 12 * s, speed: 5, color: 0xff9ae0, mult: 7, life: 0.5, size: 1.3 }); star(p, { size: 0.9, color: 0xffb0ec, mult: 5, life: 0.35 }); break;
+      case 'mist': puff(p, { size: 0.85, grow: 1.8, life: 1.1, color: 0x751924, mult: 1, rise: 0.15, a0: 0.32 }); debris(p, { n: 5 * s, speed: 3, colors: [0x6e181c, 0x4e1018], size: 0.07, life: 0.9 }); break;
+    }
+  };
+  const hurt = (m, amt, o = {}) => {
+    if (m.state === 'dead' || m.state === 'spawn') return 0;
+    if (R.ghost) { // a guest only shows the hit; the host decides the damage
+      const d0 = Math.max(1, Math.round(amt * H.dmg)), crit = !o.raw && !o.noCrit && Math.random() < 0.1; m.hitT = 0.12;
+      floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(crit ? Math.round(d0 * 1.8) : d0), crit ? '#ffd34d' : '#fff', crit ? 1.3 : 1);
+      if (!o.quiet) { sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 4, speed: 3, color: crit ? 0xffd34d : 0xfff0c0, mult: 5, life: 0.25 }); hitSound(); }
+      return d0;
+    }
+    const v = H.v, vm = (v.vsSlow && m.slow ? v.vsSlow : 1) * (v.souls ? 1 + 0.01 * H.souls : 1);
+    const crit = !o.raw && !o.noCrit && Math.random() < 0.1 + (v.crit || 0) + CUR.pm.crit, d = o.raw ? Math.max(1, Math.round(amt)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite : 1) * (H.buff > 0 ? 1.4 : 1) * (mods.surge > 0 ? 1.35 : 1) * (crit ? 1.8 : 1)));
+    m.hp -= d; m.hitT = 0.12; H.calm = 0; stOf(CUR).dmg += d;
+    floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(d), crit ? '#ffd34d' : '#fff', crit ? 1.3 : 1);
+    if (o.kb) { const a = ang(m.x - L().x, m.z - L().z), k = m.d.elite ? o.kb * 0.35 : o.kb; m.kx += Math.sin(a) * k * 3; m.kz += Math.cos(a) * k * 3; }
+    if (o.stun && !m.d.boss) m.stun = Math.max(m.stun, m.d.elite ? o.stun * 0.4 : o.stun);
+    if (o.slow) { m.slow = o.slow; m.slowT = o.slowT || 2.5; }
+    if (o.dot) { m.dot = { dps: o.dot, t: o.dotT || 3 }; m.dotAcc = 0; }
+    if (!o.quiet) {
+      sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 4, speed: 3, color: crit ? 0xffd34d : 0xfff0c0, mult: 5, life: 0.25 });
+      if (m.vis && S.juice) { setEmissive(m.c.wrap, 0xffffff, 0.75); afterCore(0.08, () => { if (m.c?.wrap) setEmissive(m.c.wrap, m.phaseCol || 0, m.phaseGlow || 0); }); }
+      hitSound();
+    }
+    if (m.hp <= 0) kill(m);
+    else {
+      if (m.state === 'idle') aggro(m);
+      // Mini-boss and Boss Golem multi-phase escalations (mirroring FX Lab fx-boss.js)
+      if (!R.ghost && m.d.boss && m.phase < 2 && m.hp <= m.max * 0.66) {
+        m.phase = 2; m.phaseCol = 0xff7a2a; m.phaseGlow = 0.28; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
+        banner('BOSS · PHASE 2', '#ff9a4a', 'The Golem roars and calls warriors from the earth!');
+        slamFx(m.x, m.z, 5.2, true);
+        for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283; addMob('warrior', m.x + Math.cos(a) * 2.6, m.z + Math.sin(a) * 2.6); }
+      } else if (!R.ghost && m.d.boss && m.phase < 3 && m.hp <= m.max * 0.33) {
+        m.phase = 3; m.phaseCol = 0xff2a2a; m.phaseGlow = 0.45; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
+        banner('BOSS · ENRAGED', '#ff4a3a', 'Final phase! Warlord and raiders join the Golem!');
+        slamFx(m.x, m.z, 6.2, true);
+        addMob('warlord', m.x + 2.8, m.z);
+        for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283 + 0.5; addMob(k % 2 ? 'rogue' : 'mage', m.x + Math.cos(a) * 3.0, m.z + Math.sin(a) * 3.0); }
+      } else if (!R.ghost && m.kind === 'mini' && !m.p50 && m.hp <= m.max * 0.5) {
+        m.p50 = true; m.phaseCol = 0xff9a3a; m.phaseGlow = 0.25; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
+        slamFx(m.x, m.z, 3.6, false);
+        addMob('warrior', m.x + 2.0, m.z); addMob('warrior', m.x - 2.0, m.z);
+      }
+      if (!m.d.elite && !o.stun && m.state === 'chase' && Math.random() < 0.3) { m.stun = Math.max(m.stun, 0.25); play(m, 'Hit_A', true); }
+    }
+    return d;
+  };
+  const mobsNear = (x, z, r) => live.filter((m) => dist(m.x, m.z, x, z) <= r + m.rad);
+
+  // ------------------------------------------------------------------ flow fields: hero flow + shortest-path breach flow to Command Post
+  let structs = [];
+  const postFlow = { key: '', d: new Map(), structAt: new Map() };
+  const nearestS = (m) => { let b = null, bd = 1e9; for (const s of structs) { const d = dist(m.x, m.z, s.x, s.z) - s.rad; if (d < bd) { bd = d; b = s; } } return b; };
+  // Terrain step check that ignores player-built `solid` structures so mobs can find the shortest path through blocking walls/towers
+  const canPassTerrain = (a, b, k) => {
+    if (!a || !b || a.type === 'water' || a.type === 'mountain' || b.type === 'water' || b.type === 'mountain') return false;
+    if (a.type === 'bridge' && k % 3 !== a.bdir) return false;
+    if (b.type === 'bridge' && k % 3 !== b.bdir) return false;
+    if (!a.ramp && !b.ramp) return a.lv === b.lv;
+    if (a.ramp && b.lv !== a.lv + (k === a.ramp.up ? 1 : 0)) return false;
+    if (b.ramp && a.lv !== b.lv + ((k + 3) % 6 === b.ramp.up ? 1 : 0)) return false;
+    return true;
+  };
+  const refreshPostFlow = (force) => {
+    const W = getW(), post = structs[0];
+    if (!W || !post) { postFlow.key = ''; postFlow.d.clear(); postFlow.structAt.clear(); return; }
+    const pt = tileAt(post.x, post.z); if (!pt) return;
+    const sig = pt.q + ',' + pt.r + '|' + structs.length + '|' + structs.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(';');
+    if (!force && sig === postFlow.key) return;
+    postFlow.key = sig;
+    const sat = new Map();
+    for (const s of structs) { const st = tileAt(s.x, s.z); if (st) sat.set(st.q + ',' + st.r, s); }
+    postFlow.structAt = sat;
+    const d = new Map([[pt.q + ',' + pt.r, 0]]), open = [[0, pt]];
+    // Lightweight bucket/min-scan Dijkstra: open hex = cost 1, blocking wall/tower = cost 3.2 (shortest path breaches blockers!)
+    while (open.length) {
+      let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
+      const [cd, c] = open.splice(bi, 1)[0];
+      if (cd > (d.get(c.q + ',' + c.r) ?? 1e9)) continue;
+      for (let kk = 0; kk < 6; kk++) {
+        const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1]));
+        if (!n || !canPassTerrain(n, c, (kk + 3) % 6)) continue;
+        const nk = n.q + ',' + n.r;
+        const step = sat.has(nk) ? 3.2 : 1;
+        const nd = cd + step;
+        if (nd < (d.get(nk) ?? 1e9)) { d.set(nk, nd); open.push([nd, n]); }
+      }
+    }
+    postFlow.d = d;
+  };
+  const nextBreachStep = (m) => {
+    const W = getW(), F = tileAt(m.x, m.z);
+    if (!W || !F || !postFlow.d.size) return null;
+    let best = null, bd = postFlow.d.get(F.q + ',' + F.r) ?? 1e9;
+    for (let k = 0; k < 6; k++) {
+      const n = W.map.get((F.q + DIRS[k][0]) + ',' + (F.r + DIRS[k][1]));
+      if (!n || !canPassTerrain(F, n, k)) continue;
+      const v = postFlow.d.get(n.q + ',' + n.r);
+      if (v !== undefined && v < bd) { bd = v; best = n; }
+    }
+    if (!best) return null;
+    return { tile: best, blocker: postFlow.structAt.get(best.q + ',' + best.r) || null };
+  };
+  const refreshFlow = (force) => { for (const P of players) refreshFlowFor(P, force); refreshPostFlow(force); };
+  const refreshFlowFor = (P, force) => {
+    const flow = P.flow, f = (P.H.dead && structs[0]) || (P.host ? getLeader() : P.ent), W = getW(), h = tileAt(f.x, f.z); if (!h || !W) return; const k = h.q + ',' + h.r;
+    if (!force && k === flow.key && flow.t < 1) return; flow.key = k; flow.t = 0;
+    // a building is a solid hex: the field starts from the open hexes around it
+    const seeds = isWalkable(h) ? [h] : DIRS.map(([a, b]) => W.map.get((h.q + a) + ',' + (h.r + b))).filter((n) => n && isWalkable(n));
+    const d = new Map(seeds.map((n) => [n.q + ',' + n.r, 0])), Q = [...seeds];
+    for (let i = 0; i < Q.length; i++) {
+      const c = Q[i], cd = d.get(c.q + ',' + c.r);
+      for (let kk = 0; kk < 6; kk++) { const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1])); if (!n) continue; const nk = n.q + ',' + n.r; if (d.has(nk) || !canStep(n, c, (kk + 3) % 6)) continue; d.set(nk, cd + 1); Q.push(n); }
+    }
+    flow.d = d;
+  };
+  const clearLine = (x0, z0, x1, z1) => {
+    const d = dist(x0, z0, x1, z1), n = Math.ceil(d / 0.5); let prev = tileAt(x0, z0);
+    for (let i = 1; i <= n; i++) {
+      const x = lerp(x0, x1, i / n), z = lerp(z0, z1, i / n), T = tileAt(x, z);
+      if (!isWalkable(T) || !walkAt(x, z)) return false;
+      if (T !== prev) { if (!canStep(prev, T)) return false; prev = T; }
+    }
+    return true;
+  };
+  const stepToward = (m, tx, tz, flow = CUR.flow) => {
+    const W = getW(), F = tileAt(m.x, m.z); let dx = tx - m.x, dz = tz - m.z;
+    const d = Math.hypot(dx, dz) || 1;
+    if (!(d < 7 && clearLine(m.x, m.z, tx, tz)) && F) {
+      let best = null, bd = flow.d.get(F.q + ',' + F.r) ?? 1e9;
+      for (let k = 0; k < 6; k++) { const n = W.map.get((F.q + DIRS[k][0]) + ',' + (F.r + DIRS[k][1])); if (!n || !canStep(F, n, k)) continue; const v = flow.d.get(n.q + ',' + n.r); if (v !== undefined && v < bd) { bd = v; best = n; } }
+      if (best) { dx = best.x - m.x; dz = best.z - m.z; }
+    }
+    return [dx, dz];
+  };
+  const moveMob = (m, dx, dz, sp, dt, glide) => {
+    const l = Math.hypot(dx, dz) || 1, st = sp * dt / l, nx = m.x + dx * st, nz = m.z + dz * st;
+    if (glide) { const r = cx.slideMove(m.x, m.z, dx, dz, st * l, m); if (!r) return false; m.x = r[0]; m.z = r[1]; return true; }
+    if (roomAt(nx, nz, m.x, m.z)) { m.x = nx; m.z = nz; return true; }
+    if (roomAt(nx, m.z, m.x, m.z)) { m.x = nx; return true; }
+    if (roomAt(m.x, nz, m.x, m.z)) { m.z = nz; return true; }
+    return false;
+  };
+
+  // ------------------------------------------------------------------ physical AoE telegraphs (FX Lab earth/fire/wind — zero flat circles or rings)
+  const telegraph = (x, z, r, dur, done, school = 'fire') => {
+    const y = gY(tileAt(x, z), x, z), c = V(x, y, z);
+    if (school === 'wind') {
+      let t = 0;
+      spawn({ update(dt) {
+        t += dt;
+        if (Math.random() < dt * 22) { const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * r; sparks(V(x + Math.cos(a) * d, y + 0.2, z + Math.sin(a) * d), { n: 1, speed: 1.8, dir: V(0, 1, 0), cone: 0.4, color: 0xffd27a, mult: 5, life: 0.55, grav: -1, size: 0.55 }); }
+        if (Math.random() < dt * 8) { const a = rand(0, 6.283), d = Math.random() * r; puff(V(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d), { size: 0.6, grow: 1.5, life: 0.7, color: 0xd0c2a8, rise: 0.35, drift: 0.9, a0: 0.28 }); }
+        if (t >= dur) { done(); return false; } return true;
+      } });
+      return;
+    }
+    setSchool(school === 'earth' ? 'earth' : 'fire');
+    const smp = () => { const p = blob(c, r)(); p.y = y; return p; };
+    tremble(g, smp, { n: Math.min(34, Math.round(12 + r * 5)), dur, lift: 0.45 + r * 0.12 });
+    let t = 0;
+    spawn({ update(dt) {
+      t += dt;
+      if (Math.random() < dt * 16) {
+        const a = rand(0, 6.283), px = x + Math.cos(a) * r * 0.92, pz = z + Math.sin(a) * r * 0.92;
+        sparks(V(px, y + 0.1, pz), { n: 1, speed: 1.2, dir: V(0, 1, 0), cone: 0.25, color: 0xff6a2a, mult: 5, life: 0.65, grav: -0.9, size: 0.55 });
+      }
+      if (t >= dur) { done(); return false; } return true;
+    } });
+  };
+
+  // ------------------------------------------------------------------ the hero
+  const kitDmg = () => H.dmg * (H.buff > 0 ? 1.4 : 1);
+  const faceTo = (x, z, t = 0.4) => { const l = L(); l.ry = ang(x - l.x, z - l.z); l.face = { ry: l.ry, t }; };
+  const lockAnim = (name, t, opts = {}) => { const l = L(); l.c.play(name, { once: true, fade: 0.05, ...opts }); l.was = 'act'; H.lock = t; };
+  const aimDir = (tg) => { const l = L(); if (tg) { const dx = tg.x - l.x, dz = tg.z - l.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; } return [Math.sin(l.ry), Math.cos(l.ry)]; };
+  const arrowShot = (dx, dz, { speed = 28, dmg = 11, pierce = false, spread = 0, life = 0.7, pool: pl = arrowPool, spin = 0, scale = 1 } = {}) => {
+    const l = L(), o = pl.pop(); if (!o) return;
+    const a = ang(dx, dz) + spread, ux = Math.sin(a), uz = Math.cos(a), y = gY(tileAt(l.x, l.z), l.x, l.z) + 0.75;
+    o.visible = true; o.scale.setScalar(scale); o.position.set(l.x + ux * 0.5, y, l.z + uz * 0.5); o.lookAt(o.position.x + ux, y, o.position.z + uz);
+    shots.push({ o, x: o.position.x, y, z: o.position.z, vx: ux * speed, vz: uz * speed, t: 0, life, dmg, pierce, hit: new Set(), mine: true, pool: pl, spin, P: CUR, dm: H.dmg });
+    sfx.swish();
+  };
+  const hurtHero = (amt, src) => {
+    if (H.dead || H.inv > 0 || R.over || R.ghost) return;
+    const l = L(); if (H.v.dodge && Math.random() < H.v.dodge) { floater(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1.3, l.z, 'DODGE', '#9fd8ff', 1.2); puff(pos3(l.x, l.z, 0.8), { size: 0.6, grow: 1.4, life: 0.4, color: 0x6a58ff, mult: 2, rise: 0.2, a0: 0.35 }); return; }
+    amt *= (H.v.taken || 1) * CUR.pm.taken; H.hp -= amt; R.taken += amt; stOf(CUR).taken += amt; H.calm = 0; H.hitT = 0.25;
+    if (CUR === P0 && !P0.ai) { vig.style.opacity = '1'; setTimeout(() => (vig.style.opacity = '0'), 180); shake(0.35); sfx.thud(); }
+    floater(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1.2, l.z, '-' + Math.round(amt), '#ff6a5a', 1.3);
+    if (H.lock <= 0 && !H.dash) { l.c.play('Hit_A', { once: true, fade: 0.05 }); l.was = 'act'; H.lock = 0.25; }
+    if (H.hp <= 0) die();
+  };
+  const downHero = () => {
+    const l = L(); H.dead = true; H.hp = 0; H.target = null; H.dash = null; if (CUR === P0 && !P0.ai) cancelWalk(); if (CUR.brain?.work || CUR.brain?.carry) dropBusy(CUR, ''); l.c.play('Death_A', { once: true }); l.was = 'dead'; H.lock = 9;
+        H.rk = 0; H.rezBy = null; H.tombT = 0; if (H.tomb) { H.tomb.dispose(); H.tomb = null; }
+  };
+  const die = () => {
+    const l = L(); H.rt = Math.min(45, 5 + 30 * Math.min(prog(), 1.5) + 3 * R.deaths) * CUR.pm.respawn; H.rtMax = H.rt; R.deaths++; stOf(CUR).deaths++; EV.push({ t: R.t, label: H.name + ' down', kind: 'down' }); downHero(); if (CUR === P0 && !P0.ai) cx.onDeath?.(l.x, l.z); sfx.boom(0.4);
+    structs = cx.structures?.() || [];
+    if (!structs.length) {
+      if (players.every((p) => p.H.dead)) startFall('Your whole team fell before a Command Post was built. The post is your respawn point, so build one early.', 'FALLEN', 'No Command Post to bring you back.');
+      else if (CUR === P0 && !P0.ai) banner('FALLEN', '#ff6a5a', 'No Command Post yet. A teammate can revive you at your tomb.');
+      return;
+    }
+    if (CUR === P0 && !P0.ai) banner('FALLEN', '#ff6a5a', 'A teammate can revive you at your tomb, or you return at the Command Post.');
+  };
+  // ---- tombs: a fallen hero sinks into the ground and leaves a tombstone. A teammate who stands beside it revives them on the spot.
+  const REZ_TIME = 3.2, REZ_R = 2.8;
+  const rezSim = (dt) => {
+    if (R.over || fall.on) return;
+    for (const P of players) {
+      const q = P.H, T = q.tomb;
+      if (!q.dead || !T || q.tombT < 1.3 || T.state === 'sinking') { if (q.dead) q.rezBy = null; continue; }
+      let best = null, bd = REZ_R, n = 0;
+      for (const Q of players) { if (Q === P || Q.H.dead || Q.H.dash) continue; const e = posOf(Q), d = dist(e.x, e.z, T.pos.x, T.pos.z); if (d < REZ_R) { n++; if (d < bd) { bd = d; best = Q; } } }
+      q.rezBy = best; q.rk = best ? Math.min(1, q.rk + dt / REZ_TIME * best.pm.rez * (1 + 0.5 * (n - 1))) : Math.max(0, q.rk - dt * 0.4);
+      if (q.rk >= 1 && q.rezBy) stOf(q.rezBy).rev++; if (q.rk >= 1) as(P, () => { H.dead = false; H.hp = Math.max(1, Math.round(H.max * 0.45)); H.inv = 2.5; H.lock = 1.1; H.rt = 0; H.rezBy = null; if (CUR === P0 && !P0.ai) banner('BACK IN THE FIGHT', '#7dffa0', 'A teammate revived you.'); });
+    }
+  };
+  const tombTick = (dt) => {
+    for (const P of players) {
+      const q = P.H, e = posOf(P); if (!e) continue;
+      if (q.dead) {
+        q.tombT = (q.tombT || 0) + dt;
+        if (!q.tomb && q.tombT > 1.0) q.tomb = entomb(e.c.wrap);
+        const T = q.tomb; if (!T) continue;
+        if (q.rezBy && T.state !== 'sinking') {
+          const qe = posOf(q.rezBy); T.channel(() => wpos(handBone(qe.c, 'r'))).set(q.rk);
+          if (!qe.moving) { q.rezBy.H.lock = Math.max(q.rezBy.H.lock, 0.15); if (qe.was !== 'rez') { qe.was = 'rez'; qe.c.play('Ranged_Magic_Spellcasting_Long', { fade: 0.1 }); } }
+        } else T.ch?.end();
+      } else if (q.tomb) {
+        const T = q.tomb; q.tomb = null; q.tombT = 0;
+        if (q.rk >= 0.85 && T.state !== 'sinking') T.free({ onRise: () => { e.was = 'act'; q.lock = Math.max(q.lock, 0.9); e.c.play('Spawn_Ground', { once: true, fade: 0.05 }); } });
+        else { T.crumble(); if (!(P === P0 && emerge.on)) e.c.wrap.visible = true; }
+      }
+    }
+  };
+  const clearTombs = () => { for (const P of players) { const q = P.H; if (q.tomb) { q.tomb.dispose(); q.tomb = null; const e = posOf(P); if (e) e.c.wrap.visible = true; } q.tombT = 0; q.rk = 0; q.rezBy = null; } };
+  // The loss plays out (hero down, base collapsing, mobs swarming) before the stats card appears.
+  const fall = { on: false, t: 0, msg: '', focus: null };
+  const startFall = (msg, title, sub) => {
+    if (CUR !== P0) return as(P0, () => startFall(msg, title, sub));
+    if (fall.on || R.over) return;
+    if (ATT.on) { R.over = true; banner(title || 'SQUAD FALLEN', '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win: false, msg, title }); return; }
+    const l = L(), S = structs[0];
+    Object.assign(fall, { on: true, t: 0, msg, focus: S ? { x: S.x, z: S.z } : null }); netEv('fall', { msg, title, sub });
+    if (emerge.on) { emerge.on = false; l.c.wrap.scale.setScalar(emerge.s0); l.c.wrap.visible = true; }
+    for (const P of players) as(P, () => { if (!H.dead) { sfx.boom(0.4); downHero(); } H.rt = 999; });
+    rezEl.style.display = 'none'; rezSec = -1; shake(0.6); structs = [];
+    banner(title, '#ff6a5a', sub);
+  };
+  // The hero steps out of the Command Post door (never drops from the sky).
+  const emerge = { on: false, t: 0, x0: 0, z0: 0, x1: 0, z1: 0, s0: 1, shown: false };
+  const respawn = () => {
+    const l = L(), P = structs[0]; if (!P) return;
+    H.dead = false; H.hp = H.max; H.inv = 3; H.lock = 1.1; H.rt = 0;
+    let a0 = Math.hypot(P.x, P.z) > 1 ? ang(-P.x, -P.z) : 0, door = [P.x, P.z];
+    for (let k = 0; k < 8; k++) { const a = a0 + k * Math.PI / 4 + (CUR === P0 ? 0 : 0.4), x = P.x + Math.sin(a) * (P.rad + 0.5), z = P.z + Math.cos(a) * (P.rad + 0.5); if (walkAt(x, z)) { door = [x, z]; break; } }
+    if (CUR !== P0 || P0.ai) {
+      l.x = door[0]; l.z = door[1]; l.was = null;
+      l.c.resetPose?.(); l.c.wrap.userData.tomb = false; l.c.wrap.visible = true;
+      l.c.wrap.position.set(door[0], gY(tileAt(door[0], door[1]), door[0], door[1]), door[1]);
+      if (CUR.remote) CUR.ep = (CUR.ep || 0) + 1; H.lock = 0.3; l.c.play('Idle_A', { fade: 0 });
+      ring(pos3(door[0], door[1], 0.2), { r: 2, color: 0xbfe6ff, life: 0.5, mult: 3 }); return;
+    }
+    teleport(P.x, P.z); Object.assign(emerge, { on: true, t: 0, x0: P.x, z0: P.z, x1: door[0], z1: door[1], s0: l.c.wrap.scale.x, shown: false });
+    l.c.wrap.visible = false; l.ry = ang(door[0] - P.x, door[1] - P.z); l.was = 'act';
+    const p = pos3(P.x, P.z, 0.2); flash(V(p.x, p.y + 1, p.z), { color: 0xbfe6ff, k: 10, life: 0.5, dist: 7 }); sfx.chime();
+  };
+  const emergeTick = (dt) => {
+    const l = L(), w = l.c.wrap; emerge.t += dt;
+    if (emerge.t < 0.4) { w.visible = false; return; }
+    const k = clamp((emerge.t - 0.4) / 0.7), e = k * k * (3 - 2 * k);
+    if (!emerge.shown) {
+      emerge.shown = true; w.visible = true; l.c.play('Running_A', { fade: 0.05 }); const p = pos3(emerge.x1, emerge.z1, 0.2);
+      ring(p, { r: 2.4, color: 0xbfe6ff, life: 0.6, mult: 3 }); debris(p, { n: 8, speed: 4 }); sfx.whoosh(); shake(0.25);
+      for (const m of live) if (dist(m.x, m.z, emerge.x1, emerge.z1) < 4.5) { const d = dist(m.x, m.z, emerge.x1, emerge.z1) || 1; m.kx += (m.x - emerge.x1) / d * 6; m.kz += (m.z - emerge.z1) / d * 6; }
+      banner('BACK IN THE FIGHT', '#7dffa0', '');
+    }
+    l.x = lerp(emerge.x0, emerge.x1, e); l.z = lerp(emerge.z0, emerge.z1, e); w.scale.setScalar(emerge.s0 * (0.7 + 0.3 * e));
+    if (k >= 1) { emerge.on = false; w.scale.setScalar(emerge.s0); H.lock = 0; l.was = null; }
+  };
+  const levelFx = (lvl) => {
+    for (const P of players) { const l = P.host ? getLeader() : P.ent; if (l && l.c.wrap.visible) { ring(V(l.x, 0.1, l.z), { r: 3, color: 0x7dffa0, life: 0.8, mult: 3 }); sparks(V(l.x, 0.8, l.z), { n: 30, speed: 6, color: 0x7dffa0, mult: 6 }); } }
+    banner('LEVEL ' + lvl, '#7dffa0', 'Team level up · more damage, more health, faster cooldowns'); sfx.chime();
+  };
+  const gainXp = (v) => {
+    const T = P0.H; T.xp += v; R.gems += v;
+    while (T.xp >= T.need) {
+      T.xp -= T.need; T.lvl++; T.need = needFor(T.lvl);
+      for (const P of players) as(P, () => { H.lvl = T.lvl; H.need = T.need; applyLevel(); H.hp = H.max; if (P.ent) P.ent.lv = H.lvl; });
+      levelFx(T.lvl); wemit('level', { lvl: T.lvl }); netEv('level', { lvl: T.lvl });
+    }
+  };
+  const applyLevel = () => { const k = H.kit, pm = CUR.pm; H.max = Math.round((k.hp + 12 * (H.lvl - 1)) * pm.hp); H.dmg = (1 + 0.08 * (H.lvl - 1)) * pm.dmg * (CUR.ai ? 0.85 : 1); H.cdMul = Math.max(0.45, (1 - 0.03 * (H.lvl - 1)) * pm.cd * (mods.drive > 0 ? 0.7 : 1)); };
+  // Re-derive every hero's numbers after a perk changes; keeps the health ratio so a pick never kills or fully heals.
+  const reapply = () => {
+    for (const P of players) as(P, () => { if (!H.kit) return; const r = H.max ? H.hp / H.max : 1; applyLevel(); if (!H.dead) H.hp = Math.min(H.max, Math.max(1, Math.round(H.max * r))); });
+    cx.setSpd?.((P0.H.v.spd || 1) * P0.pm.spd);
+  };
+
+  // ------------------------------------------------------------------ gems: shared team XP
+  const makeGem = (x, z, val, id, a, s, vy) => {
+    const o = gemPool.pop(); if (!o) return false;
+    o.visible = true; o.scale.setScalar(o.userData.gs * (0.9 + 0.1 * Math.min(val, 3))); o.rotation.set(0.4, rand(0, 6.28), 0.2); o.position.set(x, mobY({ x, z }) + 0.5, z);
+    gems.push({ o, x, z, y: gY(tileAt(x, z), x, z) + 0.5, vx: Math.cos(a) * s, vz: Math.sin(a) * s, vy, val, st: 0, t: 0, g0: gY(tileAt(x, z), x, z), id, tgt: null });
+    return true;
+  };
+  const dropGem = (x, z, val) => {
+    const a = rand(0, 6.28), s = rand(1.5, 3.2), vy = rand(3, 5), id = ++NET.gid;
+    if (!makeGem(x, z, val, id, a, s, vy)) { gainXp(val); return; }
+    netEv('gem', { id, x: +x.toFixed(2), z: +z.toFixed(2), v: val, a: +a.toFixed(2), s: +s.toFixed(2), vy: +vy.toFixed(2) });
+  };
+  let pickT = 0, pickN = 0;
+  const nearHero = (x, z, alive = true) => { let b = null, bd = 1e9; for (const P of players) { if (alive && P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = dist(x, z, e.x, e.z); if (d < bd) { bd = d; b = P; } } return b && { P: b, e: b.host ? getLeader() : b.ent, d: bd }; };
+  const updateGems = (dt) => {
+    for (let i = gems.length - 1; i >= 0; i--) {
+      const p = gems[i]; p.t += dt;
+      if (p.st === 0) { p.vy -= 16 * dt; p.y += p.vy * dt; const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt; if (isWalkable(tileAt(nx, nz))) { p.x = nx; p.z = nz; } p.vx *= 0.97; p.vz *= 0.97; if (p.y <= p.g0 + 0.25) { p.y = p.g0 + 0.25; p.st = 1; } }
+      else if (p.st === 1) { p.y = p.g0 + 0.3 + Math.sin(p.t * 3 + i) * 0.06; }
+      const nh = R.ghost ? (p.tgt && { e: p.tgt, d: dist(p.x, p.z, p.tgt.x, p.tgt.z), me: p.tgt === getLeader() }) : p.st >= 1 ? nearHero(p.x, p.z) : null;
+      if (nh) {
+        const l = nh.e, d = nh.d, mg = 3.6 * (nh.P || P0).pm.magnet;
+        if (p.st === 2 || (p.st === 1 && d < mg)) {
+          p.st = 2; const sp = 6 + p.t * 3 + (mg - Math.min(d, mg)) * 4, a = ang(l.x - p.x, l.z - p.z); p.x += Math.sin(a) * sp * dt; p.z += Math.cos(a) * sp * dt; p.y = lerp(p.y, g0y(l) + 0.9, Math.min(1, dt * 8));
+          if (d < 0.55) { if (!R.ghost) { gainXp(p.val); netEv('gget', { id: p.id, n: nh.P.nid }); } pickN = pickT > 0 ? pickN + 1 : 0; pickT = 0.25; sfx.ping(1 + Math.min(pickN, 8) * 0.07); star2(p.x, p.y, p.z); p.o.visible = false; gemPool.push(p.o); gems.splice(i, 1); continue; }
+        }
+      }
+      if (p.t > 45) { p.o.visible = false; gemPool.push(p.o); gems.splice(i, 1); continue; }
+      p.o.position.set(p.x, p.y, p.z); p.o.rotation.y += dt * 2.4;
+      p.o.visible = p.t < 37 || Math.sin(p.t * 14) > -0.3; // blinks in its last few seconds
+      if (p.st === 1 && Math.random() < dt * 1.6) sparks(V(p.x + rand(-0.3, 0.3), p.y + rand(0.2, 1.2), p.z + rand(-0.3, 0.3)), { n: 1, speed: 0.6, dir: V(0, 1, 0), cone: 0.4, color: 0xbff4ff, mult: 6, life: 0.7, grav: -0.3, size: 0.5 });
+    }
+    pickT -= dt;
+  };
+  const g0y = (l) => gY(tileAt(l.x, l.z), l.x, l.z), star2 = (x, y, z) => sparks(V(x, y, z), { n: 5, speed: 2.5, color: 0x7dffa0, mult: 6, life: 0.3 });
+
+  // ------------------------------------------------------------------ hero kits: one basic attack that fires by itself, plus three abilities with cooldowns
+  const hitCone = (dx, dz, range, arc, dmg, o) => { let n = 0; for (const m of live) { const l = L(), d = dist(m.x, m.z, l.x, l.z); if (d > range + m.rad) continue; if (Math.abs(adiff(ang(m.x - l.x, m.z - l.z), ang(dx, dz))) > arc / 2) continue; hurt(m, dmg, o); n++; } return n; };
+  const hitArea = (x, z, r, dmg, o) => { let n = 0; for (const m of mobsNear(x, z, r)) { hurt(m, dmg, o); n++; } return n; };
+  const dashHero = (dx, dz, dist_, dur, inv) => { H.dash = { dx, dz, left: dist_, sp: dist_ / dur, t: dur }; H.inv = Math.max(H.inv, inv); };
+  const pos3 = (x, z, y = 0.1) => V(x, gY(tileAt(x, z), x, z) + y, z);
+  const rainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.3, 5), rainMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
+  const meteorGeo = new THREE.SphereGeometry(0.55, 14, 10), meteorMat = new THREE.MeshBasicMaterial({ color: 0xff8a3a, toneMapped: false });
+  const KITS = {
+    Ranger: {
+      hp: 90, role: 'Fast and fragile', color: '#ffd27a', strong: ['Shoots from far away', 'Rolls out of trouble', 'Arrow Storm wrecks packs'], weak: ['Lowest armour', 'Gets hurt if rushed'],
+      basic: { name: 'Quick Shot', icon: 'bow', range: 9.5, cd: 0.8, desc: 'Fires an arrow at the nearest enemy, all by itself.', cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Ranged_Bow_Release', 0.35); after(0.15, () => arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: 11 * H.dmg })); } },
+      ab: [
+        { name: 'Volley', key: 'Q', icon: 'volley', color: '#ffd27a', cd: 6, range: 9, desc: 'Fans five arrows in front of you.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3).length >= 2 || tg.d.elite), cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Ranged_Bow_Release', 0.4); after(0.12, () => { for (let i = -2; i <= 2; i++) arrowShot(dx, dz, { dmg: 9 * H.dmg, spread: i * 0.19 }); sfx.shot(); }); } },
+        { name: 'Roll Back', key: 'E', icon: 'roll', color: '#9fd8ff', cd: 5, desc: 'Roll away from danger. You cannot be hurt mid-roll.', auto: false, free: true, cast: () => { const l = L(); let nx = 0, nz = 0; for (const m of live) { const d = dist(m.x, m.z, l.x, l.z); if (d < 6) { nx += (l.x - m.x) / (d + 0.3); nz += (l.z - m.z) / (d + 0.3); } } if (!nx && !nz) { nx = -Math.sin(l.ry); nz = -Math.cos(l.ry); } const k = Math.hypot(nx, nz) || 1; lockAnim('Dodge_Backward', 0.45); dashHero(nx / k, nz / k, 4, 0.3, 0.4); puff(pos3(l.x, l.z), { size: 0.7, grow: 1.5, life: 0.6, color: 0xcdbfa0, rise: 0.2, a0: 0.4 }); sfx.whoosh(); } },
+        { name: 'Arrow Storm', key: 'R', icon: 'storm', color: '#ff8a4a', cd: 16, range: 8.5, desc: 'Rains arrows on a packed crowd for 2.5 seconds.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3).length >= 4 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Bow_Release_Up', 0.6); const X = tg.x, Z = tg.z; telegraph(X, Z, 3.1, 0.45, () => {}, 'wind'); let t = 0, k = 0; spawn({ update(dt) { t += dt; while (k * 0.14 < t && k < 18) { k++; const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 3, px = X + Math.cos(a) * r, pz = Z + Math.sin(a) * r, y = gY(tileAt(px, pz), px, pz); const line = new THREE.Mesh(rainGeo, rainMat); line.position.set(px, y + 5, pz); g.add(line); fxList.push({ o: line, y0: y, vy: -26, px, pz, kind: 'rain', P: CUR, dm: H.dmg }); } return t < 2.7; } }); sfx.whoosh(); } },
+      ],
+    },
+    Knight: {
+      hp: 150, role: 'Tough and close', color: '#9fd8ff', strong: ['Lots of health', 'Hits everything in front', 'Stuns and heals'], weak: ['Must stay in melee', 'No way to escape'],
+      basic: { name: 'Sword Sweep', icon: 'slash', range: 1.65, cd: 0.9, desc: 'Swings at enemies in front of you, all by itself.', cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); const alt = (H.alt = !H.alt); lockAnim(alt ? 'Melee_1H_Attack_Chop' : 'Melee_1H_Attack_Slice_Horizontal', 0.5); after(0.2, () => { const l = L(); hitCone(dx, dz, 1.65, 2.0, 15 * H.dmg); sfx.swish(); sparks(pos3(l.x + dx * 1.0, l.z + dz * 1.0, 0.8), { n: 6, speed: 4, dir: V(dx, 0.2, dz), cone: 0.7, color: 0xcfe8ff, mult: 5, life: 0.25 }); }); } },
+      ab: [
+        { name: 'Shield Bash', key: 'Q', icon: 'bash', color: '#9fd8ff', cd: 7, range: 2.15, desc: 'Slam enemies in front: damage, knock-back and a 1.4 second stun.', auto: true, smart: (tg) => tg && dist(tg.x, tg.z, L().x, L().z) < 2.15, cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Melee_Block_Attack', 0.55); after(0.18, () => { hitCone(dx, dz, 2.15, 2.0, 12 * H.dmg, { stun: 1.4, kb: 2.2 }); const l = L(); ring(pos3(l.x + dx, l.z + dz), { r: 1.8, color: 0xbfe6ff, life: 0.35, mult: 3 }); sfx.thud(); shake(0.4); }); } },
+        { name: 'Whirlwind', key: 'E', icon: 'whirl', color: '#ffd27a', cd: 6, range: 2.3, desc: 'Spin and hit everything around you three times.', auto: true, smart: () => mobsNear(L().x, L().z, 2.3).length >= 3, cast: () => { lockAnim('Melee_2H_Attack_Spin', 0.9); for (let i = 0; i < 3; i++) after(0.2 + i * 0.22, () => { const l = L(); hitArea(l.x, l.z, 2.3, 11 * H.dmg, { kb: 0.8 }); ring(pos3(l.x, l.z), { r: 2.4, color: 0xffe6a0, life: 0.3, mult: 3 }); sfx.swish(); }); } },
+        { name: 'Rally Cry', key: 'R', icon: 'rally', color: '#7dffa0', cd: 20, desc: 'Heal a third of your health and hit 40% harder for 6 seconds.', auto: true, free: true, smart: () => H.hp < H.max * 0.55 && mobsNear(L().x, L().z, 6).length >= 2, cast: () => { const l = L(); lockAnim('Use_Item', 0.6); const h = Math.round(H.max * 0.33 * (1 + 0.15 * (CUR.pm.ab[2] - 1))); H.hp = Math.min(H.max, H.hp + h); H.buff = 6 + 0.8 * (CUR.pm.ab[2] - 1); floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#7dffa0', 1.3); ring(pos3(l.x, l.z), { r: 3.2, color: 0x7dffa0, life: 0.7, mult: 3 }); sparks(pos3(l.x, l.z, 0.8), { n: 22, speed: 5, color: 0x9dffb8, mult: 6 }); sfx.charm(); } },
+      ],
+    },
+    Mage: {
+      hp: 80, role: 'Slow, then burn', color: '#c9a6ff', strong: ['Freezes whole packs', 'Meteor melts bosses', 'Blinks out of a rush'], weak: ['Lowest health', 'Slow basic attack'],
+      basic: { name: 'Arcane Bolt', icon: 'bolt', range: 8.5, cd: 0.95, desc: 'Zaps the nearest enemy with lightning, all by itself.', cast: (tg) => { faceTo(tg.x, tg.z); lockAnim('Ranged_Magic_Shoot', 0.4); after(0.14, () => { const l = L(), tip = L().tip ||= spot(handBone(l.c, 'r'), 0, 0.9, 0); lightning(wpos(tip), V(tg.x, mobY(tg) + 0.7, tg.z), { color: 0xb48bff, thick: 0.12 }); hurt(tg, 13 * H.dmg); sfx.zap(); }); } },
+      ab: [
+        { name: 'Frost Nova', key: 'Q', icon: 'nova', color: '#9fd8ff', cd: 8, range: 3.2, desc: 'A freezing ring that hurts and slows everything near you for 3 seconds.', auto: true, smart: () => mobsNear(L().x, L().z, 3.2).length >= 3, cast: () => { const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.6); after(0.2, () => { hitArea(l.x, l.z, 3.4, 9 * H.dmg, { slow: 0.4, slowT: 3 }); ring(pos3(l.x, l.z), { r: 3.5, color: 0x9fd8ff, life: 0.5, mult: 3 }); dome(pos3(l.x, l.z, 0), { r: 3.2, color: 0x9fd8ff, life: 0.4, mult: 2.5 }); coldMist(pos3(l.x, l.z), 3, 8); sfx.charm(); }); } },
+        { name: 'Blink', key: 'E', icon: 'blink', color: '#c9a6ff', cd: 7, desc: 'Teleport a few steps the way you are heading.', auto: false, free: true, cast: () => { const l = L(); let dx = Math.sin(l.ry), dz = Math.cos(l.ry); lockAnim('Dodge_Forward', 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); let best = 0; for (let s = 0.5; s <= 5.5; s += 0.5) { if (roomAt(l.x + dx * s, l.z + dz * s, l.x, l.z)) best = s; else break; } l.x += dx * best; l.z += dz * best; H.inv = Math.max(H.inv, 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); sfx.whoosh(); } },
+        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 18, range: 8.5, desc: 'Call a meteor on a spot: burning rock shivers before it hits 1.1 seconds later.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3).length >= 3 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const X = tg.x + (tg.vx || 0) * 0.5, Z = tg.z + (tg.vz || 0) * 0.5, y = gY(tileAt(X, Z), X, Z); const ball = new THREE.Mesh(meteorGeo, meteorMat); ball.position.set(X - 4, y + 12, Z - 3); g.add(ball); let t = 0; telegraph(X, Z, 3.0, 1.1, () => {}, 'fire'); spawn({ update(dt) { t += dt; const k = Math.min(1, t / 1.1); ball.position.set(lerp(X - 4, X, k), lerp(y + 12, y, k * k), lerp(Z - 3, Z, k)); puff(ball.position, { size: 0.7, grow: 1.4, life: 0.5, color: 0xff8a30, fire: true, mult: 3, rise: 0.2, a0: 0.6 }); if (k >= 1) { g.remove(ball); explosion(V(X, y, Z), 1.0); scorch(V(X, y, Z), 2.3, 14); hitArea(X, Z, 3.1, 70 * H.dmg, { kb: 1.5, noCrit: true }); return false; } return true; } }); sfx.rumble(); } },
+      ],
+    },
+  };
+
+  // ------------------------------------------------------------------ hero variants: the same three class kits, but every character has its own basic attack, passive and kill style
+  const swing = (o) => ({ name: o.name, icon: o.icon, range: o.range, cd: o.cd, desc: o.desc, cast: (tg) => {
+    const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); const alt = (H.alt = !H.alt); lockAnim(o.anims[alt ? 0 : 1], 0.5);
+    after(0.2, () => { const l = L(); hitCone(dx, dz, o.range, o.arc, o.dmg * H.dmg, o.kb ? { kb: o.kb } : undefined); sfx.swish(); sparks(pos3(l.x + dx * 1.2, l.z + dz * 1.2, 0.8), { n: 7, speed: 4, dir: V(dx, 0.2, dz), cone: 0.8, color: o.color, mult: 5, life: 0.25 }); });
+  } });
+  const shootBasic = (o) => ({ name: o.name, icon: o.icon, range: o.range, cd: o.cd, desc: o.desc, cast: (tg) => {
+    const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim(o.anim, 0.35);
+    after(o.delay || 0.15, () => { const n = o.n || 1; for (let i = 0; i < n; i++) arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: o.dmg * H.dmg, speed: o.speed, life: o.life, pierce: o.pierce, pool: o.pool === 'knife' ? knifePool : arrowPool, spin: o.spin || 0, scale: o.scale || 1, spread: n > 1 ? (i - (n - 1) / 2) * o.spread : 0 }); });
+  } });
+  const boltBasic = (o) => ({ name: o.name, icon: o.icon, range: o.range || 8.5, cd: o.cd, desc: o.desc, cast: (tg) => {
+    faceTo(tg.x, tg.z); lockAnim('Ranged_Magic_Shoot', 0.4);
+    after(0.14, () => {
+      const l = L(), tip = l.tip ||= spot(handBone(l.c, 'r'), 0, o.tipY, 0); lightning(wpos(tip), V(tg.x, mobY(tg) + 0.7, tg.z), { color: o.color, thick: o.thick || 0.12 });
+      const d = hurt(tg, o.dmg * H.dmg, { slow: o.slow, slowT: o.slow ? 2 : 0, dot: o.dot, dotT: 3 }); sfx.zap();
+      if (d && H.v.steal && !H.dead) { const h = Math.max(1, Math.round(d * H.v.steal)); H.hp = Math.min(H.max, H.hp + h); floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#ff7a8a', 0.8); }
+      if (o.chain) { let b = null, bd = 3.8; for (const m of live) { if (m === tg || m.state === 'dead') continue; const dd = dist(m.x, m.z, tg.x, tg.z); if (dd < bd) { bd = dd; b = m; } } if (b) { lightning(V(tg.x, mobY(tg) + 0.7, tg.z), V(b.x, mobY(b) + 0.7, b.z), { color: o.color, thick: 0.09 }); hurt(b, o.dmg * 0.6 * H.dmg); } }
+    });
+  } });
+  // Paladin basic: close up it brings the hammer down; farther out it hurls the real hammer, which hits and flies back to the hand to be caught.
+  const hammerBasic = () => {
+    const smite = swing({ name: 'Holy Smite', icon: 'hammer', range: 1.65, arc: 1.8, dmg: 18, cd: 1.0, color: 0xffe08a, anims: ['Melee_1H_Attack_Chop', 'Melee_1H_Attack_Slice_Diagonal'], desc: '' });
+    const throwIt = (tg) => {
+      const l = L(), o = hammerPool.pop(), hand = handBone(l.c, 'r'), held = hand.children.find((c) => c.visible);
+      faceTo(tg.x, tg.z, 0.6); lockAnim('Throw', 0.6, { speed: 1.1 }); H.hmr = 1;
+      after(0.24, () => {
+        if (H.dead) { o.visible = false; hammerPool.push(o); H.hmr = 0; return; }
+        if (held) held.visible = false;
+        const from = wpos(hand), to = from.clone(), back = from.clone(), tr = trail({ color: 0xffd34d, width: 0.2, life: 0.35, mult: 2.5 }); let ph = 0, t = 0;
+        o.visible = true; o.position.copy(from); sfx.whoosh();
+        const end = () => { o.visible = false; hammerPool.push(o); tr.stop(); if (held) held.visible = true; H.hmr = 0; };
+        spawn({ update(dt) {
+          if (H.dead || R.over) { end(); return false; }
+          t += dt; const hp = wpos(hand);
+          if (ph === 0) {
+            if (tg.state !== 'dead') to.set(tg.x, mobY(tg) + 0.8, tg.z);
+            const k = Math.min(1, t / 0.4); o.position.lerpVectors(from, to, k); o.position.y += 2 * k * (1 - k); o.rotation.x -= 24 * dt; o.rotation.z -= 8 * dt; tr.head.copy(o.position);
+            if (k >= 1) { hitArea(to.x, to.z, 1.6, 28 * H.dmg, { kb: 1.2 }); ring(pos3(to.x, to.z), { r: 2.2, color: 0xffd34d, life: 0.4, mult: 3 }); debris(V(to.x, to.y - 0.5, to.z), { n: 8, speed: 5, size: 0.1 }); sfx.thud(); shake(0.3); ph = 1; t = 0; back.copy(to); }
+          } else if (ph === 1) { if (t > 0.15) { ph = 2; t = 0; back.copy(o.position); } }
+          else {
+            const k = Math.min(1, t / 0.45); o.position.lerpVectors(back, hp, k * k); o.position.y += 1.2 * k * (1 - k); o.rotation.x += 20 * dt; tr.head.copy(o.position);
+            if (k >= 1) { sparks(hp, { n: 12, speed: 4, color: 0xffd34d, mult: 5, life: 0.4 }); sfx.thud(); end(); return false; }
+          }
+          return true;
+        } });
+      });
+    };
+    return { ...smite, range: 6, desc: 'Up close it brings the hammer down. Farther out it hurls the hammer, which hits hard and flies back to be caught.', cast: (tg) => {
+      const l = L();
+      if (dist(tg.x, tg.z, l.x, l.z) < 2.0) { if (!H.hmr) smite.cast(tg); } else if (!H.hmr && hammerPool.length) throwIt(tg);
+    } };
+  };
+  const VAR = {
+    'Knight.glb': { taken: 0.8, kill: 'steel' },
+    'Paladin.glb': { killHeal: 0.03, kill: 'holy', basic: hammerBasic() },
+    'Barbarian.glb': { hp: 0.95, lust: true, kill: 'blood', basic: swing({ name: 'Cleave', icon: 'axe', range: 1.95, arc: 2.6, dmg: 20, cd: 1.1, kb: 0.5, color: 0xff8a6a, anims: ['Melee_2H_Attack_Chop', 'Melee_2H_Attack_Slice'], desc: 'A huge wide axe swing that shoves enemies back, all by itself.' }) },
+    'Ranger.glb': { spd: 1.12, kill: 'leaf' },
+    'Marksman.glb': { hp: 0.95, crit: 0.12, kill: 'flash', basic: shootBasic({ name: 'Heavy Bolt', icon: 'xbow', range: 11.5, cd: 1.5, dmg: 26, speed: 38, life: 0.4, pierce: true, scale: 1.25, anim: 'Ranged_2H_Shoot', desc: 'A heavy crossbow bolt that punches through a whole line of enemies.' }) },
+    'Rogue_Hooded.glb': { abCd: [1, 0.5, 1], smoke: true, kill: 'smoke', basic: shootBasic({ name: 'Throwing Knives', icon: 'knife', range: 7, cd: 0.55, dmg: 5, n: 2, spread: 0.12, speed: 24, life: 0.4, pool: 'knife', spin: 26, anim: 'Ranged_1H_Shoot', desc: 'Flicks two knives at the nearest enemy, very fast.' }) },
+    'Ninja.glb': { dodge: 0.15, spd: 1.08, kill: 'ink', basic: shootBasic({ name: 'Kunai Fan', icon: 'knife', range: 6.5, cd: 1.0, dmg: 6, n: 3, spread: 0.14, speed: 26, life: 0.35, pool: 'knife', spin: 0, scale: 0.9, anim: 'Ranged_1H_Shoot', desc: 'Throws a fan of three kunai, great against crowds.' }) },
+    'Mage.glb': { abCd: [0.9, 0.9, 0.9], kill: 'arcane' },
+    'Witch.glb': { hp: 0.95, vsSlow: 1.15, kill: 'bubble', basic: boltBasic({ name: 'Hex Bolt', icon: 'hex', cd: 0.9, dmg: 11, color: 0xd070ff, tipY: 0.5, slow: 0.4, desc: 'A hex that slows the enemy for 2 seconds.' }) },
+    'Necromancer.glb': { hp: 1.1, souls: true, kill: 'soul', basic: boltBasic({ name: 'Soul Bolt', icon: 'skull', cd: 1.0, dmg: 14, color: 0x8dff6a, tipY: 0.9, desc: 'A bolt of green soul-fire at the nearest enemy.' }) },
+    'MagicalGirl.glb': { hp: 0.9, crit: 0.1, kill: 'star', basic: boltBasic({ name: 'Star Chain', icon: 'star', cd: 0.7, dmg: 9, color: 0xff8ad8, tipY: 0.5, chain: true, thick: 0.09, desc: 'A quick star bolt that leaps to a second enemy.' }) },
+    'Druid.glb': { hp: 1.25, regen: 0.01, kill: 'leaf', basic: boltBasic({ name: 'Thorn Shot', icon: 'leaf', cd: 1.0, dmg: 7, color: 0x9bd05a, tipY: 0.9, dot: 4, desc: 'A thorn that poisons the enemy for 4 damage a second.' }) },
+    'Vampire.glb': { hp: 1.2, steal: 0.12, kill: 'mist', basic: boltBasic({ name: 'Blood Bolt', icon: 'drop', cd: 0.9, dmg: 12, color: 0xff3050, tipY: 0.3, desc: 'A blood bolt that heals you for part of the damage.' }) },
+  };
+
+  // ------------------------------------------------------------------ casting
+  const bestTarget = () => {
+    const l = L(), rb = H.kit.basic.range; let t = H.target;
+    if (t && (t.state === 'dead' || !t.vis)) t = H.target = null;
+    if (t && dist(t.x, t.z, l.x, l.z) <= rb + t.rad) return t;
+    let b = null, bd = 1e9;
+    for (const m of live) { if (m.state === 'spawn') continue; const d = dist(m.x, m.z, l.x, l.z) - m.rad; if (d < bd) { bd = d; b = m; } }
+    return b && bd <= rb ? b : null;
+  };
+  const hands = () => (CUR.ai ? !!(CUR.brain?.carry || CUR.brain?.work) : (CUR === P0 ? !!cx.carrying?.() : !!(CUR.brain?.carry || CUR.brain?.work)));
+  const cast = (i, manual) => {
+    const a = H.kit.ab[i]; if (H.dead || R.over) return false;
+    if (H.cds[i] > 0) { if (manual) nope(i, `${a.name} cooling down · ${H.cds[i].toFixed(1)}s`); return false; }
+    if (hands()) { if (manual) nope(i, 'Hands full: deliver or drop (G)'); return false; }
+    const tg = bestTarget(), l = L();
+    if (!a.free && !tg) { if (manual) nope(i, 'No enemy in range'); return false; }
+    if (!a.free && a.range && tg && dist(tg.x, tg.z, l.x, l.z) - tg.rad > a.range) { if (manual) nope(i, 'Too far'); return false; }
+    if (R.ghost) {
+      NET.out?.({ t: 'cast', to: 'host', i }); H.cds[i] = cdOf(i); NET.pressT[i] = performance.now();
+      // predicted: show the spell now; the host's matching 'cast' event for this player is then skipped (see applyEv)
+      if (CUR === P0) { NET.pred.push({ i, t: performance.now() }); castAb(a, i, tg); if (H.lock > 0.3) H.lock = 0.3; slotEls[i + 1].classList.add('used'); setTimeout(() => slotEls[i + 1].classList.remove('used'), 200); }
+      return true;
+    }
+    castAb(a, i, tg); H.cds[i] = cdOf(i); netEv('cast', { n: CUR.nid, i, tg: tg ? tg.id : 0 });
+    if (H.v.smoke && a.name === 'Roll Back') { const p = pos3(l.x, l.z, 0.5); for (let k = 0; k < 3; k++) puff(p, { size: 1.1, grow: 2.2, life: 1.4, color: 0x4a4560, mult: 1, rise: 0.4, a0: 0.5, drift: 1.2 }); }
+    if (CUR === P0) { slotEls[i + 1].classList.add('used'); setTimeout(() => slotEls[i + 1].classList.remove('used'), 200); } return true;
+  };
+  const cdOf = (i) => H.kit.ab[i].cd * H.cdMul * (H.v.abCd ? H.v.abCd[i] : 1) * (1 - 0.06 * (CUR.pm.ab[i] - 1));
+  // Every cast goes through here: rank scales the damage, and an Ascended ability repeats itself once, a little weaker.
+  const castAb = (a, i, tg) => {
+    const dm = H.dmg, ar = abRank(i); H.dmg = dm * ar;
+    try {
+      a.cast(tg);
+      if (CUR.pm.up[i]) {
+        H.dmg = dm * ar * ECHO_POW;
+        after(ECHO_AT, () => { if (H.dead || R.over) return; const t2 = a.free || (tg && tg.state !== 'dead') ? tg : bestTarget(); if (!a.free && !t2) return; const l = L(); ring(pos3(l.x, l.z, 0.1), { r: 1.7, color: 0xffd34d, life: 0.4, mult: 3 }); a.cast(t2); });
+      }
+    } finally { H.dmg = dm; }
+  };
+  const nope = (i, why) => { const el = slotEls[i + 1]; el.classList.remove('no'); void el.offsetWidth; el.classList.add('no'); hintEl.textContent = why; hintEl.style.opacity = 1; hintT = 1.2; };
+  let hintT = 0;
+
+  const updateHero = (dt) => {
+    const l = L();
+    for (let i = 0; i < 3; i++) if (H.cds[i] > 0) { H.cds[i] = Math.max(0, H.cds[i] - dt); if (H.cds[i] === 0 && CUR === P0) { const el = slotEls[i + 1]; el.classList.remove('rdy'); void el.offsetWidth; el.classList.add('rdy'); } }
+    H.atkCd = Math.max(0, H.atkCd - dt); H.inv = Math.max(0, H.inv - dt); H.buff = Math.max(0, H.buff - dt); H.calm += dt; H.hitT = Math.max(0, H.hitT - dt);
+    if (l.face) l.face.t -= dt;
+    if (H.lock > 0) { H.lock -= dt; if (H.lock <= 0 && !H.dead) l.was = null; }
+    if (H.dead) { if (structs[0]) { if (!H.rezBy) H.rt -= dt; } else H.rt = Math.max(H.rt, 1); if (H.rt <= 0) respawn(); return; }
+    if (emerge.on && CUR === P0) emergeTick(dt);
+    if (H.calm > 4 && H.hp < H.max) H.hp = Math.min(H.max, H.hp + H.max * 0.03 * dt);
+    if (H.v.regen && H.hp < H.max) H.hp = Math.min(H.max, H.hp + H.max * H.v.regen * dt);
+    if (H.dash) { const D = H.dash, st = Math.min(D.left, D.sp * dt); const nx = l.x + D.dx * st, nz = l.z + D.dz * st; if (roomAt(nx, nz, l.x, l.z)) { l.x = nx; l.z = nz; D.left -= st; } else D.left = 0; D.t -= dt; if (D.t <= 0 || D.left <= 0.01) { H.dash = null; if (CUR.remote) CUR.ep = (CUR.ep || 0) + 1; } l.moving = true; }
+    const tg = bestTarget();
+    if (CUR === P0 && !P0.ai && H.target && H.target.state !== 'dead' && dist(H.target.x, H.target.z, l.x, l.z) > H.kit.basic.range + H.target.rad - 0.3 && !isMoving() && !H.dash) { chaseT -= dt; if (chaseT <= 0) { chaseT = 0.5; walkToXZ(H.target.x, H.target.z); } }
+    if (tg && H.atkCd <= 0 && H.lock <= 0 && !H.dash && !hands()) { H.kit.basic.cast(tg); netEv('cast', { n: CUR.nid, i: -1, tg: tg.id }); H.atkCd = H.kit.basic.cd * H.cdMul * (H.v.lust ? 1 - 0.35 * (1 - H.hp / H.max) : 1); }
+    if (autoOn() && H.lock <= 0 && !H.dash && !hands()) for (let i = 0; i < 3; i++) { const a = H.kit.ab[i]; if (H.auto[i] && a.smart && H.cds[i] <= 0) { const t2 = bestTarget(); if (a.smart(t2) && (a.free || (t2 && dist(t2.x, t2.z, l.x, l.z) - t2.rad <= (a.range || 99)))) { cast(i, false); break; } } }
+  };
+  let chaseT = 0;
+  // Boss focus: while a warlord, mini-boss or boss is the focused target, human abilities stop auto-firing so the player times them around its red circles. AI bots always auto-cast.
+  const bossFocus = () => !!(H.target && H.target.d.elite && H.target.state !== 'dead');
+  const autoOn = () => H.autoAll && (CUR.ai || !bossFocus());
+
+  // ------------------------------------------------------------------ mob behaviour
+  const mobHits = (m) => {
+    const l = L(), d = dist(m.x, m.z, l.x, l.z), dmg = m.d.dmg * dmgMul(m);
+    if (m.tS) { const S = m.tS; if (S.hp > 0) { S.hit(dmg * 0.65); sparks(pos3(S.x, S.z, 1.0), { n: 5, speed: 3, color: 0xffb060, mult: 5, life: 0.25 }); sfx.thud(); } return; }
+    if (m.d.ranged) {
+      const a = ang(l.x - m.x, l.z - m.z), sp = 9.5, y = mobY(m) + 0.9, o = boltMesh();
+      o.position.set(m.x, y, m.z); shots.push({ o, x: m.x, y, z: m.z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, t: 0, life: 1.6, dmg, mine: false, hit: new Set() }); sfx.zap(); netEv('mshot', { x: +m.x.toFixed(2), y: +y.toFixed(2), z: +m.z.toFixed(2), a: +a.toFixed(3) }); return;
+    }
+    if (d <= m.d.rng + 0.3) { hurtHero(dmg, m); sparks(V(l.x, g0y(l) + 0.8, l.z), { n: 5, speed: 3, color: 0xff6a5a, mult: 5, life: 0.25 }); }
+  };
+  const boltGeo = new THREE.SphereGeometry(0.2, 10, 8), boltMat = new THREE.MeshBasicMaterial({ color: 0xc98bff, toneMapped: false });
+  const boltMesh = () => { const o = new THREE.Mesh(boltGeo, boltMat); g.add(o); return o; };
+  const slamFx = (sx, sz, r, boss = false) => {
+    const y = gY(tileAt(sx, sz), sx, sz), p = V(sx, y, sz);
+    setSchool(boss ? 'fire' : 'earth');
+    if (boss) eruptField(g, p, r * 0.95, p, { hold: 0.5 });
+    else spike(g, p, { h: 1.9 + r * 0.35, w: 0.85, hold: 0.45 });
+    scorch(p, r * 0.7, 14);
+    sparks(V(sx, y + 0.3, sz), { n: 20, speed: 7, color: 0xffb060, mult: 6 });
+    flash(V(sx, y + 0.8, sz), { color: 0xff8a3a, k: 8, life: 0.2, dist: 8 });
+    shake(boss ? 0.7 : 0.35); sfx.boom(boss ? 0.65 : 0.4);
+  };
+
+  const updateMob = (m, dt) => {
+    const l = L(), w = m.c.wrap, d = m.d, dh = dist(m.x, m.z, l.x, l.z);
+    m.vis = shown(m.x, m.z); m.hitT = Math.max(0, m.hitT - dt); m.cdT -= dt; m.slamT -= dt;
+    if (m.slowT > 0) { m.slowT -= dt; if (m.slowT <= 0) m.slow = 0; }
+    if (m.dot && m.state !== 'dead') { m.dot.t -= dt; m.dotAcc += dt; if (m.dotAcc >= 0.5) { m.dotAcc -= 0.5; hurt(m, m.dot.dps * 0.5, { quiet: true, noCrit: true }); sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 2, speed: 1, color: 0x8be04a, mult: 5, life: 0.4 }); } if (m.dot && m.dot.t <= 0) m.dot = null; if (m.state === 'dead') return; }
+    const sp = d.sp * (m.slow ? m.slow : 1);
+    if (m.kx || m.kz) { const k = Math.hypot(m.kx, m.kz); if (k > 0.05) { moveMob(m, m.kx, m.kz, k, dt); m.kx *= Math.exp(-7 * dt); m.kz *= Math.exp(-7 * dt); } else m.kx = m.kz = 0; }
+    switch (m.state) {
+      case 'spawn': m.t += dt; if (m.t > 1.3) { m.state = 'chase'; play(m, 'Running_A'); } break;
+      case 'dead': m.t += dt; if (m.t > 1.5) { w.visible = false; retire(m); return; } break;
+      case 'idle':
+        if (!H.dead && m.lair && dh < (d.aggro || 6.5) && m.vis) aggro(m);
+        else if (m.lair && !H.dead && d.aggro && dh < d.aggro + 1 && m.vis) aggro(m);
+        play(m, 'Idle_A'); break;
+      case 'return': {
+        const hx = m.home.x - m.x, hz = m.home.z - m.z; m.hp = Math.min(m.max, m.hp + m.max * 0.2 * dt);
+        if (Math.hypot(hx, hz) < 0.4) { m.state = 'idle'; m.hp = m.max; break; }
+        moveMob(m, hx, hz, sp * 1.4, dt); m.ry = ang(hx, hz); play(m, 'Running_A', false, 1); break;
+      }
+      case 'chase': {
+        if (m.stun > 0) { m.stun -= dt; break; }
+        if (H.dead && m.lair) { m.state = 'return'; break; }
+        // Wave mobs follow the shortest path to the Command Post and attack any building blocking that path (unless a hero intercepts them up close)
+        const S = nearestS(m), post = structs[0]; let tS = null, breachTile = null;
+        if (!m.lair && post && (H.dead || dh > 6.5)) {
+          const br = nextBreachStep(m);
+          if (br?.blocker) tS = br.blocker;
+          else if (br?.tile) breachTile = br.tile;
+        }
+        if (!tS && S) { const sd = dist(m.x, m.z, S.x, S.z) - S.rad; if (H.dead || (sd <= d.rng + 0.2 && dh > d.rng + 0.25)) tS = S; }
+        if (H.dead && !tS && !breachTile) { play(m, 'Idle_A'); break; }
+        if (m.lair && dist(m.x, m.z, m.home.x, m.home.z) > (d.leash || 14)) { m.state = 'return'; for (const o of mobs) if (o.lair === m.lair && o.state === 'chase') o.state = 'return'; break; }
+        const tx = tS ? tS.x : breachTile ? breachTile.x : l.x, tz = tS ? tS.z : breachTile ? breachTile.z : l.z;
+        const th = tS ? dist(m.x, m.z, tx, tz) - tS.rad : dh;
+        const inRange = tS ? th <= d.rng + 0.2 : !breachTile && (d.ranged ? dh <= d.rng && clearLine(m.x, m.z, l.x, l.z) : dh <= d.rng + 0.18);
+        if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) { m.state = 'slam'; m.t = 0; m.hit = false; const sx = l.x, sz = l.z; m.slamPos = [sx, sz]; play(m, d.slamAnim || d.anim, true, 0.8); netEv('tele', { x: +sx.toFixed(2), z: +sz.toFixed(2), r: d.slam.r, w: d.slam.wind }); telegraph(sx, sz, d.slam.r, d.slam.wind, () => { for (const Q of players) { if (Q.H.dead) continue; const qe = posOf(Q); if (qe && dist(qe.x, qe.z, sx, sz) < d.slam.r + 0.3) as(Q, () => hurtHero(d.slam.dmg * dmgMul(m), m)); } slamFx(sx, sz, d.slam.r, !!d.boss); }, d.boss ? 'fire' : 'earth'); break; }
+        if (inRange && m.cdT <= 0) { m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z); play(m, d.anim, true, d.ranged ? 1 : 1.1); break; }
+        if (inRange) { m.ry = ang(tx - m.x, tz - m.z); play(m, 'Idle_A'); break; }
+        const [dx, dz] = breachTile ? [breachTile.x - m.x, breachTile.z - m.z] : stepToward(m, tx, tz), ox = m.x, oz = m.z;
+        moveMob(m, dx, dz, sp, dt); m.ry = ang(dx, dz); m.vx = (m.x - ox) / dt; m.vz = (m.z - oz) / dt; play(m, 'Running_A', false, 0.8 + sp / 6);
+        break;
+      }
+      case 'atk': m.t += dt; if (m.stun > 0) { m.stun -= dt; m.state = 'chase'; break; } { const S = m.tS, ax = S ? S.x : l.x, az = S ? S.z : l.z; m.ry = ang(ax - m.x, az - m.z); } if (!m.hit && m.t > (d.ranged ? 0.55 : 0.4)) { m.hit = true; mobHits(m); } if (m.t > 0.9) { m.state = 'chase'; m.cdT = d.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.15); m.anim = ''; m.tS = null; } break;
+      case 'slam': m.t += dt; m.ry = ang(m.slamPos[0] - m.x, m.slamPos[1] - m.z); if (m.t > d.slam.wind + 0.5) { m.state = 'chase'; m.slamT = d.slam.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.2); m.cdT = 0.8; m.anim = ''; } break;
+    }
+    if (m.state !== 'dead') { m.vx *= 0.9; m.vz *= 0.9; }
+    // separation: nobody stacks on the same spot
+    if (m.state === 'chase' || m.state === 'idle') for (const o of live) { if (o === m) continue; const dx = m.x - o.x, dz = m.z - o.z, dd = Math.hypot(dx, dz), min = m.rad + o.rad; if (dd < min && dd > 0.001) { const p = (min - dd) * 4 * dt; roomAt(m.x + dx / dd * p, m.z + dz / dd * p, m.x, m.z) && (m.x += dx / dd * p, m.z += dz / dd * p); } }
+    m.y = mobY(m); w.position.set(m.x, lerp(w.position.y, m.y, 0.3), m.z);
+    let da = adiff(m.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 12);
+    const show = m.vis || R.reveal;
+    // Only sleep mob animations when buried deep inside solid cloud-covered fog; anything near or outside fog animates at full rate
+    const nap = !R.reveal && cx.deepFog ? cx.deepFog(m.x, m.z) : !show;
+    w.visible = show;
+    m.c.mixer.skip = 1;
+    if (m.nap && !nap && m.state !== 'dead') {
+      m.c.mixer.sleep = false;
+      const want = m.state === 'idle' ? 'Idle_A' : m.state === 'spawn' ? 'Spawn_Ground' : 'Running_A';
+      m.anim = '';
+      m.c.play(want, { once: m.state === 'spawn', fade: 0 });
+      m.c.mixer.update(m.state === 'spawn' ? Math.min(m.t, 1.1) : 0.25);
+    }
+    m.nap = nap; m.c.mixer.sleep = nap;
+    if (m.d.elite && m.state !== 'dead' && show) { w.position.y = m.y; }
+  };
+
+  // ------------------------------------------------------------------ the director: what comes out of the portals and when
+  const portals = () => getEnts().filter((e) => e.kind === 'portal' && !e.closed);
+  const pickType = () => {
+    const p = prog(), w = [['minion', 1], ['warrior', clamp((p - 0.06) / 0.25) * 1.05], ['rogue', clamp((p - 0.16) / 0.28) * 0.75], ['mage', clamp((p - 0.26) / 0.28) * 0.65]], tot = w.reduce((s, x) => s + x[1], 0);
+    let r = Math.random() * tot; for (const [k, v] of w) { if ((r -= v) <= 0) return k; } return 'minion';
+  };
+  const spawnAt = (p, type, o = {}) => { const a = rand(0, 6.28), r = rand(0.3, 1.1); const m = addMob(type, p.t.x + Math.cos(a) * r, p.t.z + Math.sin(a) * r, o); if (m) { m.ry = ang(-p.t.x, -p.t.z); puff(pos3(p.t.x, p.t.z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); } return m; };
+  const compass = (x, z) => ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][(Math.round(Math.atan2(z, x) / (Math.PI / 4)) + 8) % 8];
+  // Waves: frequent, escalating assaults that keep 75-80% of the squad defending while one quiet lane opens a brief scouting window.
+  const WV = { n: 0, at: 24, lanes: [], quiet: null, left: 0, acc: 0, k: 0 };
+  const wl = []; const wemit = (type, d) => { for (const f of wl) f(type, d); };
+  const waveGap = () => (R.len <= 300 ? 24 : 46);
+  const waveReset = () => { WV.n = 0; WV.at = R.len <= 300 ? 22 : 42; WV.lanes = []; WV.quiet = null; WV.left = 0; WV.acc = 0; WV.k = 0; for (const p of portals()) { p.assault = false; p.quiet = false; } };
+  const startWave = (P) => {
+    const n = ++WV.n, ok = P.filter((p) => nearHero(p.t.x, p.t.z, false).d > 12), pool2 = (ok.length ? ok : P).slice().sort(() => Math.random() - 0.5);
+    const k = Math.max(1, Math.min(pool2.length - (P.length > 1 ? 1 : 0), 1 + Math.floor((n - 1) / 2), 3));
+    WV.lanes = pool2.slice(0, k); const rest = P.filter((p) => !WV.lanes.includes(p)); WV.quiet = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
+    for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; }
+    WV.left = Math.round((8 + 4.5 * n) * Math.min(pressure(), 3.6)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGap();
+    const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + '), q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
+    let lord = false;
+    if (n % 2 === 0 && n >= 2) { const p = WV.lanes[0], m = spawnAt(p, 'warlord', { hp: MOB.warlord.hp + 120 * R.lords }); lord = !!m; }
+    { const sub = `${lord ? 'A warlord leads it. ' : ''}Heavy from the ${from}.${q ? ` The ${q} is quiet: a narrow window to scout or gather.` : ''}`, col = lord ? '#ffb83a' : '#ff8a5a'; banner(`WAVE ${n}`, col, sub); netEv('banner', { t: `WAVE ${n}`, c: col, s: sub }); } sfx.boom(0.5);
+    EV.push({ t: R.t, label: 'Wave ' + n, kind: 'wave' }); wemit('wave', { n, lanes: WV.lanes.map((p) => [p.t.x, p.t.z]), quiet: WV.quiet ? [WV.quiet.t.x, WV.quiet.t.z] : null, lord });
+  };
+  const waveHud = () => {
+    if (R.ghost) return NET.wave;
+    if (!WV.n && R.t < WV.at) return `Wave 1 in ${fmt(WV.at - R.t)}`;
+    const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join('+'), q = WV.quiet ? ` · quiet ${compass(WV.quiet.t.x, WV.quiet.t.z)}` : '';
+    return `Wave ${WV.n} · ${from}${q} · next ${fmt(Math.max(0, WV.at - R.t))}`;
+  };
+  const direct = (dt) => {
+    if (R.over) return; const P = portals(); if (!P.length) return;
+    if (R.t >= WV.at) startWave(P);
+    const cap = Math.round((48 + 38 * Math.min(prog(), 1)) * Math.min(pressure(), 2.8)), crowd = live.filter((m) => !m.d.elite).length;
+    // the assault itself: a quick stream out of the lanes
+    if (WV.left > 0 && WV.lanes.length && crowd < cap) { WV.acc += dt * (3.8 + WV.n * 0.55); while (WV.acc >= 1 && WV.left > 0) { WV.acc--; WV.left--; spawnAt(WV.lanes[WV.k++ % WV.lanes.length], pickType()); } }
+    // the trickle from every side except the quiet one
+    dir.next -= dt;
+    if (dir.next <= 0) {
+      const rate = (0.34 + 0.78 * Math.min(prog(), 1.6)) * pressure(), n = 2 + Math.floor(Math.random() * 3);
+      dir.next = n / rate * rand(0.82, 1.12);
+      if (crowd < cap * 0.78) { const open = P.filter((p) => p !== WV.quiet), ok = open.filter((p) => nearHero(p.t.x, p.t.z, false).d > 12), pp = (ok.length ? ok : open.length ? open : P); const p = pp[dir.n++ % pp.length]; for (let i = 0; i < n; i++) spawnAt(p, pickType()); }
+    }
+  };
+
+  // ------------------------------------------------------------------ shots in the air
+  const updateShots = (dt) => {
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i]; s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt; s.o.position.x = s.x; s.o.position.z = s.z; if (s.spin) s.o.children[0].rotation.z += s.spin * dt;
+      let gone = s.t > s.life;
+      if (!gone && s.mine) { for (const m of live) { if (s.hit.has(m) || m.state === 'spawn') continue; if (dist(m.x, m.z, s.x, s.z) < m.rad + 0.3) { as(s.P, () => pin(s.dm, () => hurt(m, s.dmg))); s.hit.add(m); if (!s.pierce) { gone = true; break; } } } }
+      else if (!gone) { for (const P of players) { const e = P.host ? getLeader() : P.ent; if (!P.H.dead && P.H.inv <= 0 && dist(e.x, e.z, s.x, s.z) < 0.5) { as(P, () => hurtHero(s.dmg)); gone = true; break; } } }
+      if (gone) { if (s.mine) { s.o.visible = false; (s.pool || arrowPool).push(s.o); } else { g.remove(s.o); sparks(V(s.x, s.y, s.z), { n: 4, speed: 3, color: 0xc98bff, mult: 5, life: 0.25 }); } shots.splice(i, 1); }
+    }
+    for (let i = fxList.length - 1; i >= 0; i--) {
+      const f = fxList[i];
+      if (f.kind === 'rain') { f.o.position.y += f.vy * dt; if (f.o.position.y <= f.y0 + 0.65) { g.remove(f.o); fxList.splice(i, 1); as(f.P, () => pin(f.dm, () => hitArea(f.px, f.pz, 1.0, 7 * H.dmg, { quiet: true }))); sparks(V(f.px, f.y0 + 0.2, f.pz), { n: 4, speed: 3, color: 0xffd9a0, mult: 5, life: 0.25 }); } }
+    }
+  };
+
+  // ------------------------------------------------------------------ the on-screen overlay: health bars, damage numbers, arrows pointing at danger
+  const cv = document.createElement('canvas'); cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none'; ui.appendChild(cv);
+  const _p = new THREE.Vector3(), _c = new THREE.Vector3();
+  const sc2 = (x, y, z, w, h) => { _p.set(x, y, z).project(camera); return [(_p.x * 0.5 + 0.5) * w, (-_p.y * 0.5 + 0.5) * h, _p.z]; };
+  const drawOverlay = (dt) => {
+    const w = stage.clientWidth, h = stage.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+    const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h); if (!R.on) return;
+    c.textAlign = 'center'; c.lineJoin = 'round';
+    for (const m of live) {
+      if (!m.vis || m.state === 'spawn') continue; const big = m.d.elite, show = big || m.hp < m.max || H.target === m; if (!show) continue;
+      const [x, y, z] = sc2(m.x, m.y + (m.d.large ? 3.4 : m.sc * 1.15 + 0.25), m.z, w, h); if (z > 1) continue;
+      const bw = big ? 92 : 38, bh = big ? 9 : 5, f = clamp(m.hp / m.max);
+      c.fillStyle = 'rgba(8,12,20,.85)'; c.fillRect(x - bw / 2 - 1.5, y - bh - 1.5, bw + 3, bh + 3);
+      c.fillStyle = m.d.elite ? '#ffb83a' : '#ff5a4a'; c.fillRect(x - bw / 2, y - bh, bw * f, bh);
+      if (m.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y - bh, bw * f, bh); }
+      if (big) { c.font = '800 11px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(m.name, x, y - bh - 5); c.fillStyle = '#ffe9b0'; c.fillText(m.name, x, y - bh - 5); }
+    }
+    // health bar right under the hero's feet (matches hero color in demo/spectating mode)
+    const hl = L();
+    if (!H.dead && !intro.on && !emerge.on && hl.c.wrap.visible) {
+      const [x, y0, z] = sc2(hl.x, gY(tileAt(hl.x, hl.z), hl.x, hl.z), hl.z, w, h);
+      if (z < 1) {
+        const y = y0 + (R.allBots ? 10 : 12), bw = R.allBots ? 66 : 96, bh = R.allBots ? 9 : 13, f = clamp(H.hp / H.max);
+        const col = R.allBots ? heroInfo(P0).color : (f > 0.5 ? '#7dffa0' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
+        c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - 1.5, bw + 3, bh + 3);
+        c.fillStyle = col; c.fillRect(x - bw / 2, y, bw * f, bh);
+        if (H.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y, bw * f, bh); }
+        if (!R.allBots) { c.font = '800 9px system-ui,sans-serif'; c.lineWidth = 2.5; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(Math.ceil(H.hp), x, y + 10); c.fillText(Math.ceil(H.hp), x, y + 10); }
+      }
+    }
+    for (const P of players) {
+      if (P.host || P.H.dead || !P.ent.c.wrap.visible) continue; const e = P.ent, [x, y0, z] = sc2(e.x, gY(tileAt(e.x, e.z), e.x, e.z), e.z, w, h); if (z > 1) continue;
+      const y = y0 + 10, bw = 66, bh = 9, f = clamp(P.H.hp / P.H.max);
+      const col = R.allBots ? heroInfo(P).color : (f > 0.5 ? '#7fd4ff' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
+      c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - 1.5, bw + 3, bh + 3); c.fillStyle = col; c.fillRect(x - bw / 2, y, bw * f, bh);
+      if (P.H.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y, bw * f, bh); }
+    }
+    // fallen heroes: a card over the tomb, so everyone sees who needs a rez and how long they have
+    for (const P of players) {
+      const q = P.H, T = q.tomb; if (!q.dead || !T || T.state === 'sinking') continue;
+      const [x, y, z] = sc2(T.pos.x, T.pos.y + T.top + 3.1, T.pos.z, w, h); if (z > 1) continue;
+      const rez = !!q.rezBy, f = rez ? q.rk : clamp(q.rt / (q.rtMax || 1)), bw = 84, bh = 7, nm = (P.name || q.name || 'Hero') + (rez ? ' · reviving' : ' · needs a rez');
+      c.font = '800 11px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(nm, x, y - bh - 5); c.fillStyle = rez ? '#9fffbf' : '#ffe9b0'; c.fillText(nm, x, y - bh - 5);
+      c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - bh - 1.5, bw + 3, bh + 3); c.fillStyle = rez ? '#7dffa0' : '#ffb83a'; c.fillRect(x - bw / 2, y - bh, bw * f, bh);
+    }
+    // damage numbers rise and fade
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i]; f.t += dt; if (f.t > 0.9) { floats.splice(i, 1); continue; }
+      const [x, y, z] = sc2(f.x, f.y + f.t * 1.1, f.z, w, h); if (z > 1) continue;
+      const sz = (14 + 6 * f.k) * (f.t < 0.1 ? 0.6 + f.t * 4 : 1); c.font = `900 ${sz}px system-ui,sans-serif`; c.globalAlpha = 1 - Math.max(0, (f.t - 0.5) / 0.4); c.lineWidth = 4; c.strokeStyle = '#1b1020'; c.strokeText(f.text, x, y); c.fillStyle = f.color; c.fillText(f.text, x, y); c.globalAlpha = 1;
+    }
+    // arrows at the screen edge for enemies you cannot see yet (omitted in high-cam all-bots spectate)
+    if (R.allBots) return;
+    const l = L(); camera.getWorldDirection(_c); const fl = Math.hypot(_c.x, _c.z) || 1, fx = _c.x / fl, fz = _c.z / fl, rx = -fz, rz = fx;
+    const cand = []; for (const m of live) { if (m.state === 'spawn' || m.state === 'dead') continue; const d = dist(m.x, m.z, l.x, l.z); if (d < 5 || d > 20) continue; const [sx, sy, sz] = sc2(m.x, m.y + 0.6, m.z, w, h); const on = sz < 1 && sx > 40 && sx < w - 40 && sy > 40 && sy < h - 40 && m.vis; if (!on) cand.push({ m, d }); }
+    cand.sort((a, b) => a.d - b.d); const used = [];
+    for (const { m, d } of cand.slice(0, 24)) {
+      const dx = m.x - l.x, dz = m.z - l.z, a = Math.atan2(dx * rx + dz * rz, dx * fx + dz * fz); if (used.some((u) => Math.abs(adiff(u, a)) < 0.16)) continue; used.push(a);
+      const ex = w / 2 + Math.sin(a) * (w / 2 - 34), ey = h / 2 - Math.cos(a) * (h / 2 - 90), k = 1 - (d - 5) / 15;
+      c.save(); c.translate(ex, ey); c.rotate(Math.atan2(ex - w / 2, -(ey - h / 2))); c.globalAlpha = 0.45 + 0.5 * k; c.fillStyle = m.d.elite ? '#ffb83a' : '#ff4a3a'; c.strokeStyle = '#1b0a0a'; c.lineWidth = 2.5; const s = m.d.elite ? 15 : 10;
+      c.beginPath(); c.moveTo(0, -s); c.lineTo(s * 0.9, s * 0.7); c.lineTo(0, s * 0.25); c.lineTo(-s * 0.9, s * 0.7); c.closePath(); c.stroke(); c.fill(); c.restore();
+    }
+  };
+
+  // ------------------------------------------------------------------ the target marker (a ring on the ground under whoever you picked)
+  const mark = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd34d, transparent: true, opacity: 0.95, depthWrite: false, depthTest: false, toneMapped: false })); mark.renderOrder = 9; mark.visible = false; g.add(mark);
+
+  // ------------------------------------------------------------------ interface
+  css.textContent += `
+  .cb{position:absolute;font:600 12px/1.25 system-ui,sans-serif;color:#fff;pointer-events:none}
+  .cb-bar{left:50%;bottom:36px;transform:translateX(-50%);display:flex;gap:16px;align-items:flex-end;pointer-events:auto}
+  .cb-slot{position:relative;width:64px;height:64px;border-radius:13px;background:rgba(12,18,30,.86);border:2px solid var(--c);box-shadow:0 3px 12px rgba(0,0,0,.45);cursor:pointer;user-select:none}
+  .cb-slot.basic{width:54px;height:54px;cursor:default;background:linear-gradient(180deg,color-mix(in srgb,var(--c) 32%,#0c121e),color-mix(in srgb,var(--c) 12%,#0c121e));overflow:visible}
+  .cb-slot.basic svg{width:72%;height:72%;margin:-36% 0 0 -36%;fill-opacity:.5}
+  .cb-slot.basic .cd{background:none}
+  .cb-slot.basic::after{content:"";position:absolute;left:6px;right:6px;bottom:5px;height:4px;border-radius:3px;background:linear-gradient(90deg,var(--c) calc((1 - var(--p,0))*100%),rgba(255,255,255,.14) 0)}
+  .cb-slot.basic.used svg{filter:drop-shadow(0 0 6px var(--c))}
+  .cb-pass{position:absolute;left:16px;top:-15px;display:flex;align-items:center;gap:6px;padding:3px 12px 3px 7px;background:#0b1220;border:1px solid var(--c);border-radius:99px;font:800 11px system-ui,sans-serif;letter-spacing:.03em;pointer-events:auto;cursor:default}
+  .cb-pass svg{width:16px;height:16px}.cb-pass i{font-style:normal;opacity:.6;font-weight:600}
+  .cb-pass div{display:none;position:absolute;bottom:30px;left:0;width:230px;background:rgba(12,18,30,.97);border:1px solid var(--c);border-radius:10px;padding:8px 11px;font:500 12px/1.3 system-ui,sans-serif;white-space:normal}
+  .cb-pass:hover div{display:block}.cb-pass div b{display:block;color:var(--c);font-size:13px;margin-bottom:2px}
+  .cb-picking .ec-bar{display:none}
+  .cb-slot svg{position:absolute;left:50%;top:50%;width:62%;height:62%;margin:-31% 0 0 -31%}
+  .cb-slot .cd{position:absolute;inset:0;border-radius:11px;background:conic-gradient(rgba(6,10,18,.8) calc(var(--p,0)*360deg),transparent 0)}
+  .cb-slot .t{position:absolute;inset:0;display:grid;place-items:center;font:800 22px system-ui,sans-serif;text-shadow:0 1px 4px #000}
+  .cb-slot .k{position:absolute;left:-4px;top:-8px;min-width:19px;text-align:center;font:800 11px system-ui,sans-serif;background:#0b1220;border:1px solid var(--c);padding:1px 4px;border-radius:6px}
+  .cb-slot .au{position:absolute;left:50%;bottom:-10px;transform:translateX(-50%);font:800 9px system-ui,sans-serif;letter-spacing:.06em;padding:1px 7px;border-radius:99px;background:#0b1220;border:1px solid var(--c);color:var(--c)}
+  .cb-slot .au.on{background:var(--c);color:#111}
+  .cb-slot .rk{position:absolute;right:-6px;top:-8px;font:800 10px system-ui,sans-serif;padding:0 6px;border-radius:99px;background:var(--c);color:#111;display:none}.cb-slot .rk.up{background:#ffd34d;box-shadow:0 0 8px #ffd34d}
+  .cb-slot .nm{position:absolute;left:50%;top:-22px;transform:translateX(-50%);white-space:nowrap;font:700 10px system-ui,sans-serif;opacity:.9;text-shadow:0 1px 3px #000}
+  .cb-slot.rdy{animation:cbrdy .55s ease-out}.cb-slot.no{animation:cbno .3s}.cb-slot.used{transform:translateY(2px) scale(.96)}
+  .cb-slot.ready{box-shadow:0 0 0 2px var(--c),0 3px 14px rgba(0,0,0,.5)}
+  @keyframes cbrdy{0%{box-shadow:0 0 0 0 var(--c);transform:scale(1.18)}100%{box-shadow:0 0 0 14px transparent;transform:scale(1)}}@keyframes cbno{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+  .cb-slot .tip{display:none;position:absolute;bottom:84px;left:50%;transform:translateX(-50%);width:220px;background:rgba(12,18,30,.96);border:1px solid var(--c);border-radius:10px;padding:8px 11px;font-weight:500;pointer-events:none;z-index:5}
+  .cb-slot:hover .tip{display:block}.cb-slot .tip b{display:block;font-size:13px;margin-bottom:2px;color:var(--c)}.cb-slot .tip i{display:block;font-style:normal;opacity:.65;margin-top:4px;font-size:11px}
+  .cb-hint{left:50%;bottom:122px;transform:translateX(-50%);font:700 12px system-ui,sans-serif;opacity:0;transition:opacity .2s;text-shadow:0 1px 3px #000;background:rgba(12,18,30,.7);padding:2px 10px;border-radius:99px}
+  .cb-track{height:11px;border-radius:6px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:5px;position:relative}.cb-track u{position:absolute;left:0;top:0;bottom:0;display:block;width:50%}
+  .cb-track span{position:absolute;inset:0;text-align:center;font:800 9px/11px system-ui,sans-serif;text-shadow:0 1px 2px #000}
+  .cb-xp{left:0;right:0;bottom:0;height:17px;background:rgba(8,12,20,.9);border-top:1px solid rgba(255,255,255,.18);overflow:hidden}
+  .cb-xp u{position:absolute;left:0;top:0;bottom:0;display:block;width:0;background:linear-gradient(90deg,#2a9bd8,#56d6ff);transition:width .35s ease-out}
+  .cb-xp span{position:absolute;inset:0;text-align:center;font:800 10px/17px system-ui,sans-serif;letter-spacing:.1em;text-shadow:0 1px 2px #000}
+  .cb-xpon .wx-keys{bottom:30px}.cb-xpon .cb-hint{bottom:190px}
+  .cb-dock{left:50%;bottom:60px;transform:translateX(-50%);display:flex;align-items:center;gap:20px;padding:26px 20px 14px;max-width:96%;background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.2);border-radius:18px;box-shadow:0 10px 34px rgba(0,0,0,.5);pointer-events:auto}
+  .cb-dock .cb-bar{position:static;transform:none;left:auto;bottom:auto}
+  .cb-dock .cb-slot{width:72px;height:72px}.cb-dock .cb-slot.basic{width:60px;height:60px}
+  .cb-tgt{left:50%;bottom:128px;transform:translateX(-50%);width:300px;background:rgba(12,18,30,.88);border:1px solid #ffb83a;border-radius:12px;padding:6px 10px;display:none}
+  .cb-tgt .n{display:flex;justify-content:space-between;align-items:center;font:800 13px system-ui,sans-serif}.cb-tgt em{font:800 9px system-ui,sans-serif;letter-spacing:.08em;background:#ffb83a;color:#111;padding:1px 7px;border-radius:99px;font-style:normal}
+  .cb-run{right:10px;top:8px;width:196px;text-align:center;font:800 13px system-ui,sans-serif;background:rgba(12,18,30,.82);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:4px 0}.cb-run small{display:block;font:600 10px system-ui,sans-serif;opacity:.7}.cb-run small.wv{color:#ffb98a;opacity:1;font-weight:700}
+  .cb-vig{inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(255,30,30,.55));opacity:0;transition:opacity .25s}
+  .cb-banner{left:50%;top:22%;transform:translateX(-50%);text-align:center;animation:cbban 2.6s ease-out forwards;text-shadow:0 3px 10px #000}.cb-banner b{display:block;font:900 46px system-ui,sans-serif;letter-spacing:.06em}.cb-banner span{font:600 14px system-ui,sans-serif}
+  @keyframes cbban{0%{opacity:0;transform:translateX(-50%) scale(.7)}12%{opacity:1;transform:translateX(-50%) scale(1.06)}20%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-14px)}}
+  .cb-card{left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:auto;background:rgba(12,18,30,.95);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);max-width:min(94%,760px);text-align:center}
+  .cb-card h3{margin:0 0 4px;font:800 24px system-ui,sans-serif}.cb-card p{margin:0 0 14px;opacity:.75;font-weight:500;font-size:13px}
+  .cb-card.pk{width:min(96%,1000px);max-width:min(96%,1000px);max-height:94%;overflow-y:auto;overflow-x:hidden;text-align:left;padding:14px 18px 16px}
+  .pk-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pk-tm{font:800 11px system-ui,sans-serif;opacity:.7;margin:0 2px 0 14px;letter-spacing:.1em;text-transform:uppercase}.pk-top h3{margin:0}.pk-top .cb-len{margin:0}.pk-top .cb-btn{margin:0 0 0 6px;padding:6px 12px;font-size:12px}
+  .pk-main{display:flex;gap:16px;margin-top:10px;align-items:stretch}
+  .pk-roster{flex:0 0 auto;width:236px;display:flex;flex-direction:column;gap:8px}
+  .pk-cls h4{margin:0 0 4px;font:800 12px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--c)}.pk-cls h4 em{font-style:normal;font-weight:600;opacity:.65;text-transform:none;letter-spacing:0;margin-left:6px}
+  .pk-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  .pk-tile{position:relative;height:84px;border-radius:10px;border:2px solid transparent;background:radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--c) 40%,#18223a),#141c30);cursor:pointer;overflow:hidden;transition:transform .12s}
+  .pk-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 60%,transparent)}.pk-tile.on{border-color:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 55%,transparent)}
+  .pk-tile img{position:absolute;left:50%;top:2px;height:86px;width:auto;transform:translateX(-50%);pointer-events:none}
+  .pk-tile b{position:absolute;left:0;right:0;bottom:0;text-align:center;font:800 9px/14px system-ui,sans-serif;background:rgba(8,12,20,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
+  .pk-tile.wait img{display:none}
+  .pk-tile.wait::before{content:"";position:absolute;left:50%;top:34%;width:16px;height:16px;margin:-8px;border-radius:50%;border:2px solid var(--c);border-top-color:transparent;animation:pkspin .8s linear infinite}
+  @keyframes pkspin{to{transform:rotate(360deg)}}
+  .pk-detail{flex:1;min-width:0;display:flex;gap:14px;background:#141c30;border-radius:14px;padding:12px;border:1px solid color-mix(in srgb,var(--c,#fff) 50%,transparent)}
+  .pk-left{flex:0 0 auto;width:262px;display:flex;flex-direction:column;gap:8px}
+  .pk-view{flex:0 0 auto;width:170px;height:212px;margin:0 auto;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 90%,color-mix(in srgb,var(--c,#789) 45%,#141c30),#0d1322);position:relative}
+  .pk-reel{position:relative;width:100%;aspect-ratio:260/146;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 100%,color-mix(in srgb,var(--c,#789) 38%,#101828),#080d18 75%);border:1px solid color-mix(in srgb,var(--c,#789) 55%,transparent);box-shadow:0 0 16px color-mix(in srgb,var(--c,#789) 28%,transparent)}
+  .rl-cv{position:absolute;inset:0}
+  .rl-cap{position:absolute;left:6px;top:6px;display:flex;align-items:center;gap:6px;animation:rlpop .35s cubic-bezier(.2,1.6,.4,1);transform-origin:left top;pointer-events:none}
+  .rl-cap b{font:900 14px/1 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.04em;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.6),0 0 10px rgba(0,0,0,.7)}
+  .rl-k{min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;font:900 12px system-ui,sans-serif;color:#0d1322;box-shadow:0 2px 0 rgba(0,0,0,.45)}
+  .rl-live{position:absolute;right:7px;top:8px;display:flex;align-items:center;gap:4px;font:800 8.5px system-ui,sans-serif;letter-spacing:.12em;color:rgba(255,255,255,.75);pointer-events:none}.rl-live i{width:6px;height:6px;border-radius:50%;background:#ff4a4a;animation:rlblink 1s infinite}
+  .rl-p{position:absolute;left:6px;right:6px;bottom:5px;display:flex;gap:4px;pointer-events:none}.rl-p i{flex:1;height:4px;border-radius:2px;background:rgba(255,255,255,.18);transition:background .2s}.rl-p i.on{background:var(--c)}
+  .pk-ab div.hot{outline:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 16%,#0d1322)}.pk-ab div{transition:background .2s}
+  @keyframes rlpop{from{transform:scale(.5) translateY(-6px);opacity:0}to{transform:none;opacity:1}}@keyframes rlblink{50%{opacity:.25}}
+  .pk-info{flex:1;min-width:0}.pk-info .cl{font:800 10px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--c)}
+  .pk-info h2{margin:1px 0 0;font:900 25px/1.1 system-ui,sans-serif}.pk-info h2 small{font:700 13px system-ui,sans-serif;color:var(--c);margin-left:6px}
+  .pk-info p{margin:4px 0 8px;font:500 12px/1.35 system-ui,sans-serif;opacity:.8}
+  .pk-pass{display:flex;gap:8px;align-items:center;background:color-mix(in srgb,var(--c) 14%,#0d1322);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);border-radius:10px;padding:6px 9px;margin-bottom:8px}
+  .pk-pass svg{flex:0 0 22px;width:22px;height:22px}.pk-pass b{display:block;font:800 12px system-ui,sans-serif;color:var(--c)}.pk-pass span{font:500 11.5px/1.3 system-ui,sans-serif}
+  .pk-stats{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:3px 8px;align-items:center;margin-bottom:8px;font:700 10.5px system-ui,sans-serif}.pk-stats span{opacity:.75}
+  .pk-pips{display:flex;gap:3px}.pk-pips i{width:14px;height:7px;border-radius:2px;background:rgba(255,255,255,.14)}.pk-pips i.f{background:var(--c)}
+  .pk-ab{display:grid;grid-template-columns:1fr 1fr;gap:5px}.pk-ab div{display:flex;gap:6px;align-items:flex-start;background:#0d1322;border-radius:8px;padding:5px 7px;font:500 10.5px/1.25 system-ui,sans-serif}
+  .pk-ab svg{flex:0 0 20px;width:20px;height:20px;margin-top:1px}.pk-ab b{display:block;font:800 11.5px system-ui,sans-serif}.pk-ab em{font-style:normal;font-weight:700;opacity:.55;margin-left:4px;font-size:9px}
+  .pk-kill{margin-top:7px;font:600 11px system-ui,sans-serif;opacity:.8}.pk-kill b{color:var(--c)}
+  .pk-bot{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:10px}.pk-bot .cb-btn{margin:0}.pk-bot .go{font-size:16px;padding:11px 26px}
+  @media (max-width:760px){.pk-main{flex-direction:column}.pk-roster{width:auto}.pk-detail{flex-wrap:wrap}}
+  .cb-btn{border:0;border-radius:10px;padding:8px 16px;font:800 13px system-ui,sans-serif;cursor:pointer;margin:12px 5px 0;background:#7dffa0;color:#0b1220}.cb-btn.alt{background:#2a3858;color:#fff}
+  .cb-stuck{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);display:none;z-index:30;pointer-events:none;font:800 13px system-ui,sans-serif;color:#fff;background:linear-gradient(90deg,#ff6a5a var(--p,0%),rgba(12,18,30,.9) 0);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:6px 16px;text-shadow:0 1px 4px #000}
+  .cb-stuck:before{content:'Hold K to respawn…'}
+  .cb-rez{left:50%;top:150px;transform:translateX(-50%);text-align:center;text-shadow:0 3px 12px #000;display:none}
+  .cb-rez small{display:block;font:800 14px system-ui,sans-serif;letter-spacing:.12em;color:#ffd0c8;margin-bottom:6px}
+  .cb-rez .ring{width:150px;height:150px;border-radius:50%;margin:0 auto;background:conic-gradient(#7dffa0 calc(var(--p,0)*1%),rgba(255,255,255,.14) 0);display:grid;place-items:center;box-shadow:0 0 40px rgba(125,255,160,.25)}
+  .cb-rez .ring div{width:126px;height:126px;border-radius:50%;background:rgba(12,18,30,.92);display:grid;place-items:center}
+  .cb-rez .ring b{font:900 72px system-ui,sans-serif;color:#fff;animation:cbtick 1s ease-out}
+  @keyframes cbtick{0%{transform:scale(1.28);color:#7dffa0}40%{transform:scale(1)}}
+  .cb-rez span{display:block;margin-top:10px;font:700 14px system-ui,sans-serif;background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.2);border-radius:10px;padding:5px 12px}
+  .cb-rez span i{display:inline-block;vertical-align:middle;width:110px;height:8px;border-radius:5px;background:rgba(255,255,255,.18);margin:0 6px;overflow:hidden}.cb-rez span u{display:block;height:100%;background:#58b4ff}
+  .cb-cta{left:50%;bottom:60px;transform:translateX(-50%);pointer-events:auto;text-align:center;background:rgba(12,18,30,.9);border:2px solid #7dffa0;border-radius:16px;padding:12px 22px 14px;box-shadow:0 10px 40px rgba(0,0,0,.55);cursor:pointer;animation:cbcta 1.8s ease-in-out infinite}
+  .cb-cta b{display:block;font:900 22px system-ui,sans-serif;color:#7dffa0}.cb-cta span{display:block;font:600 12px system-ui,sans-serif;opacity:.8;margin-top:2px}
+  @keyframes cbcta{50%{transform:translateX(-50%) translateY(-5px);box-shadow:0 14px 44px rgba(125,255,160,.35)}}
+  .cb-len{margin:0 0 12px}.cb-len .cb-btn{margin:0 4px}.cb-rez.nopost .ring{opacity:.35}.cb-rez.nopost small{color:#ffb4a8}
+  .cb-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0}.cb-stats div{background:#18223a;border-radius:10px;padding:8px}.cb-stats b{display:block;font:800 22px system-ui,sans-serif}.cb-stats span{font-size:11px;opacity:.7}
+.rc-chips{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:6px 0}.rc-chips div{background:#18223a;border-radius:10px;padding:7px}.rc-chips b{display:block;font:800 18px system-ui,sans-serif}.rc-chips span{font-size:11px;opacity:.7}
+.rc-sec{margin:14px 0 6px;font:800 11px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;opacity:.65}
+.rc-svg{display:block;background:#0f1729;border-radius:10px;padding:6px;box-sizing:border-box}
+.rc-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font:700 11px system-ui,sans-serif;margin-top:6px;opacity:.85}.rc-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:middle}
+.rc-aws{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.rc-aw{display:flex;gap:9px;align-items:center;background:#18223a;border-left:3px solid var(--c);border-radius:10px;padding:7px}.rc-aw img{width:46px;height:46px;border-radius:8px;object-fit:cover;background:#0b1120;flex:none}
+.rc-aw b{display:block;font:800 11px system-ui,sans-serif;opacity:.8}.rc-aw span{display:block;font:800 14px system-ui,sans-serif}.rc-aw em{font-style:normal;font-size:12px;opacity:.75}
+.rc-bar{display:grid;grid-template-columns:150px 1fr 44px;gap:8px;align-items:center;font:700 12px system-ui,sans-serif;margin:4px 0}
+.rc-track{height:10px;background:rgba(255,255,255,.1);border-radius:6px;overflow:hidden}.rc-track u{display:block;height:100%;background:#58b4ff;border-radius:6px}
+.rc-tab{width:100%;border-collapse:collapse;font:700 12px system-ui,sans-serif}.rc-tab td,.rc-tab th{padding:5px 6px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08)}.rc-tab th{opacity:.6}.rc-tab td:nth-child(2){width:28%}
+.rc-who{display:flex;gap:7px;align-items:center}.rc-who img,.rc-who i,.rc-aw i{display:inline-block;width:30px;height:30px;border-radius:7px;object-fit:cover;background:#0b1120}.rc-who img{width:30px;height:30px}.rc-aw img{width:46px;height:46px}.rc-who i,.rc-aw i{display:grid;place-items:center;background:var(--c);color:#0b1120;font:900 16px system-ui,sans-serif;border-radius:8px}.rc-aw i{width:46px;height:46px;flex:none}`;
+  const mk = (cls, html = '', style = '') => { const e = document.createElement('div'); e.className = 'cb ' + cls; if (style) e.style.cssText = style; e.innerHTML = html; ui.appendChild(e); return e; };
+  const vig = mk('cb-vig'), barEl = mk('cb-bar'), hintEl = mk('cb-hint'), tgtEl = mk('cb-tgt'), runEl = mk('cb-run'), cardEl = mk('cb-card'); cardEl.style.display = 'none';
+  const rezEl = mk('cb-rez'); let rezSec = -1;
+  const xpEl = mk('cb-xp', '<u></u><span></span>');
+  // hero card and abilities live in one bottom dock so everything about your character is in one place
+  const dockEl = mk('cb-dock'); dockEl.append(barEl);
+  const passEl = mk('cb-pass'); dockEl.append(passEl);
+  const hideAll = (on) => { for (const e of [dockEl, xpEl]) e.style.display = on ? '' : 'none'; runEl.style.display = on ? '' : 'none'; ui.classList.toggle('cb-xpon', !!on); if (!on) { tgtEl.style.display = 'none'; hintEl.style.opacity = 0; } };
+  const ctaEl = mk('cb-cta', '<b>⚔ Start a run</b><span>Pick a hero and start your epic journey.</span>'); ctaEl.addEventListener('click', () => { if (ATT.on) { window.__attract?.stop(); api.reset(); } showPicker(); });
+  let slotEls = [], pickCard = null;
+  hideAll(false);
+  const buildBar = () => {
+    const k = H.kit; barEl.innerHTML = '';
+    const b = k.basic, slots = [{ ...b, key: 'auto', color: k.color, basic: true }, ...k.ab];
+    slotEls = slots.map((a, i) => {
+      const e = document.createElement('div'); e.className = 'cb-slot' + (a.basic ? ' basic' : ''); e.style.setProperty('--c', a.color);
+      e.innerHTML = `${svg(a.icon, a.color)}<div class="cd"></div><div class="t"></div><span class="k">${a.basic ? 'AUTO' : a.key}</span><span class="nm">${a.name}</span>${a.basic ? '' : '<span class="rk"></span><span class="au on">AUTO</span>'}<div class="tip"><b>${a.name}</b>${a.desc}<i>${a.basic ? `Range ${a.range} · every ${a.cd}s` : `${a.key} or ${i} · cooldown ${a.cd}s${a.free ? '' : ` · range ${a.range}`}`}</i></div>`;
+      if (!a.basic) { e.addEventListener('click', () => cast(i - 1, true)); const au = e.querySelector('.au'); au.addEventListener('click', (ev) => { ev.stopPropagation(); H.auto[i - 1] = !H.auto[i - 1]; refreshAuto(); }); }
+      barEl.appendChild(e); return e;
+    });
+    refreshAuto();
+    const rs = ROSTER.find((r) => r.file === (R.look[H.name] || cx.LOOKS[H.name][0][0]));
+    passEl.style.setProperty('--c', rs.color); passEl.innerHTML = `${svg(rs.passive.icon, rs.color)}${rs.passive.name} <i>· ${rs.label}</i><div><b>${rs.passive.name}</b>${rs.passive.desc}</div>`;
+  };
+  const refreshAuto = () => { const bf = bossFocus(); H.kit.ab.forEach((a, i) => { const au = slotEls[i + 1].querySelector('.au'), on = H.auto[i] && H.autoAll && !bf; au.classList.toggle('on', on); au.textContent = on ? 'AUTO' : bf ? 'YOU AIM' : 'MANUAL'; }); autoSig = autoKey(); };
+  const autoKey = () => `${bossFocus()}${H.autoAll}${H.auto.join()}`; let autoSig = '';
+  let hudT = 0;
+  const updateRez = () => {
+    if (!H.dead || R.over || fall.on) { rezEl.style.display = 'none'; rezSec = -1; return; }
+    if (rezSec < 0) { rezEl.innerHTML = '<small>BACK AT THE COMMAND POST IN</small><div class="ring"><div><b></b></div></div><span></span>'; rezEl.style.display = 'block'; }
+    const rb = H.rezBy, S = structs[0], sec = rb ? Math.round(H.rk * 100) + 1000 : Math.ceil(H.rt), b = rezEl.querySelector('b');
+    if (sec !== rezSec) { rezSec = sec; b.textContent = rb ? Math.round(H.rk * 100) + '%' : sec; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }
+    rezEl.querySelector('.ring').style.setProperty('--p', (rb ? H.rk * 100 : (1 - H.rt / (H.rtMax || 1)) * 100).toFixed(1));
+    const hint = players.some((p) => p !== P0 && !p.H.dead) ? 'A teammate can revive you right here at your tomb' : 'No teammates standing · you return at the Command Post';
+    if (rb) rezEl.querySelector('span').innerHTML = `<b style="color:#7dffa0">${rb.name || 'A teammate'}</b> is bringing you back`;
+    else if (S) { const pc = Math.max(0, S.hp / S.max * 100); rezEl.querySelector('span').innerHTML = `${hint}<br>Command Post<i><u style="width:${pc}%"></u></i>${Math.ceil(S.hp)} / ${S.max}`; }
+    else rezEl.querySelector('span').innerHTML = 'No Command Post yet · a teammate has to revive you at your tomb';
+    rezEl.querySelector('small').textContent = rb ? 'REVIVING' : S ? 'BACK AT THE COMMAND POST IN' : 'YOU ARE DOWN';
+    rezEl.classList.toggle('nopost', !S);
+  };
+  const updateHud = (dt) => { sampleTL(dt);
+    updateRez();
+    hintT -= dt; if (hintT <= 0) hintEl.style.opacity = 0; if (autoKey() !== autoSig) refreshAuto();
+    const k = H.kit; slotEls.forEach((e, i) => {
+      const cd = i ? H.cds[i - 1] : H.atkCd, full = i ? cdOf(i - 1) : k.basic.cd * H.cdMul;
+      e.style.setProperty('--p', cd > 0 ? (cd / full).toFixed(3) : 0); e.querySelector('.t').textContent = i && cd > 0.05 ? (cd >= 1 ? Math.ceil(cd) : cd.toFixed(1)) : ''; e.classList.toggle('ready', !!i && cd <= 0);
+      const rk = e.querySelector('.rk'); if (rk) { const n = P0.pm.ab[i - 1], u = P0.pm.up[i - 1], t = u ? '★' + n : n > 1 ? 'R' + n : ''; if (rk.textContent !== t) { rk.textContent = t; rk.title = u ? 'Ascended: every cast repeats' : 'Ability rank ' + n + ' of 5'; rk.style.display = t ? 'block' : 'none'; rk.classList.toggle('up', !!u); } }
+    });
+    hudT -= dt; if (hudT > 0) return; hudT = 0.1;
+    L().lv = H.lvl;
+    xpEl.firstChild.style.width = clamp(H.xp / H.need) * 100 + '%'; xpEl.lastChild.textContent = `TEAM XP  ${H.xp} / ${H.need}  ·  LEVEL ${H.lvl}`;
+        const left = R.endless ? null : Math.max(0, R.len - R.t), alive = R.ghost ? NET.alive : live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length;
+    runEl.innerHTML = `${R.endless ? '∞ ' + fmt(R.t) : '⏱ ' + fmt(left)}<small>${R.kills} defeated · ${alive} coming</small><small class="wv">${waveHud()}</small>`;
+    const t = H.target; if (t && t.state !== 'dead') { tgtEl.style.display = 'block'; tgtEl.innerHTML = `<div class="n"><span>${t.name}</span>${t.tag ? `<em>${t.tag}</em>` : ''}</div><div class="cb-track" style="height:12px"><u style="width:${clamp(t.hp / t.max) * 100}%;background:${t.d.elite ? '#ffb83a' : '#ff5a4a'}"></u><span>${Math.max(0, Math.ceil(t.hp))} / ${t.max}</span></div>`; } else tgtEl.style.display = 'none';
+  };
+  const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${color}">${title}</b><span>${sub}</span>`); setTimeout(() => b.remove(), 2700); };
+
+  // ------------------------------------------------------------------ choosing a class and starting / ending a run
+  let studio = null, pickSel = null;
+  const getStudio = () => { if (!studio) { studio = createStudio(); studio.onReady((f) => { const t = cardEl.querySelector(`.pk-tile[data-f="${f}"]`); if (t) { t.classList.remove('wait'); t.querySelector('img').src = studio.url(f); } if (R.picking && pickSel === f) studio.show(f); }); } return studio; };
+  setTimeout(() => getStudio().prep(), 6000); // warm the portraits in the background so the picker is already full when it opens
+  const closePicker = () => { cardEl.style.display = 'none'; R.picking = false; ui.classList.remove('cb-picking'); studio?.stop(); };
+  const abRows = (r) => { const k = KITS[r.cls], b = VAR[r.file]?.basic || k.basic; return [{ ...b, key: 'AUTO', color: r.color }, ...k.ab]; };
+  const showPicker = () => {
+    R.picking = true; cardEl.style.display = 'block'; cardEl.className = 'cb cb-card pk'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflowY = ''; ui.classList.add('cb-picking');
+    const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
+    const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
+    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick test · 3 min'], [1200, 'Full run · 20 min']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Team</span>' + [[1, 'Solo'], [2, '+1 AI'], [3, '+2 AI'], [4, '+3 AI']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:10px">🌐 Play online</button>' : ''}</div></div>
+      <div class="pk-main"><div class="pk-roster">${CLASSES.map((c) => `<div class="pk-cls" style="--c:${KITS[c].color}"><h4>${c}<em>${KITS[c].role}</em></h4><div class="pk-tiles">${ROSTER.filter((r) => r.cls === c).map(tile).join('')}</div></div>`).join('')}</div>
+      <div class="pk-detail"><div class="pk-left"><div class="pk-view"></div><div class="pk-reel"><div class="rl-cv"></div><div class="rl-cap"></div><div class="rl-live"><i></i>ABILITY REEL</div></div></div><div class="pk-info"></div></div></div>
+      <div class="pk-bot"><button class="cb-btn alt" id="pk-no">Not yet</button><button class="cb-btn go" id="pk-go"></button></div>`;
+    const view = cardEl.querySelector('.pk-view'), info = cardEl.querySelector('.pk-info'), det = cardEl.querySelector('.pk-detail'), reelEl = cardEl.querySelector('.pk-reel'), cap = cardEl.querySelector('.rl-cap'); view.appendChild(st.canvas); cardEl.querySelector('.rl-cv').appendChild(st.reel.canvas);
+    st.reel.onBeat = (i) => {
+      const r = ROSTER.find((x) => x.file === pickSel), a = abRows(r)[i]; if (!a) return;
+      cap.innerHTML = `<span class="rl-k" style="background:${i ? a.color : r.color}">${i ? a.key : 'AUTO'}</span><b>${a.name}</b>`;
+      cardEl.querySelectorAll('.pk-ab div').forEach((d, j) => d.classList.toggle('hot', j === i));
+      reelEl.querySelectorAll('.rl-p i').forEach((p, j) => p.classList.toggle('on', j <= i));
+    };
+    reelEl.insertAdjacentHTML('beforeend', '<div class="rl-p"><i></i><i></i><i></i><i></i></div>');
+    const detail = () => {
+      const r = ROSTER.find((x) => x.file === pickSel), k = KITS[r.cls], v = VAR[r.file] || {};
+      det.style.setProperty('--c', r.color); info.style.setProperty('--c', r.color); view.style.setProperty('--c', r.color); reelEl.style.setProperty('--c', r.color);
+      const pips = (n) => `<span class="pk-pips">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
+      info.innerHTML = `<div class="cl">${r.cls} · ${k.role}</div><h2>${r.label}<small>${r.title}</small></h2><p>${r.tag}</p>
+        <div class="pk-pass">${svg(r.passive.icon, r.color)}<div><b>${r.passive.name} <span style="opacity:.6;font-weight:600">· passive</span></b><span>${r.passive.desc}</span></div></div>
+        <div class="pk-stats">${['Health', 'Power', 'Speed', 'Reach'].map((n, i) => `<span>${n}</span>${pips(r.stats[i])}`).join('')}</div>
+        <div class="pk-ab">${abRows(r).map((a) => `<div style="--c:${a.color}">${svg(a.icon, a.color)}<span><b>${a.name}<em>${a.key}</em></b>${a.desc}</span></div>`).join('')}</div>
+        <div class="pk-kill"><b>When enemies fall:</b> ${r.kill}</div>`;
+      cardEl.querySelector('#pk-go').textContent = `Play as ${r.label}`; cardEl.querySelector('#pk-go').style.background = r.color;
+      if (st.ready(r.file)) st.show(r.file);
+    };
+    cardEl.querySelectorAll('.pk-tile').forEach((e) => e.addEventListener('click', () => { pickSel = e.dataset.f; cardEl.querySelectorAll('.pk-tile').forEach((t) => t.classList.toggle('on', t === e)); sfx.ping(1.2); detail(); }));
+    cardEl.querySelectorAll('[data-len]').forEach((e) => e.addEventListener('click', () => { R.len = +e.dataset.len; showPicker(); }));
+    cardEl.querySelectorAll('[data-team]').forEach((e) => e.addEventListener('click', () => { R.team = +e.dataset.team; showPicker(); }));
+    cardEl.querySelector('#pk-go').addEventListener('click', () => { const r = ROSTER.find((x) => x.file === pickSel); R.look[r.cls] = r.file; startRun(r.cls); });
+    cardEl.querySelector('#pk-no').addEventListener('click', closePicker);
+    cardEl.querySelector('#pk-online')?.addEventListener('click', () => window.__net?.open());
+    detail(); st.start(); fitCard(); setTimeout(fitCard, 250);
+  };
+  // small screens (phones): shrink the picker to the screen width and let it scroll up and down if it is still taller
+  const fitCard = () => {
+    if (cardEl.style.display === 'none' || !cardEl.classList.contains('pk')) return;
+    const r = stage.getBoundingClientRect(), W = r.width, DES = 1000;
+    cardEl.style.maxHeight = ''; cardEl.style.overflowY = ''; cardEl.style.width = W < DES + 12 && W >= 600 ? DES + 'px' : ''; cardEl.style.maxWidth = W < DES + 12 && W >= 600 ? 'none' : '';
+    const s = W < DES + 12 && W >= 600 ? (W - 12) / DES : 1;
+    cardEl.style.transform = `translate(-50%,-50%) scale(${s})`; cardEl.style.maxHeight = (r.height - 12) / s + 'px'; cardEl.style.overflowY = 'auto';
+  };
+  window.addEventListener('resize', fitCard);
+  // The run opens like the Moments "team drops in" beat: a light column draws a line from the sky, the hero falls down it and lands with a shock ring.
+  const intro = { on: false, t: 0, y: 0, vy: 0, gy: 0, col: null, tr: null };
+  const summonIn = () => {
+    const l = L(), p = pos3(l.x, l.z, 0); intro.col ||= lightColumn(g, { color: 0xbfe6ff, r: 0.5, h: 18, gain: 0.3 });
+    intro.col.g.position.copy(p); intro.col.k = 0; intro.gy = p.y; intro.y = p.y + 16; intro.vy = 0; intro.t = 0; intro.on = true; H.lock = 99; H.inv = 4; l.was = 'act';
+    l.c.wrap.visible = false; l.c.play('Jump_Idle', { fade: 0 }); sfx.rumble();
+  };
+  const introOff = () => { intro.on = false; intro.tr?.stop(); intro.tr = null; if (intro.col) intro.col.k = 0; };
+  const introTick = (dt) => {
+    const l = L(), w = l.c.wrap; intro.t += dt;
+    if (intro.t < 0.6) { intro.col.k = Math.min(1, intro.t / 0.3); w.visible = false; return; }
+    if (!w.visible) { w.visible = true; intro.tr = trail({ color: 0xbfe6ff, width: 0.3, life: 0.4, mult: 3 }); sfx.whoosh(); }
+    intro.vy += 60 * dt; intro.y -= intro.vy * dt;
+    if (intro.y > intro.gy) { w.position.y = intro.y; intro.tr.head.set(l.x, intro.y + 1.2, l.z); return; }
+    w.position.y = intro.gy; intro.tr.stop(); intro.tr = null; intro.on = false;
+    const p = pos3(l.x, l.z, 0.1), col = intro.col;
+    ring(p, { r: 2.8, color: 0xbfe6ff, life: 0.6 }); dome(p.clone().setY(p.y), { r: 1.8, color: 0xbfe6ff, life: 0.35, mult: 2, power: 1.4 });
+    flash(V(p.x, p.y + 0.5, p.z), { color: 0xbfe6ff, k: 12, life: 0.3, dist: 6 }); shake(0.4); hitstop(60);
+    for (let k = 0; k < 5; k++) puff(p.clone().add(V(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))), { size: 0.7, grow: 2.2, life: 1.1, color: 0x8a8070, rise: 0.6, a0: 0.45 });
+    debris(p, { n: 10, speed: 5 }); sfx.thud(); sfx.boom(0.45);
+    l.c.play('Jump_Land', { once: true, fade: 0.04 }); H.lock = 0.5; l.was = 'act';
+    popText(V(p.x, p.y + 2.5, p.z), H.name.toUpperCase(), { color: '#bfe6ff', size: 0.55 });
+    let a = 0; spawn({ update(d2) { a += d2; if (intro.on) return false; col.k = Math.max(0, 1 - a / 0.9); return a < 0.9; } });
+    banner('SURVIVE', '#ffd34d', `Enemies pour out of the portals from every side. Hold out for ${fmt(R.len)}.`); sfx.chime();
+  };
+  // ------------------------------------------------------------------ teammates: AI heroes that fight beside you (and the same player records hold other people online)
+  let pid = 0;
+  const setupHero = (P, cls, file) => as(P, () => {
+    H.name = cls; H.v = VAR[file] || {}; H.souls = 0; H.kit = { ...KITS[cls], hp: Math.round(KITS[cls].hp * (H.v.hp || 1)), basic: H.v.basic || KITS[cls].basic };
+    H.lvl = P0.H.lvl; H.xp = 0; H.need = P0.H.need; H.dead = false; H.auto = H.kit.ab.map((a) => a.auto); H.autoAll = true; H.cds = [2 + rand(0, 2), 1.5 + rand(0, 2), 5 + rand(0, 3)]; H.atkCd = rand(0, 0.5); H.target = null; H.buff = 0; H.inv = 2; H.lock = 0; H.dash = null;
+    applyLevel(); H.hp = H.max; if (P.ent) { P.ent.lv = H.lvl; P.ent.was = null; }
+  });
+  const spawnSpot = (i, l = getLeader()) => {
+    for (let k = 0; k < 12; k++) { const a = i * 2.1 + k * 0.7, r = 2 + (i % 3) * 0.6 + k * 0.15, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; if (walkAt(x, z)) return [x, z]; }
+    return [l.x, l.z];
+  };
+  const addAlly = async (file, o = {}) => {
+    const r = ROSTER.find((x) => x.file === file); if (!r) return null;
+    const ent = await cx.makeHero(file, o.name || (r.label + (o.remote ? '' : ' · AI')));
+    const P = { id: ++pid, nid: o.nid ?? 100 + pid, name: o.name || ent.name, ai: !o.remote, remote: !!o.remote, ep: 0, net: null, perks: {}, pm: hm(), H: mkH(), ent, flow: { key: '', d: new Map(), t: 0 }, slot: players.length, brain: { retreat: false, t: 0 } };
+    setupHero(P, r.cls, file); players.push(P);
+    const [x, z] = spawnSpot(P.slot); ent.x = x; ent.z = z; ent.ry = 0; ent.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); ent.c.wrap.visible = !intro.on; ent.moving = false;
+    refreshFlowFor(P, true); return P;
+  };
+  const dropAlly = (P) => { const i = players.indexOf(P); if (i < 1) return; if (P.brain?.work || P.brain?.carry) dropBusy(P, ''); players.splice(i, 1); P.H.tomb?.dispose(); P.H.tomb = null; cx.dropHero(P.ent); players.forEach((p, k) => (p.slot = k)); };
+  const clearAI = () => { for (const P of players.slice(1)) dropAlly(P); };
+  // fill the empty team slots with AI heroes of classes the team is missing
+  const fillTeam = async () => {
+    const want = Math.max(0, R.team - players.filter((p) => !p.ai).length);
+    while (players.filter((p) => p.ai).length > want) dropAlly(players.filter((p) => p.ai).pop());
+    while (players.filter((p) => p.ai).length < want) {
+      const have = players.map((p) => p.H.kit?.name).filter(Boolean), haveF = players.map((p) => p.ent?.file || R.look[p.H.name]);
+      const order = ['Knight', 'Mage', 'Ranger'].sort((a, b) => players.filter((p) => p.H.name === a).length - players.filter((p) => p.H.name === b).length);
+      const pool_ = ROSTER.filter((r) => r.cls === order[0] && !haveF.includes(r.file)); const r = (pool_.length ? pool_ : ROSTER.filter((x) => x.cls === order[0]))[Math.floor(Math.random() * (pool_.length || 1))];
+      if (!await addAlly(r.file)) break; void have;
+    }
+  };
+  // ------------------------------------------------------------------ bot heroes: teammates with game sense and smooth movement
+  // Each bot re-reads the battlefield a couple of times a second (who is under attack, what the humans are doing) and commits to one job:
+  // help the hurt wall or human, deliver a load, harvest while all is quiet, or stay close to the humans. Movement is velocity-smoothed and uses
+  // the bot's own path to wherever it is going, so it never zig-zags between "go to the target" and "go back to the player".
+  const METAL = ['copper', 'iron', 'silver', 'gold'];
+  const awakeM = (m) => m.state !== 'dead' && m.state !== 'spawn' && m.state !== 'idle';
+  const navTo = (B, l, tx, tz) => {
+    const W = getW(), t = tileAt(tx, tz), F = tileAt(l.x, l.z); if (!W || !t || !F) return null;
+    const k = t.q + ',' + t.r; if (B.nav && (B.nav.key === k || B.nav.age < 0.4)) return B.nav.d;
+    const cap = Math.ceil(hexDist(F.q, F.r, t.q, t.r)) + 14, mine = F.q + ',' + F.r;
+    const seeds = isWalkable(t) ? [t] : DIRS.map(([a, b]) => W.map.get((t.q + a) + ',' + (t.r + b))).filter((n) => n && isWalkable(n));
+    const d = new Map(seeds.map((n) => [n.q + ',' + n.r, 0])), Q = [...seeds];
+    for (let i = 0; i < Q.length; i++) {
+      const c = Q[i], cd = d.get(c.q + ',' + c.r); if (cd >= cap || (d.has(mine) && cd > d.get(mine) + 1)) continue;
+      for (let kk = 0; kk < 6; kk++) { const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1])); if (!n) continue; const nk = n.q + ',' + n.r; if (d.has(nk) || !canStep(n, c, (kk + 3) % 6)) continue; d.set(nk, cd + 1); Q.push(n); }
+    }
+    B.nav = { key: k, d, age: 0 }; return d;
+  };
+  // the direction to walk to reach (tx, tz): straight when the way is open, otherwise along this bot's own route
+  const aim = (B, l, tx, tz) => {
+    let dx = tx - l.x, dz = tz - l.z; const d = Math.hypot(dx, dz); B.seed = false;
+    if (d > 1.2 && !(d < 7 && clearLine(l.x, l.z, tx, tz))) {
+      const F = tileAt(l.x, l.z), f = navTo(B, l, tx, tz), W = getW();
+      if (F && f) {
+        const mine = f.get(F.q + ',' + F.r);
+        if (mine === undefined) { B.lost = true; return [0, 0]; }
+        B.seed = mine === 0;
+        let best = null, bd = mine;
+        for (let k = 0; k < 6; k++) { const n = W.map.get((F.q + DIRS[k][0]) + ',' + (F.r + DIRS[k][1])); if (!n || !canStep(F, n, k)) continue; const v = f.get(n.q + ',' + n.r); if (v !== undefined && v < bd) { bd = v; best = n; } }
+        if (best) { dx = best.x - l.x; dz = best.z - l.z; }
+      }
+    }
+    return [dx, dz];
+  };
+  const stowLoad = (B) => { if (B.prop) { cx.things.remove(B.prop); B.prop = null; } };
+  const carryProp = (B, kind) => { const f = TOOL[kind]?.prop; if (!f) return; inst(f).then((o) => { if (!B.carry || B.carry.kind !== kind || B.prop) return; cx.patchObj?.(o); o.scale.setScalar(TOOL[kind].sc * 0.8); cx.things.add(o); B.prop = o; }); };
+  // drop whatever the bot is doing with its hands so it can fight; the load goes back into the deposit it came from
+  const dropBusy = (P, why) => {
+    const l = posOf(P), B = P.brain; if (!l || (!B.work && !B.carry)) return;
+    if (B.work) { B.work = null; dropTool(l.c); }
+    if (B.carry) { const c = B.carry; if (B.from && !B.from.node.spent) B.from.node.amount += c.n; B.carry = null; stowLoad(B); if (why) popText(V(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 2, l.z), why, { color: '#ffb83a', size: 0.4 }); }
+    l.was = null; B.t = 0;
+  };
+  const brain = (P, dt) => {
+    const l = posOf(P), B = P.brain; if (!l) return;
+    l.moving = false;
+    if (B.vx === undefined) Object.assign(B, { vx: 0, vz: 0, sp: 0, rest: false, flee: false, blk: 0, ft: 0, bl: new Map(), esc: false, status: 'Ready', huntGoal: false });
+    if (B.nav) B.nav.age += dt;
+    if (H.dead || R.over) { B.vx = B.vz = B.sp = 0; B.status = H.dead ? 'Fallen' : 'Done'; return; }
+    if (H.dash) { B.status = 'Dodging'; return; }
+    const ec = cx.econ?.(), humans = players.filter((p) => !p.ai && !p.H.dead).map(posOf), post = structs[0], postObj = ec?.post;
+    const cmd = R.allBots ? cx.commander?.()?.orderOf(P) : null;
+    let lead = null, ld = 1e9; for (const h of humans) { const d = dist(h.x, h.z, l.x, l.z); if (d < ld) { ld = d; lead = h; } }
+    const base = post || (postObj ? postObj.t : null) || lead || getLeader();
+    const range = H.kit.basic.range, melee = range < 3.2, spd0 = 4.4 * (H.v.spd || 1) * CUR.pm.spd * (B.carry ? 0.82 : 1);
+    const hd = post && lead ? dist(lead.x, lead.z, post.x, post.z) : 0;
+    if (!B.esc && hd > 18) B.esc = true; else if (B.esc && hd < 12) B.esc = false;
+    const away = !!(post && lead && B.esc), hub = cmd && (cmd.kind === 'hunt' || cmd.kind === 'scout' || cmd.kind === 'chest' || cmd.kind === 'sealing') ? { x: cmd.x, z: cmd.z } : (away ? lead : base);
+    B.huntGoal = !!(cmd && (cmd.kind === 'hunt' || cmd.kind === 'scout' || cmd.kind === 'chest' || cmd.kind === 'sealing'));
+    if (H.hp < H.max * 0.28) { if (!B.retreat) dropBusy(P, ''); B.retreat = true; } else if (H.hp > H.max * 0.68) B.retreat = false;
+    if (lead && ld > (away ? 34 : 70)) {
+      dropBusy(P, ''); const [x, z] = spawnSpot(P.slot, lead); ring(pos3(l.x, l.z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); l.x = x; l.z = z; ring(pos3(x, z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); B.nav = null; B.vx = B.vz = 0; return;
+    }
+
+    // ---- top survival check: red slam circles + smart escape abilities (Roll Back, Blink, Rally Cry, Shield Bash)
+    const danger = findSlamDanger(l.x, l.z, live);
+    if (danger && (B.work || B.carry)) dropBusy(P, 'DODGE!');
+    if (!B.work && !B.carry && H.lock <= 0) tryTacticalAbilities(P, l, H, live, base, roomAt, cast, danger, awakeM);
+
+    // ---- think: pick one job (revive > urgent base defense > Commander directive > co-op patrol/harvest)
+    if ((B.t -= dt) <= 0) {
+      B.t = 0.4 + Math.random() * 0.18;
+      if (B.lost) { B.lost = false; if (B.node) B.bl.set(B.node, R.t + 25); B.node = null; B.nav = null; }
+      const calls = [];
+      for (const s of structs) { let n = 0, sx = 0, sz = 0; for (const m of live) if (awakeM(m) && !m.lair && dist(m.x, m.z, s.x, s.z) < 10) { n++; sx += m.x; sz += m.z; } if (n) calls.push({ key: s, s, n, x: sx / n, z: sz / n, w: n + (s === post ? 4 : 0) }); }
+      for (const h of humans) {
+        if (structs.some((s) => dist(s.x, s.z, h.x, h.z) < 12)) continue;
+        let n = 0, sx = 0, sz = 0; for (const m of live) if (awakeM(m) && !m.lair && dist(m.x, m.z, h.x, h.z) < 10) { n++; sx += m.x; sz += m.z; }
+        if (n >= 2) calls.push({ key: h, h, n, x: sx / n, z: sz / n, w: n + 1.5 });
+      }
+      calls.sort((a, b) => b.w - a.w);
+      let call = calls.find((c) => c.key === B.call);
+      if (!call || (calls[0] && calls[0].w > call.w + 3)) call = calls.length ? calls[P.slot % calls.length] : null;
+      const busy = !!(B.work || B.carry);
+
+      // Revive fallen teammates when safe enough
+      B.rezFor = null; let rezT = null, rezD = 1e9;
+      if (!B.retreat) for (const Q of players) {
+        const q = Q.H, T = q.tomb; if (Q === P || !q.dead || !T || q.tombT < 1.2) continue;
+        const d = dist(T.pos.x, T.pos.z, l.x, l.z); if (d > 48 || d >= rezD) continue;
+        const taken = players.some((o) => { if (o === P || o === Q || o.H.dead) return false; const e = posOf(o), od = dist(e.x, e.z, T.pos.x, T.pos.z); return o.ai ? o.brain?.rezFor === Q && od < d - 1 : od < 6; });
+        if (taken || live.filter((m) => awakeM(m) && !m.lair && dist(m.x, m.z, T.pos.x, T.pos.z) < 5.5).length > 3) continue;
+        rezT = Q; rezD = d;
+      }
+
+      if (cmd?.kind === 'sealing') {
+        if (busy) dropBusy(P, '');
+        B.call = null; B.task = 'sealing'; B.mode = 'sealing'; B.node = null; B.st = { x: cmd.x, z: cmd.z };
+      } else if (rezT && !B.carry && (!call || call.w < 6)) {
+        if (busy) dropBusy(P, ''); const T = rezT.H.tomb, a = P.slot * 1.9;
+        B.call = null; B.task = 'rez'; B.mode = 'rez'; B.node = null; B.rezFor = rezT; B.st = { x: T.pos.x + Math.sin(a) * 1.5, z: T.pos.z + Math.cos(a) * 1.5 };
+      } else if (call && (!busy || call.w >= 3) && (!cmd?.urgent)) {
+        if (busy) dropBusy(P, 'DEFEND!');
+        B.call = call.key; B.task = 'defend'; B.mode = 'defend'; B.node = null;
+        const side = (P.slot % 3 - 1) * 0.55;
+        if (call.s) { const a = Math.atan2(call.x - call.s.x, call.z - call.s.z), r = melee ? call.s.rad + 1.8 : Math.max(0.7, call.s.rad + 0.3), dir = melee ? a + side : a + Math.PI + side; B.st = { x: call.s.x + Math.sin(dir) * r, z: call.s.z + Math.cos(dir) * r }; }
+        else { const a = Math.atan2(call.x - call.h.x, call.z - call.h.z), r = melee ? 3.2 : 2.2, dir = melee ? a + side : a + Math.PI + side; B.st = { x: call.h.x + Math.sin(dir) * r, z: call.h.z + Math.cos(dir) * r }; }
+      } else if (cmd) {
+        B.call = null;
+        if (B.carry) { B.task = 'deliver'; B.mode = 'deliver'; }
+        else if (B.work) { B.task = 'harvest'; B.mode = 'harvest'; }
+        else if (cmd.kind === 'gather' && postObj && !B.retreat) {
+          let best = null, bs = 1e9; const stock = ec.stock || {}, pref = cmd.pref;
+          for (const e of ec.nodes()) {
+            if (pref && e.node.kind !== pref) continue;
+            if (B.bl.get(e) > R.t || players.some((q) => q !== P && q.ai && q.brain.node === e)) continue;
+            const pd = dist(e.t.x, e.t.z, postObj.t.x, postObj.t.z); if (pd > 42) continue;
+            const s = (pref ? 0 : (stock[e.node.kind] || 0) + (METAL.includes(e.node.kind) ? 10 : 0)) + pd / 4 + dist(e.t.x, e.t.z, l.x, l.z) / 5;
+            if (s < bs) { bs = s; best = e; }
+          }
+          // fallback to any needed resource if preferred kind isn't discovered/available
+          if (!best && pref) {
+            for (const e of ec.nodes()) {
+              if (B.bl.get(e) > R.t || players.some((q) => q !== P && q.ai && q.brain.node === e)) continue;
+              const pd = dist(e.t.x, e.t.z, postObj.t.x, postObj.t.z); if (pd > 42) continue;
+              const s = (stock[e.node.kind] || 0) + pd / 4; if (s < bs) { bs = s; best = e; }
+            }
+          }
+          B.node = best; B.task = best ? 'harvest' : 'anchor'; B.mode = best ? 'harvest' : 'patrol';
+          if (!best) B.st = { x: cmd.x, z: cmd.z };
+        } else {
+          B.node = null; B.task = cmd.kind; B.mode = cmd.kind;
+          const a = P.slot * 1.7, spread = (cmd.kind === 'anchor' || cmd.kind === 'guard_spot') ? (melee ? 2.2 : 3.8) : 1.1;
+          B.st = { x: cmd.x + Math.sin(a) * spread, z: cmd.z + Math.cos(a) * spread };
+        }
+      } else {
+        B.call = null; B.mode = 'patrol';
+        if (B.carry) B.task = 'deliver';
+        else if (B.work) B.task = 'harvest';
+        else {
+          // co-op teammate mode (with human player): gather during calm moments only if host enabled harvest autonomy
+          const ais = players.filter((p) => p.ai && !p.H.dead);
+          const calm = !live.some((m) => awakeM(m) && !m.lair && (dist(m.x, m.z, l.x, l.z) < 16 || (post && dist(m.x, m.z, post.x, post.z) < 16)));
+          B.node = null;
+          if (autonomy.harvest && postObj && !B.retreat && calm && H.hp > H.max * 0.6 && ais.indexOf(P) % 2 === 0) {
+            let best = null, bs = 1e9; const stock = ec.stock || {};
+            for (const e of ec.nodes()) {
+              if (!postObj.built && e.node.kind !== 'wood' && e.node.kind !== 'stone') continue;
+              if (B.bl.get(e) > R.t || players.some((q) => q !== P && q.ai && q.brain.node === e)) continue;
+              const pd = dist(e.t.x, e.t.z, postObj.t.x, postObj.t.z); if (pd > 36) continue;
+              const s = (stock[e.node.kind] || 0) + (METAL.includes(e.node.kind) ? 10 : 0) + pd / 4 + dist(e.t.x, e.t.z, l.x, l.z) / 6; if (s < bs) { bs = s; best = e; }
+            }
+            B.node = best;
+          }
+          B.task = B.node ? 'harvest' : 'patrol';
+          if (!B.node) { const a = P.slot * 2.1 + 0.6, r = (away ? 3.5 : 4.5) + (P.slot % 3) * 0.8; B.st = { x: hub.x + Math.sin(a) * r, z: hub.z + Math.cos(a) * r }; }
+        }
+      }
+    }
+
+    // ---- foe: threat-weighted target selection with squad focus-fire & danger-aware scout retreat
+    const leash = B.mode === 'defend' ? 15 : (B.huntGoal ? 16 : 12);
+    const scary = !B.mode?.startsWith('defend') ? isTooScary(P, l, live, players, posOf, awakeM) : null;
+    if (B.foe && (!awakeM(B.foe) || dist(B.foe.x, B.foe.z, l.x, l.z) - B.foe.rad > leash + 4)) B.foe = null;
+    if ((B.ft -= dt) <= 0) {
+      B.ft = B.foe ? 0.35 : 0.14;
+      const focusMob = R.allBots ? cx.commander?.()?.focusMob?.() : null;
+      B.foe = pickSmartTarget(P, l, live, structs, players, hub, leash, melee, posOf, awakeM, B.huntGoal ? 34 : 26, focusMob);
+      // if hunting a camp/mini/boss and right next to sleeping guards, wake them up (only if not too scary!)
+      if (!B.foe && !scary && cmd?.kind === 'hunt' && cmd.target) {
+        const sleeper = live.find((m) => m.state === 'idle' && m.lair === cmd.target && dist(m.x, m.z, l.x, l.z) < 9);
+        if (sleeper) { aggro(sleeper); B.foe = sleeper; }
+      }
+    }
+    if (B.retreat || B.mode === 'sealing' || scary) B.foe = null;
+    const foe = B.foe, fd = foe ? dist(foe.x, foe.z, l.x, l.z) - foe.rad : 1e9;
+    H.target = foe || null;
+    if ((B.work || B.carry) && ((foe && fd < 7.5) || H.hitT > 0)) dropBusy(P, 'DROP IT!');
+
+    // ---- harvesting: chop or mine at the deposit, then walk the load to the post (works both before and after Post is built!)
+    if (B.work) {
+      const wk = B.work, e = wk.e, T = TOOL[e.node.kind]; wk.t += dt; wk.tick -= dt;
+      if (e.node.amount <= 0) { B.work = null; dropTool(l.c); l.was = null; B.t = 0; }
+      else {
+        if (wk.tick <= 0) { wk.tick = 0.85; debris(V(e.t.x, e.t.y + 0.8, e.t.z), { n: 4, speed: 2.5, size: 0.07 }); if (dist(l.x, l.z, getLeader().x, getLeader().z) < 14) sfx.hammer?.(); }
+        if (wk.t >= wk.need) {
+          const n = ec.take(e, T.n); B.work = null; dropTool(l.c); l.was = null; B.t = 0;
+          if (n > 0) { B.carry = { kind: e.node.kind, n }; B.from = e; carryProp(B, e.node.kind); sparks(V(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1, l.z), { n: 8, speed: 2.5, color: 0xffe08a, mult: 4, life: 0.35 }); } else B.node = null;
+        }
+      }
+    }
+
+    // ---- where to go (priority: slam dodge > bolt dodge > sealing hold > retreat > work/deliver > rez > combat kite/engage > harvest/site/chest/gems > station)
+    let tx = l.x, tz = l.z, stop = 0.7, go = false, flee = false, arrive = null, status = cmd?.label || 'Patrolling';
+    const dd = (x, z) => dist(x, z, l.x, l.z);
+    const station = () => { const s = B.st || { x: hub.x, z: hub.z }; tx = s.x; tz = s.z; const d = dd(tx, tz); if (B.rest) { if (d > 2.4) B.rest = false; } else if (d < 0.9) B.rest = true; go = !B.rest; };
+
+    const bolt = !danger && !B.work && B.mode !== 'sealing' ? findBoltDodge(l.x, l.z, shots) : null;
+    if (danger) {
+      const esc = bestEscapeDir(l.x, l.z, danger.sx, danger.sz, live, base, roomAt, 3.0, awakeM);
+      if (esc) { tx = l.x + esc[0] * 3.5; tz = l.z + esc[1] * 3.5; flee = true; go = true; stop = 0; status = 'Dodging slam!'; }
+      else { tx = l.x + (l.x - danger.sx); tz = l.z + (l.z - danger.sz); flee = true; go = true; stop = 0; status = 'Dodging slam!'; }
+    } else if (bolt) {
+      tx = l.x + bolt[0] * 2.5; tz = l.z + bolt[1] * 2.5; flee = true; go = true; stop = 0; status = 'Sidestepping bolt';
+    } else if (B.mode === 'sealing') {
+      go = false; status = cmd?.label || 'Sealing portal';
+    } else if (scary) {
+      // Disengage from an overwhelming Mini-Boss / Boss / Tier 3+ camp back toward base
+      tx = base.x; tz = base.z; stop = 2.4; go = dd(tx, tz) > stop; status = `Retreating from ${scary.name}!`;
+    } else if (B.retreat) {
+      tx = base.x; tz = base.z; stop = 2.0; go = dd(tx, tz) > stop; status = 'Regrouping to heal';
+    } else if (B.work) {
+      go = false; status = `${TOOL[B.work.e.node.kind].verb} ${RES[B.work.e.node.kind].name}`;
+    } else if (B.carry) {
+      if (!postObj || postObj.dead) dropBusy(P, '');
+      else { tx = postObj.t.x; tz = postObj.t.z; stop = 1.9; go = true; arrive = 'deliver'; status = `Delivering ${RES[B.carry.kind].name}`; }
+    } else if (B.mode === 'rez' && B.rezFor) {
+      station(); status = `Reviving ${B.rezFor.H.name}`;
+    } else if ((!foe || fd > 5.0) && findNearbyGem(l, gems, 13)) {
+      // Prioritize sweeping up dropped XP gem clusters so team XP climbs rapidly (hero still auto-attacks while sweeping!)
+      const gm = findNearbyGem(l, gems, 13);
+      tx = gm.x; tz = gm.z; stop = 0.5; go = true; status = 'Collecting XP gems';
+    } else if (foe) {
+      // Smart 12-direction kiting for ranged bots (even vs elites!)
+      if (!melee) { if (!B.flee && fd < 3.4) B.flee = true; else if (B.flee && fd > 5.0) B.flee = false; } else B.flee = false;
+      if (B.flee) {
+        const esc = bestEscapeDir(l.x, l.z, foe.x, foe.z, live, base, roomAt, 2.8, awakeM);
+        if (esc) { tx = l.x + esc[0] * 3.0; tz = l.z + esc[1] * 3.0; } else { tx = l.x + (l.x - foe.x); tz = l.z + (l.z - foe.z); }
+        flee = true; go = true; stop = 0; status = `Kiting ${foe.name}`;
+      } else if (B.mode === 'defend' && !(melee && fd < 3.5)) {
+        station(); status = `Fighting ${foe.name}`;
+      } else {
+        tx = foe.x; tz = foe.z; stop = melee ? Math.min(range, 1.4) * 0.78 + foe.rad : range * 0.78 + foe.rad; go = dd(tx, tz) > stop; status = `Fighting ${foe.name}`;
+      }
+    } else if (B.task === 'harvest' && B.node && B.node.node.amount > 0) {
+      tx = B.node.t.x; tz = B.node.t.z; stop = 1.35; go = true; arrive = 'work'; status = `Heading to ${RES[B.node.node.kind].name}`;
+    } else if (B.task === 'build_site' && cmd?.target && !cmd.target.built && !cmd.target.dead) {
+      tx = cmd.target.x; tz = cmd.target.z; stop = 1.65; go = dd(tx, tz) > stop; status = cmd.label;
+    } else if (B.task === 'chest' && cmd?.target && !cmd.target.opened) {
+      tx = cmd.target.x; tz = cmd.target.z; stop = 1.4; go = dd(tx, tz) > stop; status = cmd.label;
+    } else {
+      station();
+    }
+    B.status = status;
+
+    if (arrive) {
+      const seedLim = arrive === 'deliver' ? 2.15 : 1.75;
+      const near = dd(tx, tz) < stop || (B.seed && dd(tx, tz) < seedLim);
+      if (near) {
+        go = false;
+        if (arrive === 'deliver') { const c = B.carry, p = ec.post; ec.pay({ [c.kind]: c.n }, 1); popText(V(p.t.x, p.t.y + 2.6, p.t.z), `+${c.n} ${RES[c.kind].name}`, { color: RES[c.kind].color, size: 0.45 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); sfx.chime?.(); B.carry = null; stowLoad(B); l.was = null; B.t = 0; }
+        else { const e = B.node, k = e.node.kind; B.work = { e, t: 0, need: TOOL[k].time * 1.25, tick: 0 }; holdTool(l.c, toolFile(k)); l.ry = ang(e.t.x - l.x, e.t.z - l.z); }
+      }
+    }
+
+    // ---- move: ease up to speed and ease down again, so nothing snaps
+    let ux = 0, uz = 0, want = 0;
+    if (go && H.lock <= 0) {
+      const d = dd(tx, tz), [dx, dz] = flee ? [tx - l.x, tz - l.z] : aim(B, l, tx, tz), n = Math.hypot(dx, dz);
+      if (n > 1e-3) { ux = dx / n; uz = dz / n; want = spd0 * (flee ? 1.05 : clamp((d - stop) / 1.4, 0.35, 1)) * (1 + clamp((d - 5) / 12, 0, 0.3)); }
+    }
+    const k1 = 1 - Math.exp(-dt * (want > B.sp ? 10 : 14));
+    B.vx += (ux * want - B.vx) * k1; B.vz += (uz * want - B.vz) * k1; B.sp = Math.hypot(B.vx, B.vz);
+    if (B.sp > 0.3) {
+      if (moveMob(l, B.vx, B.vz, B.sp, dt, true)) B.blk = 0;
+      else { B.vx *= 0.6; B.vz *= 0.6; if ((B.blk += dt) > 1.2) { B.blk = 0; B.nav = null; B.lost = true; B.t = 0; } }
+    }
+    l.moving = B.sp > (l.was === 'Running_A' ? 0.6 : 1.1);
+    if (B.work) l.ry = ang(B.work.e.t.x - l.x, B.work.e.t.z - l.z);
+    else if (B.task === 'build_site' && !go && cmd?.target) l.ry = ang(cmd.target.x - l.x, cmd.target.z - l.z);
+    else if (B.sp > 1.0) l.ry = ang(B.vx, B.vz);
+    else if (foe && !B.carry) l.ry = ang(foe.x - l.x, foe.z - l.z);
+  };
+  const animAlly = (P, dt) => {
+    const l = posOf(P), w = l.c.wrap, B = P.brain; if (!l) return;
+    if (!H.dead && !w.userData.tomb) { if (!w.visible) w.visible = true; if (l.c.mixer.sleep) l.c.mixer.sleep = false; }
+    w.position.set(l.x, w.userData.tomb ? w.position.y : lerp(w.position.y, gY(tileAt(l.x, l.z), l.x, l.z), 0.3), l.z);
+    const da = adiff(l.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 12);
+    if (B.prop) { B.prop.position.set(l.x + Math.sin(l.ry) * 0.34, w.position.y + 0.62, l.z + Math.cos(l.ry) * 0.34); B.prop.rotation.y = l.ry; }
+    if (!H.dead && H.lock <= 0 && !H.dash) {
+      const buildingNow = B.task === 'build_site' && !l.moving;
+      const key = B.work ? TOOL[B.work.e.node.kind].anim : B.mode === 'sealing' ? 'Ranged_Magic_Spellcasting_Long' : buildingNow ? 'Hammering' : l.moving ? 'Running_A' : 'Idle_A';
+      if (l.was !== key) { l.was = key; l.c.play(key, { fade: 0.15, speed: 1 }); }
+    }
+  };
+  const mobTarget = (m) => { let b = null, bd = 1e9; for (const P of players) { if (P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = (e.x - m.x) ** 2 + (e.z - m.z) ** 2; if (d < bd) { bd = d; b = P; } } return b || P0; };
+  const startRun = async (name, o = {}) => {
+    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
+    await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
+    setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
+    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.t = 0; dir.next = 1.5; dir.lord = R.len * 0.55; dir.n = 0; R.over = false; R.endless = false; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
+    cx.commander?.()?.reset();
+    adoptLairs(); buildBar(); hideAll(true); refreshFlow(true);
+    if (!R.ghost) { for (const r of o.remotes || []) await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); await fillTeam(); }
+    if (R.allBots) {
+      L().c.wrap.visible = true;
+      for (const P of players) { const e = posOf(P); if (e) { e.c.wrap.visible = true; ring(pos3(e.x, e.z, 0.15), { r: 2.2, color: 0xbfe6ff, life: 0.6, mult: 3 }); } }
+    } else {
+      setKeys('WASD / click: move · your hero fights by itself · Q E R: abilities · click an enemy or Tab: focus it · T: auto-cast · F: harvest · B: Command Post · G: drop load');
+      summonIn();
+    }
+  };
+  const adoptLairs = () => {
+    for (const e of getEnts()) {
+      if (!e.chars || !e.chars.length || !['camp', 'mini', 'boss'].includes(e.kind)) continue;
+      e.adopted = []; e.chars.forEach((c) => {
+        const p = c.wrap.position, home = { x: p.x, z: p.z }, def = e.kind === 'boss' ? MOB.golem : e.kind === 'mini' ? MOB.mini : MOB.guard;
+        // Scale guard camps by tier so outer Silver/Gold/Gem camps feel genuinely dangerous if stumbled into early
+        const ct = e.kind === 'camp' ? (e.t.camp?.tier || 2) : 1;
+        const hpScale = e.kind === 'camp' ? (ct === 2 ? 1.35 : ct === 3 ? 2.1 : 2.8) : 1;
+        const tierMul = e.kind === 'camp' ? (ct === 2 ? 1.1 : ct === 3 ? 1.35 : 1.6) : 1;
+        const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { def, c, sleep: true, home, lair: e, sc: c.wrap.scale.x, name: def.name, kind: e.kind, hp: Math.round(def.hp * hpScale), tierMul }); if (m) { m.own = false; e.adopted.push(c); }
+      });
+      const set = new Set(e.adopted); e.live = (e.live || []).filter((w) => ![...set].some((c) => c.wrap === w)); e.chars = e.chars.filter((c) => !set.has(c));
+    }
+  };
+  const releaseLairs = () => {
+    for (const e of getEnts()) { if (!e.adopted) continue; for (const c of e.adopted) { const m = mobs.find((o) => o.c === c); if (m && m.state !== 'dead') { e.chars.push(c); e.live.push(c.wrap); c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z); c.resetPose?.(); c.play('Idle_A', { fade: 0 }); } } e.adopted = null; }
+  };
+  const resetRun = () => {
+    introOff(); fall.on = false; fall.focus = null; Object.assign(mods, baseMods()); P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
+    for (const m of [...mobs]) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
+    releaseLairs(); mobs = []; live = []; uid = 0; R.ghost = false;
+    for (const p of gems) { p.o.visible = false; gemPool.push(p.o); } gems.length = 0;
+    for (const s of shots) { if (s.mine) { s.o.visible = false; (s.pool || arrowPool).push(s.o); } else g.remove(s.o); } shots.length = 0; clearDecals();
+    for (const f of fxList) { g.remove(f.o); } fxList.length = 0; floats.length = 0; H.target = null; mark.visible = false; clearAI();
+  };
+  const rsum = () => ({ t: +R.t.toFixed(2), k: R.kills, g: R.gems, l: R.lords, d: R.deaths, ta: Math.round(R.taken), h: [R.hunt.portals, R.hunt.camps, R.hunt.chests, R.hunt.minis], len: R.len });
+  const loadR = (s) => { if (Math.abs(R.t - s.t) > 0.5 || R.ghost) R.t = s.t; R.kills = s.k; R.gems = s.g; R.lords = s.l; R.deaths = s.d; R.taken = s.ta; R.hunt = { portals: s.h[0], camps: s.h[1], chests: s.h[2], minis: s.h[3] }; R.len = s.len; };
+  // ------------------------------------------------------------------ run recap: the fight as a timeline, kill sources, awards and a hero table
+  const sampleTL = (dt) => {
+    if (!R.on || R.over || R.ghost) return; tlAcc -= dt; if (tlAcc > 0) return; tlAcc = 1;
+    const hp = players.reduce((s, p) => s + (p.H.dead ? 0 : p.H.hp / Math.max(1, p.H.max)), 0) / Math.max(1, players.length), S = structs[0];
+    TL.push({ t: R.t, hp: Math.round(hp * 100), kills: R.kills, post: S ? Math.round(100 * S.hp / Math.max(1, S.max)) : null });
+  };
+  const heroFile = (p) => p.ent?.file || R.look[p.H.name];
+  const heroInfo = (p) => ROSTER.find((r) => r.file === heroFile(p)) || { label: p.H.name || 'Hero', color: '#9fd8ff' };
+  const heroLabel = (p) => heroInfo(p).label + (p === P0 ? ' (you)' : '');
+  const heroPic = (p) => { const f = heroFile(p), c = heroInfo(p).color; return `<i data-pic="${f || ''}" style="--c:${c}">${heroInfo(p).label.charAt(0)}</i>`; };
+  // swap each placeholder for the hero's rendered portrait as soon as the studio has it
+  const fillPics = (root) => {
+    const s = getStudio(); s.prep?.(); const t = setInterval(() => {
+      let left = 0; root.querySelectorAll('i[data-pic]').forEach((el) => { const u = el.dataset.pic ? s.url(el.dataset.pic) : ''; if (!u) { left++; return; } const img = document.createElement('img'); img.src = u; img.alt = ''; el.replaceWith(img); });
+      if (!left) clearInterval(t);
+    }, 400); setTimeout(() => clearInterval(t), 15000);
+  };
+  const recapHTML = () => {
+    const ps = players.slice(), T = Math.max(1, R.t), W = 620, Hh = 190, st = (p) => stOf(p);
+    const X = (t) => 24 + (t / T) * (W - 36), Y = (v) => 10 + (1 - v / 100) * (Hh - 30), maxK = Math.max(1, R.kills), KY = (k) => 10 + (1 - k / maxK) * (Hh - 30);
+    const path = (pts) => pts.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ');
+    const hpPts = TL.map((s) => [X(s.t), Y(s.hp)]), kPts = TL.map((s) => [X(s.t), KY(s.kills)]), postPts = TL.filter((s) => s.post != null).map((s) => [X(s.t), Y(s.post)]);
+    const marks = EV.map((e) => { const x = X(e.t), c = e.kind === 'down' ? '#ff6a5a' : e.kind === 'elite' ? '#ff9a4a' : '#ffd34d'; return `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="10" y2="${Hh - 20}" stroke="${c}" stroke-dasharray="3 3" opacity=".65"/><text x="${(x + 3).toFixed(1)}" y="${Hh - 6}" font-size="10" fill="#cfe0ff">${e.label}</text>`; }).join('');
+    const svg = `<svg class="rc-svg" viewBox="0 0 ${W} ${Hh}" width="100%" role="img" aria-label="Team health, Command Post health and kills over time">
+      <line x1="24" x2="${W - 12}" y1="${Y(50)}" y2="${Y(50)}" stroke="rgba(255,255,255,.08)"/>
+      ${marks}
+      ${hpPts.length ? `<path d="${path(hpPts)}" fill="none" stroke="#7dffa0" stroke-width="3"/>` : ''}
+      ${postPts.length ? `<path d="${path(postPts)}" fill="none" stroke="#58b4ff" stroke-width="2" stroke-dasharray="5 4"/>` : ''}
+      ${kPts.length ? `<path d="${path(kPts)}" fill="none" stroke="#ffd34d" stroke-width="2.5"/>` : ''}
+      <text x="24" y="${Hh - 6}" font-size="10" fill="#9aa8c7">0:00</text><text x="${W - 40}" y="${Hh - 6}" font-size="10" fill="#9aa8c7" text-anchor="end">${fmt(T)}</text></svg>`;
+    const kinds = Object.entries(R.kinds).sort((a, b) => b[1] - a[1]), kt = kinds.reduce((s, k) => s + k[1], 0) || 1, KC = ['#ff7a5a', '#ffd34d', '#7dffa0', '#58b4ff', '#c9a6ff', '#ff8ad8'];
+    const kindBars = kinds.map(([n, v], i) => `<div class="rc-bar"><span>${n}</span><div class="rc-track"><u style="width:${(v / kt * 100).toFixed(1)}%;background:${KC[i % KC.length]}"></u></div><b>${v}</b></div>`).join('') || '<small>No enemies yet</small>';
+    const score = (p) => st(p).kills + st(p).dmg / 100 + st(p).rev * 4 - st(p).deaths * 2;
+    const mvp = ps.reduce((b, p) => (!b || score(p) > score(b) ? p : b), null);
+    const AW = [['🏆 Team MVP', mvp, () => Math.round(score(mvp)) + ' points'], ['🗡 Top slayer', 'kills'], ['💥 Damage dealer', 'dmg'], ['🛡 Iron wall', 'taken'], ['✚ Lifeline', 'rev'], ['💀 Most falls', 'deaths']];
+    const awards = AW.map(([title, key, val]) => {
+      const p = typeof key === 'string' ? ps.reduce((b, q) => (!b || st(q)[key] > st(b)[key] ? q : b), null) : key;
+      const v = typeof key === 'string' ? st(p)[key] : 1; if (!p || (typeof key === 'string' && v <= 0)) return '';
+      const txt = val ? val() : Math.round(v) + ' ' + ({ kills: 'defeated', dmg: 'damage', taken: 'damage taken', rev: 'revives', deaths: 'falls' })[key];
+      return `<div class="rc-aw" style="--c:${heroInfo(p).color}">${heroPic(p)}<div><b>${title}</b><span>${heroLabel(p)}</span><em>${txt}</em></div></div>`;
+    }).join('');
+    const maxD = Math.max(1, ...ps.map((p) => st(p).dmg));
+    const rows = ps.map((p) => `<tr><td><div class="rc-who">${heroPic(p)}<span>${heroLabel(p)}</span></div></td><td><div class="rc-track"><u style="width:${(st(p).dmg / maxD * 100).toFixed(1)}%"></u></div></td><td>${Math.round(st(p).dmg)}</td><td>${st(p).kills}</td><td>${Math.round(st(p).taken)}</td><td>${st(p).rev}</td><td>${st(p).deaths}</td></tr>`).join('');
+    const chip = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
+    return `<div class="rc-chips">${chip(fmt(R.t), 'time survived')}${chip(R.kills, 'enemies defeated')}${chip('Lv ' + H.lvl, 'team level')}${chip(R.gems, 'team XP gems')}${chip(R.lords, 'warlords felled')}${chip(R.deaths, 'times fallen')}${chip(R.hunt.portals, 'portals sealed')}${chip(R.hunt.camps, 'camps cleared')}</div>
+      <div class="rc-sec">The fight over time</div>${svg}
+      <div class="rc-leg"><span><i style="background:#7dffa0"></i>Team health</span><span><i style="background:#58b4ff"></i>Command Post</span><span><i style="background:#ffd34d"></i>Enemies defeated</span><span><i style="background:#ffd34d"></i>Waves (gold marks)</span><span><i style="background:#ff6a5a"></i>Falls</span></div>
+      <div class="rc-sec">Awards</div><div class="rc-aws">${awards}</div>
+      <div class="rc-sec">Where the enemies fell</div>${kindBars}
+      <div class="rc-sec">Heroes</div><table class="rc-tab"><tr><th>Hero</th><th>Damage</th><th></th><th>Kills</th><th>Taken</th><th>Revives</th><th>Falls</th></tr>${rows}</table>`;
+  };
+  const endRun = (win, gg, title) => {
+    if (ATT.on) { R.over = true; banner(title || (win ? 'BOTS VICTORY!' : 'MATCH OVER'), win ? '#7dffa0' : '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win, msg: gg, title }); return; }
+    netEv('end', { win, gg, title, r: rsum() });
+    R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
+    cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(980px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflowY = 'auto'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
+    cardEl.innerHTML = `<h3>${title || (gg ? 'GG' : win ? 'You held out!' : 'Run over')}</h3>`;
+    cardEl.innerHTML += `<p>${gg || (win ? 'Three minutes against everything the portals could send.' : '')}</p>${recapHTML()}${gg ? '' : '<button class="cb-btn" id="cb-go">Keep going (endless)</button>'}<button class="cb-btn alt" id="cb-new">New run</button>`;
+    const go = cardEl.querySelector('#cb-go'); if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; WV.at = R.t + 20; netEv('cont', {}); };
+    cardEl.querySelector('#cb-new').onclick = () => { stop(); showPicker(); }; NET.onEnd?.(cardEl); fillPics(cardEl);
+  };
+  const stop = () => { if (P0.brain?.work || P0.brain?.carry) dropBusy(P0, ''); R.on = false; R.over = false; R.allBots = false; P0.ai = false; resetRun(); hideAll(false); cardEl.style.display = 'none'; setKeys(); cx.party(); cx.setSpd?.(1); H.v = {}; const l = getLeader(); l.face = null; l.was = null; mark.visible = false; };
+
+  // ------------------------------------------------------------------ picking targets with the mouse or Tab
+  const pick = (ev) => {
+    if (!R.on || H.dead) return false; const r = stage.getBoundingClientRect(), x = ev.clientX - r.left, y = ev.clientY - r.top; let best = null, bd = 1e9;
+    for (const m of live) { if (!m.vis || m.state === 'spawn') continue; const [sx, sy, sz] = sc2(m.x, m.y + 0.6 * m.sc, m.z, r.width, r.height); if (sz > 1) continue; const rad = 30 + 22 * (m.sc - 1) + (m.d.elite ? 14 : 0), d = Math.hypot(sx - x, sy - y); if (d < rad && d < bd) { bd = d; best = m; } }
+    if (!best) return false; H.target = best; NET.out?.({ t: 'tg', to: 'host', id: best.id }); sfx.ping(1.3); ring(pos3(best.x, best.z), { r: best.rad + 0.7, color: 0xffd34d, life: 0.4, mult: 3 }); chaseT = 0; return true;
+  };
+  const cycle = () => {
+    const l = L(), list = live.filter((m) => m.vis && m.state !== 'spawn' && dist(m.x, m.z, l.x, l.z) < 22).sort((a, b) => (b.d.elite ? 1000 : 0) - (a.d.elite ? 1000 : 0) + dist(a.x, a.z, l.x, l.z) - dist(b.x, b.z, l.x, l.z));
+    if (!list.length) return; const i = list.indexOf(H.target); H.target = list[(i + 1) % list.length]; NET.out?.({ t: 'tg', to: 'host', id: H.target.id }); sfx.ping(1.3); chaseT = 0;
+  };
+  // Hold K for a second to give up on a bad spot (stuck in rock): goes through the normal death, so the usual respawn timer applies
+  const stuck = { t: 0, on: false, el: null };
+  const stuckEl = () => stuck.el ||= Object.assign(document.body.appendChild(document.createElement('div')), { className: 'cb-stuck' });
+  const stuckStop = () => { stuck.on = false; stuck.t = 0; if (stuck.el) stuck.el.style.display = 'none'; };
+  const forceRespawn = () => {
+    if (R.ghost) { NET.out?.({ t: 'rs', to: 'host' }); toast('<b>Respawning…</b> asking the host', '#ff9a7a'); return; }
+    if (!H.dead && !R.over) die();
+  };
+  window.addEventListener('keyup', (e) => { if (e.code === 'KeyK') stuckStop(); });
+  window.addEventListener('blur', stuckStop);
+  onTick((dt) => {
+    if (!stuck.on) return;
+    if (H.dead || R.over || !R.on) return stuckStop();
+    stuck.t += dt; const k = Math.min(1, stuck.t / 1), el = stuckEl(); el.style.display = 'block'; el.style.setProperty('--p', k * 100 + '%');
+    if (k >= 1) { stuckStop(); forceRespawn(); }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!R.on || !cx.active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = { KeyQ: 0, KeyE: 1, KeyR: 2, Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
+    if (e.code === 'KeyK' && !e.repeat && !H.dead && !R.over) { stuck.on = true; stuck.t = 0; e.preventDefault(); }
+    else if (k !== undefined && !e.repeat) { cast(k, true); e.preventDefault(); }
+    else if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) cycle(); }
+    else if (e.code === 'Escape') { H.target = null; NET.out?.({ t: 'tg', to: 'host', id: 0 }); }
+    else if (e.code === 'KeyT' && !e.repeat) { H.autoAll = !H.autoAll; refreshAuto(); toast(H.autoAll ? '<b>Auto-cast on</b> · abilities fire when they make sense' : '<b>Auto-cast off</b> · press Q E R yourself', '#9fd8ff'); }
+  });
+
+  // ------------------------------------------------------------------ online sync: the host reports the world, guests replay it
+  const MT = ['spawn', 'chase', 'idle', 'atk', 'slam', 'return', 'dead'], r2 = (v) => Math.round(v * 100) / 100, r1 = (v) => Math.round(v * 10) / 10;
+  const byNid = (n) => (n === NET.my ? P0 : players.find((P) => P.nid === n));
+  const lookOf = (P) => P.ent?.file || R.look[P.H.name] || cx.LOOKS[P.H.name]?.[0]?.[0] || '';
+  const posOf = (P) => (P.host ? getLeader() : P.ent);
+  const pack = () => {
+    const key = --NET.key <= 0; if (key) NET.key = 12; // once a second the full mob list goes out, so a late joiner or a missed update heals itself
+    const h = players.map((P) => { const e = posOf(P), q = P.H; return [P.nid, r2(e.x), r2(e.z), r2(e.ry || 0), Math.round(q.hp), q.max, q.dead ? 1 : 0, q.lvl, ...q.cds.map((c) => +c.toFixed(1)), P.ep || 0, Math.round(q.rt || 0), Math.round((q.rk || 0) * 100), q.rezBy ? q.rezBy.nid : null]; });
+    const m = []; for (const o of mobs) {
+      if (o.state === 'dead' || !(o.sent || o.state !== 'idle' || o.hp < o.max)) continue;
+      const st = MT.indexOf(o.state), hp = Math.round(o.hp), x = r1(o.x), z = r1(o.z), ry = r1(o.ry);
+      if (!o.sent || key) { o.sent = true; o.lx = x; o.lz = z; o.lry = ry; o.lst = st; o.lhp = hp; m.push([o.id, o.type, x, z, ry, st, hp, o.max]); continue; }
+      if (x === o.lx && z === o.lz && ry === o.lry && st === o.lst && hp === o.lhp) continue; // standing still and unhurt: nothing to say
+      o.lx = x; o.lz = z; o.lry = ry; o.lst = st; o.lhp = hp; m.push([o.id, x, z, ry, st, hp]);
+    }
+    const s = { h, m, r: rsum(), x: [P0.H.xp, P0.H.need, P0.H.lvl], w: waveHud(), a: live.filter((m) => m.state !== 'idle').length, mod: bus.snapOut() };
+    if (key) s.full = 1;
+    if (--NET.wvT <= 0) { NET.wvT = 12; const tq = (p) => [r1(p.t.x), r1(p.t.z)]; s.wv = [WV.n, +WV.at.toFixed(1), WV.left, WV.lanes.map(tq), WV.quiet ? tq(WV.quiet) : 0, WV.k, +dir.next.toFixed(1), dir.n, +dir.lord.toFixed(0), +WV.acc.toFixed(2)]; }
+    const sig = players.map((P) => `${P.nid}:${lookOf(P)}:${P.name}:${P.ai ? 1 : 0}`).join('|');
+    if (sig !== NET.hsig || --NET.hsT <= 0) { NET.hsig = sig; NET.hsT = 40; s.hs = players.map((P) => ({ n: P.nid, f: lookOf(P), nm: P.name, ai: P.ai ? 1 : 0, pk: P.perks })); }
+    return { t: 's', to: 'all', s, ev: NET.ev.splice(0) };
+  };
+  const syncHeroes = (list) => {
+    const want = new Set(list.map((x) => x.n));
+    for (const P of players.slice(1)) if (!want.has(P.nid)) dropAlly(P);
+    for (const x of list) {
+      const P = byNid(x.n);
+      if (P && P !== P0 && x.pk) P.perks = x.pk;
+      if (P && P !== P0 && x.ai && P.ent && !/ · AI$/.test(P.ent.disp || P.ent.name || '')) P.ent.disp = (P.ent.disp || P.ent.name) + ' · AI';
+      if (x.n === NET.my || P || NET.pend.has(x.n) || !x.f) continue; NET.pend.add(x.n); addAlly(x.f, { remote: true, name: x.nm, nid: x.n }).finally(() => NET.pend.delete(x.n));
+    }
+  };
+  const applySnap = (s) => {
+    if (!R.on || !R.ghost) return;
+    loadR(s.r); const T = P0.H; T.xp = s.x[0]; T.need = s.x[1]; T.lvl = s.x[2]; NET.wave = s.w; NET.alive = s.a; if (s.wv) NET.wv = s.wv; if (s.hs) syncHeroes(s.hs); bus.snapIn(s.mod);
+    for (const q of s.h) {
+      const [n, x, z, ry, hp, max, dead, lvl, c0, c1, c2, ep, rt, rk, rn] = q, P = byNid(n); if (!P || !P.H.kit) continue;
+      as(P, () => {
+        const e = posOf(P), was = H.hp; if (lvl !== H.lvl) { H.lvl = lvl; applyLevel(); } H.max = max;
+        [c0, c1, c2].forEach((c, k) => { H.cds[k] = P === P0 && performance.now() - (NET.pressT[k] || 0) < 600 ? Math.max(H.cds[k], c) : c; });
+        if (hp < was - 0.5 && !dead && was > 0) { floater(e.x, g0y(e) + 1.2, e.z, '-' + Math.round(was - hp), '#ff6a5a', 1.3); H.hitT = 0.25; if (P === P0) { vig.style.opacity = '1'; setTimeout(() => (vig.style.opacity = '0'), 180); shake(0.35); sfx.thud(); } }
+        H.hp = hp;
+        if (dead && !H.dead) { downHero(); H.rtMax = Math.max(rt, 1); if (P === P0) { cx.onDeath?.(e.x, e.z); banner('FALLEN', '#ff6a5a', 'Your team will bring you back at the Command Post.'); } sfx.boom(0.3); }
+        else if (!dead && H.dead) { H.dead = false; H.lock = 0.4; H.inv = 2; e.was = null; e.c.wrap.visible = true; e.c.play('Idle_A', { fade: 0.05 }); ring(pos3(e.x, e.z, 0.2), { r: 2, color: 0xbfe6ff, life: 0.5, mult: 3 }); sfx.chime(); }
+        H.rt = rt; H.rk = (rk || 0) / 100; H.rezBy = rn == null ? null : byNid(rn);
+        if (P === P0) { if (ep !== NET.ep) { NET.ep = ep; cx.teleport(x, z); } }
+        else { P.ep = ep; if (P.tx === undefined) { e.x = x; e.z = z; e.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); } P.tx = x; P.tz = z; P.try = ry; }
+      });
+    }
+    const idx = new Map(mobs.map((o) => [o.id, o])), seen = new Set();
+    for (const q of s.m) {
+      // a long entry introduces a mob; a short one only reports what changed
+      const long = q.length > 6, id = q[0], type = long ? q[1] : 0, o = long ? 2 : 1, x = q[o], z = q[o + 1], ry = q[o + 2], st = q[o + 3], hp = q[o + 4], max = long ? q[7] : 0;
+      seen.add(id); let m = idx.get(id);
+      if (!m) {
+        if (!long) continue;
+        m = addMob(type, x, z, { id }); if (!m) continue; if (MT[st] === 'spawn') puff(pos3(x, z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); else { m.state = MT[st]; m.t = 2; }
+      }
+      else if (m.state === 'dead') continue;
+      m.tx = x; m.tz = z; m.try = ry; m.hp = hp; if (long) m.max = max; const ns = MT[st]; if (ns !== 'dead' && ns !== m.state) { m.state = ns; m.t = 0; }
+    }
+    if (s.full) for (const m of [...mobs]) if (!m.lair && !seen.has(m.id) && m.state !== 'dead') retire(m);
+  };
+  const applyEv = (e) => {
+    switch (e.e) {
+      case 'cast': {
+        const P = byNid(e.n); if (!P || !P.H.kit || P.H.dead) break; const tg = e.tg ? mobs.find((o) => o.id === e.tg) : null;
+        if (P === P0) { const now = performance.now(); NET.pred = NET.pred.filter((q) => now - q.t < 2500); const k = NET.pred.findIndex((q) => q.i === e.i); if (k >= 0) { NET.pred.splice(k, 1); break; } }
+        as(P, () => { const ab = e.i < 0 ? H.kit.basic : H.kit.ab[e.i]; if (!ab || (!tg && !ab.free)) return; if (e.i < 0) ab.cast(tg); else castAb(ab, e.i, tg); if (P !== P0) H.dash = null; else if (H.lock > 0.3) H.lock = 0.3; });
+        break;
+      }
+      case 'kill': { const m = mobs.find((o) => o.id === e.id); if (m && m.state !== 'dead') as(byNid(e.by) || P0, () => kill(m)); break; }
+      case 'gem': makeGem(e.x, e.z, e.v, e.id, e.a, e.s, e.vy); break;
+      case 'gget': { const p = gems.find((q) => q.id === e.id), P = byNid(e.n); if (p) { p.st = 2; p.tgt = !P || P === P0 ? getLeader() : P.ent; } break; }
+      case 'level': levelFx(e.lvl); wemit('level', { lvl: e.lvl }); break;
+      case 'banner': banner(e.t, e.c, e.s); sfx.boom(0.5); break;
+      case 'mshot': { const o = boltMesh(); o.position.set(e.x, e.y, e.z); shots.push({ o, x: e.x, y: e.y, z: e.z, vx: Math.sin(e.a) * 9, vz: Math.cos(e.a) * 9, t: 0, life: 1.6, dmg: 0, mine: false, hit: new Set() }); sfx.zap(); break; }
+      case 'tele': telegraph(e.x, e.z, e.r, e.w, () => slamFx(e.x, e.z, e.r)); break;
+      case 'fall': startFall(e.msg, e.title, e.sub); break;
+      case 'end': if (!R.over) { loadR(e.r); endRun(e.win, e.gg, e.title); } break;
+      case 'cont': cardEl.style.display = 'none'; R.over = false; R.endless = true; break;
+    }
+  };
+  const ghostHero = (P, dt) => {
+    const e = posOf(P), q = H;
+    for (let i = 0; i < 3; i++) if (q.cds[i] > 0) q.cds[i] = Math.max(0, q.cds[i] - dt);
+    q.inv = Math.max(0, q.inv - dt); q.hitT = Math.max(0, q.hitT - dt); if (e.face) e.face.t -= dt;
+    if (P !== P0 && !intro.on && !q.dead && !e.c.wrap.visible) e.c.wrap.visible = true;
+    if (q.dead) { if (!q.rezBy) q.rt = Math.max(0, q.rt - dt); }
+    else if (q.lock > 0) { q.lock -= dt; if (q.lock <= 0) e.was = null; }
+    if (P.remote) {
+      if (P.tx !== undefined && !q.dead) { const k = Math.min(1, dt * 12), dx = P.tx - e.x, dz = P.tz - e.z; e.moving = Math.hypot(dx, dz) > 0.04; e.x += dx * k; e.z += dz * k; if (!(e.face && e.face.t > 0)) e.ry = P.try; } else e.moving = false;
+      animAlly(P, dt);
+    } else if (q.dash && !q.dead) { const D = q.dash, st = Math.min(D.left, D.sp * dt), nx = e.x + D.dx * st, nz = e.z + D.dz * st; if (roomAt(nx, nz, e.x, e.z)) { e.x = nx; e.z = nz; D.left -= st; } else D.left = 0; D.t -= dt; if (D.t <= 0 || D.left <= 0.01) q.dash = null; }
+  };
+  // a guest's copy of a mob: slides to where the host says it is and plays the matching animation
+  const puppetMob = (m, dt) => {
+    const w = m.c.wrap, d = m.d; m.vis = shown(m.x, m.z); m.hitT = Math.max(0, m.hitT - dt);
+    if (m.state === 'dead') { m.t += dt; if (m.t > 1.5) { w.visible = false; retire(m); return; } }
+    else {
+      if (m.tx !== undefined) { const ox = m.x, oz = m.z, k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.z += (m.tz - m.z) * k; m.ry = m.try; m.mv = lerp(m.mv || 0, Math.hypot(m.x - ox, m.z - oz) / dt, 0.2); }
+      if (m.pst !== m.state) { m.pst = m.state; if (m.state === 'atk') play(m, d.anim, true, d.ranged ? 1 : 1.1); else if (m.state === 'slam') play(m, d.slamAnim || d.anim, true, 0.8); else if (m.state === 'spawn') m.anim = ''; }
+      if (m.state === 'spawn') { m.t += dt; if (m.anim !== 'Spawn_Ground!') play(m, 'Spawn_Ground', true); }
+      else if (m.state === 'chase' || m.state === 'return') play(m, m.mv > 0.6 ? 'Running_A' : 'Idle_A', false, 0.8 + d.sp / 6);
+      else if (m.state === 'idle') play(m, 'Idle_A');
+    }
+    m.y = mobY(m); w.position.set(m.x, lerp(w.position.y, m.y, 0.3), m.z);
+    const da = adiff(m.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 12);
+    const show = m.vis || R.reveal, nap = !show; w.visible = show; m.c.mixer.skip = 1;
+    if (m.nap && !nap && m.state !== 'dead') m.c.mixer.update(m.state === 'spawn' ? Math.min(m.t, 1.2) : 0.3);
+    m.nap = nap; m.c.mixer.sleep = nap;
+  };
+  const markTick = () => { const t = H.target; if (t && t.state !== 'dead') { mark.visible = true; mark.position.set(t.x, t.y + 0.08, t.z); mark.scale.setScalar(t.rad + 0.55 + Math.sin(R.t * 8) * 0.05); mark.material.color.set(t.d.elite ? 0xffb83a : 0xffd34d); } else mark.visible = false; };
+  const ghostFrame = (dt) => {
+    if (!R.over) R.t += dt;
+    if (fall.on && (fall.t += dt) >= 5.4) { fall.on = false; if (!R.over) endRun(false, fall.msg); }
+    structs = cx.structures?.() || []; live = mobs.filter((m) => m.state !== 'dead');
+    for (const P of players) as(P, () => ghostHero(P, dt)); tombTick(dt);
+    for (const m of [...mobs]) puppetMob(m, dt);
+    live = mobs.filter((m) => m.state !== 'dead' && m.state !== 'spawn');
+    updateShots(dt); updateGems(dt); updateDecals(dt); markTick();
+    NET.snapT += dt; if (NET.snapT >= 0.08) { NET.snapT = 0; const l = getLeader(); NET.out?.({ t: 'pos', to: 'host', x: r2(l.x), z: r2(l.z), ry: r2(l.ry || 0), ep: NET.ep }); }
+    updateHud(dt); drawOverlay(dt);
+  };
+  // on the host a remote player's body follows what their own browser reports, while the host's game does the fighting for them
+  const applyNet = (P, dt) => {
+    const e = P.ent, n = P.net; e.moving = false; if (!n || H.dead || H.dash) return;
+    const k = Math.min(1, dt * 14), dx = n.x - e.x, dz = n.z - e.z; e.moving = Math.hypot(dx, dz) > 0.03; e.x += dx * k; e.z += dz * k; if (!(e.face && e.face.t > 0)) e.ry = n.ry;
+  };
+
+  // ------------------------------------------------------------------ per frame
+  const update = (dt) => {
+    hitSfxT -= dt;
+    ctaEl.style.display = (R.on && !ATT.on) || R.picking || window.__building ? 'none' : 'block';
+    if (!R.on) { overlayOnly(dt); return; }
+    for (const P of players) P.flow.t += dt; if (R.picking) return;
+    if (NET.host) { NET.snapT += dt; if (NET.snapT >= 0.08) { NET.snapT = 0; NET.out?.(pack()); } }
+    if (intro.on) { introTick(dt); updateHud(dt); return; }
+    if (R.ghost) { ghostFrame(dt); return; }
+    if (!R.over) R.t += dt;
+    if (mods.surge > 0) mods.surge -= dt; if (mods.drive > 0 && (mods.drive -= dt) <= 0) { mods.drive = 0; reapply(); }
+    if (fall.on && (fall.t += dt) >= 5.4) { fall.on = false; endRun(false, fall.msg); }
+    structs = cx.structures?.() || [];
+    live = mobs.filter((m) => m.state !== 'dead'); refreshFlow(false);
+    if (R.allBots && !R.over) cx.commander?.()?.update(dt, players, live, structs, posOf, awakeM);
+    if (P0.ai) as(P0, () => { if (!R.over) brain(P0, dt); updateHero(dt); animAlly(P0, dt); });
+    else updateHero(dt);
+    for (const P of players) if (P !== P0 && P.ai) as(P, () => { if (!R.over) brain(P, dt); updateHero(dt); animAlly(P, dt); });
+    for (const P of players) if (P.remote) as(P, () => { applyNet(P, dt); updateHero(dt); animAlly(P, dt); });
+    rezSim(dt); tombTick(dt);
+    if (!R.over || R.endless) direct(dt);
+    for (const m of [...mobs]) as(mobTarget(m), () => updateMob(m, dt));
+    live = mobs.filter((m) => m.state !== 'dead' && m.state !== 'spawn');
+    updateShots(dt); updateGems(dt); updateDecals(dt);
+    const t = H.target; if (t && t.state !== 'dead') { mark.visible = true; mark.position.set(t.x, t.y + 0.08, t.z); mark.scale.setScalar(t.rad + 0.55 + Math.sin(R.t * 8) * 0.05); mark.material.color.set(t.d.elite ? 0xffb83a : 0xffd34d); } else mark.visible = false;
+    if (!R.over && !R.endless && !fall.on && R.t >= R.len) endRun(true);
+    updateHud(dt); drawOverlay(dt);
+  };
+  const overlayOnly = (dt) => { if (cv.width) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); };
+  onTick((dt) => { if (cx.active()) update(Math.min(dt, 0.05)); });
+
+  const api = {
+    get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, gameOver: (msg) => { if (R.on && !R.over) startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); }, mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r), busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
+    mobs: () => mobs, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0 })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
+    setTeam: (n) => { R.team = clamp(Math.round(n), 1, 4); },
+    faceLocked: () => !!(L().face && L().face.t > 0),
+    showPicker, startRun, endRun: () => (R.on ? stop() : 0), pick, reset: () => { if (R.on) stop(); else resetRun(); },
+    attract: {
+      on: (v) => { ATT.on = v; }, prep: (team = 8, len = 1200) => { R.team = team; R.len = len; },
+      onEnd: (fn) => { ATT.onEnd = fn; },
+      progOv: (v) => { ATT.progOv = v; }, wave: () => { if (R.on && !R.over) WV.at = R.t; },
+      addHero: (file) => addAlly(file), kill: (P) => { as(P, () => { H.inv = 0; hurtHero(9999); }); },
+    },
+    waveText: () => waveHud(),
+    comingCount: () => live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length,
+    allBots: () => R.allBots,
+    botStatus: () => players.map((P) => {
+      const e = posOf(P), f = e?.file || R.look[P.H.name], info = ROSTER.find((r) => r.file === f);
+      return { name: info?.label || P.H.name || 'Bot', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, lvl: P.H.lvl, status: P.brain?.status || 'Ready', x: e?.x || 0, z: e?.z || 0 };
+    }),
+    callWarlord: () => { if (!R.on) return; WV.at = R.t; WV.n = Math.max(WV.n, 2); }, onWorld: (f) => { wl.push(f); }, hurt: (n) => hurtHero(n),
+    addXp: (v) => R.on && gainXp(v),
+    mini: (c, mx, my) => { if (!R.on) return; for (const m of live) { if (!m.vis) continue; c.fillStyle = m.d.elite ? '#ffb83a' : '#ff4a3a'; c.strokeStyle = '#220808'; c.lineWidth = 2; c.beginPath(); c.arc(mx(m.x), my(m.z), m.d.elite ? 11 : 5, 0, 6.3); c.fill(); if (m.d.elite) c.stroke(); } },
+  };
+  window.__combat = api;
+  // everything the online module (fx-net.js) needs from the fight
+  api.net = {
+    begin: (o) => { NET.host = !!o.host; NET.my = o.my || 0; P0.nid = NET.my; P0.name = o.name || ''; },
+    end: () => { NET.host = false; NET.my = 0; NET.ev.length = 0; P0.nid = 0; },
+    // the old host left: this browser becomes the referee, keeping the world as it stands
+    promote: (humans) => {
+      if (!R.on || !R.ghost) return;
+      R.ghost = false; NET.host = true; NET.snapT = 0; NET.hsig = ''; NET.wvT = 0; NET.key = 0; R.team = 4; NET.pred.length = 0;
+      const w = NET.wv, P = portals(), at = (a) => a && P.find((p) => dist(p.t.x, p.t.z, a[0], a[1]) < 0.6) || null;
+      for (const p of P) { p.assault = false; p.quiet = false; }
+      if (w) { WV.n = w[0]; WV.at = w[1]; WV.left = w[2]; WV.lanes = w[3].map(at).filter(Boolean); WV.quiet = at(w[4]); WV.k = w[5]; dir.next = w[6]; dir.n = w[7]; dir.lord = w[8]; WV.acc = w[9]; for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; } }
+      else { WV.at = R.t + 8; }
+      for (const m of mobs) {
+        delete m.tx; delete m.tz; delete m.try; delete m.pst; delete m.mv; m.slamT = rand(2.5, 4.5); m.cdT = rand(0.2, 0.9);
+        if (m.state === 'atk' || m.state === 'slam') { m.state = 'chase'; m.t = 0; }
+      }
+      uid = mobs.reduce((a, m) => Math.max(a, m.id), uid); NET.gid = gems.reduce((a, g) => Math.max(a, g.id || 0), NET.gid) + 1000;
+      for (const g of gems) g.tgt = null;
+      for (const Q of players.slice(1)) {
+        Q.net = null; Q.ep = Q.ep || 0;
+        if (humans.includes(Q.nid)) continue;
+        Q.remote = false; Q.ai = true; Q.brain = { retreat: false, t: 0 }; Q.ent.disp = (Q.ent.disp || Q.ent.name).replace(/ · AI$/, '') + ' · AI'; Q.ent.moving = false; Q.ent.was = null;
+        as(Q, () => { H.dash = null; H.lock = 0; }); refreshFlowFor(Q, true);
+      }
+      reapply(); refreshFlow(true); fillTeam(); bus.fire('promote');
+      banner('YOU ARE THE HOST', '#ffd34d', 'The old host left. Their hero is now an AI helper.'); sfx.chime();
+    },
+    setSender: (f) => { NET.out = f; }, onEnd: (f) => { NET.onEnd = f; },
+    get host() { return NET.host; }, get my() { return NET.my; },
+    pack, apply: (m) => { if (!R.on || !R.ghost) return; if (m.s) applySnap(m.s); for (const e of m.ev || []) applyEv(e); },
+    portrait: (f) => { const s = getStudio(); s.prep(); return s.ready(f) ? s.url(f) : ''; },
+    input: (nid, m) => { const P = byNid(nid); if (!P || !P.remote || m.ep !== P.ep) return; P.net = { x: m.x, z: m.z, ry: m.ry }; },
+    cast: (nid, i) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => cast(i, false)); },
+    target: (nid, id) => { const P = byNid(nid); if (P && P.remote) P.H.target = id ? mobs.find((m) => m.id === id) || null : null; },
+    respawnMe: (nid) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => { if (!H.dead) die(); }); },
+    addRemote: async (r) => { if (byNid(r.nid)) return; const P = await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); if (P && R.on) { const AI = players.filter((p) => p.ai).pop(); if (AI) dropAlly(AI); } return P; },
+    dropRemote: async (nid) => { const P = byNid(nid); if (P && P.remote) { dropAlly(P); if (R.on && !R.ghost) await fillTeam(); } },
+    pos: (nid) => { const P = byNid(nid); return P ? [posOf(P).x, posOf(P).z] : null; },
+    remotes: () => players.filter((P) => P.remote && !P.ai && P.ent && !P.H.dead).map((P) => ({ x: P.ent.x, z: P.ent.z, nid: P.nid })),
+    spots: (n) => { const l = getLeader(); return Array.from({ length: n }, (_, i) => spawnSpot(i + 1, l)); },
+    loadSeed: async (s) => { await cx.newSeed(s); R.dirty = false; },
+    get run() { return R; }, get roster() { return ROSTER; }, get looks() { return cx.LOOKS; },
+    heroes: () => players.map((P) => ({ n: P.nid, f: lookOf(P), nm: P.name, ai: !!P.ai })),
+    // perks belong to heroes: the upgrade layer reads and writes each hero's picks through these
+    perkHeroes: () => players.map((P) => ({ n: P.nid, name: P.ent?.disp || P.ent?.name || P.name || P.H.name, cls: P.H.name, ai: !!P.ai, me: P === P0, perks: P.perks, pm: P.pm, abs: abInfo(P) })),
+    perkHero: (nid) => { const P = byNid(nid); return P && { perks: P.perks, pm: P.pm, ai: !!P.ai, cls: P.H.name, name: P.name || P.H.name, abs: abInfo(P) }; },
+    hm,
+  };
+  // the upgrade layer reads these straight off the combat object
+  Object.defineProperty(api, 'my', { get: () => NET.my, enumerable: true });
+  Object.assign(api, { perkHeroes: api.net.perkHeroes, perkHero: api.net.perkHero, hm });
+  return api;
+};
