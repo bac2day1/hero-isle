@@ -43,7 +43,7 @@ export const initSettings = ({ stage, leave }) => {
   stage.append(gear, panel);
   const q = (k) => panel.querySelector(`[data-k="${k}"]`);
   const paint = () => {
-    q('sound').textContent = S.sound ? '🔊 Sound on' : '🔇 Sound off';
+    q('sound').textContent = S.sound ? '🔊 SFX on' : '🔇 SFX off';
     q('music').textContent = bgm.on ? '🎵 Music on' : '🎵 Music off';
     q('vol').value = Math.round(bgm.vol * 100); q('pct').textContent = Math.round(bgm.vol * 100) + '%';
     q('fs').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';

@@ -19,6 +19,7 @@ const server = http.createServer((req, res) => {
   const rel = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   const file = path.join(root, rel.endsWith('/') ? `${rel}index.html` : rel);
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
+  if (rel === '/__ping') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': 2, 'Cache-Control': 'no-store' }).end('ok'); return; }
   // lists hand-edited tiles dropped into assets/custom, so the lab can use them instead of the stock ones
   if (rel === '/__custom') { fs.readdir(path.join(root, 'assets', 'custom'), (e, names) => res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(e ? [] : names.filter((n) => /\.(gltf|glb)$/.test(n))))); return; }
   fs.readFile(file, (err, data) => {

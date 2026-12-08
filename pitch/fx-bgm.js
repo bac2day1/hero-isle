@@ -9,15 +9,16 @@ const TRACKS = [
   'Joyful Dance of Newfound Hope (Original) - 3.mp3',
   'Brave Adventures in The Great Unknown (Original) - 4.mp3',
 ];
-const XFADE = 8, FADE_IN = 3, MAX = 0.6; // seconds of overlap, first fade-in, loudest the slider can reach
+const XFADE = 8, FADE_IN = 2, MAX = 0.85; // seconds of overlap, first fade-in, loudest the slider can reach
 const store = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
 
-let on = store('bgmOn', true), vol = store('bgmVol', 0.35), idx = -1, started = false;
+let on = store('bgmOn', true), vol = store('bgmVol', 0.45), idx = -1, started = false;
 let live = []; // songs currently audible: { el, g (0..1 fade), dir (+1 in, -1 out), next (already queued the following song) }
 let last = performance.now();
 const title = (f) => f.replace(/ \(Original\) - \d+\.mp3$/, '');
-const level = () => (S.sound && on ? vol * vol * MAX : 0);
+// Music has its own independent on/off switch and volume curve (muting SFX no longer kills music)
+const level = () => (on ? Math.pow(vol, 1.35) * MAX : 0);
 
 const launch = (fadeSecs) => {
   idx = (idx + 1) % TRACKS.length;
@@ -46,8 +47,9 @@ setInterval(tick, 100);
 
 const start = () => { if (started || !on) return; started = true; launch(FADE_IN); };
 const stop = () => { for (const s of live) fadeOut(s); started = false; idx = Math.max(-1, idx - 1); };
-// browsers only allow sound after a click or key press
-for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => start(), { once: false, passive: true });
+// Try starting right away (works when browser allows autoplay); also unlock on first click, key, or scroll
+setTimeout(() => start(), 300);
+for (const ev of ['pointerdown', 'keydown', 'click', 'wheel']) addEventListener(ev, () => start(), { once: false, passive: true });
 
 let btn = null, rng = null, lab = null, pct = null;
 function paint() {

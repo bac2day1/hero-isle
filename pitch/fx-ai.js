@@ -470,6 +470,64 @@ export const createCommander = (cx) => {
     }
   };
 
+  // Estimate one hero's live effective DPS (used to commit only as many heroes as a threat zone actually needs)
+  const heroDps = (P) => {
+    const H = P.H; if (!H || H.dead || !H.kit) return 0;
+    const b = H.kit.basic;
+    const baseDmg = b.name === 'Heavy Bolt' ? 26 : b.name === 'Cleave' ? 20 : b.name === 'Holy Smite' ? 18 : b.name === 'Sword Sweep' ? 15 : b.name === 'Soul Bolt' ? 14 : b.name === 'Arcane Bolt' ? 13 : b.name === 'Blood Bolt' ? 12 : 11;
+    const basicDps = (baseDmg / Math.max(0.35, b.cd * (H.cdMul || 1))) * (H.dmg || 1);
+    const critMul = 1 + 0.8 * (0.1 + (H.v?.crit || 0) + (P.pm?.crit || 0));
+    const abMul = 1.45; // accounts for Q/E/R AoE & burst output
+    const hpMul = H.hp < H.max * 0.4 ? 0.55 : 1;
+    return basicDps * critMul * abMul * hpMul;
+  };
+
+  // Estimate friendly tower DPS covering a threat cluster (plus Frost Tower slow multiplier extending kill time)
+  const towerCoverage = (cx0, cz0, count, built, c) => {
+    let dps = 0, frosted = false;
+    const rateMul = (c.mods?.towerRate || 1) * ((c.mods?.drive || 0) > 0 ? 2 : 1);
+    const dmgMul = c.mods?.towerDmg || 1;
+    const rngAdd = c.mods?.towerRange || 0;
+    const LVL_D = [1, 1.5, 2.2];
+    for (const s of built) {
+      if (s.type === 'wall' || !s.built || s.dead) continue;
+      const rng = (s.def.range || 9) + (s.level - 1) * 0.8 + rngAdd;
+      if (dist(s.x, s.z, cx0, cz0) > rng + 2.5) continue;
+      const d = s.def.dmg * LVL_D[s.level - 1] * dmgMul * s.def.rate * rateMul;
+      if (s.type === 'frost') { frosted = true; dps += d * Math.min(count, 4); }
+      else if (s.type === 'cannon') dps += d * Math.min(3.4, 1 + 0.65 * Math.max(0, count - 1));
+      else dps += d;
+    }
+    return { dps, slowMult: frosted ? 1.45 : 1 };
+  };
+
+  // Group awake threats near the base into spatial clusters and calculate exact net hero DPS needed for each
+  const analyzeThreatZones = (baseThreats, postTile, built, c) => {
+    const zones = [];
+    for (const m of baseThreats) {
+      let z = zones.find((q) => dist(q.x, q.z, m.x, m.z) < 8.5);
+      if (!z) { z = { mobs: [], x: m.x, z: m.z, hp: 0, elite: false, minD: 99 }; zones.push(z); }
+      z.mobs.push(m);
+      const n = z.mobs.length;
+      z.x = (z.x * (n - 1) + m.x) / n;
+      z.z = (z.z * (n - 1) + m.z) / n;
+      z.hp += m.hp * (m.d.elite ? 1.35 : m.d.ranged ? 1.15 : 1);
+      if (m.d.elite) z.elite = true;
+      const dp = dist(m.x, m.z, postTile.x, postTile.z);
+      if (dp < z.minD) z.minD = dp;
+    }
+    for (const z of zones) {
+      const cov = towerCoverage(z.x, z.z, z.mobs.length, built, c);
+      // Kill window shrinks as enemies get closer to the Command Post; Frost Towers extend it
+      const killSec = Math.max(3.8, Math.min(12, (z.minD / 2.6) * cov.slowMult));
+      const reqDps = (z.hp / killSec) * 1.18;
+      z.towerDps = cov.dps;
+      z.needDps = Math.max(0, reqDps - cov.dps * 0.92);
+      z.urgency = (z.elite ? 40 : 0) + (24 - Math.min(24, z.minD)) + z.mobs.length * 1.8;
+    }
+    zones.sort((a, b) => b.urgency - a.urgency);
+    return zones;
+  };
   // Channeling a real 5-second portal seal for an AI bot (interrupted if hit or mobs enter)
   const tickSeal = (dt, posOf) => {
     const s = state.sealing; if (!s) return;
@@ -573,10 +631,9 @@ export const createCommander = (cx) => {
     const towers = built.filter((s) => s.type !== 'wall').length;
     const helpers = bt ? bt.bots().filter((b) => b.state !== 'dead').length : 0;
     const awakeFree = live.filter((m) => awakeM(m) && !m.lair);
-    const baseThreats = awakeFree.filter((m) => dist(m.x, m.z, p.t.x, p.t.z) < 18);
+    const baseThreats = awakeFree.filter((m) => dist(m.x, m.z, p.t.x, p.t.z) < 22);
     const openPortals = ents.filter((e) => e.kind === 'portal' && !e.closed);
     const assaultPortals = openPortals.filter((e) => e.assault);
-    const hotDanger = baseThreats.length >= 4 || baseThreats.some((m) => m.d.elite);
     const chests = ht ? ht.chests() : [];
 
     // Open any chest/crate a bot is already standing right next to!
@@ -607,21 +664,14 @@ export const createCommander = (cx) => {
       return;
     }
 
-    // Split squad by class role: up to 2 frontline tanks anchor the lanes in an 8-bot raid, remaining heroes flex across defense/gathering/scouting/hunting
-    const sorted = [...alive].sort((a, b) => (a.H.kit?.basic.range || 5) - (b.H.kit?.basic.range || 5));
-    const vCount = alive.length >= 6 ? 2 : 1;
-    const vanguards = sorted.slice(0, vCount);
-    const rest = sorted.slice(vCount);
-    state.orders.clear();
-
-    // Determine primary defense point along the active assault lane (or busiest corridor)
-    const activeCorr = state.corridors.find((cr) => cr.portal.assault) || state.corridors[0];
-    const defTile = activeCorr?.path?.[Math.max(0, activeCorr.path.length - 5)] || p.t;
-
-    // 1. Vanguards anchor base defense / active assault lanes (or lead boss push late game once Lv 8+ with strong castle)
+    // Boss Raid check once Lv 8+ with strong castle and calm home front
+    const zones = analyzeThreatZones(baseThreats, p.t, built, c);
+    const totalNeedDps = zones.reduce((s, z) => s + z.needDps, 0);
+    const hotDanger = zones.some((z) => z.elite || z.needDps > 75);
     const bossLair = ents.find((e) => e.kind === 'boss' && !e.cleared);
     const readyForBoss = autonomy.hunt && bossLair && !hotDanger && alive.length >= 4 && towers >= 5 && c.hero.lvl >= 8 && (openPortals.length <= 1 || c.run.t > 720);
 
+    state.orders.clear();
     if (readyForBoss) {
       state.phase = 'Assaulting Boss Lair';
       for (const P of alive) {
@@ -630,39 +680,65 @@ export const createCommander = (cx) => {
       return;
     }
 
-    vanguards.forEach((v, idx) => {
-      const corr = state.corridors[idx % Math.max(1, state.corridors.length)] || activeCorr;
-      const dt_ = corr?.path?.[Math.max(0, corr.path.length - 5)] || defTile;
-      state.orders.set(v, {
-        kind: 'anchor',
-        label: hotDanger ? 'Holding front line' : (assaultPortals.length ? 'Guarding assault lane' : 'Patrolling base'),
-        x: dt_.x, z: dt_.z,
-      });
-    });
+    // ---- DPS-Budgeted Defense Allocation: commit only the heroes needed to solve each active threat zone, freeing everyone else to gather, build, scout, and hunt!
+    const used = new Set();
+    const activeCorr = state.corridors.find((cr) => cr.portal.assault) || state.corridors[0];
+    const defTile = activeCorr?.path?.[Math.max(0, activeCorr.path.length - 5)] || p.t;
+    let totalDefenders = 0;
 
-    // 2. If base is under heavy attack, rally the squad to defend in layered castle-wall formation
-    if (hotDanger) {
-      state.phase = baseThreats.some((m) => m.d.elite) ? 'Defending vs Warlord' : 'Repelling wave';
-      rest.forEach((P, i) => {
-        const corr = state.corridors[i % Math.max(1, state.corridors.length)];
+    for (const z of zones) {
+      if (z.needDps <= 0) continue; // Friendly towers alone already handle this trickle!
+      let committed = 0;
+      // Prefer melee tanks first for frontline soak, then closest available DPS; leave at least 1 gatherer unless it's a Warlord/emergency!
+      const maxDef = z.elite || z.minD < 6 ? alive.length : Math.max(1, alive.length - 1);
+      const cands = alive
+        .filter((P) => !used.has(P))
+        .sort((a, b) => {
+          const am = (a.H.kit?.basic.range || 5) < 3.5 ? -5 : 0;
+          const bm = (b.H.kit?.basic.range || 5) < 3.5 ? -5 : 0;
+          const da = dist(posOf(a).x, posOf(a).z, z.x, z.z) + am;
+          const db = dist(posOf(b).x, posOf(b).z, z.x, z.z) + bm;
+          return da - db;
+        });
+      for (const P of cands) {
+        if (committed >= z.needDps || used.size >= maxDef) break;
+        used.add(P);
+        totalDefenders++;
+        committed += heroDps(P);
         const isRanged = (P.H.kit?.basic.range || 5) > 3.5;
-        // Ranged heroes hold 1-2 hexes behind the front wall line; melee tanks anchor the choke
-        const backIdx = isRanged ? 3 : 5;
-        const pt = corr?.path?.[Math.max(0, corr.path.length - backIdx)] || p.t;
-        state.orders.set(P, { kind: 'anchor', label: isRanged ? 'Firing behind walls' : 'Holding wall choke', x: pt.x, z: pt.z });
-      });
-      return;
+        // Pull ranged defenders slightly back toward the Command Post (behind castle walls) while tanks intercept out front
+        const dx = z.x - p.t.x, dz = z.z - p.t.z, dl = Math.hypot(dx, dz) || 1;
+        const standR = isRanged ? Math.max(2.5, dl - 3.8) : Math.max(3.5, dl - 1.2);
+        const sx = p.t.x + (dx / dl) * standR, sz = p.t.z + (dz / dl) * standR;
+        state.orders.set(P, {
+          kind: 'anchor',
+          label: z.elite ? 'Focusing Warlord' : (isRanged ? 'Supporting defense' : 'Holding front line'),
+          x: sx, z: sz,
+        });
+      }
     }
 
-    // 3. Calm or light trickle: assign specialized jobs respecting host autonomy controls!
-    const used = new Set(vanguards);
+    // Always keep 1 frontline sentinel watching the active assault lane if no defenders were committed and base has < 3 towers
+    if (totalDefenders === 0 && towers < 3 && alive.length > 2) {
+      const sentinel = [...alive].sort((a, b) => (a.H.kit?.basic.range || 5) - (b.H.kit?.basic.range || 5))[0];
+      if (sentinel && !used.has(sentinel)) {
+        used.add(sentinel);
+        state.orders.set(sentinel, { kind: 'anchor', label: assaultPortals.length ? 'Guarding assault lane' : 'Patrolling base', x: defTile.x, z: defTile.z });
+      }
+    }
 
-    // 3a. Finish an active tower/wall site if no helper bot is nearby (respects build autonomy)
+    const free = alive.filter((P) => !used.has(P));
+    if (totalDefenders > 0) {
+      state.phase = zones.some((z) => z.elite) ? 'Defending vs Warlord' : (free.length >= 2 ? `Holding (${totalDefenders}) · Economy (${free.length})` : 'Repelling wave');
+    }
+
+    // ---- Assign freed-up heroes to high-impact economy, building, chests, scouting, and strike teams!
+    // 3a. Finish active tower/wall sites if no helper bot is nearby
     if (autonomy.build && sites.length) {
-      const site = sites[0];
-      const helperNear = bt && bt.bots().some((b) => b.state !== 'dead' && dist(b.x, b.z, site.x, site.z) < 5);
-      if (!helperNear) {
-        const bldr = rest.find((P) => !used.has(P));
+      for (const site of sites.slice(0, 2)) {
+        const helperNear = bt && bt.bots().some((b) => b.state !== 'dead' && dist(b.x, b.z, site.x, site.z) < 5);
+        if (helperNear) continue;
+        const bldr = free.find((P) => !used.has(P));
         if (bldr) {
           used.add(bldr);
           state.orders.set(bldr, { kind: 'build_site', label: `Building ${site.name}`, x: site.x, z: site.z, target: site });
@@ -670,17 +746,39 @@ export const createCommander = (cx) => {
       }
     }
 
-    // 3b. Open a nearby discovered chest or dropped loot crate (respects hunt autonomy)
+    // 3b. Dedicated resource gatherers first when economy needs fuel (freed up because DPS budget solved the defense!)
+    if (autonomy.harvest) {
+      const st = ec.stock;
+      const wantGatherers = helpers >= 4 ? 1 : (free.length >= 4 ? 3 : free.length >= 2 ? 2 : 1);
+      const needs = [
+        (st.wood || 0) < 16 ? 'wood' : null,
+        (st.stone || 0) < 16 ? 'stone' : null,
+        (st.copper || 0) < 8 ? 'copper' : null,
+        (st.iron || 0) < 8 ? 'iron' : null,
+        (st.silver || 0) < 6 ? 'silver' : null,
+        (st.gold || 0) < 6 ? 'gold' : null,
+      ].filter(Boolean);
+      let gAssigned = 0;
+      for (const P of free) {
+        if (used.has(P) || gAssigned >= wantGatherers) break;
+        const pref = needs[gAssigned % Math.max(1, needs.length)] || null;
+        used.add(P);
+        gAssigned++;
+        state.orders.set(P, { kind: 'gather', pref, label: pref ? `Gathering ${RES[pref].name}` : 'Gathering resources', x: p.t.x, z: p.t.z });
+      }
+    }
+
+    // 3c. Open a nearby discovered chest or dropped loot crate
     const safeChest = autonomy.hunt && chests.find((ch) => !ch.opened && dist(ch.x, ch.z, p.t.x, p.t.z) < 34 && !c.mobsNear(ch.x, ch.z, 6));
     if (safeChest) {
-      const looter = rest.find((P) => !used.has(P));
+      const looter = free.find((P) => !used.has(P));
       if (looter) {
         used.add(looter);
         state.orders.set(looter, { kind: 'chest', label: 'Opening supply chest', x: safeChest.x, z: safeChest.z, target: safeChest });
       }
     }
 
-    // 3c. Scout undiscovered deposits when starter wood/stone runs low or metals are missing (respects hunt autonomy)
+    // 3d. Scout undiscovered deposits when starter wood/stone runs low or metals are missing
     const knownMetals = ec.nodes().filter((e) => METALS.includes(e.node.kind)).length;
     const knownWood = ec.nodes().filter((e) => e.node.kind === 'wood').length;
     const knownStone = ec.nodes().filter((e) => e.node.kind === 'stone').length;
@@ -690,7 +788,7 @@ export const createCommander = (cx) => {
         .filter((e) => e.kind === 'node' && !e.found && e.node.amount > 0 && wantKind.includes(e.node.kind))
         .sort((a, b) => dist(a.t.x, a.t.z, p.t.x, p.t.z) - dist(b.t.x, b.t.z, p.t.x, p.t.z))[0];
       if (hiddenNode) {
-        const scout = [...rest].reverse().find((P) => !used.has(P));
+        const scout = [...free].reverse().find((P) => !used.has(P));
         if (scout) {
           used.add(scout);
           state.orders.set(scout, { kind: 'scout', label: `Scouting for ${RES[hiddenNode.node.kind].name}`, x: hiddenNode.t.x, z: hiddenNode.t.z, target: hiddenNode });
@@ -698,8 +796,8 @@ export const createCommander = (cx) => {
       }
     }
 
-    // 3d. Strike pair to clear camps/mini-bosses or seal quiet portals (respects hunt autonomy & level safety)
-    const avail = rest.filter((P) => !used.has(P));
+    // 3e. Strike pair to clear camps/mini-bosses or seal quiet portals
+    const avail = free.filter((P) => !used.has(P));
     if (autonomy.hunt && towers >= 2 && avail.length >= 2) {
       const quietPortal = openPortals
         .filter((e) => !e.assault)
@@ -718,8 +816,8 @@ export const createCommander = (cx) => {
         : quietPortal ? { type: 'portal', e: quietPortal } : null;
 
       if (strikeTarget) {
-        state.phase = strikeTarget.type === 'portal' ? 'Sealing portal' : 'Clearing guard camp';
-        const team = avail.slice(0, 2);
+        if (totalDefenders === 0) state.phase = strikeTarget.type === 'portal' ? 'Sealing portal' : 'Clearing guard camp';
+        const team = avail.slice(0, Math.min(3, avail.length));
         team.forEach((P, idx) => {
           used.add(P);
           if (strikeTarget.type === 'portal') {
@@ -748,19 +846,17 @@ export const createCommander = (cx) => {
       }
     }
 
-    // 3e. Any remaining bot gathers scarce resources (respects harvest autonomy) or anchors castle defense
-    for (const P of rest) {
+    // 3f. Any remaining unassigned hero gathers or reinforces base patrol
+    for (const P of free) {
       if (used.has(P)) continue;
-      const st = ec.stock;
-      const pref = (st.wood || 0) < 12 ? 'wood' : (st.stone || 0) < 12 ? 'stone' : (st.copper || 0) < 6 ? 'copper' : (st.iron || 0) < 6 ? 'iron' : null;
-      if (autonomy.harvest && (helpers < 3 || pref)) {
-        state.orders.set(P, { kind: 'gather', pref, label: pref ? `Gathering ${RES[pref].name}` : 'Gathering resources', x: p.t.x, z: p.t.z });
+      if (autonomy.harvest) {
+        state.orders.set(P, { kind: 'gather', pref: null, label: 'Gathering resources', x: p.t.x, z: p.t.z });
       } else {
-        state.orders.set(P, { kind: 'anchor', label: 'Fortifying base', x: defTile.x, z: defTile.z });
+        state.orders.set(P, { kind: 'anchor', label: 'Patrolling base', x: defTile.x, z: defTile.z });
       }
     }
 
-    if (state.phase === 'Booting' || state.phase === 'Scouting' || state.phase.startsWith('Stocking') || state.phase === 'Building Command Post') {
+    if (totalDefenders === 0 && (state.phase === 'Booting' || state.phase === 'Scouting' || state.phase.startsWith('Stocking') || state.phase === 'Building Command Post' || state.phase.startsWith('Holding'))) {
       state.phase = towers < 3 ? 'Fortifying base' : 'Expanding & hunting';
     }
   };

@@ -878,6 +878,23 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     c.fillStyle = 'rgba(255,255,255,.14)'; c.fill(); c.lineJoin = 'round'; c.lineWidth = 7; c.strokeStyle = 'rgba(0,0,0,.55)'; c.stroke(); c.lineWidth = 3.5; c.strokeStyle = '#fff'; c.stroke();
     c.font = '700 30px system-ui,sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.8)';
     for (const [ch, x, y, col] of [['N', 260, 24, '#ff6a5a'], ['S', 260, 426, '#fff'], ['E', 496, 225, '#fff'], ['W', 24, 225, '#fff']]) { c.strokeText(ch, x, y); c.fillStyle = col; c.fillText(ch, x, y); }
+    // Assault (hot) and quiet lane icons pinned right on the minimap's perimeter bearings
+    const BEARING = [
+      [482, 225], [458, 392], [260, 396], [62, 392],
+      [38, 225], [62, 58], [260, 54], [458, 58],
+    ];
+    for (const e of ents) {
+      if (e.kind !== 'portal' || e.closed || (!e.assault && !e.quiet)) continue;
+      const bi = (Math.round(Math.atan2(e.t.z, e.t.x) / (Math.PI / 4)) + 8) % 8;
+      const [bx0, by0] = BEARING[bi];
+      c.save();
+      c.beginPath(); c.arc(bx0, by0, 21, 0, 6.283);
+      c.fillStyle = e.assault ? 'rgba(210,36,24,.92)' : 'rgba(24,130,86,.92)';
+      c.fill(); c.lineWidth = 4; c.strokeStyle = e.assault ? '#ffd34d' : '#9dffb8'; c.stroke();
+      c.font = '900 22px system-ui,sans-serif'; c.fillStyle = '#fff';
+      c.fillText(e.assault ? '⚔' : '✦', bx0, by0 + 1);
+      c.restore();
+    }
     // yellow arrow riding the top (far) edge of the view box, pointing the way the camera looks
     const mx = (pts[0][0] + pts[1][0]) / 2, my = (pts[0][1] + pts[1][1]) / 2, cx0 = pts.reduce((a, p) => a + p[0], 0) / 4, cy0 = pts.reduce((a, p) => a + p[1], 0) / 4;
     let ux = mx - cx0, uy = my - cy0; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;

@@ -1326,7 +1326,8 @@ export const initCombat = (cx) => {
       } else if (rezT && !B.carry && (!call || call.w < 6)) {
         if (busy) dropBusy(P, ''); const T = rezT.H.tomb, a = P.slot * 1.9;
         B.call = null; B.task = 'rez'; B.mode = 'rez'; B.node = null; B.rezFor = rezT; B.st = { x: T.pos.x + Math.sin(a) * 1.5, z: T.pos.z + Math.cos(a) * 1.5 };
-      } else if (call && (!busy || call.w >= 3) && (!cmd?.urgent)) {
+      } else if (call && !cmd && (!busy || call.w >= 3)) {
+        // In co-op (no Commander), pull AI teammates to defend structures; in Commander mode, the DPS budget decides who defends vs gathers!
         if (busy) dropBusy(P, 'DEFEND!');
         B.call = call.key; B.task = 'defend'; B.mode = 'defend'; B.node = null;
         const side = (P.slot % 3 - 1) * 0.55;
@@ -1402,7 +1403,8 @@ export const initCombat = (cx) => {
     if (B.retreat || B.mode === 'sealing' || scary) B.foe = null;
     const foe = B.foe, fd = foe ? dist(foe.x, foe.z, l.x, l.z) - foe.rad : 1e9;
     H.target = foe || null;
-    if ((B.work || B.carry) && ((foe && fd < 7.5) || H.hitT > 0)) dropBusy(P, 'DROP IT!');
+    // Gatherers freed by the Commander's DPS budget ignore distant fights and only drop their load if attacked up close!
+    if ((B.work || B.carry) && ((foe && fd < 5.0) || H.hitT > 0)) dropBusy(P, 'DROP IT!');
 
     // ---- harvesting: chop or mine at the deposit, then walk the load to the post (works both before and after Post is built!)
     if (B.work) {
@@ -1827,6 +1829,7 @@ export const initCombat = (cx) => {
       addHero: (file) => addAlly(file), kill: (P) => { as(P, () => { H.inv = 0; hurtHero(9999); }); },
     },
     waveText: () => waveHud(),
+    waveShort: () => (WV.n ? `W${WV.n} · ${fmt(Math.max(0, WV.at - R.t))}` : `W1 · ${fmt(Math.max(0, WV.at - R.t))}`),
     comingCount: () => live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length,
     allBots: () => R.allBots,
     botStatus: () => players.map((P) => {

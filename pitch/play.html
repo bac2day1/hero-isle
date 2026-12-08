@@ -11,19 +11,25 @@ html,body{height:100%;margin:0;overflow:hidden;background:#141b2b;overscroll-beh
 #stagebox{position:fixed;inset:0;overflow:hidden;background:#141b2b}
 #stage{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0;max-height:none}
 #stage canvas{width:100%;height:100%;display:block}
-.cpu{position:absolute;right:10px;bottom:10px;color:#cfe0ff;font:600 11px ui-monospace,monospace;background:rgba(15,20,32,.6);padding:2px 7px;border-radius:8px;z-index:2;opacity:.55}
+.perf-chips{position:absolute;right:10px;bottom:10px;z-index:7;display:flex;align-items:center;gap:6px;pointer-events:none}
+.perf-chip{color:#cfe0ff;font:700 11px/1 ui-monospace,Consolas,monospace;background:rgba(10,16,28,.72);border:1px solid rgba(159,216,255,.2);padding:4px 8px;border-radius:8px;backdrop-filter:blur(4px);white-space:nowrap}
+.perf-chip i{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:5px;vertical-align:1px;background:#7dffa0}
+.perf-chip.warn i{background:#ffd34d}.perf-chip.bad i{background:#ff5a4a}
 #boot{position:absolute;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:14px;background:#141b2b;color:#dbe6ff;font:700 16px system-ui,sans-serif;transition:opacity .35s}
 #boot.clear{background:rgba(20,27,43,.55);pointer-events:none}#boot.off{opacity:0;pointer-events:none}
 #boot i{width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.2);border-top-color:#7dffa0;animation:bootspin .9s linear infinite}@keyframes bootspin{to{transform:rotate(360deg)}}
 #labchrome{display:none}
-body.attract .wx > :not(.cb-cta):not(.cb-banner):not(.wx-mini):not(canvas), body.attract .cpu{display:none !important}
+body.attract .wx > :not(.cb-cta):not(.cb-banner):not(.wx-mini):not(canvas){display:none !important}
 </style>
 </head>
 <body>
 <div id="stagebox">
   <div id="stage"></div>
   <div id="boot"><i></i><span id="boot-t">Loading Hero Isle…</span></div>
-  <div class="cpu" id="cpu">…</div>
+  <div class="perf-chips">
+    <div class="perf-chip" id="cpu" title="Frames per second"><i></i><span>… fps</span></div>
+    <div class="perf-chip" id="ping" title="Network ping"><i></i><span>… ms</span></div>
+  </div>
 </div>
 <div id="labchrome">
   <div id="tabs"></div><div id="views" hidden></div><div id="btns"></div>
@@ -34,8 +40,26 @@ body.attract .wx > :not(.cb-cta):not(.cb-banner):not(.wx-mini):not(canvas), body
 <script type="module">
   import { S } from './fx-core.js';
   window.fxBusy = (t) => { const b = document.getElementById('boot'); if (t) { document.getElementById('boot-t').textContent = t; b.classList.remove('off'); } else b.classList.add('off'); };
-  const c = document.getElementById('cpu');
-  setInterval(() => { c.textContent = Math.round(1 / (S.gap || 1)) + ' fps'; }, 500);
+  const cEl = document.getElementById('cpu'), cTxt = cEl.querySelector('span');
+  const pEl = document.getElementById('ping'), pTxt = pEl.querySelector('span');
+  setInterval(() => {
+    const fps = Math.round(1 / (S.gap || 1));
+    cTxt.textContent = `${fps} fps · ${(S.cpu || 0).toFixed(1)} ms`;
+    cEl.classList.toggle('warn', fps < 50 && fps >= 30);
+    cEl.classList.toggle('bad', fps < 30);
+  }, 500);
+  const pollPing = async () => {
+    let ms = null;
+    if (window.__net?.active && window.__net.state?.ping > 0) {
+      ms = window.__net.state.ping;
+    } else {
+      const t0 = performance.now();
+      try { await fetch('/__ping', { cache: 'no-store' }); ms = Math.max(1, Math.round(performance.now() - t0)); } catch { ms = null; }
+    }
+    if (ms == null) { pTxt.textContent = 'offline'; pEl.classList.add('bad'); pEl.classList.remove('warn'); }
+    else { pTxt.textContent = `${ms} ms`; pEl.classList.toggle('warn', ms >= 60 && ms < 140); pEl.classList.toggle('bad', ms >= 140); }
+  };
+  pollPing(); setInterval(pollPing, 2000);
 </script>
 <script type="module" src="fx.js"></script>
 </body>
