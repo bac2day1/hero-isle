@@ -7,7 +7,7 @@ import {
 import { generate, toWorld, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H } from './world-gen.js';
 import { lightColumn } from './fx-kit.js';
 import { initCombat } from './fx-combat.js';
-import { ROSTER } from './fx-heroes.js';
+import { ROSTER, heroIconSvg } from './fx-heroes.js';
 import { initEconomy } from './fx-economy.js';
 import { initBuild } from './fx-build.js';
 import { initUpgrades } from './fx-upgrades.js';
@@ -105,10 +105,32 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     return knownAt(x + r, z) < 0.05 && knownAt(x - r, z) < 0.05 && knownAt(x, z + r) < 0.05 && knownAt(x, z - r) < 0.05;
   };
   // the film paints the known map directly: 1 = clear, 0 = under fog. Reveal clears a disc, forget fogs one, fogAll fogs everything above the level.
-  const paintK = (x, z, r, f) => { const R = Math.ceil(r / CELL), i0 = Math.floor((x - O0) / CELL), j0 = Math.floor((z - O0) / CELL); for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) { if (i < 0 || j < 0 || i >= N || j >= N) continue; if (Math.hypot(O0 + (i + 0.5) * CELL - x, O0 + (j + 0.5) * CELL - z) > r) continue; const p = j * N + i; Gf[p] = f(Gf[p]); } };
-  const cloudCtl = { known: (x, z) => knownAt(x, z), seen: (x, z) => seenAt(x, z), reveal: (x, z, r, k = 1) => paintK(x, z, r, (g) => Math.max(g, k)), forget: (x, z, r, k = 0) => paintK(x, z, r, (g) => Math.min(g, k)),
-    // fogAll covers the island and holds it covered: live vision from heroes and buildings is ignored until release() (the landing sequence)
-    fogAll: (k = 0) => { for (let i = 0; i < Gf.length; i++) { Gf[i] = Math.min(Gf[i], k); Rf[i] = Math.min(Rf[i], k); } hold = true; }, release: () => { hold = false; lastKey = ''; } };
+  const paintK = (x, z, r, f, alsoSeen = false) => {
+    const R = Math.ceil(r / CELL), i0 = Math.floor((x - O0) / CELL), j0 = Math.floor((z - O0) / CELL);
+    for (let j = j0 - R; j <= j0 + R; j++) for (let i = i0 - R; i <= i0 + R; i++) {
+      if (i < 0 || j < 0 || i >= N || j >= N) continue;
+      const d = Math.hypot(O0 + (i + 0.5) * CELL - x, O0 + (j + 0.5) * CELL - z);
+      if (d > r) continue;
+      const p = j * N + i, fall = Math.max(0, Math.min(1, 1 - (d / r) ** 2.2));
+      Gf[p] = f(Gf[p], fall);
+      if (alsoSeen) Rf[p] = Math.max(Rf[p], fall);
+      data[p * 4] = Rf[p] * 255; data[p * 4 + 1] = Gf[p] * 255; data[p * 4 + 3] = 255;
+    }
+    fogTex.needsUpdate = true;
+  };
+  const cloudCtl = {
+    known: (x, z) => knownAt(x, z), seen: (x, z) => seenAt(x, z),
+    reveal: (x, z, r, k = 1) => paintK(x, z, r, (g, fall) => Math.max(g, k * fall), true),
+    forget: (x, z, r, k = 0) => paintK(x, z, r, (g) => Math.min(g, k), false),
+    // fogAll covers the entire island (middle too!) in clouds and holds it covered until release()
+    fogAll: (k = 0) => {
+      for (let i = 0; i < Gf.length; i++) { Gf[i] = Math.min(Gf[i], k); Rf[i] = Math.min(Rf[i], k); data[i * 4] = Rf[i] * 255; data[i * 4 + 1] = Gf[i] * 255; data[i * 4 + 3] = 255; }
+      fogTex.needsUpdate = true;
+      for (const it of cloudItems) { it.cur = 1; setItem(it, 1); }
+      hold = true;
+    },
+    release: () => { hold = false; lastKey = ''; },
+  };
 
   const visibleFrom = (v) => {
     const rad = v.rad + (W.map.get(v.q + ',' + v.r)?.lv >= 1 ? 1 : 0), a = toWorld(v.q, v.r);
@@ -271,7 +293,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   .wx-toast{background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.25);border-left:4px solid var(--c);border-radius:8px;padding:6px 12px;font-size:13px;animation:wxin .35s ease-out, wxout .5s 3.4s forwards}
   @keyframes wxin{from{transform:translateY(-14px);opacity:0}}@keyframes wxout{to{opacity:0;transform:translateY(-8px)}}
   .wx-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.8);border:1px solid var(--c);border-radius:6px;padding:1px 5px;font-size:10px;white-space:nowrap}
-  .wx-name{transform:translate(-50%,-100%);background:rgba(12,18,30,.78);border-radius:5px;padding:1px 6px;font-size:10px;border:1px solid rgba(255,255,255,.25);white-space:nowrap}.wx-lv{margin-left:4px;padding:0 5px;border-radius:4px;background:#ffd34d;color:#241a00;font-weight:800}
+  .wx-name{transform:translate(-50%,-100%);background:rgba(12,18,30,.78);border-radius:5px;padding:1px 6px;font-size:10px;border:1px solid rgba(255,255,255,.25);white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.wx-lv{margin-left:4px;padding:0 5px;border-radius:4px;background:#ffd34d;color:#241a00;font-weight:800}
   .wx-mini{right:10px;top:64px;width:var(--mw,156px);height:var(--mh,135px);background:rgba(12,18,30,.32);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px;pointer-events:auto;opacity:.82}
   .wx-mini canvas{display:block;border-radius:6px;width:var(--mw,156px);height:var(--mh,135px)}
   .wx-keys{left:10px;bottom:10px;max-width:min(250px,30%);background:rgba(12,18,30,.82);border-radius:8px;padding:6px 10px;font-weight:500;opacity:0;transition:opacity .6s;pointer-events:none}.wx-keys.on{opacity:.9}`;
@@ -724,8 +746,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const w = stage.clientWidth, h = stage.clientHeight, far = camera.position.distanceTo(controls.target) > 30;
     for (const c of chips) {
       const hero = c.el._h; let p = c.pos;
-      if (hero) { const H = hero; pv.set(H.x, 1.5, H.z); p = pv; const k = (H.disp || H.name) + '|' + (H.lv || 0); if (c.el.dataset.k !== k) { c.el.dataset.k = k; c.el.innerHTML = (H.disp || H.name) + (H.lv ? ` <b class="wx-lv">Lv ${H.lv}</b>` : ''); } } else p = c.pos;
-      const show = g.visible && c.vis() && (hero ? !far : true); c.el.style.display = show ? 'block' : 'none'; if (!show) continue;
+      if (hero) { const H = hero; pv.set(H.x, 1.5, H.z); p = pv; const k = (H.file || '') + '|' + (H.disp || H.name) + '|' + (H.lv || 0); if (c.el.dataset.k !== k) { c.el.dataset.k = k; c.el.innerHTML = heroIconSvg(H.file, 13) + '<span>' + (H.disp || H.name) + '</span>' + (H.lv ? ` <b class="wx-lv">Lv ${H.lv}</b>` : ''); } } else p = c.pos;
+      const show = g.visible && c.vis() && (hero ? !far : true); c.el.style.display = show ? (hero ? 'inline-flex' : 'block') : 'none'; if (!show) continue;
       pv.copy(p).project(camera); if (!hero) { pv.copy(c.pos); pv.project(camera); }
       c.el.style.left = ((pv.x * 0.5 + 0.5) * w) + 'px'; c.el.style.top = ((-pv.y * 0.5 + 0.5) * h) + 'px';
     }
@@ -1075,7 +1097,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ combat (fx-combat.js): mobs, auto-battle, abilities, targets, gems
   combat = initCombat({
-    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, deepFog, fogUni: uni, applyFog, toast, cancelWalk,
+    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, deepFog, fogUni: uni, applyFog, fogAll: cloudCtl.fogAll, revealFog: cloudCtl.reveal, releaseFog: cloudCtl.release, toast, cancelWalk,
     active: () => g.visible && !!W, shown: (x, z) => !fogOn || revealAll || seenAt(x, z) > 0.35, isMoving: () => path.length > 0 || keys.size > 0,
     walkToXZ: (x, z) => { const t = tileAt(x, z); if (t && isWalkable(t)) walkTo(t); },
     setLook, LOOKS, setSpd: (f) => { heroSpd = f; }, carrying: () => !!econ?.carrying(), working: () => !!econ?.working(), econ: () => econ, commander: () => commander, things, patchObj, onDeath: (x, z) => econ?.dropOnDeath(x, z), ecoReset: () => { econ?.reset(); build?.reset(); }, structures: () => [...(econ?.structures() || []), ...(build?.structures() || [])],
@@ -1146,8 +1168,15 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     enter: async () => {
       scene.fog.near = 70; scene.fog.far = 190; camera.far = 220; camera.updateProjectionMatrix();       freeCam = false; applyCam();
       Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 }); sun.shadow.camera.updateProjectionMatrix();
-            ui.style.display = 'block'; if (!W) await newWorld(seed); lastLx = leader.x; lastLz = leader.z;
-            camera.position.set(leader.x, 8, leader.z + 7); controls.target.set(leader.x, 1, leader.z); controls.update();
+      ui.style.display = 'block'; if (!W) await newWorld(seed); lastLx = leader.x; lastLz = leader.z;
+      if (window.__PLAY) {
+        // Cover the entire island (middle too!) in clouds and frame high overhead — zero zoomed-in stacked starter heroes!
+        for (const h of HERO) h.c.wrap.visible = false;
+        cloudCtl.fogAll(0);
+        camera.position.set(12, 44, 36); controls.target.set(0, 0.5, 0); controls.update();
+      } else {
+        camera.position.set(leader.x, 8, leader.z + 7); controls.target.set(leader.x, 1, leader.z); controls.update();
+      }
     },
     leave: () => {
       scene.fog.near = 26; scene.fog.far = 60; camera.far = 120; camera.updateProjectionMatrix(); controls.maxDistance = 22; controls.minDistance = 3; controls.maxPolarAngle = Math.PI * 0.49; controls.minPolarAngle = 0; controls.zoomToCursor = false; controls.enablePan = true; controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE; orb = null;

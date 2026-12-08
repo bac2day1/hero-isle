@@ -1,7 +1,7 @@
 // Live 8-bot demo mode for Hero Isle with a high free-roam tactical camera (WASD + full mouse orbit/pan/zoom).
 // Top row bar displays live match stats, XP, resources, waves, and New Map beside Settings; compact translucent squad overlay sits on the left.
 import { THREE, V, scene, camera, controls, onTick } from './fx-core.js';
-import { ROSTER } from './fx-heroes.js';
+import { ROSTER, heroIconSvg } from './fx-heroes.js';
 
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -204,7 +204,8 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
       const pct = b.dead ? 0 : Math.max(0, Math.min(100, Math.round((b.hp / Math.max(1, b.max)) * 100)));
       const dpsTxt = b.dps >= 100 ? Math.round(b.dps) : b.dps >= 10 ? b.dps.toFixed(0) : b.dps.toFixed(1);
       const badge = b.extracted ? '✦ SAFE' : b.dead ? 'DOWN' : pct + '%';
-      return `<div class="sp-bot${b.dead ? ' dead' : ''}${!b.extracted && pct < 35 ? ' low' : ''}" style="--c:${b.extracted ? '#9fd8ff' : b.color}${b.extracted ? ';opacity:.78' : ''}"><b>${b.name}</b><small>${badge}</small><div class="sp-hp"><u style="width:${b.extracted ? 100 : pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per second (damage uptime %)">${dpsTxt} (${b.up}%)</span></div>`;
+      const ico = heroIconSvg(b.file, 13, b.extracted ? '#9fd8ff' : b.color);
+      return `<div class="sp-bot${b.dead ? ' dead' : ''}${!b.extracted && pct < 35 ? ' low' : ''}" style="--c:${b.extracted ? '#9fd8ff' : b.color}${b.extracted ? ';opacity:.78' : ''}"><b style="display:inline-flex;align-items:center;gap:4px">${ico}<span>${b.name}</span></b><small>${badge}</small><div class="sp-hp"><u style="width:${b.extracted ? 100 : pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per second (damage uptime %)">${dpsTxt} (${b.up}%)</span></div>`;
     }).join('') + `<div class="sp-hint">WASD move · Drag orbit/pan · Wheel zoom</div>`;
   };
 

@@ -111,6 +111,31 @@ export const roadTile = (set) => {
   const miss = [0, 1, 2, 3, 4, 5].find((m) => !e.includes(m));
   return { f: 'hex_road_K', rot: miss };
 };
+// Exact verified KayKit hex_river_A..L channel edge maps (for 2-way channels, Y-forks, and 3-to-6-way river confluences)
+const RIVER_TABLE = new Map();
+for (const [f, edges] of [
+  ['hex_river_A', [0, 3]], ['hex_river_B', [1, 3]], ['hex_river_C', [2, 3]],
+  ['hex_river_D', [1, 3, 5]], ['hex_river_E', [0, 1, 3]], ['hex_river_F', [0, 3, 5]], ['hex_river_G', [2, 3, 4]],
+  ['hex_river_H', [0, 2, 3, 4]], ['hex_river_I', [1, 2, 4, 5]], ['hex_river_J', [0, 3, 4, 5]],
+  ['hex_river_K', [1, 2, 3, 4, 5]], ['hex_river_L', [0, 1, 2, 3, 4, 5]],
+]) {
+  for (let rot = 0; rot < 6; rot++) { const k = rotSet(edges, rot); if (!RIVER_TABLE.has(k)) RIVER_TABLE.set(k, { f, rot }); }
+}
+export const riverTile = (set) => {
+  const e = [...set].sort((a, b) => a - b); if (!e.length) return null;
+  const hit = RIVER_TABLE.get(e.join('')); if (hit) return { ...hit };
+  if (e.length >= 6) return { f: 'hex_river_L', rot: 0 };
+  const miss = [0, 1, 2, 3, 4, 5].find((m) => !e.includes(m));
+  return { f: 'hex_river_K', rot: miss ?? 0 };
+};
+export const riverEdges = (t) => {
+  const s = new Set();
+  if (!t?.river) return s;
+  if (t.river.in !== null && t.river.in !== undefined) s.add(t.river.in);
+  if (t.river.out !== null && t.river.out !== undefined) s.add(t.river.out);
+  if (t.river.ins) for (const k of t.river.ins) s.add(k);
+  return s;
+};
 const COAST = { 1: ['hex_coast_A', 5], 2: ['hex_coast_B', 4], 3: ['hex_coast_C', 4], 4: ['hex_coast_D', 4] };
 
 const build = (seed, R) => {
@@ -184,37 +209,93 @@ const build = (seed, R) => {
     for (const t of peaks) { const ns = nb(t).filter((n) => e0.has(n)); t.elev = ns.length ? 0.6 * e0.get(t) + 0.4 * (ns.reduce((s, n) => s + e0.get(n), 0) / ns.length) : e0.get(t); }
     const top = Math.max(...peaks.map((t) => t.elev), 0.01); for (const t of peaks) { t.elev = Math.min(1, t.elev / top); t.snow = t.elev >= snowLine; } }
 
-  // ---- 4. rivers: born beside snow, run downhill and outward to the sea, bending at most one step at a time
-  const rivers = [], used = new Set(), riverAdj = (t, except) => nb(t).some((n) => n.river && !except.has(n) && used.has(n));
+  // ---- 4. rivers: born beside snowy mountain ranges (one snowy range can randomly spawn 1-3 rivers), running downhill to the sea OR joining into another river to become one!
+  const rivers = [], used = new Set();
+  const riverAdj = (t, except) => nb(t).some((n) => n.river && !except.has(n) && used.has(n));
   const peakNear = (t) => nb(t).some((n) => n.type === 'mountain' && n.snow);
-  // the best spring is where snow meets flat land (that tile turns winter, so the melt runs straight off the peak); a tile one step further out is the fallback
-  const srcs = shuffle(land.filter((t) => t.type !== 'mountain' && t.d >= START_R + 3 && t.d <= R - 6 && (peakNear(t) || nb(t).some((n) => peakNear(n))))).sort((a, b) => (peakNear(b) ? 1 : 0) - (peakNear(a) ? 1 : 0));
-  const nRiv = 2 + (rng() < 0.55 ? 1 : 0) + (rng() < 0.25 ? 1 : 0);
+  // Group snowy peaks into distinct ranges so each snowy range can randomly spawn multiple rivers from different flanks
+  const snowRanges = [];
+  {
+    const seenS = new Set();
+    for (const t of land) {
+      if (t.type !== 'mountain' || !t.snow || seenS.has(t)) continue;
+      const comp = [t], q = [t]; seenS.add(t);
+      while (q.length) {
+        const c = q.pop();
+        for (const n of nb(c)) if (n.type === 'mountain' && n.snow && !seenS.has(n)) { seenS.add(n); comp.push(n); q.push(n); }
+      }
+      snowRanges.push(new Set(comp));
+    }
+  }
+  const rangeOfSrc = (t) => snowRanges.findIndex((rg) => nb(t).some((n) => rg.has(n)) || nb(t).some((n) => nb(n).some((m) => rg.has(m))));
+  const srcs = shuffle(land.filter((t) => t.type !== 'mountain' && t.d >= START_R + 3 && t.d <= R - 5 && (peakNear(t) || nb(t).some((n) => peakNear(n)))))
+    .sort((a, b) => (peakNear(b) ? 1 : 0) - (peakNear(a) ? 1 : 0));
+  // Random target count per snowy range (1..3 rivers off a single snowy range!) + overall map cap (3..6 rivers)
+  const rangeQuota = snowRanges.map((rg) => 1 + (rng() < 0.65 ? 1 : 0) + (rg.size >= 5 && rng() < 0.45 ? 1 : 0));
+  const rangeCount = snowRanges.map(() => 0);
+  const nRiv = Math.max(3, Math.min(6, rangeQuota.reduce((s, q) => s + q, 0)));
   for (const src of srcs) {
     if (rivers.length >= nRiv) break;
-    if (rivers.some((rv) => rv.some((x) => hexDist(x.q, x.r, src.q, src.r) < 7))) continue;
-    for (let tryN = 0; tryN < 4; tryN++) {
-      const run = [src], runSet = new Set([src]); let h = Math.floor(rng() * 6), cur = src, ok = false;
+    if (src.river) continue;
+    const ri = rangeOfSrc(src);
+    if (ri >= 0 && rangeCount[ri] >= rangeQuota[ri]) continue;
+    // Allow multiple springs off the same snowy range as long as springs stay >= 3 hexes apart
+    if (rivers.some((rv) => hexDist(rv[0].q, rv[0].r, src.q, src.r) < 3)) continue;
+    if (nb(src).some((n) => n.river)) continue;
+    for (let tryN = 0; tryN < 5; tryN++) {
+      const run = [src], runSet = new Set([src]); let h = Math.floor(rng() * 6), cur = src, ok = false, joinedAt = null, joinDir = -1;
       const first = at(src, h); if (!first || first.type === 'mountain') continue;
       const dirs = [];
       for (let step = 0; step < 70; step++) {
-        let best = null, bs = 1e9, bh = h;
+        let best = null, bs = 1e9, bh = h, bestJoin = false;
+        const canJoinNode = (n, dirFromCur) => {
+          if (!n?.river || runSet.has(n)) return false;
+          const inc = (dirFromCur + 3) % 6, ne = riverEdges(n);
+          return !n.river.src && !isSea(at(n, n.river.out)) && n.river.out !== inc && ne.size < 4 && !ne.has(inc);
+        };
         for (const dh of [-1, 0, 1]) {
           const hh = (h + dh + 6) % 6, n = at(cur, hh); if (!n) continue;
-          if (isSea(n)) { if (step >= 4) { best = n; bh = hh; bs = -1e9; break; } continue; }
-          if (n.type === 'mountain' || n.river || runSet.has(n) || n.d < START_R + 3 || n.coast) continue;
-          if (riverAdj(n, new Set([cur])) || nb(n).some((m) => runSet.has(m) && m !== cur)) continue;
-          const sc = n.h + (rng() - 0.5) * 0.22 - 0.045 * (n.e - cur.e) + (dh ? 0.05 : 0);
-          if (sc < bs) { bs = sc; best = n; bh = hh; }
+          if (isSea(n)) { if (step >= 4) { best = n; bh = hh; bs = -1e9; bestJoin = false; break; } continue; }
+          if (n.type === 'mountain' || runSet.has(n) || n.d < START_R + 3 || n.coast) continue;
+          // Join directly into an existing river to form a confluence!
+          if (n.river) {
+            if (step >= 3 && canJoinNode(n, hh)) {
+              const sc = n.h - 0.35 + (rng() - 0.5) * 0.14;
+              if (sc < bs) { bs = sc; best = n; bh = hh; bestJoin = true; }
+            }
+            continue;
+          }
+          if (nb(n).some((m) => runSet.has(m) && m !== cur)) continue;
+          // Allow stepping next to an existing river once step >= 2 ONLY if we can merge into it on the next step (no parallel double-wide channels)
+          const adjRiv = nb(n).filter((m) => m.river && m !== cur);
+          if (adjRiv.length) {
+            if (step < 2) continue;
+            const joinable = adjRiv.some((m) => {
+              const rDir = DIRS.findIndex(([dq, dr]) => n.q + dq === m.q && n.r + dr === m.r);
+              const diff = (rDir - hh + 6) % 6;
+              return (diff === 0 || diff === 1 || diff === 5) && canJoinNode(m, rDir);
+            });
+            if (!joinable) continue;
+          }
+          const pull = adjRiv.length ? -0.35 : 0;
+          const sc = n.h + pull + (rng() - 0.5) * 0.22 - 0.045 * (n.e - cur.e) + (dh ? 0.05 : 0);
+          if (sc < bs) { bs = sc; best = n; bh = hh; bestJoin = false; }
         }
         if (!best) break;
         dirs.push(bh); h = bh;
         if (isSea(best)) { ok = true; break; }
+        if (bestJoin) { ok = true; joinedAt = best; joinDir = (bh + 3) % 6; break; }
         run.push(best); runSet.add(best); cur = best;
       }
-      if (!ok || run.length < 7) continue;
-      run.forEach((t, i) => { t.river = { in: i ? (dirs[i - 1] + 3) % 6 : null, out: dirs[i] }; t.type = 'water'; used.add(t); });
-      run[0].river.src = true; rivers.push(run); break;
+      if (!ok || run.length < (joinedAt ? 4 : 7)) continue;
+      run.forEach((t, i) => { t.river = { in: i ? (dirs[i - 1] + 3) % 6 : null, out: dirs[i], ins: [] }; t.type = 'water'; used.add(t); });
+      run[0].river.src = true;
+      if (joinedAt) {
+        (joinedAt.river.ins ||= []).push(joinDir);
+      }
+      rivers.push(run);
+      if (ri >= 0) rangeCount[ri]++;
+      break;
     }
   }
   for (const t of tiles) { t.coast = t.type !== 'water' && nb(t).some(isSea); if (t.type === 'water') t.lv = 0; }
@@ -234,10 +315,10 @@ const build = (seed, R) => {
   const nearBridge = (t) => t.type === 'bridge' || nb(t).some((n) => n.type === 'bridge');
   const busy = (n) => n.node || n.portal || n.boss || n.poi || n.camp || n.mini || n.scenery;
   const bridgeAxes = (t) => {
-    const out = []; if (t.type !== 'water' || !t.river || t.river.in === null || nb(t).some(busy)) return out;
-    const used = [t.river.in % 3, t.river.out % 3];
+    const out = []; if (t.type !== 'water' || !t.river || t.river.in === null || (t.river.ins && t.river.ins.length) || nb(t).some(busy)) return out;
+    const usedAx = [t.river.in % 3, t.river.out % 3];
     for (let k = 0; k < 3; k++) {
-      if (used.includes(k)) continue;
+      if (usedAx.includes(k)) continue;
       const a = at(t, k), b = at(t, k + 3);
       if (a && b && isWalkable(a) && isWalkable(b) && a.type !== 'bridge' && b.type !== 'bridge' && !a.coast && !b.coast && a.lv === 0 && b.lv === 0) out.push(k);
     }
@@ -571,10 +652,12 @@ const build = (seed, R) => {
     if (t.ramp) { const u = t.ramp.up, rd = t.road; f = rd && rd.size === 2 && rd.has(u) && rd.has((u + 3) % 6) ? 'hex_road_A_sloped_low' : 'hex_grass_sloped_low'; rot = u; }
     else if (t.type === 'water' && !t.river) f = 'hex_water';
     else if (t.river && t.type === 'water') {
-      const { in: i, out: o } = t.river, mouth = isSea(at(t, o));
+      const { in: i, out: o } = t.river, edges = riverEdges(t), mouth = isSea(at(t, o));
       // a mouth tile turns to face the sea (local side 0) and is cut for what sits either side of it: the beach continues (b) or it is open sea (s)
       const flanks = () => (isSea(at(t, (o + 1) % 6)) ? 's' : 'b') + (isSea(at(t, (o + 5) % 6)) ? 's' : 'b');
-      if (i === null) { f = 'hex_river_C'; rot = (o + 3) % 6; }
+      if (edges.size >= 3) {
+        const rt = riverTile(edges); f = rt.f; rot = rt.rot;
+      } else if (i === null) { f = 'hex_river_C'; rot = (o + 3) % 6; }
       else if ((i + 3) % 6 === o) { f = mouth ? `hex_river_mouth_A_${flanks()}` : t.v < 0.5 ? 'hex_river_A' : 'hex_river_A_curvy'; rot = mouth ? o : i % 3; }
       else {
         const lo = (o - i + 6) % 6 === 2 ? i : o; f = 'hex_river_B'; rot = (lo + 5) % 6;

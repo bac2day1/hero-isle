@@ -5,11 +5,11 @@ import { THREE, S, rand, clamp, lerp, V, char, inst, equip, onTick, spawn as spa
 import { earthReady, tremble, blob, spike, eruptField, setSchool } from './fx-earth.js';
 import { lightColumn } from './fx-kit.js';
 import { entomb } from './fx-grave.js';
-import { ROSTER, CLASSES, createStudio } from './fx-heroes.js';
+import { ROSTER, CLASSES, createStudio, heroIconImg, heroIconSvg } from './fx-heroes.js';
 import { DIRS, canStep, isWalkable, hexDist, RES } from './world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
-import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy } from './fx-ai.js';
+import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy, setAutonomyPreset } from './fx-ai.js';
 import { createGrid } from './fx-spatial.js';
 import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
@@ -1104,25 +1104,34 @@ export const initCombat = (cx) => {
       if (m.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y - bh, bw * f, bh); }
       if (big) { c.font = '800 11px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(m.name, x, y - bh - 5); c.fillStyle = '#ffe9b0'; c.fillText(m.name, x, y - bh - 5); }
     }
-    // health bar right under the hero's feet (matches hero color in demo/spectating mode)
+    // helper: draw hero icon badge flush to the left of a hero's color health bar
+    const drawHeroBar = (P, x, y, bw, bh, f, col, hitT, showNum) => {
+      const info = heroInfo(P), img = heroIconImg(info, info.color);
+      const sz = bh + 6, bx = x - bw / 2 - sz - 3, by = y + bh / 2 - sz / 2;
+      c.fillStyle = 'rgba(8,12,20,.92)';
+      c.beginPath(); c.arc(bx + sz / 2, by + sz / 2, sz / 2 + 1.5, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = info.color || '#9fd8ff'; c.lineWidth = 1.4; c.stroke();
+      if (img && img.complete && img.naturalWidth) c.drawImage(img, bx + 2, by + 2, sz - 4, sz - 4);
+      c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - 1.5, bw + 3, bh + 3);
+      c.fillStyle = col; c.fillRect(x - bw / 2, y, bw * f, bh);
+      if (hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y, bw * f, bh); }
+      if (showNum) { c.font = '800 9px system-ui,sans-serif'; c.lineWidth = 2.5; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(Math.ceil(P.H.hp), x, y + 10); c.fillText(Math.ceil(P.H.hp), x, y + 10); }
+    };
+    // health bar right under the hero's feet (with hero icon on the left!)
     const hl = L();
     if (!P0.extracted && !H.dead && !intro.on && !emerge.on && hl.c.wrap.visible) {
       const [x, y0, z] = sc2(hl.x, gY(tileAt(hl.x, hl.z), hl.x, hl.z), hl.z, w, h);
       if (z < 1) {
         const y = y0 + (R.allBots ? 10 : 12), bw = R.allBots ? 66 : 96, bh = R.allBots ? 9 : 13, f = clamp(H.hp / H.max);
         const col = R.allBots ? heroInfo(P0).color : (f > 0.5 ? '#7dffa0' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
-        c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - 1.5, bw + 3, bh + 3);
-        c.fillStyle = col; c.fillRect(x - bw / 2, y, bw * f, bh);
-        if (H.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y, bw * f, bh); }
-        if (!R.allBots) { c.font = '800 9px system-ui,sans-serif'; c.lineWidth = 2.5; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(Math.ceil(H.hp), x, y + 10); c.fillText(Math.ceil(H.hp), x, y + 10); }
+        drawHeroBar(P0, x, y, bw, bh, f, col, H.hitT, !R.allBots);
       }
     }
     for (const P of players) {
       if (P.host || P.extracted || P.H.dead || !P.ent.c.wrap.visible) continue; const e = P.ent, [x, y0, z] = sc2(e.x, gY(tileAt(e.x, e.z), e.x, e.z), e.z, w, h); if (z > 1) continue;
       const y = y0 + 10, bw = 66, bh = 9, f = clamp(P.H.hp / P.H.max);
       const col = R.allBots ? heroInfo(P).color : (f > 0.5 ? '#7fd4ff' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
-      c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - 1.5, bw + 3, bh + 3); c.fillStyle = col; c.fillRect(x - bw / 2, y, bw * f, bh);
-      if (P.H.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y, bw * f, bh); }
+      drawHeroBar(P, x, y, bw, bh, f, col, P.H.hitT, false);
     }
     // fallen heroes: a card over the tomb, so everyone sees who needs a rez and how long they have
     for (const P of players) {
@@ -1168,7 +1177,7 @@ export const initCombat = (cx) => {
   .cb-pass svg{width:16px;height:16px}.cb-pass i{font-style:normal;opacity:.6;font-weight:600}
   .cb-pass div{display:none;position:absolute;bottom:30px;left:0;width:230px;background:rgba(12,18,30,.97);border:1px solid var(--c);border-radius:10px;padding:8px 11px;font:500 12px/1.3 system-ui,sans-serif;white-space:normal}
   .cb-pass:hover div{display:block}.cb-pass div b{display:block;color:var(--c);font-size:13px;margin-bottom:2px}
-  .cb-picking .ec-bar{display:none}
+  .cb-picking .ec-bar,.cb-picking .wx-chip,.cb-picking .wx-name,.cb-picking .wx-hud,.cb-picking .ec-chip,.cb-picking .ec-ctx,.cb-picking .bd-bar,.cb-picking .bd-ctx,.cb-picking .ht-ctx{display:none !important}
   .cb-slot svg{position:absolute;left:50%;top:50%;width:62%;height:62%;margin:-31% 0 0 -31%}
   .cb-slot .cd{position:absolute;inset:0;border-radius:11px;background:conic-gradient(rgba(6,10,18,.8) calc(var(--p,0)*360deg),transparent 0)}
   .cb-slot .t{position:absolute;inset:0;display:grid;place-items:center;font:800 22px system-ui,sans-serif;text-shadow:0 1px 4px #000}
@@ -1198,7 +1207,7 @@ export const initCombat = (cx) => {
   .cb-vig{inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(255,30,30,.55));opacity:0;transition:opacity .25s}
   .cb-banner{left:50%;top:22%;transform:translateX(-50%);text-align:center;animation:cbban 2.6s ease-out forwards;text-shadow:0 3px 10px #000}.cb-banner b{display:block;font:900 46px system-ui,sans-serif;letter-spacing:.06em}.cb-banner span{font:600 14px system-ui,sans-serif}
   @keyframes cbban{0%{opacity:0;transform:translateX(-50%) scale(.7)}12%{opacity:1;transform:translateX(-50%) scale(1.06)}20%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-14px)}}
-  .cb-card{left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:auto;background:rgba(12,18,30,.95);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);max-width:min(94%,760px);text-align:center}
+  .cb-card{left:50%;top:50%;transform:translate(-50%,-50%);z-index:25;pointer-events:auto;background:rgba(12,18,30,.95);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);max-width:min(94%,760px);text-align:center}
   .cb-card h3{margin:0 0 4px;font:800 24px system-ui,sans-serif}.cb-card p{margin:0 0 14px;opacity:.75;font-weight:500;font-size:13px}
   .cb-card.pk{width:min(96%,1000px);max-width:min(96%,1000px);max-height:94%;overflow-y:auto;overflow-x:hidden;text-align:left;padding:14px 18px 16px}
   .pk-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pk-tm{font:800 11px system-ui,sans-serif;opacity:.7;margin:0 2px 0 14px;letter-spacing:.1em;text-transform:uppercase}.pk-top h3{margin:0}.pk-top .cb-len{margin:0}.pk-top .cb-btn{margin:0 0 0 6px;padding:6px 12px;font-size:12px}
@@ -1209,6 +1218,12 @@ export const initCombat = (cx) => {
   .pk-tile{position:relative;height:84px;border-radius:10px;border:2px solid transparent;background:radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--c) 40%,#18223a),#141c30);cursor:pointer;overflow:hidden;transition:transform .12s}
   .pk-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 60%,transparent)}.pk-tile.on{border-color:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 55%,transparent)}
   .pk-tile img{position:absolute;left:50%;top:2px;height:86px;width:auto;transform:translateX(-50%);pointer-events:none}
+  .pk-tile .pk-ico{position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:rgba(8,12,20,.84);border:1px solid color-mix(in srgb,var(--c) 75%,transparent);display:grid;place-items:center;pointer-events:none;z-index:2}
+  .pk-peak{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font:800 10px system-ui,sans-serif;letter-spacing:.05em;background:color-mix(in srgb,var(--c) 22%,#0d1322);border:1px solid color-mix(in srgb,var(--c) 65%,transparent);color:var(--c);vertical-align:2px}
+  .pk-ab .meta{display:inline-block;margin-left:5px;font:700 9px ui-monospace,monospace;opacity:.65;color:#cfe0ff}
+  .pk-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}
+  .pk-sub .pk-tm{margin-left:0}
+  .pk-sub .cb-btn{margin:0;padding:4px 10px;font-size:11px}
   .pk-tile b{position:absolute;left:0;right:0;bottom:0;text-align:center;font:800 9px/14px system-ui,sans-serif;background:rgba(8,12,20,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 2px}
   .pk-tile.wait img{display:none}
   .pk-tile.wait::before{content:"";position:absolute;left:50%;top:34%;width:16px;height:16px;margin:-8px;border-radius:50%;border:2px solid var(--c);border-top-color:transparent;animation:pkspin .8s linear infinite}
@@ -1330,8 +1345,10 @@ export const initCombat = (cx) => {
   const showPicker = () => {
     R.picking = true; cardEl.style.display = 'block'; cardEl.className = 'cb cb-card pk'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflowY = ''; ui.classList.add('cb-picking');
     const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
-    const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
-    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick test · 3 min'], [1200, 'Full run · 20 min']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Team</span>' + [[1, 'Solo'], [2, '+1 AI'], [3, '+2 AI'], [4, '+3 AI']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:10px">🌐 Play online</button>' : ''}</div></div>
+    const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 11)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
+    const autoPreset = autonomy.build && autonomy.hunt ? 'full' : autonomy.build ? 'guard' : autonomy.harvest && !autonomy.build ? 'harvest' : 'follow';
+    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:8px">🌐 LAN / Online</button>' : ''}</div></div>
+      ${window.__PLAY && R.team > 1 ? `<div class="pk-sub"><span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="pk-main"><div class="pk-roster">${CLASSES.map((c) => `<div class="pk-cls" style="--c:${KITS[c].color}"><h4>${c}<em>${KITS[c].role}</em></h4><div class="pk-tiles">${ROSTER.filter((r) => r.cls === c).map(tile).join('')}</div></div>`).join('')}</div>
       <div class="pk-detail"><div class="pk-left"><div class="pk-view"></div><div class="pk-reel"><div class="rl-cv"></div><div class="rl-cap"></div><div class="rl-live"><i></i>ABILITY REEL</div></div></div><div class="pk-info"></div></div></div>
       <div class="pk-bot"><button class="cb-btn alt" id="pk-no">Not yet</button><button class="cb-btn go" id="pk-go"></button></div>`;
@@ -1347,17 +1364,23 @@ export const initCombat = (cx) => {
       const r = ROSTER.find((x) => x.file === pickSel), k = KITS[r.cls], v = VAR[r.file] || {};
       det.style.setProperty('--c', r.color); info.style.setProperty('--c', r.color); view.style.setProperty('--c', r.color); reelEl.style.setProperty('--c', r.color);
       const pips = (n) => `<span class="pk-pips">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
-      info.innerHTML = `<div class="cl">${r.cls} · ${k.role}</div><h2>${r.label}<small>${r.title}</small></h2><p>${r.tag}</p>
+      const metaOf = (a, idx) => {
+        const cd = idx === 0 ? `${a.cd}s` : `${(a.cd * (v.abCd ? v.abCd[idx - 1] : 1)).toFixed(1).replace(/\.0$/, '')}s CD`;
+        const rng = a.range ? ` · ${a.range}u` : '';
+        return `<span class="meta">${cd}${rng}</span>`;
+      };
+      info.innerHTML = `<div class="cl">${r.cls} · ${k.role}${r.peak ? `<span class="pk-peak">${r.peak}</span>` : ''}</div><h2 style="display:flex;align-items:center;gap:8px">${heroIconSvg(r, 24)}<span>${r.label}<small>${r.title}</small></span></h2><p>${r.tag}</p>
         <div class="pk-pass">${svg(r.passive.icon, r.color)}<div><b>${r.passive.name} <span style="opacity:.6;font-weight:600">· passive</span></b><span>${r.passive.desc}</span></div></div>
         <div class="pk-stats">${['Health', 'Power', 'Speed', 'Reach'].map((n, i) => `<span>${n}</span>${pips(r.stats[i])}`).join('')}</div>
-        <div class="pk-ab">${abRows(r).map((a) => `<div style="--c:${a.color}">${svg(a.icon, a.color)}<span><b>${a.name}<em>${a.key}</em></b>${a.desc}</span></div>`).join('')}</div>
+        <div class="pk-ab">${abRows(r).map((a, idx) => `<div style="--c:${a.color}">${svg(a.icon, a.color)}<span><b>${a.name}<em>${a.key}</em>${metaOf(a, idx)}</b>${a.desc}</span></div>`).join('')}</div>
         <div class="pk-kill"><b>When enemies fall:</b> ${r.kill}</div>`;
-      cardEl.querySelector('#pk-go').textContent = `Play as ${r.label}`; cardEl.querySelector('#pk-go').style.background = r.color;
+      cardEl.querySelector('#pk-go').textContent = `Deploy ${r.label} (${R.team}x squad)`; cardEl.querySelector('#pk-go').style.background = r.color;
       if (st.ready(r.file)) st.show(r.file);
     };
     cardEl.querySelectorAll('.pk-tile').forEach((e) => e.addEventListener('click', () => { pickSel = e.dataset.f; cardEl.querySelectorAll('.pk-tile').forEach((t) => t.classList.toggle('on', t === e)); sfx.ping(1.2); detail(); }));
     cardEl.querySelectorAll('[data-len]').forEach((e) => e.addEventListener('click', () => { R.len = +e.dataset.len; showPicker(); }));
     cardEl.querySelectorAll('[data-team]').forEach((e) => e.addEventListener('click', () => { R.team = +e.dataset.team; showPicker(); }));
+    cardEl.querySelectorAll('[data-auto]').forEach((e) => e.addEventListener('click', () => { setAutonomyPreset(e.dataset.auto); showPicker(); }));
     cardEl.querySelector('#pk-go').addEventListener('click', () => { const r = ROSTER.find((x) => x.file === pickSel); R.look[r.cls] = r.file; startRun(r.cls); });
     cardEl.querySelector('#pk-no').addEventListener('click', () => { closePicker(); if (window.__PLAY && !R.on && window.__attract) window.__attract.start(); });
     cardEl.querySelector('#pk-online')?.addEventListener('click', () => window.__net?.open());
@@ -1375,11 +1398,12 @@ export const initCombat = (cx) => {
   // The run opens like the Moments "team drops in" beat: a light column draws a line from the sky, the hero falls down it and lands with a shock ring.
   const intro = { on: false, t: 0, y: 0, vy: 0, gy: 0, col: null, tr: null };
   const summonIn = () => {
-    const l = L(), p = pos3(l.x, l.z, 0); intro.col ||= lightColumn(g, { color: 0xbfe6ff, r: 0.5, h: 18, gain: 0.3 });
-    intro.col.g.position.copy(p); intro.col.k = 0; intro.gy = p.y; intro.y = p.y + 16; intro.vy = 0; intro.t = 0; intro.on = true; H.lock = 99; H.inv = 4; l.was = 'act';
+    cx.fogAll?.(0);
+    const l = L(), p = pos3(l.x, l.z, 0); intro.col ||= lightColumn(g, { color: 0xbfe6ff, r: 0.5, h: 24, gain: 0.45 });
+    intro.col.g.position.copy(p); intro.col.k = 0; intro.gy = p.y; intro.y = p.y + 20; intro.vy = 0; intro.t = 0; intro.on = true; H.lock = 99; H.inv = 4; l.was = 'act';
     l.c.wrap.visible = false; l.c.play('Jump_Idle', { fade: 0 }); sfx.rumble();
   };
-  const introOff = () => { intro.on = false; intro.tr?.stop(); intro.tr = null; if (intro.col) intro.col.k = 0; };
+  const introOff = () => { intro.on = false; intro.tr?.stop(); intro.tr = null; if (intro.col) intro.col.k = 0; cx.releaseFog?.(); };
   const introTick = (dt) => {
     const l = L(), w = l.c.wrap; intro.t += dt;
     if (intro.t < 0.6) { intro.col.k = Math.min(1, intro.t / 0.3); w.visible = false; return; }
@@ -1388,7 +1412,9 @@ export const initCombat = (cx) => {
     if (intro.y > intro.gy) { w.position.y = intro.y; intro.tr.head.set(l.x, intro.y + 1.2, l.z); return; }
     w.position.y = intro.gy; intro.tr.stop(); intro.tr = null; intro.on = false;
     const p = pos3(l.x, l.z, 0.1), col = intro.col;
-    ring(p, { r: 2.8, color: 0xbfe6ff, life: 0.6 }); dome(p.clone().setY(p.y), { r: 1.8, color: 0xbfe6ff, life: 0.35, mult: 2, power: 1.4 });
+    // Touchdown breaks open the clouds & fog!
+    cx.revealFog?.(l.x, l.z, 10, 1); cx.releaseFog?.();
+    ring(p, { r: 3.4, color: 0xbfe6ff, life: 0.65 }); dome(p.clone().setY(p.y), { r: 2.2, color: 0xbfe6ff, life: 0.35, mult: 2, power: 1.4 });
     flash(V(p.x, p.y + 0.5, p.z), { color: 0xbfe6ff, k: 12, life: 0.3, dist: 6 }); shake(0.4); hitstop(60);
     for (let k = 0; k < 5; k++) puff(p.clone().add(V(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))), { size: 0.7, grow: 2.2, life: 1.1, color: 0x8a8070, rise: 0.6, a0: 0.45 });
     debris(p, { n: 10, speed: 5 }); sfx.thud(); sfx.boom(0.45);
@@ -1405,7 +1431,13 @@ export const initCombat = (cx) => {
     applyLevel(); H.hp = H.max; if (P.ent) { P.ent.lv = H.lvl; P.ent.was = null; }
   });
   const spawnSpot = (i, l = getLeader()) => {
-    for (let k = 0; k < 12; k++) { const a = i * 2.1 + k * 0.7, r = 2 + (i % 3) * 0.6 + k * 0.15, x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r; if (walkAt(x, z)) return [x, z]; }
+    const total = Math.max(4, R.team || 8);
+    const baseA = (i / total) * Math.PI * 2;
+    for (let k = 0; k < 12; k++) {
+      const a = baseA + k * 0.45, r = 2.8 + (i % 2) * 0.8 + k * 0.22;
+      const x = l.x + Math.cos(a) * r, z = l.z + Math.sin(a) * r;
+      if (walkAt(x, z)) return [x, z];
+    }
     return [l.x, l.z];
   };
   const addAlly = async (file, o = {}) => {
@@ -1726,9 +1758,59 @@ export const initCombat = (cx) => {
     adoptLairs(); buildBar(); hideAll(true); refreshFlow(true);
     if (!R.ghost) { for (const r of o.remotes || []) await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); await fillTeam(); }
     if (R.allBots) {
-      L().c.wrap.visible = true;
-      for (const P of players) { const e = posOf(P); if (e) { e.c.wrap.visible = true; ring(pos3(e.x, e.z, 0.15), { r: 2.2, color: 0xbfe6ff, life: 0.6, mult: 3 }); } }
+      // Cloud-blanketed opening: the whole island starts covered in clouds, then teleport beams pop up and drop every hero down — breaking the clouds open on touchdown!
+      cx.fogAll?.(0);
+      const dropList = players.map((P, idx) => {
+        const e = posOf(P); if (!e) return null;
+        if (idx === 0) { const [sx, sz] = spawnSpot(0, { x: 0, z: 0 }); e.x = sx; e.z = sz; }
+        const gy = gY(tileAt(e.x, e.z), e.x, e.z);
+        P.lifting = true;
+        e.c.wrap.visible = false;
+        e.c.wrap.position.set(e.x, gy + 24, e.z);
+        return { P, e, x: e.x, z: e.z, gy, col: heroInfo(P).color, delay: 0.25 + idx * 0.14 };
+      }).filter(Boolean);
+      let landed = 0;
+      for (const d of dropList) {
+        afterCore(d.delay, () => {
+          if (!R.on) return;
+          const beam = lightColumn(g, { color: new THREE.Color(d.col).getHex(), r: 0.55, h: 28, pos: V(d.x, d.gy, d.z), gain: 0.5 });
+          beam.k = 0;
+          d.e.c.wrap.visible = true;
+          d.e.c.play('Jump_Idle', { fade: 0.04 });
+          sfx.whoosh?.();
+          let y = 24, vy = 4;
+          spawnCore({
+            update(dt) {
+              if (!R.on) { beam.k = 0; g.remove(beam.g); d.P.lifting = false; return false; }
+              vy += 74 * dt; y -= vy * dt;
+              beam.k = Math.min(1, beam.k + dt * 6);
+              if (y <= 0) {
+                d.e.c.wrap.position.set(d.x, d.gy, d.z);
+                d.P.lifting = false;
+                d.e.c.play('Jump_Land', { once: true, fade: 0.04 });
+                // Touchdown BREAKS the clouds & fog open right where the hero lands!
+                cx.revealFog?.(d.x, d.z, 8.5, 1);
+                ring(V(d.x, d.gy + 0.12, d.z), { r: 3.4, color: new THREE.Color(d.col).getHex(), life: 0.65, mult: 3 });
+                flash(V(d.x, d.gy + 0.8, d.z), { color: 0xbfe6ff, k: 10, life: 0.3, dist: 7 });
+                puff(V(d.x, d.gy + 0.2, d.z), { size: 1.0, grow: 2.3, life: 1.0, color: 0x9aa4b8, rise: 0.5, a0: 0.45 });
+                debris(V(d.x, d.gy + 0.1, d.z), { n: 8, speed: 4.5, size: 0.1 });
+                sfx.thud?.();
+                if (++landed >= dropList.length) {
+                  cx.releaseFog?.();
+                  sfx.boom?.(0.35);
+                }
+                let fade = 0;
+                spawnCore({ update(d2) { fade += d2 / 0.85; beam.k = Math.max(0, 1 - fade); if (fade >= 1) { g.remove(beam.g); return false; } return true; } });
+                return false;
+              }
+              d.e.c.wrap.position.set(d.x, d.gy + y, d.z);
+              return true;
+            },
+          });
+        });
+      }
     } else {
+      cx.releaseFog?.();
       setKeys('WASD / click: move · your hero fights by itself · Q E R: abilities · click an enemy or Tab: focus it · T: auto-cast · F: harvest · B: Command Post · G: drop load');
       summonIn();
     }
@@ -2063,7 +2145,7 @@ export const initCombat = (cx) => {
     get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, gameOver: (msg) => { if (R.on && !R.over) startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); }, mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r), busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),
     addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0 })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
-    setTeam: (n) => { R.team = clamp(Math.round(n), 1, 4); },
+    setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },
     faceLocked: () => !!(L().face && L().face.t > 0),
     showPicker, startRun, endRun: () => (R.on ? stop() : 0), pick, reset: () => { if (R.on) stop(); else resetRun(); },
     attract: {
@@ -2109,7 +2191,7 @@ export const initCombat = (cx) => {
       const e = posOf(P), f = e?.file || R.look[P.H.name], info = ROSTER.find((r) => r.file === f);
       const st = stOf(P), dmg = st.dmg || 0, dps = R.t >= 2 ? dmg / Math.max(3, R.t) : 0;
       const up = R.t >= 2 ? Math.min(100, Math.round((st.up / Math.max(1, R.t)) * 100)) : 0;
-      return { name: info?.label || P.H.name || 'Bot', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, extracted: !!P.extracted, lvl: P.H.lvl, dps, up, status: P.extracted ? '✦ Extracted!' : (P.brain?.status || 'Ready'), x: e?.x || 0, z: e?.z || 0 };
+      return { name: info?.label || P.H.name || 'Bot', file: f || info?.file || 'Knight.glb', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, extracted: !!P.extracted, lvl: P.H.lvl, dps, up, status: P.extracted ? '✦ Extracted!' : (P.brain?.status || 'Ready'), x: e?.x || 0, z: e?.z || 0 };
     }),
     callWarlord: () => { if (!R.on) return; WV.at = R.t; WV.n = Math.max(WV.n, 2); }, onWorld: (f) => { wl.push(f); }, hurt: (n) => hurtHero(n),
     addXp: (v) => R.on && gainXp(v),
