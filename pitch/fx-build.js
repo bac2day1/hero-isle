@@ -355,7 +355,7 @@ export const initBuild = (cx) => {
   const rangeOf = (S) => S.def.range + (S.level - 1) * 0.8 + (C()?.mods.towerRange || 0);
   const fireArrow = (S, m) => {
     const o = arrowSrc.clone(true), from = topOf(S), tr = trail({ color: S.level >= 2 ? 0xffd27a : 0xdfe8ff, width: 0.06, life: 0.22, mult: 2.5 });
-    o.position.copy(from); tr.head.copy(from); things.add(o); sfx.swish?.(); let life = 0;
+    o.scale.setScalar(0.6); o.position.copy(from); tr.head.copy(from); things.add(o); sfx.swish?.(); let life = 0;
     spawn({ update(dt) {
       life += dt; const to = chest(m), d = to.clone().sub(o.position), l = d.length();
       if (l < 0.5 || life > 1.2 || m.state === 'dead') { things.remove(o); tr.stop(); if (m.state !== 'dead') { sparks(to, { n: 5, speed: 4, color: 0xffe0a0, mult: 5, life: 0.25 }); hitMob(m, S.def.dmg * LVL_DMG[S.level - 1]); } return false; }
