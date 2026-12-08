@@ -57,8 +57,20 @@ wss.on('connection', (ws, req) => {
   id = r.next++; const me = { id, name, ws, n: 0, ts: Date.now() }; r.members.set(id, me); r.host ??= id;
   send(ws, { t: 'hello', id, room, host: r.host, players: roster(r) });
   for (const m of r.members.values()) if (m.id !== id) send(m.ws, { t: 'join', id, name, players: roster(r) });
-  ws.on('message', (raw) => {
-    const now = Date.now(); if (now - me.ts > 1000) { me.ts = now; me.n = 0; } if (++me.n > 240) return;
+  ws.on('message', (raw, isBinary) => {
+    const now = Date.now(); if (now - me.ts > 1000) { me.ts = now; me.n = 0; } if (++me.n > 360) return;
+    // Zero-copy raw binary relay for high-frequency LAN gameplay frames: [op, target(0=all, 1=host, >1=id), from]
+    if (isBinary && raw.length >= 3) {
+      const target = raw[1];
+      raw[2] = id & 255;
+      if (target === 0) {
+        for (const m of r.members.values()) if (m.id !== id && m.ws.readyState === 1) m.ws.send(raw, { binary: true });
+      } else {
+        const dest = r.members.get(target === 1 ? r.host : target);
+        if (dest && dest.ws.readyState === 1) dest.ws.send(raw, { binary: true });
+      }
+      return;
+    }
     let o; try { o = JSON.parse(raw); } catch { return; }
     if (o.t === 'ping') { send(ws, { t: 'pong', ts: o.ts }); return; }
     o.from = id; const to = o.to; delete o.to;

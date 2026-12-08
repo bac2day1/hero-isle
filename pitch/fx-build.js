@@ -4,6 +4,8 @@
 import { THREE, V, rand, inst, onTick, spawn, sparks, debris, puff, ring, popText, sfx, explosion, flash, shake, scorch, star, trail, coldMist, iceSpikes } from './fx-core.js';
 import { RES, hexDist, isWalkable, DIRS } from './world-gen.js';
 import { bus } from './fx-bus.js';
+import { createCastleBatcher } from './fx-castle-batch.js';
+import { createModelPool } from './fx-gpu-fx.js';
 
 export const TYPES = {
   wall: { name: 'Wall', icon: '🧱', cost: { wood: 1, stone: 2 }, hp: 500, need: 1.0, rad: 1.0, h: 1.5, tip: 'Blocks the way. Enemies have to chew through it.' },
@@ -58,8 +60,19 @@ export const initBuild = (cx) => {
   const lack = (c) => Object.keys(c).filter((k) => !EC().canPay({ [k]: c[k] })).map((k) => `${c[k] - EC().stock[k]} more ${RES[k].name.toLowerCase()}`).join(' and ');
   const cloneMats = (o) => o.traverse((x) => { if (x.material) x.material = Array.isArray(x.material) ? x.material.map((m) => m.clone()) : x.material.clone(); });
   const prep = async (file, own) => { const o = await inst(file); if (own) cloneMats(o); patchObj(o); return o; };
-  let arrowSrc = null, ballSrc = null, wallSrc = null, pillarSrc = null;
-  const warm = (async () => { arrowSrc = await prep('arrow_bow.gltf'); ballSrc = await prep('projectile_cannonball.gltf'); wallSrc = await prep('wall_straight.gltf'); pillarSrc = await prep('building_tower_base_blue.gltf'); })();
+  const castleBatch = createCastleBatcher(things, cx.applyFog);
+  let arrowPool = null, ballPool = null, activeTrails = 0;
+  const turretNameOf = (type, def) => def.turret || (type === 'cannon' ? 'cannon_turret_blue' : null);
+  const warm = (async () => {
+    const [arrT, ballT] = await Promise.all([inst('arrow_bow.gltf'), inst('projectile_cannonball.gltf')]);
+    arrowPool = createModelPool(things, arrT, 420, { baseScale: 0.6, applyFog: cx.applyFog });
+    ballPool = createModelPool(things, ballT, 200, { baseScale: 1.3, applyFog: cx.applyFog });
+    await Promise.all([
+      castleBatch.ensure('wall_straight.gltf', { cap: 400 }),
+      castleBatch.ensure('building_tower_base_blue.gltf', { cap: 260 }),
+      ...Object.entries(TYPES).filter(([, d]) => d.file).map(([k, d]) => castleBatch.ensure(d.file, { cap: 200, turretName: turretNameOf(k, d) })),
+    ]);
+  })();
 
   // ---------------------------------------------------------------- can I build here?
   const why = (t, type) => {
@@ -77,15 +90,15 @@ export const initBuild = (cx) => {
   };
 
   // ---------------------------------------------------------------- building a site
-  const mkSite = (t, type, id) => {
+  const mkSite = (t, type, id, instant = false) => {
     const def = TYPES[type];
     if (rubble.has(t)) clearRubble(t);
     if (t.type === 'forest') { for (const it of t.decor || []) setItem(it, 0.0001); t.type = 'grass'; debris(V(t.x, 0.5, t.z), { n: 10, speed: 4, colors: [0x4f8f3a, 0x6b4a2a], size: 0.12 }); }
     const S = { id, type, def, t, x: t.x, z: t.z, rad: def.rad, hp: 0, max: def.hp, built: false, dead: false, prog: 0, vp: 0, level: 1, ready: false, cd: rand(0, 0.6), name: def.name, segs: [], hurt: 0, fixCd: 0, work: 0 };
     S.hit = (d) => hitS(S, d);
     t.solid = true; byTile.set(t, S); B.list.push(S); evict(t); C()?.refreshFlow?.();
-    sfx.chime?.(); ring(V(t.x, t.y + 0.1, t.z), { r: 1.8, color: 0xffd34d, life: 0.5, mult: 3 });
-    mkVisual(S); return S;
+    if (!instant) { sfx.chime?.(); ring(V(t.x, t.y + 0.1, t.z), { r: 1.8, color: 0xffd34d, life: 0.5, mult: 3 }); mkVisual(S); }
+    return S;
   };
   // src: nothing = this player's own click, 'remote' = the host carrying out another player's request
   const place = (t, type, src) => {
@@ -114,13 +127,12 @@ export const initBuild = (cx) => {
     return q;
   };
   const ensurePillar = (S) => {
-    if (S.pillar || !pillarSrc) return;
-    const pl = pillarSrc.clone(true);
-    pl.position.set(S.x, S.t.y, S.z);
-    pl.scale.set(0.56, 0.86, 0.56);
-    pl.rotation.y = outwardAngle(S.t);
-    things.add(pl);
-    S.pillar = pl;
+    if (S.pillar || S.pillarPending) return;
+    S.pillarPending = true;
+    castleBatch.add('building_tower_base_blue.gltf', S.x, S.t.y, S.z, outwardAngle(S.t), 0.56, 0.86, 0.56, { cap: 260 }).then((h) => {
+      if (S.removed || S.dead) { h?.remove(); return; }
+      S.pillar = h;
+    });
   };
   const mkVisual = async (S) => {
     const { t, def } = S; await warm;
@@ -129,11 +141,25 @@ export const initBuild = (cx) => {
     if (S.type === 'wall') { o.scale.set(0.95, 1.3, 1.19); o.rotation.y = outwardAngle(t); } else o.scale.setScalar(def.sc);
     o.position.set(t.x, t.y, t.z); sc.position.set(t.x, t.y, t.z); sc.scale.set(1, def.h / 3.2 + 0.25, 1); S.obj = o; S.sc = sc; things.add(o); things.add(sc);
     S.below = new THREE.Plane(V(0, -1, 0), t.y + 0.01); S.above = new THREE.Plane(V(0, 1, 0), -t.y - 0.01); clipSet(o, S.below); clipSet(sc, S.above); S.ready = true;
-    if (S.type === 'cannon') S.turret = o.getObjectByName('cannon_turret_blue');
     if (S.fin) finish(S);
   };
+  const baseScaleOf = (S) => {
+    const mul = 1.05 ** (S.level - 1);
+    return S.type === 'wall' ? [0.95 * mul, 1.3 * mul, 1.19 * mul] : [S.def.sc * mul, S.def.sc * mul, S.def.sc * mul];
+  };
+  const swapToBatch = (S) => {
+    const file = S.def.file || 'wall_straight.gltf', ry = S.type === 'wall' ? outwardAngle(S.t) : 0;
+    const [sx, sy, sz] = baseScaleOf(S);
+    castleBatch.add(file, S.x, S.t.y, S.z, ry, sx, sy, sz, { cap: 200, turretName: turretNameOf(S.type, S.def) }).then((h) => {
+      if (S.removed || S.dead) { h?.remove(); return; }
+      S.batch = h;
+      if (S.type === 'wall' && S.segs.length) h.setTransform(S.x, S.t.y, S.z, ry, 0, 0, 0);
+      if (S.obj) { things.remove(S.obj); S.obj = null; }
+    });
+  };
   const finish = (S) => {
-    const { t } = S; clipSet(S.obj, null); things.remove(S.sc); S.built = true; S.hp = S.max; S.cd = 0.4;
+    const { t } = S; if (S.obj) clipSet(S.obj, null); if (S.sc) { things.remove(S.sc); S.sc = null; } S.built = true; S.hp = S.max; S.cd = 0.4;
+    swapToBatch(S);
     sfx.boom?.(0.3); ring(V(t.x, t.y + 0.1, t.z), { r: 2.6, color: 0x9fd8ff, life: 0.6, mult: 3 }); flash(V(t.x, t.y + 1.2, t.z), { color: 0x9fd8ff, k: 7, life: 0.3, dist: 5 });
     popText(V(t.x, t.y + 2.2, t.z), S.name.toUpperCase() + ' BUILT', { color: '#bfe6ff', size: 0.3 });
     if (S.type === 'wall') joinWalls(S);
@@ -146,15 +172,20 @@ export const initBuild = (cx) => {
     }
   };
   const addSeg = (A, Bw) => {
-    const dx = Bw.x - A.x, dz = Bw.z - A.z, len = Math.hypot(dx, dz);
-    const ang = -Math.atan2(dz, dx), o = wallSrc.clone(true);
-    o.position.set((A.x + Bw.x) / 2, A.t.y, (A.z + Bw.z) / 2); o.rotation.y = ang; o.scale.set(len / 2 * 1.04, 0.05, 1.22); things.add(o);
-    let k = 0; spawn({ update(dt) { k = Math.min(1, k + dt * 4); o.scale.y = 1.28 * Math.max(0.05, k); return k < 1; } });
-    A.segs.push(o); Bw.segs.push(o);
-    // Anchor every joined wall node with a stone bastion pillar and hide awkward raw stubs so the curtain reads as one seamless castle wall
+    const dx = Bw.x - A.x, dz = Bw.z - A.z, len = Math.hypot(dx, dz), ang = -Math.atan2(dz, dx);
+    const mx = (A.x + Bw.x) / 2, my = A.t.y, mz = (A.z + Bw.z) / 2, sx = len / 2 * 1.04;
+    const segRec = { h: null, remove() { this.h?.remove(); this.h = null; } };
+    A.segs.push(segRec); Bw.segs.push(segRec);
+    castleBatch.add('wall_straight.gltf', mx, my, mz, ang, sx, 0.05, 1.22, { cap: 400 }).then((h) => {
+      if (A.removed || Bw.removed || A.dead || Bw.dead) { h?.remove(); return; }
+      segRec.h = h;
+      let k = 0; spawn({ update(dt) { if (!segRec.h || !segRec.h.alive) return false; k = Math.min(1, k + dt * 4); segRec.h.setTransform(mx, my, mz, ang, sx, 1.28 * Math.max(0.05, k), 1.22); return k < 1; } });
+    });
+    // Anchor every joined wall node with a stone bastion pillar and hide raw stubs so the curtain reads as one seamless castle wall
     for (const W of [A, Bw]) {
       ensurePillar(W);
-      if (W.obj) { W.obj.visible = false; }
+      if (W.obj) W.obj.visible = false;
+      if (W.batch) W.batch.setTransform(W.x, W.t.y, W.z, outwardAngle(W.t), 0, 0, 0);
     }
   };
 
@@ -164,11 +195,13 @@ export const initBuild = (cx) => {
     // Connected castle walls reinforce each other: up to 20% damage reduction for a linked wall curtain
     const links = S.type === 'wall' ? Math.min(2, S.segs.length) : 0;
     S.hp -= d * (1 - links * 0.1); S.hurt = 0.15;
-    if (S.obj) { S.obj.position.x = S.x + rand(-0.04, 0.04); S.obj.position.z = S.z + rand(-0.04, 0.04); }
+    const jx = rand(-0.04, 0.04), jz = rand(-0.04, 0.04);
+    if (S.batch && !(S.type === 'wall' && S.segs.length)) { const [sx, sy, sz] = baseScaleOf(S); S.batch.setTransform(S.x + jx, S.t.y, S.z + jz, S.type === 'wall' ? outwardAngle(S.t) : 0, sx, sy, sz); S.shook = true; }
+    else if (S.obj) { S.obj.position.x = S.x + jx; S.obj.position.z = S.z + jz; }
     if (S.hp <= 0) destroy(S);
   };
   const disposeGroup = (o) => { if (!o) return; o.traverse((m) => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt?.dispose?.(); }); };
-  const removeVisual = (S) => { S.removed = true; if (S.obj) things.remove(S.obj); if (S.sc) things.remove(S.sc); if (S.pillar) things.remove(S.pillar); for (const s of S.segs) things.remove(s); S.segs.length = 0; if (S.orb) { things.remove(S.orb); disposeGroup(S.orb); } if (S.rings) { things.remove(S.rings); disposeGroup(S.rings); } };
+  const removeVisual = (S) => { S.removed = true; if (S.batch) { S.batch.remove(); S.batch = null; } if (S.obj) { things.remove(S.obj); S.obj = null; } if (S.sc) { things.remove(S.sc); S.sc = null; } if (S.pillar) { S.pillar.remove(); S.pillar = null; } for (const s of S.segs) s.remove(); S.segs.length = 0; if (S.orb) { things.remove(S.orb); disposeGroup(S.orb); S.orb = null; } if (S.rings) { things.remove(S.rings); disposeGroup(S.rings); S.rings = null; } };
   const unSolid = (S) => { byTile.delete(S.t); S.t.solid = false; B.list.splice(B.list.indexOf(S), 1); };
   const destroy = (S) => {
     S.dead = true; const { t } = S, v = V(t.x, t.y + 1, t.z);
@@ -216,7 +249,8 @@ export const initBuild = (cx) => {
   };
   const lvlUp = (S) => {
     const old = S.max; S.level++; S.max = Math.round(S.def.hp * LVL_HP[S.level - 1]); S.hp += S.max - old;
-    if (S.obj) S.obj.scale.multiplyScalar(1.05);
+    if (S.batch && !(S.type === 'wall' && S.segs.length)) { const [sx, sy, sz] = baseScaleOf(S); S.batch.setTransform(S.x, S.t.y, S.z, S.type === 'wall' ? outwardAngle(S.t) : 0, sx, sy, sz); }
+    else if (S.obj) S.obj.scale.multiplyScalar(1.05);
     if (S.type !== 'wall' && !S.orb) { S.orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xffd34d, toneMapped: false })); S.orb.position.set(S.x, S.t.y + S.def.h * 1.02 + 0.5, S.z); things.add(S.orb); }
     if (S.orb) S.orb.material.color.set(S.level === 3 ? 0xff7ad9 : 0xffd34d);
     if (S.type !== 'wall') addRings(S);
@@ -348,31 +382,50 @@ export const initBuild = (cx) => {
     return `<b>${S.name}</b><em>Lv ${S.level}${hurt ? ` · ${Math.ceil(S.hp)}/${S.max}` : ''}</em>` + (hurt ? row('H', 'Fix', rc) : '') + (up ? row('U', 'Upgrade', up) : '') + (S.post ? '' : row('X', 'Salvage', null));
   };
 
-  // ---------------------------------------------------------------- towers
-  const mobsIn = (S, r) => (C()?.mobs() || []).filter((m) => (m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad);
+  // ---------------------------------------------------------------- towers (O(1) spatial hash + instanced projectiles!)
+  const mobsIn = (S, r) => {
+    const c = C(); if (!c) return [];
+    const out = [];
+    if (c.queryMobs) c.queryMobs(S.x, S.z, r + 1.2, (m) => { if ((m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad) out.push(m); });
+    else for (const m of c.mobs() || []) if ((m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad) out.push(m);
+    return out;
+  };
   const chest = (m) => V(m.x, gY(tileAt(m.x, m.z), m.x, m.z) + 0.7 * (m.sc || 1), m.z);
   const topOf = (S) => V(S.x, S.t.y + S.def.h * 0.85, S.z);
   const rangeOf = (S) => S.def.range + (S.level - 1) * 0.8 + (C()?.mods.towerRange || 0);
   const fireArrow = (S, m) => {
-    const o = arrowSrc.clone(true), from = topOf(S), tr = trail({ color: S.level >= 2 ? 0xffd27a : 0xdfe8ff, width: 0.06, life: 0.22, mult: 2.5 });
-    o.scale.setScalar(0.6); o.position.copy(from); tr.head.copy(from); things.add(o); sfx.swish?.(); let life = 0;
+    const h = arrowPool?.alloc(); if (!h) return;
+    const from = topOf(S), pos = from.clone(), useTr = activeTrails < 28;
+    const tr = useTr ? (activeTrails++, trail({ color: S.level >= 2 ? 0xffd27a : 0xdfe8ff, width: 0.06, life: 0.22, mult: 2.5 })) : null;
+    if (tr) tr.head.copy(from);
+    h.setAim(pos.x, pos.y, pos.z, m.x, pos.y, m.z, 1); sfx.swish?.(); let life = 0;
     spawn({ update(dt) {
-      life += dt; const to = chest(m), d = to.clone().sub(o.position), l = d.length();
-      if (l < 0.5 || life > 1.2 || m.state === 'dead') { things.remove(o); tr.stop(); if (m.state !== 'dead') { sparks(to, { n: 5, speed: 4, color: 0xffe0a0, mult: 5, life: 0.25 }); hitMob(m, S.def.dmg * LVL_DMG[S.level - 1]); } return false; }
-      o.position.addScaledVector(d, Math.min(1, 28 * dt / l)); o.lookAt(to); tr.head.copy(o.position); return true;
+      life += dt; const to = chest(m), dx = to.x - pos.x, dy = to.y - pos.y, dz = to.z - pos.z, l = Math.hypot(dx, dy, dz);
+      if (l < 0.5 || life > 1.2 || m.state === 'dead') { h.release(); if (tr) { tr.stop(); activeTrails--; } if (m.state !== 'dead') { sparks(to, { n: 4, speed: 4, color: 0xffe0a0, mult: 5, life: 0.25 }); hitMob(m, S.def.dmg * LVL_DMG[S.level - 1]); } return false; }
+      const step = Math.min(1, 28 * dt / l);
+      pos.x += dx * step; pos.y += dy * step; pos.z += dz * step;
+      h.setAim(pos.x, pos.y, pos.z, to.x, to.y, to.z, 1);
+      if (tr) tr.head.copy(pos);
+      return true;
     } });
   };
   const fireCannon = (S, m) => {
+    const h = ballPool?.alloc(); if (!h) return;
     const T = 0.85, from = topOf(S).add(V(0, 0.2, 0)), vx = (m.vx || 0) * T * 0.6, vz = (m.vz || 0) * T * 0.6, gx = m.x + vx, gz = m.z + vz, gy = gY(tileAt(gx, gz), gx, gz) + 0.2;
-    const o = ballSrc.clone(true), tr = trail({ color: 0xff8a30, width: 0.14, life: 0.35, mult: 2 }); o.scale.setScalar(1.3); tr.head.copy(from); things.add(o); let t = 0; sfx.boom?.(0.25);
-    if (S.turret) S.turret.rotation.y = Math.atan2(gx - S.x, gz - S.z);
+    const useTr = activeTrails < 28, tr = useTr ? (activeTrails++, trail({ color: 0xff8a30, width: 0.14, life: 0.35, mult: 2 })) : null;
+    if (tr) tr.head.copy(from);
+    let t = 0; sfx.boom?.(0.25);
+    if (S.batch) S.batch.setTurretYaw(Math.atan2(gx - S.x, gz - S.z));
     flash(from, { color: 0xffb050, k: 18, life: 0.18, dist: 7 }); star(from, { size: 1.0, color: 0xffd090, mult: 6, life: 0.18, v: V() });
-    sparks(from, { n: 12, speed: 6, color: 0xffc070, mult: 6, life: 0.35 }); puff(from, { size: 0.5, grow: 2.2, life: 0.9, color: 0x9a9ea8, rise: 0.4, a0: 0.5 });
+    sparks(from, { n: 10, speed: 6, color: 0xffc070, mult: 6, life: 0.35 }); puff(from, { size: 0.5, grow: 2.2, life: 0.9, color: 0x9a9ea8, rise: 0.4, a0: 0.5 });
     spawn({ update(dt) {
-      t += dt; const k = Math.min(1, t / T); o.position.set(from.x + (gx - from.x) * k, from.y + (gy - from.y) * k + Math.sin(k * Math.PI) * 4, from.z + (gz - from.z) * k);
-      tr.head.copy(o.position);
+      t += dt; const k = Math.min(1, t / T);
+      const px = from.x + (gx - from.x) * k, py = from.y + (gy - from.y) * k + Math.sin(k * Math.PI) * 4, pz = from.z + (gz - from.z) * k;
+      h.setPosRot(px, py, pz, t * 4, t * 3, 0, 1);
+      if (tr) tr.head.set(px, py, pz);
       if (k < 1) return true;
-      things.remove(o); tr.stop(); const v = V(gx, gy, gz); explosion(v.clone().setY(gy + 0.3), 0.95, { color: 0xff9a3a, dirt: false }); scorch(V(gx, gy - 0.1, gz), 1.2 + S.level * 0.25, 12); sfx.boom?.(0.45); shake(0.12);
+      h.release(); if (tr) { tr.stop(); activeTrails--; }
+      const v = V(gx, gy, gz); explosion(v.clone().setY(gy + 0.3), 0.95, { color: 0xff9a3a, dirt: false }); scorch(V(gx, gy - 0.1, gz), 1.2 + S.level * 0.25, 12); sfx.boom?.(0.45); shake(0.12);
       for (const e of mobsIn({ x: gx, z: gz }, 2.6)) { const dd = dist(e.x, e.z, gx, gz); hitMob(e, S.def.dmg * LVL_DMG[S.level - 1] * (1 - Math.min(0.5, dd / 5.2)), { quiet: true }); }
       return false;
     } });
@@ -381,13 +434,18 @@ export const initBuild = (cx) => {
     const p = V(S.x, S.t.y + 0.25, S.z), r = rangeOf(S);
     coldMist(p, r * 0.9, 8);
     for (const m of list.slice(0, 3)) iceSpikes(V(m.x, gY(tileAt(m.x, m.z), m.x, m.z), m.z), 1.2, 4);
-    sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 14, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.();
+    sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 12, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.();
     for (const m of list) hitMob(m, S.def.dmg * LVL_DMG[S.level - 1], { slow: 0.5, slowT: 2.2, quiet: true });
   };
   const towerTick = (S, dt) => {
     S.cd -= dt; if (S.cd > 0) return; const r = rangeOf(S), list = mobsIn(S, r); if (!list.length) { S.cd = 0.15; return; }
     list.sort((a, b) => dist(a.x, a.z, S.x, S.z) - dist(b.x, b.z, S.x, S.z)); S.cd = 1 / (S.def.rate * (C()?.mods.towerRate || 1) * (C()?.mods.drive > 0 ? 2 : 1));
-    if (S.type === 'arrow') fireArrow(S, list[0]); else if (S.type === 'cannon') fireCannon(S, list.reduce((b, m) => { const n = list.filter((o) => dist(o.x, o.z, m.x, m.z) < 2.6).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m); else if (S.type === 'frost') firePulse(S, list);
+    if (S.type === 'arrow') fireArrow(S, list[0]);
+    else if (S.type === 'cannon') {
+      const sample = list.slice(0, 12);
+      const best = sample.reduce((b, m) => { const n = mobsIn(m, 2.6).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m;
+      fireCannon(S, best);
+    } else if (S.type === 'frost') firePulse(S, list);
   };
 
   // ---------------------------------------------------------------- every frame
@@ -411,7 +469,9 @@ export const initBuild = (cx) => {
     if (bus.online && bus.host) for (const r of C()?.net?.remotes?.() || []) ws.push({ x: r.x, z: r.z, rate: 1 });
     let heroWorks = false;
     for (const S of B.list) {
-      S.fixCd -= dt; if (S.hurt > 0) S.hurt -= dt; if (S.obj && S.built && S.obj.position.x !== S.x && S.hurt <= 0) { S.obj.position.x = S.x; S.obj.position.z = S.z; }
+      S.fixCd -= dt; if (S.hurt > 0) S.hurt -= dt;
+      if (S.shook && S.batch && S.built && S.hurt <= 0) { const [sx, sy, sz] = baseScaleOf(S); if (!(S.type === 'wall' && S.segs.length)) S.batch.setTransform(S.x, S.t.y, S.z, S.type === 'wall' ? outwardAngle(S.t) : 0, sx, sy, sz); S.shook = false; }
+      else if (S.obj && S.built && S.obj.position.x !== S.x && S.hurt <= 0) { S.obj.position.x = S.x; S.obj.position.z = S.z; }
       if (S.built || S.dead) continue; S.work = 0;
       if (!S.ready) continue;
       if (guest()) { // the host builds; this machine only shows the rising structure and the hammering
@@ -429,8 +489,11 @@ export const initBuild = (cx) => {
       }
     }
     if (heroWorks && !keysDown()) EC().animate('Hammering', 0.3);
-    // towers fight
+    // towers fight + flush instanced castle & projectile GPU buffers
     if (liveRun) for (const S of B.list) if (S.built && !S.dead && S.type !== 'wall') towerTick(S, dt);
+    castleBatch.flush();
+    arrowPool?.flush();
+    ballPool?.flush();
     for (const S of B.list) if (S.orb) S.orb.rotation.y += dt * 2;
     // health and progress bars: sites in progress, and damaged pieces close to the hero (the piece you stand next to shows its health in its action pill)
     let n = 0; const nearS = liveRun && !c.dead ? near() : null;
@@ -457,9 +520,17 @@ export const initBuild = (cx) => {
     for (const t of [...rubble.keys()]) clearRubble(t);
     B.next = 1; lvlPost.v = 1; setOpen(false); palKey = ''; for (const b of barPool) b.on = false; ctxShow = false;
   };
+  const placeInstant = (t, type) => {
+    if (!t || t.solid || !TYPES[type]) return null;
+    const S = mkSite(t, type, B.next++, true);
+    S.prog = 1; S.built = true; S.ready = true; S.hp = S.max; S.cd = rand(0, 0.5);
+    swapToBatch(S);
+    if (S.type === 'wall') joinWalls(S);
+    return S;
+  };
   const structures = () => B.list.filter((S) => S.built && !S.dead);
   return {
-    tileClick, reset, structures, upgradePost, place, salvage, repair, repairAny, healWallGroup, wallGroup, upgrade, why, buildR, upgCost, repairCost, postUp: () => POST_UP[lvlPost.v], postRef, TYPES,
+    tileClick, reset, structures, upgradePost, place, placeInstant, salvage, repair, repairAny, healWallGroup, wallGroup, upgrade, why, buildR, upgCost, repairCost, postUp: () => POST_UP[lvlPost.v], postRef, TYPES,
     get open() { return B.open; }, get level() { return lvlPost.v; }, list: () => B.list, open_: setOpen,
     on: (f) => listeners.push(f), addWorker: (f) => workers.push(f),
     mini: (c, mx, my) => { for (const S of B.list) { c.fillStyle = S.type === 'wall' ? '#b8c0cc' : S.type === 'frost' ? '#7fd8ff' : S.type === 'cannon' ? '#ffb060' : '#5aa8ff'; c.globalAlpha = S.built ? 1 : 0.45; const r = S.type === 'wall' ? 5 : 8; c.fillRect(mx(S.x) - r / 2, my(S.z) - r / 2, r, r); } c.globalAlpha = 1; },

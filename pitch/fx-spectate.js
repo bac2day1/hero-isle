@@ -203,7 +203,8 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     squadEl.innerHTML = botsNow.map((b) => {
       const pct = b.dead ? 0 : Math.max(0, Math.min(100, Math.round((b.hp / Math.max(1, b.max)) * 100)));
       const dpsTxt = b.dps >= 100 ? Math.round(b.dps) : b.dps >= 10 ? b.dps.toFixed(0) : b.dps.toFixed(1);
-      return `<div class="sp-bot${b.dead ? ' dead' : ''}${pct < 35 ? ' low' : ''}" style="--c:${b.color}"><b>${b.name}</b><small>${b.dead ? 'DOWN' : pct + '%'}</small><div class="sp-hp"><u style="width:${pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per second (damage uptime %)">${dpsTxt} (${b.up}%)</span></div>`;
+      const badge = b.extracted ? '✦ SAFE' : b.dead ? 'DOWN' : pct + '%';
+      return `<div class="sp-bot${b.dead ? ' dead' : ''}${!b.extracted && pct < 35 ? ' low' : ''}" style="--c:${b.extracted ? '#9fd8ff' : b.color}${b.extracted ? ';opacity:.78' : ''}"><b>${b.name}</b><small>${badge}</small><div class="sp-hp"><u style="width:${b.extracted ? 100 : pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per second (damage uptime %)">${dpsTxt} (${b.up}%)</span></div>`;
     }).join('') + `<div class="sp-hint">WASD move · Drag orbit/pan · Wheel zoom</div>`;
   };
 

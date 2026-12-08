@@ -20,6 +20,7 @@ import { initSpectate } from './fx-spectate.js';
 import { createCommander } from './fx-ai.js';
 import { initCoords } from './fx-coords.js';
 import { initSettings } from './fx-settings.js';
+import { fuseSkinned } from './fx-crowd.js';
 
 const N = 192, SZ = 88, O0 = -44, CELL = SZ / N;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -240,7 +241,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ heroes (made once, reused for every map)
   const HERO = ['Ranger', 'Knight', 'Mage'].map((name) => { const r = ROSTER.find((x) => x.cls === name); return { name, file: r.file, weapons: r.weapons, disp: r.label }; });
-  for (const h of HERO) { h.c = await char(h.file, 1.0); for (const w of h.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A'); h.x = 0; h.z = 0; h.moving = false; h.ry = 0; }
+  for (const h of HERO) { h.c = await char(h.file, 1.0); fuseSkinned(h.c); for (const w of h.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A'); h.x = 0; h.z = 0; h.moving = false; h.ry = 0; }
   let leader = HERO[0], combat = null, econ = null, build = null, upg = null, bots = null, hunt = null, net = null, coach = null, commander = null, slowMul = 1, heroSpd = 1;
   // Every class can wear a few different characters (see fx-heroes.js); same animations, different look. Loaded the first time they are picked.
   const LOOKS = {};
@@ -249,14 +250,14 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const setLook = async (name, file) => {
     const h = HERO.find((x) => x.name === name), L = LOOKS[name]?.find((x) => x[0] === file); if (!h || !L || h.file === file) return;
     let c = looks.get(file);
-    if (!c) { c = await char(file, 1.0); for (const w of L[2]) await equip(c, ...w); g.add(c.wrap); looks.set(file, c); }
+    if (!c) { c = await char(file, 1.0); fuseSkinned(c); for (const w of L[2]) await equip(c, ...w); g.add(c.wrap); looks.set(file, c); }
     const old = h.c; c.wrap.position.copy(old.wrap.position); c.wrap.rotation.y = old.wrap.rotation.y; c.wrap.visible = old.wrap.visible; c.mixer.sleep = false;
     old.wrap.visible = false; old.mixer.sleep = true; h.c = c; h.file = file; h.disp = L[1]; h.tip = null; h.was = null; c.play('Idle_A');
   };
   const skelPool = [], skelUsed = []; let golemC = null;
   const skel = async () => {
     let c = skelPool.pop();
-    if (!c) { c = await char('Skeleton_Warrior.glb', 1.0); await equip(c, 'Skeleton_Blade.gltf', 'r'); await equip(c, 'Skeleton_Shield_Small_A.gltf', 'l'); }
+    if (!c) { c = await char('Skeleton_Warrior.glb', 1.0); fuseSkinned(c); await equip(c, 'Skeleton_Blade.gltf', 'r'); await equip(c, 'Skeleton_Shield_Small_A.gltf', 'l'); }
     skelUsed.push(c); c.wrap.scale.setScalar(1); c.wrap.visible = false; c.mixer.sleep = true; return c;
   };
 
@@ -304,7 +305,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       return reuse;
     }
     const h = { name: name || r.label, disp: name || r.label, file, ally: true, x: 0, z: 0, ry: 0, moving: false, was: null, lv: 0, gone: false };
-    h.c = await char(file, 1.0); for (const w of r.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A');
+    h.c = await char(file, 1.0); fuseSkinned(h.c); for (const w of r.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A');
     addChip('wx-name wx-ally', h.name, '#9fd8ff', V(), () => h.c.wrap.visible && !h.gone)._h = h; ALLY.push(h); return h;
   };
   const dropHero = (h) => { h.gone = true; h.c.wrap.visible = false; h.c.mixer.sleep = true; };
@@ -463,7 +464,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     // clouds over everything unexplored
     const cl = [];
     for (const t of W.tiles) { const ci = { file: pick(['cloud_big.gltf', 'cloud_big.gltf', 'cloud_small.gltf']), x: t.x + rand(-0.5, 0.5), y: 1.5 + t.y + rng() * 0.4, z: t.z + rand(-0.4, 0.4), s: 0.78 + rng() * 0.22, ry: rng() * 6.28, t, base: 0, cur: 1 }; ci.base = ci.s; ci.y0 = ci.y; cl.push(ci); }
-    await batch(cl, terrain, { chunk: 14, plain: (m) => new THREE.MeshStandardMaterial({ color: 0xe4ecff, emissive: 0x3a4666, roughness: 1, flatShading: true, fog: true }) });
+    await batch(cl, terrain, { plain: (m) => new THREE.MeshStandardMaterial({ color: 0xe4ecff, emissive: 0x3a4666, roughness: 1, flatShading: true, fog: true }) });
     terrain.children.forEach((c) => { if (cl.some((it) => it.refs.some((r) => r.im === c))) { c.castShadow = false; c.receiveShadow = false; } });
     cloudItems = cl;
 
@@ -1074,7 +1075,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ combat (fx-combat.js): mobs, auto-battle, abilities, targets, gems
   combat = initCombat({
-    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, deepFog, toast, cancelWalk,
+    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, deepFog, fogUni: uni, applyFog, toast, cancelWalk,
     active: () => g.visible && !!W, shown: (x, z) => !fogOn || revealAll || seenAt(x, z) > 0.35, isMoving: () => path.length > 0 || keys.size > 0,
     walkToXZ: (x, z) => { const t = tileAt(x, z); if (t && isWalkable(t)) walkTo(t); },
     setLook, LOOKS, setSpd: (f) => { heroSpd = f; }, carrying: () => !!econ?.carrying(), working: () => !!econ?.working(), econ: () => econ, commander: () => commander, things, patchObj, onDeath: (x, z) => econ?.dropOnDeath(x, z), ecoReset: () => { econ?.reset(); build?.reset(); }, structures: () => [...(econ?.structures() || []), ...(build?.structures() || [])],
@@ -1090,7 +1091,34 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     combat: () => combat, camPos: () => camera.position, setSlow: (f) => { slowMul = f; }, gY, patchObj, revealAll: () => revealAll, active: () => g.visible && !!W, coach: () => coach?.tip(),
   });
   window.__econ = econ;   window.__world = { tileAt, roomAt, slideMove, unstick, walkTo, ...cloudCtl, seed: () => seed, newSeed: (s) => { token++; cancelWalk(); return newWorld(s); }, teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; }, leader: () => leader, W: () => W, info: () => new Promise((ok) => { const i = renderer.info; i.autoReset = false; i.reset(); requestAnimationFrame(() => requestAnimationFrame(() => { const r = { calls: i.render.calls / 2, tris: Math.round(i.render.triangles / 2) }; i.autoReset = true; ok(r); })); }) };
-  build = initBuild({ things, toast, addChip, tileAt, groundHit, dom, getLeader: () => leader, getW: () => W, getEnts: () => ents, setItem, evict, patchObj, gY, iconSvg, css, ui, combat: () => combat, econ: () => econ, active: () => g.visible && !!W, keysDown: () => keys.size > 0 });
+  // Instant stress-test helper: spawns N animated GPU mobs + M firing instanced towers around the base for benchmarking
+  window.__stress = (mobCount = 1000, towerCount = 100) => {
+    if (!W || !combat?.on) return { error: 'run not active' };
+    if (!econ.post?.built) { const t0 = tileAt(0, 0); if (t0) econ.placePost?.(t0); if (econ.post) { econ.post.prog = 1; econ.post.built = true; econ.post.hp = econ.postMax || 1200; } }
+    const cx0 = econ.post ? econ.post.t.x : 0, cz0 = econ.post ? econ.post.t.z : 0;
+    const types = ['arrow', 'cannon', 'frost'];
+    const cands = W.tiles.filter((t) => !t.solid && isWalkable(t) && t.type !== 'bridge' && !t.ramp && !t.node && !t.portal && !t.camp && !t.poi && !t.boss && !t.mini && Math.hypot(t.x - cx0, t.z - cz0) > 2.2)
+      .sort((a, b) => Math.hypot(a.x - cx0, a.z - cz0) - Math.hypot(b.x - cx0, b.z - cz0));
+    let towersAdded = 0;
+    for (const t of cands) {
+      if (towersAdded >= towerCount) break;
+      if (build.placeInstant(t, types[towersAdded % types.length])) towersAdded++;
+    }
+    const mobTypes = ['minion', 'warrior', 'rogue', 'mage', 'warlord'];
+    const weights = [0.42, 0.28, 0.16, 0.12, 0.02];
+    const pickT = () => { let r = Math.random(); for (let i = 0; i < mobTypes.length; i++) { if ((r -= weights[i]) <= 0) return mobTypes[i]; } return 'minion'; };
+    const rings = W.tiles.filter((t) => !t.solid && isWalkable(t) && Math.hypot(t.x - cx0, t.z - cz0) >= 8 && Math.hypot(t.x - cx0, t.z - cz0) <= 28);
+    let mobsAdded = 0;
+    for (let i = 0; i < mobCount; i++) {
+      const t = rings[i % rings.length]; if (!t) break;
+      const m = combat.addMob(pickT(), t.x + rand(-0.7, 0.7), t.z + rand(-0.7, 0.7));
+      if (m) { m.state = 'chase'; m.vis = true; mobsAdded++; }
+    }
+    revealAll = true;
+    combat.run.reveal = true;
+    return { mobsAdded, towersAdded, totalMobs: combat.mobs().length, totalBuildings: build.list().length };
+  };
+  build = initBuild({ things, toast, addChip, tileAt, groundHit, dom, getLeader: () => leader, getW: () => W, getEnts: () => ents, setItem, evict, patchObj, applyFog, gY, iconSvg, css, ui, combat: () => combat, econ: () => econ, active: () => g.visible && !!W, keysDown: () => keys.size > 0 });
   window.__build = build;
   upg = initUpgrades({ things, toast, ui, css, combat: () => combat, econ: () => econ, build: () => build, iconSvg, getLeader: () => leader, active: () => g.visible && !!W, tileAt, gY });
   window.__upg = upg;

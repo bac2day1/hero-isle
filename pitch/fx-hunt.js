@@ -3,12 +3,14 @@
 //  - Supply chests lie around the map (F to open); cleared guard camps and mini-boss lairs drop a loot crate.
 //  - Felling the boss in its lair wins the run.
 // Loot is rolled in one place (`roll`) and applied in another (`applyLoot`), so a host can roll and every player can replay the result.
-import { V, rand, onTick, sparks, ring, puff, debris, popText, sfx, explosion, shake, flash, inst, Spring, node, star, THREE } from './fx-core.js';
+import { V, rand, clamp, easeOut, onTick, spawn, sparks, ring, puff, debris, popText, sfx, explosion, shake, flash, inst, Spring, node, star, THREE } from './fx-core.js';
 import { lightFan, lightColumn } from './fx-kit.js';
+import { tremble, blob } from './fx-earth.js';
 import { RES } from './world-gen.js';
 import { bus } from './fx-bus.js';
 
 const SEAL_TIME = 5, REACH = 3.4, CLEAR_R = 5.5;
+const EXTRACT_R = 6.5, EXTRACT_CHARGE = 60;
 const METALS = ['copper', 'iron', 'silver', 'gold'];
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const int = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
@@ -26,11 +28,21 @@ export const initHunt = (cx) => {
   .ht-ctx{transform:translate(-50%,-100%);background:rgba(12,18,30,.92);border:1px solid var(--c,#ffd34d);border-radius:9px;padding:4px 10px;font:800 12px system-ui,sans-serif;text-align:center;white-space:nowrap;color:#fff}
   .ht-ctx small{display:block;font-weight:500;opacity:.75}.ht-ctx.no{border-color:#ff7a6a}
   .ht-bar{transform:translate(-50%,-100%);width:150px;background:rgba(18,8,30,.92);border:1px solid #c070ff;border-radius:8px;padding:3px 7px 5px;font:800 11px system-ui,sans-serif;text-align:center;color:#fff}
-  .ht-bar i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#8a3cff,#ffd9ff);margin-top:3px;width:var(--p,0%)}`;
+  .ht-bar i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#8a3cff,#ffd9ff);margin-top:3px;width:var(--p,0%)}
+  .ht-ext{position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:18;display:none;align-items:center;gap:12px;padding:7px 16px 7px 10px;border-radius:999px;background:rgba(10,18,32,.9);border:1px solid rgba(159,216,255,.55);box-shadow:0 8px 28px rgba(0,0,0,.5);color:#eaf4ff;font:800 12px system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(6px)}
+  .ht-ext.on{display:flex}
+  .ht-ext .rg{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#bfe6ff var(--deg,0deg),rgba(255,255,255,.15) 0)}
+  .ht-ext .rg b{width:30px;height:30px;border-radius:50%;background:#0c1628;display:grid;place-items:center;font:900 12px ui-monospace,monospace;color:#bfe6ff}
+  .ht-ext .tx{display:flex;flex-direction:column;gap:1px}
+  .ht-ext .tx small{font-weight:700;font-size:10px;opacity:.85;color:#ffd34d}`;
   const ctxPos = V(), barPos = V();
   let ctxKey = '', ctxShow = false, barShow = false;
   const ctxEl = addChip('ht-ctx', '', '#ffd34d', ctxPos, () => ctxShow);
   const barEl = addChip('ht-bar', '<span></span><i></i>', '#c070ff', barPos, () => barShow);
+  const extHud = document.createElement('div');
+  extHud.className = 'ht-ext';
+  extHud.innerHTML = `<div class="rg"><b>60</b></div><div class="tx"><span>EXTRACTION CHARGING</span><small>0 / 0 heroes in zone</small></div>`;
+  document.body.appendChild(extHud);
 
   // ------------------------------------------------------------ loot
   const craftIds = () => UP()?.CRAFTS.map((c) => c.id) || [];
@@ -113,26 +125,170 @@ export const initHunt = (cx) => {
     sfx.ping?.(isBoss ? 1.4 : 1);
     toast(isBoss ? '<b style="color:#ffd34d">LEGENDARY CHEST DROPPED!</b> · Open it to claim the XP and the Core!' : `<b>${tier === 'mini' ? 'Mini-boss' : 'Camp'} loot</b> dropped · press F to open it`, '#ffd34d');
   };
-  // ---- Extraction Finale: carry the Boss Core back to the Command Post beacon and hold for 6 seconds!
+  // ---- Lab-accurate Extraction Finale (fx-boss.js):
+  //  1) Core floats up from Boss Legendary Chest -> carrier brings it to Extract Point (large 6.5u glowing zone).
+  //  2) 1-minute (60s) Charge = hardest all-out mob push in the game; ground pebbles shiver & hover, sky beam intensifies.
+  //  3) At 0:00: Beam-Up lifts EVERYTHING in & around the zone; after ~1s ONLY heroes inside the zone accelerate into the sky,
+  //     while mobs & lifted rubble drop back to earth one-by-one!
+  //  4) Any heroes left outside enter the Timed Death March (escalating mob count, HP, and damage every round survived!).
+  const makePoolTex = (() => {
+    let t = null;
+    return () => {
+      if (t) return t;
+      const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+      const gr = g.createRadialGradient(128, 128, 12, 128, 128, 126);
+      gr.addColorStop(0, 'rgba(191,230,255,.52)');
+      gr.addColorStop(0.65, 'rgba(140,210,255,.22)');
+      gr.addColorStop(0.92, 'rgba(191,230,255,.58)');
+      gr.addColorStop(0.97, 'rgba(220,245,255,.82)');
+      gr.addColorStop(1, 'rgba(191,230,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
+      t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+    };
+  })();
+  const makeCoreObj = () => {
+    const grp = new THREE.Group();
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 1), new THREE.MeshBasicMaterial({ color: 0xbfe9ff, toneMapped: false }));
+    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe27a, toneMapped: false }));
+    halo.rotation.x = Math.PI / 2.3;
+    grp.add(gem, halo);
+    grp.userData.halo = halo;
+    return grp;
+  };
   const clearCore = () => {
     const cr = S.core; if (!cr) return;
-    if (cr.orb) { things.remove(cr.orb); cr.orb.geometry?.dispose?.(); cr.orb.material?.dispose?.(); }
+    if (cr.orb) { things.remove(cr.orb); cr.orb.traverse((m) => { m.geometry?.dispose?.(); m.material?.dispose?.(); }); }
     if (cr.beam) { cr.beam.k = 0; things.remove(cr.beam.g); }
+    if (cr.pool) { things.remove(cr.pool); cr.pool.geometry?.dispose?.(); cr.pool.material?.dispose?.(); }
+    extHud.classList.remove('on');
     S.core = null;
   };
-  const startExtraction = (x, z, opener) => {
+  const startExtraction = (x, z, opener, chargeDur = EXTRACT_CHARGE) => {
     clearCore();
     const y = gY(tileAt(x, z), x, z);
-    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 1), new THREE.MeshBasicMaterial({ color: 0xffe27a, toneMapped: false }));
-    orb.position.set(x, y + 1.2, z); things.add(orb);
-    const p = EC()?.post?.t || { x: 0, z: 0, y: 0 };
-    const beam = lightColumn(things, { color: 0x9fd8ff, r: 1.6, h: 32, gain: 1.0 });
-    beam.g.position.set(p.x, p.y || 0, p.z); beam.k = 1;
-    S.core = { x, z, orb, beam, carrier: opener || null, hold: 0, zone: p, done: false };
-    // trigger a final wave rush for the extraction climax
-    C()?.attract?.wave?.();
-    toast('<b style="color:#9fd8ff">CORE CLAIMED · EXTRACT AT THE COMMAND POST!</b> · Carry the Core into the light and hold for 6 seconds!', '#9fd8ff');
-    sfx.chime?.();
+    const orb = makeCoreObj();
+    orb.position.set(x, y + 1.4, z); things.add(orb);
+    const p = EC()?.post?.t || { x: 0, z: 0, y: gY(tileAt(0, 0), 0, 0) };
+    const beam = lightColumn(things, { color: 0xbfe6ff, r: EXTRACT_R * 0.34, h: 36, gain: 0.28 });
+    beam.g.position.set(p.x, p.y || 0, p.z); beam.k = 0.55;
+    const pool = new THREE.Mesh(
+      new THREE.PlaneGeometry(EXTRACT_R * 2.08, EXTRACT_R * 2.08).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: makePoolTex(), transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+    );
+    pool.position.set(p.x, (p.y || 0) + 0.08, p.z);
+    pool.renderOrder = 3;
+    things.add(pool);
+    S.core = {
+      x, z, orb, beam, pool, carrier: opener || null, zone: p, r: EXTRACT_R,
+      charging: false, charge: 0, chargeDur, tremT: 0, beaming: false, done: false,
+    };
+    toast('<b style="color:#9fd8ff">EXTRACT CORE CLAIMED!</b> · Carry the Core to the Extraction Zone to begin the 1-minute charge!', '#9fd8ff');
+    sfx.chime?.(); sfx.rise?.();
+  };
+  const beginBeamUp = (cr) => {
+    if (cr.beaming || cr.done) return;
+    cr.beaming = true; cr.charging = false;
+    extHud.classList.remove('on');
+    const c = C(), zp = cr.zone, zy = zp.y || 0, zx = zp.x, zz = zp.z;
+    c?.setExtraction?.(null);
+    sfx.rise?.(); shake(0.55);
+
+    // 1. Pull EVERYTHING around the zone up: mobs + 28 lifted stones/rubble that lose grip & crash back down one by one!
+    c?.liftMobsIn?.(zx, zz, cr.r + 3.5);
+    const stones = [];
+    const sGeo = new THREE.DodecahedronGeometry(0.28, 0);
+    const sMat = new THREE.MeshStandardMaterial({ color: 0x7c7468, roughness: 0.9, flatShading: true });
+    for (let i = 0; i < 26; i++) {
+      const a = rand(0, 6.283), rr = Math.sqrt(Math.random()) * (cr.r + 2.2);
+      const sx = zx + Math.cos(a) * rr, sz = zz + Math.sin(a) * rr, sy0 = gY(tileAt(sx, sz), sx, sz);
+      const m = new THREE.Mesh(sGeo, sMat);
+      m.position.set(sx, sy0 + 0.15, sz); m.scale.setScalar(rand(0.55, 1.45));
+      things.add(m);
+      stones.push({ m, x: sx, z: sz, y0: sy0, y: 0.15, vy: rand(2.8, 5.2), fa: 0.85 + rand(0, 1.05), spin: V(rand(-4, 4), rand(-4, 4), rand(-4, 4)), done: false });
+    }
+    let stA = 0;
+    spawn({
+      update(dt) {
+        stA += dt; let alive = 0;
+        for (const s of stones) {
+          if (s.done) continue;
+          alive++;
+          if (stA < s.fa) { s.y += s.vy * dt; s.vy *= Math.max(0.2, 1 - dt * 0.55); }
+          else { s.vy -= 22 * dt; s.y += s.vy * dt; }
+          s.m.position.set(s.x, s.y0 + Math.max(0.08, s.y), s.z);
+          s.m.rotation.x += s.spin.x * dt; s.m.rotation.y += s.spin.y * dt; s.m.rotation.z += s.spin.z * dt;
+          if (stA >= s.fa && s.y <= 0.12) {
+            s.done = true; things.remove(s.m);
+            puff(V(s.x, s.y0 + 0.18, s.z), { size: 0.7, grow: 1.8, life: 0.9, color: 0x8a7a60, a0: 0.35 });
+            if (Math.random() < 0.35) sfx.thud?.();
+          }
+        }
+        if (!alive || stA > 5) { for (const s of stones) things.remove(s.m); sGeo.dispose(); sMat.dispose(); return false; }
+        return true;
+      },
+    });
+
+    // 2. Determine which living heroes are INSIDE the large marked Extraction Zone vs left behind!
+    const ps = c?.players || [];
+    const inZone = [], stranded = [];
+    for (const P of ps) {
+      if (P.extracted) continue;
+      if (P.H.dead) { continue; }
+      const pe = P.host ? getLeader() : P.ent;
+      if (pe && Math.hypot(pe.x - zx, pe.z - zz) <= cr.r) {
+        P.lifting = true;
+        pe.c.play('Jump_Idle', { fade: 0.1 });
+        inZone.push({ P, pe, x0: pe.x, y0: pe.c.wrap.position.y, z0: pe.z });
+      } else {
+        stranded.push(P);
+      }
+    }
+
+    // 3. Skyward sparks & 2.9s Lab beam-up acceleration ONLY for heroes inside the zone!
+    const zs = blob(V(zx, zy, zz), cr.r);
+    let t = 0; const DUR = 2.9;
+    spawn({
+      update(dt) {
+        t += dt; const k = clamp(t / DUR);
+        const lift = Math.pow(k, 2.2) * 28;
+        cr.beam.k = 0.85 + k * 0.55;
+        if (Math.random() < dt * 32) {
+          const p = zs(); p.y = zy + 0.2;
+          sparks(p, { n: 2, speed: 6, dir: V(0, 1, 0), cone: 0.25, color: 0xd6efff, mult: 5, life: 1.2, grav: -3, size: 0.6 });
+          puff(p, { size: 0.85, grow: 1.9, life: 1.4, color: 0x9a8e78, rise: 2.2, drift: 0.9, a0: 0.35 });
+        }
+        for (const h of inZone) {
+          h.pe.c.wrap.position.set(h.x0, h.y0 + lift, h.z0);
+          h.pe.c.wrap.scale.set(1 - k * 0.2, 1 + k * 0.5, 1 - k * 0.2);
+          if (Math.random() < 0.5) sparks(V(h.x0, h.y0 + lift + 0.4, h.z0), { n: 1, speed: 1.2, dir: V(0, -1, 0), cone: 0.9, color: 0xd6efff, mult: 5, life: 0.8, grav: 0, size: 0.6 });
+        }
+        if (cr.orb) cr.orb.position.set(zx, zy + 2.2 + lift * 1.05, zz);
+        if (t < DUR) return true;
+
+        // Lift-off complete! Extracted heroes vanish safely; fade column; decide Full Victory vs Death March!
+        const extractedNames = [];
+        for (const h of inZone) {
+          h.P.lifting = false; h.P.extracted = true;
+          h.pe.c.wrap.scale.setScalar(1);
+          h.pe.c.wrap.visible = false;
+          extractedNames.push(h.pe.disp || h.P.H.name || 'Hero');
+        }
+        if (cr.orb) cr.orb.visible = false;
+        flash(V(zx, zy + 8, zz), { color: 0xd6efff, k: 18, life: 0.45, dist: 16 });
+        sfx.fanfare?.();
+        let fk = 0;
+        spawn({ update(d2) { fk += d2 / 1.5; if (cr.beam) cr.beam.k = 1.4 * Math.max(0, 1 - fk); if (cr.pool) cr.pool.material.opacity = 0.85 * Math.max(0, 1 - fk); if (fk >= 1) { clearCore(); return false; } return true; } });
+        cr.done = true;
+
+        const stillLeft = ps.filter((P) => !P.extracted && !P.H.dead);
+        if (!stillLeft.length) {
+          c?.victory?.(extractedNames.length ? `All ${extractedNames.length} heroes beamed to safety with the Boss Core!` : 'Extraction beam fired!');
+        } else {
+          c?.startDeathMarch?.(extractedNames);
+        }
+        return false;
+      },
+    });
   };
   // finds a chest by where it lies, whether or not this player has discovered it yet
   const chestAt = (x, z) => {
@@ -199,39 +355,84 @@ export const initHunt = (cx) => {
         if (d.vy < -4) { d.vy *= -0.32; shake(0.15); puff(V(d.x, d.y + 0.2, d.z), { size: 0.8, grow: 1.6, life: 0.6, color: 0xb0a080, rise: 0.3, a0: 0.4 }); debris(V(d.x, d.y + 0.3, d.z), { n: 6, speed: 3, size: 0.08 }); sfx.thud?.(); } else d.fell = false;
       }
     }
-    // Extraction Core update: rides with carrier (or waits on ground if carrier falls), extracts after 6s at the Command Post beacon
-    if (S.core && !S.core.done) {
+    // Extraction Core + 1-Minute All-Out Siege Charge + Lab Beam-Up update
+    if (S.core && !S.core.done && !S.core.beaming) {
       const cr = S.core, c = C();
       const ps = c?.players || [];
-      if (cr.carrier && cr.carrier.H?.dead) { cr.carrier = null; toast('<b style="color:#ffb83a">CORE DROPPED!</b> · Pick it up and carry it to the Command Post!', '#ffb83a'); }
-      if (!cr.carrier) {
-        for (const P of ps) {
-          if (P.H.dead) continue;
-          const pe = P.host ? getLeader() : P.ent;
-          if (pe && Math.hypot(pe.x - cr.x, pe.z - cr.z) < 2.2) { cr.carrier = P; sfx.chime?.(); popText(V(pe.x, gY(tileAt(pe.x, pe.z), pe.x, pe.z) + 2.3, pe.z), 'CARRYING CORE', { color: '#ffd34d', size: 0.45 }); break; }
-        }
-      }
-      if (cr.carrier) {
-        const pe = cr.carrier.host ? getLeader() : cr.carrier.ent;
-        if (pe) { cr.x = pe.x; cr.z = pe.z; }
-      }
-      const cy = gY(tileAt(cr.x, cr.z), cr.x, cr.z);
-      cr.orb.position.set(cr.x, cy + (cr.carrier ? 2.15 : 1.0) + Math.sin(performance.now() * 0.005) * 0.14, cr.z);
-      cr.orb.rotation.y += dt * 3.2;
-      if (Math.random() < dt * 10) sparks(cr.orb.position, { n: 1, speed: 1.5, color: 0xffe27a, mult: 5, life: 0.5, grav: -1, size: 0.55 });
       const zp = EC()?.post?.t || cr.zone;
-      cr.zone = zp; cr.beam.g.position.set(zp.x, zp.y || 0, zp.z);
-      if (cr.carrier && Math.hypot(cr.x - zp.x, cr.z - zp.z) < 4.5) {
-        cr.hold += dt;
-        barPos.set(zp.x, (zp.y || 0) + 4.4, zp.z); barShow = true;
-        barEl.style.setProperty('--p', Math.min(100, cr.hold / 6 * 100) + '%');
-        barEl.querySelector('span').textContent = `Extracting Core… ${Math.max(1, Math.ceil(6 - cr.hold))}s`;
-        if (cr.hold >= 6) {
-          cr.done = true; barShow = false;
-          explosion(V(zp.x, (zp.y || 0) + 2, zp.z), 2.0, { color: 0x9fd8ff }); sfx.chime?.();
-          C()?.victory?.('Core extracted! The Boss Golem is defeated and Hero Isle is yours.');
+      cr.zone = zp; const zy = zp.y || 0;
+      cr.beam.g.position.set(zp.x, zy, zp.z);
+      if (cr.pool) cr.pool.position.set(zp.x, zy + 0.08, zp.z);
+
+      // Shimmering zone perimeter sparks so every player can read the exact 6.5u boundary!
+      if (Math.random() < dt * (cr.charging ? 26 : 10)) {
+        const a = rand(0, 6.283);
+        sparks(V(zp.x + Math.cos(a) * cr.r, zy + 0.15, zp.z + Math.sin(a) * cr.r), { n: 1, speed: cr.charging ? 2.4 : 1.1, dir: V(0, 1, 0), cone: 0.2, color: 0xd6efff, mult: 5, life: 1.1, grav: -1.4, size: 0.55 });
+      }
+
+      if (!cr.charging) {
+        if (cr.carrier && cr.carrier.H?.dead) { cr.carrier = null; toast('<b style="color:#ffb83a">CORE DROPPED!</b> · Pick it up and carry it to the Extraction Zone!', '#ffb83a'); }
+        if (!cr.carrier) {
+          for (const P of ps) {
+            if (P.extracted || P.H.dead) continue;
+            const pe = P.host ? getLeader() : P.ent;
+            if (pe && Math.hypot(pe.x - cr.x, pe.z - cr.z) < 2.2) { cr.carrier = P; sfx.chime?.(); popText(V(pe.x, gY(tileAt(pe.x, pe.z), pe.x, pe.z) + 2.3, pe.z), 'CARRYING CORE', { color: '#8fdcff', size: 0.45 }); break; }
+          }
         }
-      } else if (!S.seal) barShow = false;
+        if (cr.carrier) {
+          const pe = cr.carrier.host ? getLeader() : cr.carrier.ent;
+          if (pe) { cr.x = pe.x; cr.z = pe.z; }
+        }
+        const cy = gY(tileAt(cr.x, cr.z), cr.x, cr.z);
+        cr.orb.position.set(cr.x, cy + (cr.carrier ? 2.3 : 1.1) + Math.sin(performance.now() * 0.005) * 0.12, cr.z);
+        cr.orb.rotation.y += dt * 3.0;
+        if (cr.orb.userData.halo) cr.orb.userData.halo.rotation.z += dt * 4;
+        if (Math.random() < dt * 12) sparks(cr.orb.position, { n: 1, speed: 1.2, dir: V(0, -1, 0), cone: 0.8, color: 0x9fe0ff, mult: 5, life: 0.7, grav: 0.4, size: 0.5 });
+
+        // Entering the Extraction Zone locks in the Core and begins the 1-minute all-out Siege Charge!
+        if (cr.carrier && Math.hypot(cr.x - zp.x, cr.z - zp.z) <= cr.r - 0.5) {
+          cr.charging = true; cr.charge = 0; cr.carrier = null;
+          cr.x = zp.x; cr.z = zp.z;
+          c?.setExtraction?.({ charging: true, left: cr.chargeDur, r: cr.r, zone: zp });
+          const zs = blob(V(zp.x, zy, zp.z), cr.r);
+          tremble(things, zs, { n: 44, dur: Math.min(12, cr.chargeDur), rise: 1, lift: 2.2, spread: 1.4, big: 0.45 });
+          cr.tremT = 11.5;
+          sfx.rise?.();
+        }
+      } else {
+        // Charging (0 -> 60s): Core hovers in center of beam, ground trembles, mobs pour from EVERY portal!
+        cr.charge += dt;
+        const left = Math.max(0, cr.chargeDur - cr.charge), p = clamp(cr.charge / cr.chargeDur);
+        if (c?.run?.extract) c.run.extract.left = left;
+        cr.orb.position.set(zp.x, zy + 2.2 + Math.sin(performance.now() * 0.006) * 0.18 + p * 1.4, zp.z);
+        cr.orb.rotation.y += dt * (3 + 7 * p);
+        if (cr.orb.userData.halo) cr.orb.userData.halo.rotation.z += dt * (4 + 10 * p);
+        cr.beam.k = 0.55 + p * 0.65;
+        if ((cr.tremT -= dt) <= 0 && left > 1) {
+          cr.tremT = 11.5;
+          const zs = blob(V(zp.x, zy, zp.z), cr.r);
+          tremble(things, zs, { n: 44, dur: Math.min(12, left + 1), rise: 1, lift: 2.2 + 1.8 * p, spread: 1.5, big: 0.45 });
+        }
+        if (Math.random() < dt * (8 + 44 * p * p)) {
+          const zs = blob(V(zp.x, zy, zp.z), cr.r)(); zs.y = zy + 0.15;
+          sparks(zs, { n: 1, speed: 1.4 + 3 * p, dir: V(0, 1, 0), cone: 0.3, color: 0xd6efff, mult: 5, life: 1.3, grav: -1.2 - 2 * p, size: 0.55 });
+        }
+        if (Math.random() < dt * (3 + 12 * p)) {
+          const zs = blob(V(zp.x, zy, zp.z), cr.r)(); zs.y = zy + 0.15;
+          puff(zs, { size: 0.75, grow: 1.6, life: 1.3, color: 0x9a8e78, rise: 0.6 + 1.5 * p, drift: 0.8, a0: 0.28 });
+        }
+        // Update lab radial countdown HUD
+        const aliveList = ps.filter((P) => !P.extracted && !P.H.dead);
+        const inCount = aliveList.filter((P) => { const pe = P.host ? getLeader() : P.ent; return pe && Math.hypot(pe.x - zp.x, pe.z - zp.z) <= cr.r; }).length;
+        extHud.classList.add('on');
+        extHud.querySelector('.rg').style.setProperty('--deg', `${(p * 360).toFixed(1)}deg`);
+        extHud.querySelector('.rg b').textContent = String(Math.ceil(left));
+        extHud.querySelector('.tx span').textContent = left <= 10 ? 'BEAM-UP IMMINENT · GET IN THE LIGHT!' : 'EXTRACTION CHARGING · HOLD THE ZONE';
+        extHud.querySelector('.tx small').textContent = `${inCount} / ${aliveList.length} heroes inside zone · only heroes inside extract!`;
+        if (cr.charge >= cr.chargeDur) beginBeamUp(cr);
+      }
+    } else {
+      extHud.classList.remove('on');
     }
     if (!live()) { ctxShow = false; if (S.seal) stopSeal(); return; }
     const t = targetNow(), l = getLeader();
@@ -275,5 +476,21 @@ export const initHunt = (cx) => {
     }
   });
 
-  return { roll, applyLoot, openChest, sealPortal, spawnDrop, act, target: targetNow, on: (f) => listeners.push(f), reset, drops: () => drops, chests: chestsNow, core: () => S.core, ents: getEnts, leader: getLeader };
+  // Dev helper: trigger Extraction Siege & Beam-Up immediately (optionally leaving N heroes outside to test Death March!)
+  const testExtract = (chargeSec = 6, leaveOutside = 0) => {
+    const c = C(), p = EC()?.post?.t || { x: 0, z: 0, y: gY(tileAt(0, 0), 0, 0) };
+    if (!c?.on) return { error: 'run not active' };
+    const ps = c.players.filter((P) => !P.extracted && !P.H.dead);
+    ps.forEach((P, i) => {
+      const pe = P.host ? getLeader() : P.ent; if (!pe) return;
+      const a = (i / Math.max(1, ps.length)) * 6.283;
+      const rr = i < leaveOutside ? EXTRACT_R + 6.5 : 2.6;
+      pe.x = p.x + Math.cos(a) * rr; pe.z = p.z + Math.sin(a) * rr;
+      pe.c.wrap.position.set(pe.x, gY(tileAt(pe.x, pe.z), pe.x, pe.z), pe.z);
+    });
+    startExtraction(p.x, p.z, ps[ps.length - 1] || null, chargeSec);
+    return { zone: [p.x, p.z], r: EXTRACT_R, chargeSec, leaveOutside, heroes: ps.length };
+  };
+  window.__testExtract = testExtract;
+  return { roll, applyLoot, openChest, sealPortal, spawnDrop, act, target: targetNow, on: (f) => listeners.push(f), reset, drops: () => drops, chests: chestsNow, core: () => S.core, ents: getEnts, leader: getLeader, testExtract };
 };

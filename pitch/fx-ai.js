@@ -552,7 +552,7 @@ export const createCommander = (cx) => {
     if ((state.tick -= dt) > 0) return;
     state.tick = 0.55;
 
-    const alive = players.filter((p) => !p.H.dead);
+    const alive = players.filter((p) => !p.extracted && !p.H.dead);
     if (!alive.length) return;
     const p = ec.post, ents = cx.getEnts();
 
@@ -646,13 +646,30 @@ export const createCommander = (cx) => {
       }
     }
 
-    // Finale priority: Legendary Boss Chest -> Carry Core back to Command Post Extraction Light!
+    // Death March priority: stranded survivors hold back-to-back as escalating rounds swarm!
+    if (c.run.dm?.on) {
+      state.phase = `☠ Death March · Round ${c.run.dm.round}`;
+      for (const P of alive) state.orders.set(P, { kind: 'anchor', label: `Death March (Rd ${c.run.dm.round})`, x: p.t.x, z: p.t.z, urgent: true });
+      return;
+    }
+
+    // Finale priority: Legendary Boss Chest -> Carry Core -> 1-Minute All-Out Extraction Charge (get INSIDE the zone!)
     const core = ht?.core?.();
     const bossChest = chests.find((ch) => !ch.opened && ch.tier === 'boss');
     if (core && !core.done) {
-      state.phase = core.carrier ? 'Extracting Boss Core!' : 'Recovering Boss Core!';
+      if (core.charging) {
+        const left = Math.max(0, core.chargeDur - core.charge);
+        state.phase = left <= 12 ? `⚡ Beam-Up in ${Math.ceil(left)}s — Get Inside!` : `⚡ Extraction Siege (${Math.ceil(left)}s)`;
+        alive.forEach((P, i) => {
+          const a = (i / Math.max(1, alive.length)) * 6.283;
+          const r = left <= 12 ? Math.min(3.2, core.r * 0.48) : Math.min(5.0, core.r * 0.78);
+          state.orders.set(P, { kind: 'anchor', label: left <= 12 ? 'Entering beam!' : 'Holding Extraction!', x: core.zone.x + Math.cos(a) * r, z: core.zone.z + Math.sin(a) * r, urgent: true });
+        });
+        return;
+      }
+      state.phase = core.carrier ? 'Carrying Core to Extract!' : 'Recovering Boss Core!';
       for (const P of alive) {
-        if (P === core.carrier) state.orders.set(P, { kind: 'anchor', label: 'Extracting Core!', x: core.zone.x, z: core.zone.z, urgent: true });
+        if (P === core.carrier) state.orders.set(P, { kind: 'anchor', label: 'Carrying Core!', x: core.zone.x, z: core.zone.z, urgent: true });
         else if (!core.carrier) state.orders.set(P, { kind: 'hunt', label: 'Claiming Boss Core!', x: core.x, z: core.z, urgent: true });
         else state.orders.set(P, { kind: 'anchor', label: 'Escorting Core carrier', x: core.x, z: core.z, urgent: true });
       }

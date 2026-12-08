@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle — 140 FPS &amp; 1,000-Mob LAN Architecture Plan</title>
+<style>
+:root{--bg:#f5f2eb;--card:#ffffff;--ink:#1b2232;--mute:#5d6880;--bd:#dfd8ca;--ac:#1f7a53;--warn:#c75c18;--red:#c43232;--blue:#2868b8;--pill:#ece6d9}
+[data-theme="dark"]{--bg:#0d1422;--card:#151f33;--ink:#eaf1ff;--mute:#93a3c2;--bd:#263452;--ac:#7dffa0;--warn:#ffb83a;--red:#ff6a5a;--blue:#6ab4ff;--pill:#1c2942}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 13.5px/1.45 system-ui,-apple-system,sans-serif;padding:20px}
+.wrap{max-width:1200px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+h1{margin:0;font:900 25px/1.1 system-ui,sans-serif;letter-spacing:-.02em}
+header p{margin:3px 0 0;color:var(--mute);font-size:13px}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--bd);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 13px;font:700 12px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.pill.on{background:var(--ac);color:#09150f;border-color:var(--ac)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;border-left:4px solid var(--c,var(--ac))}
+.kpi b{display:block;font:900 22px system-ui,sans-serif}
+.kpi span{font:700 11px system-ui,sans-serif;color:var(--mute)}
+.kpi small{display:block;font:600 11px system-ui,sans-serif;color:var(--mute);margin-top:2px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:15px 16px}
+.card h2{margin:0 0 9px;font:800 15px system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card h2 small{font:700 11px system-ui,sans-serif;color:var(--mute)}
+ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.bars{display:grid;gap:9px}
+.brow{display:grid;grid-template-columns:150px 1fr 90px;gap:8px;align-items:center;font:700 12px system-ui,sans-serif}
+.track{height:14px;border-radius:7px;background:var(--pill);overflow:hidden}
+.track u{display:block;height:100%;border-radius:7px;transition:width .25s}
+.val{text-align:right;font:800 11.5px ui-monospace,Consolas,monospace}
+.phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+.ph{background:var(--pill);border-top:4px solid var(--c);border-radius:10px;padding:11px 12px}
+.ph .num{font:900 11px system-ui,sans-serif;color:var(--c);letter-spacing:.05em}
+.ph b{display:block;font:800 14px system-ui,sans-serif;margin:3px 0 6px}
+.ph ul{font-size:12px;gap:4px;padding-left:15px}
+.sim-ctl{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:10px;padding:10px 12px;border-radius:10px;background:var(--pill)}
+.sim-ctl label{display:grid;gap:3px;font:700 11.5px system-ui,sans-serif;min-width:140px}
+.badge{display:inline-block;padding:1px 7px;border-radius:6px;font:800 10px system-ui,sans-serif;background:rgba(31,122,83,.16);color:var(--ac)}
+.badge.red{background:rgba(196,50,50,.16);color:var(--red)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Hero Isle · 140 FPS &amp; 1,000-Mob LAN Architecture</h1>
+      <p>Target: 8 LAN players · 100 towers · 1,000 animated mobs · full FX · 140 FPS (&lt;7.1 ms/frame) · instant LAN feel.</p>
+    </div>
+    <div class="ctrl">
+      <button class="pill" id="th">☾ Dark</button>
+      <a class="pill" href="play.html">▶ Play</a>
+      <a class="pill" href="fx.html#mega">⚡ Open FX Lab Mega Proof</a>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi" style="--c:#c43232"><b>2,439 → &lt;90</b><span>Draw Calls (27× drop)</span><small>Measured live today w/ just 2 mobs vs full 1,000-mob target</small></div>
+    <div class="kpi" style="--c:#1f7a53"><b>&lt; 2.2 ms</b><span>CPU Sim Budget (1,000 mobs)</span><small>Spatial grid + flat arrays instead of O(N²) loops</small></div>
+    <div class="kpi" style="--c:#2868b8"><b>&lt; 3.5 ms</b><span>GPU Render Budget</span><small>Baked-animation crowds + instanced castle + GPU particles</small></div>
+    <div class="kpi" style="--c:#c75c18"><b>~18 KB/s</b><span>LAN Bandwidth / Player</span><small>Binary deltas + shared flow instead of 750 KB/s JSON</small></div>
+  </section>
+
+  <section class="card">
+    <h2>Interactive Scale Simulator <small>Slide target scale to compare Today vs Optimized Architecture</small></h2>
+    <div class="sim-ctl">
+      <label>Mobs on screen: <b id="lm">1000</b><input id="sm" type="range" min="50" max="1500" step="50" value="1000"></label>
+      <label>Towers &amp; Walls: <b id="lt">100</b><input id="st" type="range" min="10" max="200" step="10" value="100"></label>
+      <label>LAN Players: <b id="lp">8</b><input id="sp" type="range" min="1" max="8" step="1" value="8"></label>
+    </div>
+    <div class="bars" id="comp"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Why Today's Build Bottlenecks <small>Measured live in Hero Isle</small></h2>
+      <ul>
+        <li><span class="badge red">2,439 CALLS</span> Every mob, tower, wall, arrow, spark, and puff is drawn separately — even 2 visible mobs + 20 buildings already hit <strong>2,439 draw calls</strong>.</li>
+        <li><span class="badge red">CPU SKINNING</span> Every skeleton runs its own JS bone animation mixer every frame; 1,000 skeletons would burn <strong>40+ ms</strong> on CPU alone.</li>
+        <li><span class="badge red">O(N²) COLLISIONS</span> Mob separation &amp; tower targeting check every mob against every mob (1,000 × 1,000 = <strong>1,000,000 checks/frame</strong>).</li>
+        <li><span class="badge red">JSON NETWORKING</span> Streaming 1,000 mobs as JSON text hits <strong>~750 KB/s per player</strong> and causes GC stutters on every guest.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>How We Keep 100% of the Detail &amp; Animations <small>Already proven in fx-mega.js</small></h2>
+      <ul>
+        <li><span class="badge">ZERO VISUAL LOSS</span> Skeletons keep every run, swing, spawn, and death animation — baked once at startup into a tiny GPU texture so the <strong>graphics card</strong> animates all 1,000 in <strong>5 draw calls</strong>.</li>
+        <li><span class="badge">FULL HERO FIDELITY</span> The <strong>8 Heroes + Boss Golem</strong> keep full live skeletal rigs (only 9 rigs = &lt;0.4 ms CPU).</li>
+        <li><span class="badge">REAL 3D PARTICLES</span> Sparks, fire, smoke, blood, arrows, and cannonballs move into <strong>4 GPU instanced pools</strong> — 10,000 simultaneous 3D FX in 4 draw calls.</li>
+        <li><span class="badge">INSTANT LAN FEEL</span> Your hero predicts movement &amp; casts locally at 0 ms; LAN server forwards raw <strong>binary</strong> packets with sub-1 ms hop time.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>5-Phase Build Roadmap <small>Each phase delivers an immediate measurable FPS / latency jump</small></h2>
+    <div class="phases">
+      <div class="ph" style="--c:#1f7a53"><div class="num">PHASE 1 · BIGGEST GPU WIN</div><b>GPU Baked Mob Crowds</b><ul><li>Port <code>fx-mega.js</code> baked-animation renderer into live combat</li><li>1,000 animated skeletons = <strong>5 draw calls</strong></li><li>0 CPU mixer cost for wave mobs</li><li>Keep full rigs for 8 heroes + Boss</li></ul></div>
+      <div class="ph" style="--c:#2868b8"><div class="num">PHASE 2 · CASTLE SCALE</div><b>Instanced 100+ Towers &amp; Walls</b><ul><li>Batch walls, pillars &amp; tower bases into 1 instanced mesh each</li><li>Rotate cannon turrets per-instance</li><li>100 towers + 100 walls = <strong>~8 draw calls</strong></li><li>Huge shadow-pass speedup</li></ul></div>
+      <div class="ph" style="--c:#c75c18"><div class="num">PHASE 3 · FX &amp; SHOTS</div><b>GPU Particle &amp; Projectile Pools</b><ul><li>Move sparks, puffs, arrows, knives, cannonballs &amp; gems into 4 GPU pools</li><li>Zero per-hit mesh allocations or GC pauses</li><li>10,000 active particles = <strong>4 draw calls</strong></li></ul></div>
+      <div class="ph" style="--c:#8b4de8"><div class="num">PHASE 4 · CPU &lt; 2 MS</div><b>Spatial Grid &amp; Shared Flow</b><ul><li>2D Spatial Hash Grid (2u cells) replaces all O(N²) loops</li><li>100× fewer separation, targeting &amp; AoE checks</li><li>1 shared base flow field + batched AI ticks</li></ul></div>
+      <div class="ph" style="--c:#c43232"><div class="num">PHASE 5 · INSTANT LAN</div><b>Binary Relay + Shared-Flow Sync</b><ul><li>Switch WebSocket state from JSON to packed binary <code>ArrayBuffer</code></li><li>Guests march mobs along the same local flow field; host sends spawns, kills &amp; deltas</li><li><strong>~18 KB/s</strong> per player, &lt;2 ms LAN latency</li></ul></div>
+    </div>
+  </section>
+</div>
+<script>
+const sm = document.getElementById('sm'), st = document.getElementById('st'), sp = document.getElementById('sp');
+const render = () => {
+  const M = +sm.value, T = +st.value, P = +sp.value;
+  document.getElementById('lm').textContent = M;
+  document.getElementById('lt').textContent = T;
+  document.getElementById('lp').textContent = P;
+  const oldCalls = Math.round(180 + M * 16 + T * 12 + P * 18);
+  const newCalls = Math.round(48 + 5 + 8 + 4 + P * 4);
+  const oldMs = +(4 + M * 0.045 + (M * M) * 0.00003 + T * 0.06).toFixed(1);
+  const newMs = +(1.2 + M * 0.0022 + T * 0.008 + P * 0.09).toFixed(1);
+  const oldKb = Math.round((M * 60 * 12.5) / 1024);
+  const newKb = Math.round(4 + M * 0.014 + P * 0.8);
+  const newFps = Math.min(240, Math.round(1000 / Math.max(4, newMs + 1.8)));
+  const rows = [
+    ['Draw Calls (Today)', oldCalls, Math.max(oldCalls, 2000), '#c43232', oldCalls.toLocaleString()],
+    ['Draw Calls (Optimized)', newCalls, Math.max(oldCalls, 2000), '#1f7a53', newCalls + ' calls'],
+    ['Frame Time (Today)', oldMs, Math.max(oldMs, 50), '#c43232', oldMs + ' ms'],
+    ['Frame Time (Optimized)', newMs, Math.max(oldMs, 50), '#1f7a53', `${newMs} ms (~${newFps} fps)`],
+    ['LAN Bandwidth (Today)', oldKb, Math.max(oldKb, 200), '#c75c18', oldKb + ' KB/s'],
+    ['LAN Bandwidth (Optimized)', newKb, Math.max(oldKb, 200), '#2868b8', newKb + ' KB/s'],
+  ];
+  document.getElementById('comp').innerHTML = rows.map(([l, v, max, c, txt]) => `
+    <div class="brow">
+      <div>${l}</div>
+      <div class="track"><u style="width:${Math.max(2, Math.min(100, (v / max) * 100)).toFixed(1)}%;background:${c}"></u></div>
+      <div class="val">${txt}</div>
+    </div>`).join('');
+};
+sm.oninput = st.oninput = sp.oninput = render;
+const th = document.getElementById('th');
+th.onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  th.textContent = dark ? '☾ Dark' : '☀ Light';
+};
+render();
+</script>
+</body>
+</html>

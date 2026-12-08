@@ -8,6 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createGpuFx } from './fx-gpu-fx.js';
 
 export { THREE };
 const loadSfx = () => { try { const v = localStorage.getItem('sfxOn'); return v === null ? false : JSON.parse(v); } catch { return false; } };
@@ -237,52 +238,27 @@ const litMat = (color) => {
 };
 
 export const ground = { y: 0 };
+export const gpuFx = createGpuFx(scene);
 
-// ---------- sparks: stretched glowing slivers with real gravity and floor bounce ----------
+// ---------- sparks: GPU-pooled glowing particles with real gravity (zero per-particle draw calls or GC!) ----------
 export const sparks = (p, { n = 20, speed = 6, dir = null, cone = 1, color = 0xffa040, mult = 5, life = 0.7, grav = 14, size = 1, bounce = 0.4 } = {}) => {
   if (!S.juice) n = Math.ceil(n * 0.15);
+  const dn = dir ? dir.clone().normalize() : null;
   for (let i = 0; i < n; i++) {
     const v = randUnit(); if (v.y < 0) v.y *= -0.4;
-    if (dir) v.lerp(dir.clone().normalize(), 1 - cone * 0.7).normalize();
+    if (dn) v.lerp(dn, 1 - cone * 0.7).normalize();
     v.multiplyScalar(speed * rand(0.45, 1.2));
-    const m = new THREE.Mesh(sparkGeo, glowMat(color, mult));
-    m.position.copy(p); scene.add(m);
-    const L = life * rand(0.6, 1.2); let age = 0;
-    spawn({ update(dt) {
-      age += dt; const t = age / L;
-      v.y -= grav * dt; m.position.addScaledVector(v, dt);
-      if (m.position.y < ground.y + 0.03) { m.position.y = ground.y + 0.03; v.y *= -bounce; v.x *= 0.7; v.z *= 0.7; }
-      m.lookAt(m.position.x + v.x, m.position.y + v.y, m.position.z + v.z);
-      const s = (1 - t * t) * size; m.scale.set(s, s, Math.min(3, 0.4 + v.length() * 0.08) * s);
-      return t < 1;
-    }, dispose() { scene.remove(m); } });
+    gpuFx.emitGlow(p.x, p.y, p.z, v.x, v.y, v.z, life * rand(0.6, 1.2), 0.24 * size * rand(0.7, 1.3), color, Math.min(mult, 4.5), grav, 0.4, -0.55);
   }
 };
 
-// ---------- debris: lit chunks that tumble, bounce and settle (the fight leaves a mess) ----------
-let debrisCount = 0;
+// ---------- debris: instanced 3D tumbling lit chunks (512 live chunks = 1 draw call total!) ----------
 export const debris = (p, { n = 10, speed = 5, colors = [0x6b4a2a, 0x4f8f3a], size = 0.14, life = 3.5, up = 1 } = {}) => {
   if (!S.juice) n = Math.ceil(n * 0.2);
-  for (let i = 0; i < n && debrisCount < 260; i++) {
+  for (let i = 0; i < n; i++) {
     const v = randUnit(); v.y = Math.abs(v.y) * up + 0.3; v.multiplyScalar(speed * rand(0.4, 1.1));
-    const m = new THREE.Mesh(boxGeo, litMat(colors[i % colors.length]));
-    const s = size * rand(0.5, 1.5); m.scale.set(s, s * rand(0.5, 1), s * rand(0.7, 1.3));
-    m.position.copy(p); m.castShadow = true; scene.add(m); debrisCount++;
-    const spin = randUnit().multiplyScalar(rand(4, 14)); let age = 0, rest = false;
-    spawn({ update(dt) {
-      age += dt;
-      if (!rest) {
-        v.y -= 18 * dt; m.position.addScaledVector(v, dt);
-        m.rotation.x += spin.x * dt; m.rotation.y += spin.y * dt; m.rotation.z += spin.z * dt;
-        const floor = ground.y + m.scale.y * 0.5;
-        if (m.position.y < floor) {
-          m.position.y = floor; v.y *= -0.38; v.x *= 0.62; v.z *= 0.62; spin.multiplyScalar(0.6);
-          if (Math.abs(v.y) < 0.8) { rest = true; v.set(0, 0, 0); }
-        }
-      }
-      const k = age > life - 0.7 ? Math.max(0, (life - age) / 0.7) : 1; m.scale.multiplyScalar(k < 1 ? 0.96 : 1);
-      return age < life;
-    }, dispose() { scene.remove(m); debrisCount--; } });
+    const s = size * rand(0.5, 1.5);
+    gpuFx.emitDebris(p.x, p.y, p.z, v.x, v.y, v.z, s, s * rand(0.5, 1), s * rand(0.7, 1.3), life, colors[i % colors.length]);
   }
 };
 
@@ -336,26 +312,14 @@ export const shatter = (obj, { origin = null, speed = 9, up = 1, life = 10, grou
   spawn(fx); obj.visible = false; return fx;
 };
 
-// ---------- soft 3D puffs: smoke (lit-grey) or fire (hot additive) ----------
+// ---------- soft 3D puffs & stars: GPU-pooled (zero sprite allocations or draw calls!) ----------
 export const puff = (p, { size = 1, grow = 2, life = 1.4, color = 0x555a66, fire = false, mult = 3, rise = 1, drift = 0.5, a0 = 0.55, vel = null } = {}) => {
-  const mat = new THREE.SpriteMaterial({ map: softTex, color: fire ? hot(color, mult) : color, transparent: true, depthWrite: false, toneMapped: !fire, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: a0 });
-  const s = new THREE.Sprite(mat); s.position.copy(p); s.scale.setScalar(size); scene.add(s);
-  const v = vel ? vel.clone() : V(rand(-drift, drift), rise * rand(0.6, 1.3), rand(-drift, drift)); let age = 0;
-  spawn({ update(dt) {
-    age += dt; const t = age / life;
-    s.position.addScaledVector(v, dt); v.multiplyScalar(1 - 1.2 * dt);
-    s.scale.setScalar(size * (1 + grow * easeOut(t))); mat.opacity = a0 * (1 - t) ** (fire ? 1.6 : 1.1);
-    return t < 1;
-  }, dispose() { scene.remove(s); mat.dispose(); } });
+  const vx = vel ? vel.x : rand(-drift, drift), vy = vel ? vel.y : rise * rand(0.6, 1.3), vz = vel ? vel.z : rand(-drift, drift);
+  if (fire) gpuFx.emitGlow(p.x, p.y, p.z, vx, vy, vz, life, size, color, Math.min(mult, 3.2), 0, 1.2, grow);
+  else gpuFx.emitMatte(p.x, p.y, p.z, vx, vy, vz, life, size, color, 0, 1.2, grow, a0);
 };
 export const star = (p, { size = 0.5, color = 0xffe08a, mult = 4, life = 0.7, v = V(0, 1, 0) } = {}) => {
-  const mat = new THREE.SpriteMaterial({ map: starTex, color: hot(color, mult), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending });
-  const s = new THREE.Sprite(mat); s.position.copy(p); scene.add(s); let age = 0; const rot = rand(-3, 3);
-  spawn({ update(dt) {
-    age += dt; const t = age / life; s.position.addScaledVector(v, dt);
-    s.scale.setScalar(size * (t < 0.2 ? easeBack(t / 0.2) : 1 - ((t - 0.2) / 0.8) ** 2)); mat.rotation += rot * dt;
-    return t < 1;
-  }, dispose() { scene.remove(s); mat.dispose(); } });
+  gpuFx.emitGlow(p.x, p.y, p.z, v.x, v.y, v.z, life, size * 1.15, color, Math.min(mult, 4.5), 0, 0.3, -0.4);
 };
 
 // ---------- fresnel shell (glowing rim) ----------
@@ -395,13 +359,16 @@ export const ring = (p, { r = 3, color = 0xffc070, life = 0.55, mult = 3, from =
     mat.opacity = 0.4 * (1 - t) ** 1.5; return t < 1;
   }, dispose() { for (const b of bits) scene.remove(b.s); mat.dispose(); } });
 };
-// Scorch is a few soft smoky smudges that thin out within seconds, not a decal circle.
+// Scorch is a few soft smoky smudges that thin out within seconds, not a decal circle (capped for 100-tower battles).
+let liveScorches = 0;
 export const scorch = (p, r = 1, life = 14) => {
+  if (liveScorches >= 18) { puff(V(p.x, ground.y + 0.2, p.z), { size: r * 0.65, grow: 1.6, life: 1.6, color: 0x3a3c44, rise: 0.45, a0: 0.32 }); return; }
+  liveScorches++;
   const L = Math.min(life, 3 + r * 0.8), blobs = [], mat = new THREE.MeshBasicMaterial({ map: softTex, color: 0x050607, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(blobGeo, mat), a = rand(0, 6.28), d = r * rand(0, 0.55); m.rotation.x = -Math.PI / 2; m.rotation.z = rand(0, 6); m.position.set(p.x + Math.cos(a) * d, ground.y + 0.02 + i * 0.002, p.z + Math.sin(a) * d); m.scale.set(r * rand(0.9, 1.6), r * rand(0.7, 1.3), 1); scene.add(m); blobs.push(m); }
-  for (let i = 0; i < 3; i++) puff(V(p.x + rand(-r, r) * 0.4, ground.y + 0.2, p.z + rand(-r, r) * 0.4), { size: r * 0.6, grow: 1.6, life: L * 0.7, color: 0x3a3c44, rise: 0.5, a0: 0.3 });
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(blobGeo, mat), a = rand(0, 6.28), d = r * rand(0, 0.55); m.rotation.x = -Math.PI / 2; m.rotation.z = rand(0, 6); m.position.set(p.x + Math.cos(a) * d, ground.y + 0.02 + i * 0.002, p.z + Math.sin(a) * d); m.scale.set(r * rand(0.9, 1.6), r * rand(0.7, 1.3), 1); scene.add(m); blobs.push(m); }
+  for (let i = 0; i < 2; i++) puff(V(p.x + rand(-r, r) * 0.4, ground.y + 0.2, p.z + rand(-r, r) * 0.4), { size: r * 0.6, grow: 1.6, life: L * 0.7, color: 0x3a3c44, rise: 0.5, a0: 0.3 });
   let age = 0;
-  spawn({ update(dt) { age += dt; const t = age / L; mat.opacity = 0.42 * Math.min(1, age / 0.15) * (1 - t) ** 1.4; return t < 1; }, dispose() { for (const m of blobs) scene.remove(m); mat.dispose(); } });
+  spawn({ update(dt) { age += dt; const t = age / L; mat.opacity = 0.42 * Math.min(1, age / 0.15) * (1 - t) ** 1.4; return t < 1; }, dispose() { liveScorches--; for (const m of blobs) scene.remove(m); mat.dispose(); } });
 };
 const blobGeo = new THREE.PlaneGeometry(2, 2);
 
@@ -817,15 +784,36 @@ export const iceShatter = (p, s = 1) => {
   sparks(p, { n: Math.round(26 * s), speed: 8 * s, color: 0xeaffff, mult: 7, life: 0.8, size: 0.7 });
   coldMist(p.clone().setY(ground.y), 1.6 * s, 8); frostPatch(p.clone(), 2.2 * s, 5); shake(0.4 * s); sfx.shatter();
 };
-// crystals that burst out of the ground in a ring: fast, no bounce
+// crystals that burst out of the ground in a ring: instanced into 1 draw call (up to 256 live spikes across 100 Frost Towers!)
+const SPIKE_MAX = 256;
+const spikeIM = new THREE.InstancedMesh(crystalGeo, iceGlass, SPIKE_MAX);
+spikeIM.count = 0; spikeIM.frustumCulled = false; spikeIM.castShadow = false; spikeIM.receiveShadow = false;
+scene.add(spikeIM);
+const liveSpikes = [], _spP = new THREE.Vector3(), _spE = new THREE.Euler(), _spQ = new THREE.Quaternion(), _spS = new THREE.Vector3(), _spM = new THREE.Matrix4();
+onTick((dt) => {
+  if (!liveSpikes.length) { if (spikeIM.count) spikeIM.count = 0; return; }
+  for (let i = liveSpikes.length - 1; i >= 0; i--) {
+    const s = liveSpikes[i]; s.age += dt;
+    if (s.age >= 3.4) { liveSpikes.splice(i, 1); continue; }
+    const grow = Math.max(0.01, easeOut(clamp(s.age / 0.2)));
+    const fade = s.age > 2.8 ? Math.max(0.01, (3.4 - s.age) / 0.6) : 1;
+    _spP.set(s.x, s.y, s.z); _spE.set(s.rx, s.ry, s.rz); _spQ.setFromEuler(_spE);
+    _spS.set(s.sx * fade, s.sy * grow * fade, s.sz * fade);
+    _spM.compose(_spP, _spQ, _spS);
+    spikeIM.setMatrixAt(i, _spM);
+  }
+  spikeIM.count = liveSpikes.length;
+  spikeIM.instanceMatrix.needsUpdate = true;
+});
 export const iceSpikes = (p, { n = 9, r = 1.4, h = 1.2, delay = 0.025 } = {}) => {
-  coldMist(V(p.x, ground.y, p.z), r, 7);
+  coldMist(V(p.x, p.y ?? ground.y, p.z), r, 6);
+  const y0 = p.y ?? ground.y;
   for (let i = 0; i < n; i++) after(i * delay, () => {
-    const a = i / n * Math.PI * 2 + rand(-0.2, 0.2), rr = r * rand(0.7, 1.1), ch = h * rand(0.6, 1.3), m = crystal(1, 1); m.scale.set(0.2 * h * rand(0.9, 1.4), ch, 0.2 * h);
-    m.position.set(p.x + Math.cos(a) * rr, ground.y, p.z + Math.sin(a) * rr); m.rotation.set(Math.sin(a) * 0.4, rand(0, 3), -Math.cos(a) * 0.4); scene.add(m);
-    const sy = ch; m.scale.y = 0.01; let age = 0;
-    sparks(m.position.clone().setY(ground.y + 0.1), { n: 5, speed: 3, color: 0xeaffff, mult: 6, life: 0.4, grav: 4, size: 0.6 });
-    spawn({ update(dt) { age += dt; m.scale.y = sy * Math.max(0.01, easeOut(clamp(age / 0.2))); if (age > 3.0) m.scale.multiplyScalar(0.94); return age < 3.4; }, dispose() { scene.remove(m); } });
+    if (liveSpikes.length >= SPIKE_MAX) liveSpikes.shift();
+    const a = i / n * Math.PI * 2 + rand(-0.2, 0.2), rr = r * rand(0.7, 1.1), ch = h * rand(0.6, 1.3);
+    const px = p.x + Math.cos(a) * rr, pz = p.z + Math.sin(a) * rr;
+    liveSpikes.push({ x: px, y: y0, z: pz, rx: Math.sin(a) * 0.4, ry: rand(0, 3), rz: -Math.cos(a) * 0.4, sx: 0.2 * h * rand(0.9, 1.4), sy: ch, sz: 0.2 * h, age: 0 });
+    sparks(V(px, y0 + 0.1, pz), { n: 4, speed: 3, color: 0xeaffff, mult: 6, life: 0.4, grav: 4, size: 0.6 });
   });
 };
 
@@ -1073,6 +1061,7 @@ renderer.setAnimationLoop(() => {
     if (m.skip > 1) { m.acc = (m.acc || 0) + dt; if (((m.n = (m.n || 0) + 1)) % m.skip) continue; m.update(m.acc); m.acc = 0; } else m.update(dt);
   }
   for (let i = live.length - 1; i >= 0; i--) if (!live[i].update(dt)) { live[i].dispose?.(); live.splice(i, 1); }
+  gpuFx.tick(dt, ground.y);
   S.trauma = Math.max(0, S.trauma - real * 1.5);
   controls.update();
   const tr = S.trauma * S.trauma;

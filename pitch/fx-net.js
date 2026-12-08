@@ -42,7 +42,7 @@ export const initNet = (cx) => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
   const roster = () => N().roster, heroOf = (f) => roster().find((r) => r.file === f), colorOf = (f) => heroOf(f)?.color || '#9fd8ff';
-  const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(JSON.stringify(o)); };
+  const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(o instanceof ArrayBuffer || ArrayBuffer.isView(o) ? o : JSON.stringify(o)); };
   const toPlayers = (o) => send({ ...o, to: 'all' });
   const nameOf = (id) => S.players.find((p) => p.id === id)?.name || 'Player';
 
@@ -51,9 +51,13 @@ export const initNet = (cx) => {
     if (S.ws) return; S.msg = ''; S.busy = true; render();
     const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?name=${encodeURIComponent(S.name)}&${create ? 'create=1' : 'room=' + encodeURIComponent(room)}`;
     let ws; try { ws = new WebSocket(url); } catch { S.msg = 'Could not open a connection.'; S.busy = false; render(); return; }
+    ws.binaryType = 'arraybuffer';
     S.ws = ws; let opened = false;
     ws.onopen = () => { opened = true; };
-    ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } onMsg(m); };
+    ws.onmessage = (ev) => {
+      if (ev.data instanceof ArrayBuffer) { N().applyBin?.(ev.data, S.host); return; }
+      let m; try { m = JSON.parse(ev.data); } catch { return; } onMsg(m);
+    };
     ws.onclose = () => { const was = S.ws === ws; if (was) { S.ws = null; if (!opened && !S.msg) S.msg = 'Could not reach the game server. Is it running?'; else if (!S.msg && S.phase !== 'off') S.msg = 'Connection lost.'; teardown(); } };
     ws.onerror = () => { if (!S.msg) S.msg = 'Could not reach the game server.'; };
   };
@@ -119,7 +123,7 @@ export const initNet = (cx) => {
   const hostStart = async () => {
     if (!S.host || S.phase !== 'lobby') return;
     S.phase = 'loading'; S.ready.clear(); S.seed = Math.floor(1000 + Math.random() * 9000); render();
-    const guests = S.players.filter((p) => p.id !== S.id), R = C().run; R.len = S.len; R.team = 4;
+    const guests = S.players.filter((p) => p.id !== S.id), R = C().run; R.len = S.len; R.team = Math.max(4, Math.min(8, S.players.length));
     toPlayers({ t: 'prep', seed: S.seed, len: S.len });
     await N().loadSeed(S.seed);
     const t0 = performance.now(); while (guests.some((p) => !S.ready.has(p.id)) && performance.now() - t0 < 25000) await new Promise((r) => setTimeout(r, 100));
