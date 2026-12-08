@@ -54,7 +54,7 @@ body.attract .wx > :not(.cb-cta):not(.cb-banner):not(.wx-mini):not(canvas){displ
       ms = window.__net.state.ping;
     } else {
       const t0 = performance.now();
-      try { await fetch('/__ping', { cache: 'no-store' }); ms = Math.max(1, Math.round(performance.now() - t0)); } catch { ms = null; }
+      try { const r = await fetch('/__ping', { cache: 'no-store' }); await r.text(); ms = Math.max(1, Math.round(performance.now() - t0)); } catch { ms = null; }
     }
     if (ms == null) { pTxt.textContent = 'offline'; pEl.classList.add('bad'); pEl.classList.remove('warn'); }
     else { pTxt.textContent = `${ms} ms`; pEl.classList.toggle('warn', ms >= 60 && ms < 140); pEl.classList.toggle('bad', ms >= 140); }

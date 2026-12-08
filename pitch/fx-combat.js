@@ -73,9 +73,9 @@ export const initCombat = (cx) => {
   const warm = () => warming ||= (async () => {
     await earthReady;
     for (const [t, n] of Object.entries(POOL)) { pool[t] ||= []; for (let i = 0; i < n; i++) pool[t].push(await makeChar(t)); }
-    for (let i = 0; i < 36; i++) { const o = await inst('arrow_bow.gltf'), w = new THREE.Group(); o.scale.setScalar(0.75); w.add(o); w.visible = false; g.add(w); arrowPool.push(w); }
-    for (let i = 0; i < 4; i++) { const o = await inst('paladin_hammer.gltf'), w = new THREE.Group(); tameMetal(o); w.add(o); w.visible = false; g.add(w); hammerPool.push(w); }
-    for (let i = 0; i < 24; i++) { const o = await inst('dagger.gltf'), w = new THREE.Group(); o.scale.setScalar(1.1); o.rotation.x = Math.PI / 2; w.add(o); w.visible = false; g.add(w); knifePool.push(w); }
+    for (let i = 0; i < 36; i++) { const o = await inst('arrow_bow.gltf'), w = new THREE.Group(); o.scale.setScalar(0.55); w.add(o); w.visible = false; g.add(w); arrowPool.push(w); }
+    for (let i = 0; i < 4; i++) { const o = await inst('paladin_hammer.gltf'), w = new THREE.Group(); tameMetal(o); o.scale.setScalar(0.45); w.add(o); w.visible = false; g.add(w); hammerPool.push(w); }
+    for (let i = 0; i < 24; i++) { const o = await inst('dagger.gltf'), w = new THREE.Group(); o.scale.setScalar(0.42); o.rotation.x = Math.PI / 2; w.add(o); w.visible = false; g.add(w); knifePool.push(w); }
     // same stock gem models and colours as the lab's loot (Small, Medium and Large), untouched materials
     for (let i = 0; i < 70; i++) {
       const o = await inst(['Gem_Small.gltf', 'Gem_Medium.gltf', 'Gem_Large.gltf'][i % 3]);
