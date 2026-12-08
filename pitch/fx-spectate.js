@@ -52,8 +52,9 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   .sp-bot{display:grid;grid-template-columns:1fr auto;gap:1px 5px;padding:3px 5px;border-radius:6px;background:rgba(12,20,34,.4);border-left:2.5px solid var(--c,#9fd8ff)}
   .sp-bot.dead{opacity:.42}
   .sp-bot b{font:800 10px system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .sp-bot small{font:800 9.5px system-ui,sans-serif;color:var(--c,#9fd8ff)}
-  .sp-bot em{font-style:normal;font:600 9px system-ui,sans-serif;opacity:.82;color:#cfe0ff;grid-column:1/3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sp-bot small{font:800 9.5px system-ui,sans-serif;color:var(--c,#9fd8ff);text-align:right}
+  .sp-bot em{font-style:normal;font:600 9px system-ui,sans-serif;opacity:.82;color:#cfe0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sp-bot .sp-dpm{font:700 9px ui-monospace,Consolas,monospace;color:#8fa6cc;text-align:right;white-space:nowrap}
   .sp-hp{grid-column:1/3;height:3px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden;margin:1px 0}
   .sp-hp u{display:block;height:100%;background:var(--c,#7dffa0);transition:width .2s}
   .sp-bot.low .sp-hp u{background:#ff5a4a}
@@ -200,7 +201,8 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     const botsNow = c.botStatus?.() || [];
     squadEl.innerHTML = botsNow.map((b) => {
       const pct = b.dead ? 0 : Math.max(0, Math.min(100, Math.round((b.hp / Math.max(1, b.max)) * 100)));
-      return `<div class="sp-bot${b.dead ? ' dead' : ''}${pct < 35 ? ' low' : ''}" style="--c:${b.color}"><b>${b.name}</b><small>${b.dead ? 'DOWN' : pct + '%'}</small><div class="sp-hp"><u style="width:${pct}%"></u></div><em>${b.status}</em></div>`;
+      const dpm = b.dpm >= 1000 ? (b.dpm / 1000).toFixed(1) + 'k/m' : b.dpm + '/m';
+      return `<div class="sp-bot${b.dead ? ' dead' : ''}${pct < 35 ? ' low' : ''}" style="--c:${b.color}"><b>${b.name}</b><small>${b.dead ? 'DOWN' : pct + '%'}</small><div class="sp-hp"><u style="width:${pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per minute">${dpm}</span></div>`;
     }).join('') + `<div class="sp-hint">WASD move · Drag orbit/pan · Wheel zoom</div>`;
   };
 

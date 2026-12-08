@@ -54,7 +54,7 @@ export const initSettings = ({ stage, leave }) => {
     }
   };
   gear.onclick = (e) => { e.stopPropagation(); panel.classList.toggle('on'); paint(); };
-  q('sound').onclick = () => { S.sound = !S.sound; paint(); };
+  q('sound').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sfxOn', JSON.stringify(S.sound)); } catch {} paint(); };
   q('music').onclick = () => { bgm.toggle(); paint(); };
   q('vol').oninput = (e) => { bgm.setVol(e.target.value / 100); paint(); };
   q('fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.(); };

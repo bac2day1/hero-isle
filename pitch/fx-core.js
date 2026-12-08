@@ -10,7 +10,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export { THREE };
-export const S = { juice: true, sound: true, slow: 1, freeze: 0, trauma: 0, time: 0, cpu: 0 };
+const loadSfx = () => { try { const v = localStorage.getItem('sfxOn'); return v === null ? false : JSON.parse(v); } catch { return false; } };
+export const S = { juice: true, sound: loadSfx(), slow: 1, freeze: 0, trauma: 0, time: 0, cpu: 0 };
 export const rand = (a, b) => a + Math.random() * (b - a);
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;

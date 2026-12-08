@@ -1834,7 +1834,8 @@ export const initCombat = (cx) => {
     allBots: () => R.allBots,
     botStatus: () => players.map((P) => {
       const e = posOf(P), f = e?.file || R.look[P.H.name], info = ROSTER.find((r) => r.file === f);
-      return { name: info?.label || P.H.name || 'Bot', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, lvl: P.H.lvl, status: P.brain?.status || 'Ready', x: e?.x || 0, z: e?.z || 0 };
+      const dmg = stOf(P).dmg || 0, dpm = R.t >= 3 ? Math.round((dmg / Math.max(5, R.t)) * 60) : 0;
+      return { name: info?.label || P.H.name || 'Bot', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, lvl: P.H.lvl, dpm, status: P.brain?.status || 'Ready', x: e?.x || 0, z: e?.z || 0 };
     }),
     callWarlord: () => { if (!R.on) return; WV.at = R.t; WV.n = Math.max(WV.n, 2); }, onWorld: (f) => { wl.push(f); }, hurt: (n) => hurtHero(n),
     addXp: (v) => R.on && gainXp(v),

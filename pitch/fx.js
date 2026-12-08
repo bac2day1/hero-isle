@@ -1275,7 +1275,7 @@ const order = FAMILIES.flatMap(([, items]) => items.flatMap((it) => it[2].map((v
 const stepScene = (d) => { const i = order.indexOf(cur && Object.keys(scenes).find((k) => scenes[k] === cur)); show(order[(i + d + order.length) % order.length]); };
 const setJuice = (on) => { S.juice = on; const b = $('#juice'); b.textContent = on ? '✨ Rules ON' : '🧊 Rules OFF'; b.classList.toggle('off', !on); };
 $('#juice').onclick = () => { unlockAudio(); setJuice(!S.juice); };
-$('#snd').onclick = () => { S.sound = !S.sound; $('#snd').textContent = S.sound ? '🔊 Sound on' : '🔇 Sound off'; if (S.sound) unlockAudio(); };
+$('#snd').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sfxOn', JSON.stringify(S.sound)); } catch {} $('#snd').textContent = S.sound ? '🔊 Sound on' : '🔇 Sound off'; if (S.sound) unlockAudio(); };
 $('#slow').onclick = () => { S.slow = S.slow === 1 ? 0.25 : 1; $('#slow').textContent = S.slow === 1 ? '⏱ Normal speed' : '🐌 Slow-mo ¼'; };
 setJuice(true);
 const start = PLAY ? 'world' : location.hash.slice(1);
