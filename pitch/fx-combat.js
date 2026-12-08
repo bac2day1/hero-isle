@@ -56,8 +56,8 @@ export const initCombat = (cx) => {
     mage: { name: 'Skeleton mage', file: 'Skeleton_Mage.glb', h: 1.0, gear: [], hp: 28, sp: 2.2, dmg: 9, rng: 6.5, cd: 2.15, rad: 0.35, gems: 3, ranged: true, anim: 'Ranged_Magic_Shoot' },
     warlord: { name: 'Warlord', file: 'Skeleton_Warrior.glb', h: 1.0, sc: 1.75, gear: [['Skeleton_Axe.gltf', 'r']], hp: 520, sp: 2.45, dmg: 22, rng: 1.55, cd: 1.5, rad: 0.7, gems: 16, elite: true, tag: 'WARLORD', slam: { r: 2.8, dmg: 34, wind: 1.0, cd: 5.5 }, anim: 'Melee_1H_Attack_Chop', tint: 0xffb83a },
     guard: { name: 'Camp guard', hp: 55, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 3, aggro: 7.5, leash: 15, anim: 'Melee_1H_Attack_Chop' },
-    mini: { name: 'Mini-boss', hp: 1450, sp: 2.55, dmg: 24, rng: 1.75, cd: 1.5, rad: 0.8, gems: 26, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.2, dmg: 42, wind: 1.05, cd: 5.2 }, anim: 'Melee_1H_Attack_Chop' },
-    golem: { name: 'Boss golem', hp: 9500, sp: 2.15, dmg: 58, rng: 2.35, cd: 2.1, rad: 1.3, gems: 120, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.2, dmg: 70, wind: 1.2, cd: 4.4 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
+    mini: { name: 'Mini-boss', hp: 2600, sp: 2.55, dmg: 26, rng: 1.75, cd: 1.5, rad: 0.8, gems: 28, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.2, dmg: 46, wind: 1.05, cd: 5.2 }, anim: 'Melee_1H_Attack_Chop' },
+    golem: { name: 'Boss golem', hp: 24000, sp: 2.15, dmg: 68, rng: 2.35, cd: 2.0, rad: 1.3, gems: 150, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.2, dmg: 85, wind: 1.2, cd: 4.2 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
   };
   const POOL = { minion: 48, warrior: 30, rogue: 18, mage: 14, warlord: 6 };
   const pool = {}; let warmed = false, warming = null;
@@ -93,7 +93,7 @@ export const initCombat = (cx) => {
   const hm = () => ({ dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, magnet: 1, kh: 0, respawn: 1, elite: 1, taken: 1, rez: 1, ab: [1, 1, 1], up: [0, 0, 0] });
   // Team XP curve: slow enough that a 20 minute run ends around level 13, each level a little further apart than the last.
   const needFor = (lvl) => Math.round(16 + 9 * (lvl - 1) + 1.2 * (lvl - 1) * (lvl - 1));
-  const abRank = (i) => 1 + 0.07 * (CUR.pm.ab[i] - 1), ECHO_AT = 0.8, ECHO_POW = 0.8;
+  const abRank = (i) => 1 + 0.18 * (CUR.pm.ab[i] - 1), ECHO_AT = 0.8, ECHO_POW = 0.85;
   const abInfo = (P) => (P.H.kit ? P.H.kit.ab.map((a) => ({ name: a.name, key: a.key, color: a.color, desc: a.desc })) : []);
   const mods = baseMods();
   // Every hero (you, AI teammates, other players) is a "player" with its own state H. The kit code reads the current hero through H and L();
@@ -129,8 +129,8 @@ export const initCombat = (cx) => {
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
   const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
   const TL = [], EV = []; let tlAcc = 0;
-  const hpMul = () => (1 + 1.65 * prog() + 0.14 * Math.max(0, P0.H.lvl - 1)) * (1 + 0.18 * (pressure() - 1));
-  const dmgMul = (m) => (m?.d?.boss ? 1 : (1 + 0.55 * Math.min(prog(), 1.5))) * (m?.tierMul || 1);
+  const hpMul = () => (1 + 2.8 * prog() + 2.2 * prog() * prog() + 0.22 * Math.max(0, P0.H.lvl - 1)) * (1 + 0.18 * (pressure() - 1));
+  const dmgMul = (m) => (m?.d?.boss ? 1 : (1 + 0.85 * Math.min(prog(), 1.5))) * (m?.tierMul || 1);
   const addMob = (type, x, z, o = {}) => {
     const d = o.def || MOB[type], c = o.c || (pool[type] || []).pop(); if (!c) return null;
     const bossScale = d.boss ? (1 + 0.35 * (pressure() - 1)) : 1;
@@ -526,13 +526,14 @@ export const initCombat = (cx) => {
   };
   const applyLevel = () => {
     const k = H.kit, pm = CUR.pm, cv = H.v.curve || {}, lv = H.lvl - 1;
-    const hpStep = cv.hpLvl ?? 12;
-    const d0 = cv.d0 ?? 1, dLvl = cv.dLvl ?? 0.08;
-    // Optional mid-game surge (bell peak around Lv 7-8, fades early & late) so early/mid/late heroes have genuinely distinct power curves
+    const hpStep = cv.hpLvl ?? 18;
+    const d0 = cv.d0 ?? 1, grow = cv.grow ?? 1.115;
+    // Compounding level progression + optional mid-game surge so Lv 14 heroes feel 6x-10x stronger than Lv 1 rookies!
     const mid = cv.mid ? cv.mid * Math.exp(-((lv - 6.5) ** 2) / 14) : 0;
-    H.max = Math.round((k.hp + hpStep * lv) * pm.hp);
-    H.dmg = (d0 + dLvl * lv + mid) * pm.dmg * (CUR.ai ? 0.85 : 1);
-    H.cdMul = Math.max(0.45, (1 - 0.03 * lv) * pm.cd * (mods.drive > 0 ? 0.7 : 1));
+    const tierSpike = (H.lvl >= 5 ? 1.14 : 1) * (H.lvl >= 10 ? 1.18 : 1);
+    H.max = Math.round((k.hp + hpStep * lv + 0.9 * lv * lv) * pm.hp);
+    H.dmg = (d0 * Math.pow(grow, lv) + mid) * tierSpike * pm.dmg * (CUR.ai ? 0.85 : 1);
+    H.cdMul = Math.max(0.32, (1 - 0.04 * lv) * pm.cd * (mods.drive > 0 ? 0.7 : 1));
   };
   // Re-derive every hero's numbers after a perk changes; keeps the health ratio so a pick never kills or fully heals.
   const reapply = () => {
@@ -707,19 +708,19 @@ export const initCombat = (cx) => {
     },
   };
   const VAR = {
-    'Knight.glb': { taken: 0.8, kill: 'steel', curve: { d0: 1.12, dLvl: 0.055, hpLvl: 16 } },
-    'Paladin.glb': { killHeal: 0.03, kill: 'holy', ab: { 2: SIG_AB.holyBeacon }, curve: { d0: 1.16, dLvl: 0.05, hpLvl: 15 }, basic: hammerBasic() },
-    'Barbarian.glb': { hp: 0.88, lust: true, abCd: [1, 0.82, 1], kill: 'blood', curve: { d0: 1.24, dLvl: 0.042, hpLvl: 13 }, basic: swing({ name: 'Cleave', icon: 'axe', range: 1.95, arc: 2.6, dmg: 16.5, cd: 1.08, kb: 0.5, color: 0xff8a6a, anims: ['Melee_2H_Attack_Chop', 'Melee_2H_Attack_Slice'], desc: 'A huge wide axe swing that shoves enemies back, all by itself.' }) },
-    'Ranger.glb': { spd: 1.15, abCd: [0.82, 1, 1], harvestMul: 0.8, kill: 'leaf', curve: { d0: 1.18, dLvl: 0.06, mid: 0.12 } },
-    'Marksman.glb': { hp: 0.92, crit: 0.16, vsElite: 1.2, kill: 'flash', curve: { d0: 0.80, dLvl: 0.105 }, basic: shootBasic({ name: 'Heavy Bolt', icon: 'xbow', range: 11.5, cd: 1.5, dmg: 23.5, speed: 38, life: 0.4, pierce: true, scale: 1.25, anim: 'Ranged_2H_Shoot', desc: 'A heavy crossbow bolt that punches through a whole line of enemies.' }) },
-    'Rogue_Hooded.glb': { abCd: [1, 0.5, 1], smoke: true, kill: 'smoke', curve: { d0: 0.95, dLvl: 0.072, mid: 0.24 }, basic: shootBasic({ name: 'Throwing Knives', icon: 'knife', range: 7, cd: 0.48, dmg: 8.2, n: 2, spread: 0.12, speed: 24, life: 0.4, pool: 'knife', spin: 26, anim: 'Ranged_1H_Shoot', desc: 'Flicks two knives at the nearest enemy, very fast.' }) },
-    'Ninja.glb': { dodge: 0.15, spd: 1.10, kill: 'ink', curve: { d0: 0.96, dLvl: 0.07, mid: 0.24 }, basic: shootBasic({ name: 'Kunai Fan', icon: 'knife', range: 6.5, cd: 0.85, dmg: 10.5, n: 3, spread: 0.14, speed: 26, life: 0.35, pool: 'knife', spin: 0, scale: 0.9, anim: 'Ranged_1H_Shoot', desc: 'Throws a fan of three kunai, great against crowds.' }) },
-    'Mage.glb': { abCd: [0.85, 0.85, 0.85], kill: 'arcane', curve: { d0: 0.86, dLvl: 0.11 } },
-    'Witch.glb': { hp: 0.95, vsSlow: 1.25, ab: { 0: SIG_AB.hexNova }, kill: 'bubble', curve: { d0: 0.94, dLvl: 0.075, mid: 0.18 }, basic: boltBasic({ name: 'Hex Bolt', icon: 'hex', cd: 0.85, dmg: 14, color: 0xd070ff, tipY: 0.5, slow: 0.4, desc: 'A hex that slows the enemy for 2 seconds.' }) },
-    'Necromancer.glb': { hp: 1.1, souls: true, kill: 'soul', curve: { d0: 0.76, dLvl: 0.095 }, basic: boltBasic({ name: 'Soul Bolt', icon: 'skull', cd: 0.92, dmg: 16, color: 0x8dff6a, tipY: 0.9, desc: 'A bolt of green soul-fire at the nearest enemy.' }) },
-    'MagicalGirl.glb': { hp: 0.88, crit: 0.12, kill: 'star', curve: { d0: 0.82, dLvl: 0.115 }, basic: boltBasic({ name: 'Star Chain', icon: 'star', cd: 0.68, dmg: 11.5, color: 0xff8ad8, tipY: 0.5, chain: true, thick: 0.09, desc: 'A quick star bolt that leaps to a second enemy.' }) },
-    'Druid.glb': { hp: 1.25, regen: 0.015, ab: { 2: SIG_AB.wildBloom }, kill: 'leaf', curve: { d0: 0.92, dLvl: 0.088, hpLvl: 15 }, basic: boltBasic({ name: 'Thorn Shot', icon: 'leaf', cd: 0.90, dmg: 11.5, color: 0x9bd05a, tipY: 0.9, dot: 8, dotT: 4, desc: 'A thorn that poisons the enemy for 8 damage a second.' }) },
-    'Vampire.glb': { hp: 1.2, steal: 0.16, ab: { 0: SIG_AB.bloodNova }, kill: 'mist', curve: { d0: 0.86, dLvl: 0.085, mid: 0.18, hpLvl: 14 }, basic: boltBasic({ name: 'Blood Bolt', icon: 'drop', cd: 0.84, dmg: 15.5, color: 0xff3050, tipY: 0.3, desc: 'A blood bolt that heals you for part of the damage.' }) },
+    'Knight.glb': { taken: 0.8, kill: 'steel', curve: { d0: 1.05, grow: 1.095, hpLvl: 24 } },
+    'Paladin.glb': { killHeal: 0.03, kill: 'holy', ab: { 2: SIG_AB.holyBeacon }, curve: { d0: 1.08, grow: 1.095, hpLvl: 22 }, basic: hammerBasic() },
+    'Barbarian.glb': { hp: 0.88, lust: true, abCd: [1, 0.82, 1], kill: 'blood', curve: { d0: 1.18, grow: 1.088, hpLvl: 20 }, basic: swing({ name: 'Cleave', icon: 'axe', range: 1.95, arc: 2.6, dmg: 16.5, cd: 1.08, kb: 0.5, color: 0xff8a6a, anims: ['Melee_2H_Attack_Chop', 'Melee_2H_Attack_Slice'], desc: 'A huge wide axe swing that shoves enemies back, all by itself.' }) },
+    'Ranger.glb': { spd: 1.15, abCd: [0.82, 1, 1], harvestMul: 0.8, kill: 'leaf', curve: { d0: 1.12, grow: 1.098, mid: 0.22 } },
+    'Marksman.glb': { hp: 0.92, crit: 0.16, vsElite: 1.2, kill: 'flash', curve: { d0: 0.74, grow: 1.138 }, basic: shootBasic({ name: 'Heavy Bolt', icon: 'xbow', range: 11.5, cd: 1.5, dmg: 23.5, speed: 38, life: 0.4, pierce: true, scale: 1.25, anim: 'Ranged_2H_Shoot', desc: 'A heavy crossbow bolt that punches through a whole line of enemies.' }) },
+    'Rogue_Hooded.glb': { abCd: [1, 0.5, 1], smoke: true, kill: 'smoke', curve: { d0: 0.90, grow: 1.112, mid: 0.42 }, basic: shootBasic({ name: 'Throwing Knives', icon: 'knife', range: 7, cd: 0.48, dmg: 8.2, n: 2, spread: 0.12, speed: 24, life: 0.4, pool: 'knife', spin: 26, anim: 'Ranged_1H_Shoot', desc: 'Flicks two knives at the nearest enemy, very fast.' }) },
+    'Ninja.glb': { dodge: 0.15, spd: 1.10, kill: 'ink', curve: { d0: 0.90, grow: 1.11, mid: 0.42 }, basic: shootBasic({ name: 'Kunai Fan', icon: 'knife', range: 6.5, cd: 0.85, dmg: 10.5, n: 3, spread: 0.14, speed: 26, life: 0.35, pool: 'knife', spin: 0, scale: 0.9, anim: 'Ranged_1H_Shoot', desc: 'Throws a fan of three kunai, great against crowds.' }) },
+    'Mage.glb': { abCd: [0.85, 0.85, 0.85], kill: 'arcane', curve: { d0: 0.78, grow: 1.14 } },
+    'Witch.glb': { hp: 0.95, vsSlow: 1.25, ab: { 0: SIG_AB.hexNova }, kill: 'bubble', curve: { d0: 0.88, grow: 1.112, mid: 0.32 }, basic: boltBasic({ name: 'Hex Bolt', icon: 'hex', cd: 0.85, dmg: 14, color: 0xd070ff, tipY: 0.5, slow: 0.4, desc: 'A hex that slows the enemy for 2 seconds.' }) },
+    'Necromancer.glb': { hp: 1.1, souls: true, kill: 'soul', curve: { d0: 0.70, grow: 1.132 }, basic: boltBasic({ name: 'Soul Bolt', icon: 'skull', cd: 0.92, dmg: 16, color: 0x8dff6a, tipY: 0.9, desc: 'A bolt of green soul-fire at the nearest enemy.' }) },
+    'MagicalGirl.glb': { hp: 0.88, crit: 0.12, kill: 'star', curve: { d0: 0.74, grow: 1.142 }, basic: boltBasic({ name: 'Star Chain', icon: 'star', cd: 0.68, dmg: 11.5, color: 0xff8ad8, tipY: 0.5, chain: true, thick: 0.09, desc: 'A quick star bolt that leaps to a second enemy.' }) },
+    'Druid.glb': { hp: 1.25, regen: 0.015, ab: { 2: SIG_AB.wildBloom }, kill: 'leaf', curve: { d0: 0.86, grow: 1.115, hpLvl: 22 }, basic: boltBasic({ name: 'Thorn Shot', icon: 'leaf', cd: 0.90, dmg: 11.5, color: 0x9bd05a, tipY: 0.9, dot: 8, dotT: 4, desc: 'A thorn that poisons the enemy for 8 damage a second.' }) },
+    'Vampire.glb': { hp: 1.2, steal: 0.16, ab: { 0: SIG_AB.bloodNova }, kill: 'mist', curve: { d0: 0.82, grow: 1.118, mid: 0.30, hpLvl: 20 }, basic: boltBasic({ name: 'Blood Bolt', icon: 'drop', cd: 0.84, dmg: 15.5, color: 0xff3050, tipY: 0.3, desc: 'A blood bolt that heals you for part of the damage.' }) },
   };
 
   // ------------------------------------------------------------------ casting

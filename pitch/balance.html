@@ -100,7 +100,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
     <div class="card">
       <h2>Full Hero Breakdown <small id="tblSub"></small></h2>
       <table>
-        <thead><tr><th>Hero</th><th class="num">20m Dmg</th><th class="num">Early</th><th class="num">Mid</th><th class="num">Late</th><th class="num">Uptime</th><th class="num">EHP</th><th class="num">Heal/s</th></tr></thead>
+        <thead><tr><th>Hero</th><th class="num">20m Dmg</th><th class="num">Lv1→14</th><th class="num">Early</th><th class="num">Mid</th><th class="num">Late</th><th class="num">Up%</th><th class="num">EHP</th><th class="num">Heal/s</th></tr></thead>
         <tbody id="tbl"></tbody>
       </table>
     </div>
@@ -199,17 +199,17 @@ const render = () => {
   const earlyTop = [...hs].sort((a, b) => b[sc].earlyDps - a[sc].earlyDps)[0];
   const lateTop = [...hs].sort((a, b) => b[sc].lateDps - a[sc].lateDps)[0];
   document.getElementById('findings').innerHTML = [
-    `<span class="tag ok">REAL-WORLD UPTIME</span><strong>Speed, range &amp; survivability equalize raw DPS:</strong> Ranger leads real uptime (<strong>82%</strong> via +15% speed + 9.5u range), Vampire &amp; Paladin stay alive (<strong>0.3–0.4</strong> falls), while glass cannons (Spark Mage/Marksman/Mage) lose late uptime to kiting retreats &amp; 1.6–1.9 expected falls.`,
-    `<span class="tag ok">CROSSING CURVES</span><strong>True Early / Mid / Late power spikes:</strong> <strong>${earlyTop.label}</strong> dominates Early 0–6m (${earlyTop[sc].earlyDps} DPS vs Necromancer's 35.5), Mid skirmishers (Witch, Ninja, Hooded Rogue) surge 6–14m, and <strong>${lateTop.label}</strong>, Spark Mage, Necromancer &amp; Archmage cross over to lead Late 14–20m!`,
-    `<span class="tag ok">CLASS PARITY</span><strong>Ranged DPS now edges out frontline tanks:</strong> Ranger (${rAvg} DPS), Mage (${mAvg} DPS), Knight (${kAvg} DPS) — while Knights hold nearly <strong>2× Effective HP</strong> (${data.classes.Knight[sc].endEhp} vs ${data.classes.Mage[sc].endEhp}).`,
-    `<span class="tag ok">TIGHT BAND</span><strong>Bottom utility anchors earn their ~20–25% DPS discount:</strong> Knight (570 EHP + stun), Druid (78% uptime + Wild Bloom team heal/root), Paladin (445 EHP + Holy Beacon ally/wall heal), and Ranger (82% uptime + 20% faster gathering).`,
+    `<span class="tag ok">TRUE ENDGAME POWER</span><strong>Endgame heroes grow 13×–35× from Lv 1 → Lv 14:</strong> One Lv 14 hero now outperforms 15–30 Lv 1 rookies (e.g. Marksman 38 → 942 DPS, Archmage 28 → 804 DPS, Necromancer 21 → 741 DPS) — making leveling, perks, and Lv 5/10 spikes feel transformative for the 24,000+ HP 3-Phase Boss Golem!`,
+    `<span class="tag ok">CROSSING CURVES</span><strong>True Early / Mid / Late power spikes:</strong> <strong>${earlyTop.label}</strong> leads Early 0–6m (${earlyTop[sc].earlyDps} DPS, nearly 3× Lv 1 Necromancer), Mid skirmishers (Witch, Ninja, Hooded Rogue) surge 6–14m, and <strong>${lateTop.label}</strong>, Archmage, Spark Mage &amp; Necromancer overtake Late 14–20m!`,
+    `<span class="tag ok">REAL-WORLD UPTIME</span><strong>Speed, range &amp; survivability equalize raw DPS:</strong> Ranger leads real uptime (<strong>${hs.find((x)=>x.id==='Ranger')[sc].avgUp}%</strong> via +15% speed + 9.5u range), Vampire &amp; Paladin stay alive with huge sustain (<strong>27–88 HP/s</strong>), while glass cannons lose late uptime to kiting retreats &amp; deaths.`,
+    `<span class="tag ok">CLASS PARITY</span><strong>Ranged DPS leads damage; Knights lead EHP:</strong> Ranger (${rAvg} avg DPS), Mage (${mAvg} DPS), Knight (${kAvg} DPS) — while Knights hold nearly <strong>2× Effective HP</strong> (${data.classes.Knight[sc].endEhp} vs ${data.classes.Mage[sc].endEhp}).`,
   ].map((x) => `<li>${x}</li>`).join('');
 
   // Table
   document.getElementById('tblSub').textContent = sc === 'mixed' ? 'Mixed Waves (Real Uptime)' : sc === 'pack' ? 'Dense Pack AoE' : 'Boss Single-Target';
   document.getElementById('tbl').innerHTML = byDmg.map((h) => {
-    const d = h[sc];
-    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}<br><small style="opacity:.65">${h.role || ''} · ${h.peak || ''}</small></td><td class="num"><strong>${(d.totalDmg / 1000).toFixed(1)}k</strong></td><td class="num">${d.earlyDps}</td><td class="num">${d.midDps}</td><td class="num">${d.lateDps}</td><td class="num">${d.avgUp}%</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
+    const d = h[sc], mult = (d.endDps / Math.max(1, d.series[0].dps)).toFixed(1);
+    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}<br><small style="opacity:.65">${h.role || ''} · ${h.peak || ''}</small></td><td class="num"><strong>${(d.totalDmg / 1000).toFixed(0)}k</strong></td><td class="num"><strong>${mult}×</strong></td><td class="num">${d.earlyDps}</td><td class="num">${d.midDps}</td><td class="num">${d.lateDps}</td><td class="num">${d.avgUp}%</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
   }).join('');
 };
 

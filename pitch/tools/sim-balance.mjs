@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const HEROES = [
-  { id: 'Knight', label: 'Knight', cls: 'Knight', color: '#9fd8ff', peak: 'Early–Mid', role: 'Unbreakable Tank', util: 28, hpM: 1.0, taken: 0.8, range: 1.7, curve: { d0: 1.12, dLvl: 0.055, hpLvl: 16 }, basic: { dmg: 13, cd: 0.9, targets: 2.1, type: 'melee' } },
-  { id: 'Paladin', label: 'Paladin', cls: 'Knight', color: '#ffd27a', peak: 'Early–Mid', role: 'Team Healer / Base Mender', util: 42, hpM: 1.0, killHeal: 0.03, sig: 'holyBeacon', range: 6.0, curve: { d0: 1.16, dLvl: 0.05, hpLvl: 15 }, basic: { dmg: 18, cd: 1.0, targets: 1.9, type: 'hybrid' } },
-  { id: 'Barbarian', label: 'Barbarian', cls: 'Knight', color: '#ff7a5a', peak: 'Early', role: 'Early Tempo Camp Breaker', util: 12, hpM: 0.88, lust: true, abCd: [1, 0.82, 1], range: 2.0, curve: { d0: 1.24, dLvl: 0.042, hpLvl: 13 }, basic: { dmg: 16.5, cd: 1.08, targets: 2.9, type: 'melee' } },
-  { id: 'Ranger', label: 'Ranger', cls: 'Ranger', color: '#9dffb8', peak: 'Early–Mid', role: 'Fast Scout / Harvester', util: 28, hpM: 1.0, spd: 1.15, abCd: [0.82, 1, 1], range: 9.5, curve: { d0: 1.18, dLvl: 0.06, mid: 0.12 }, basic: { dmg: 16, cd: 0.70, targets: 1.0, type: 'ranged' } },
-  { id: 'Marksman', label: 'Marksman', cls: 'Ranger', color: '#ffd27a', peak: 'Late', role: 'Boss & Line Executioner', util: 10, hpM: 0.92, crit: 0.16, vsElite: 1.2, range: 11.5, curve: { d0: 0.80, dLvl: 0.105 }, basic: { dmg: 23.5, cd: 1.5, targets: 2.4, pierce: true, type: 'ranged' } },
-  { id: 'Rogue_Hooded', label: 'Hooded Rogue', cls: 'Ranger', color: '#b9a6d8', peak: 'Mid', role: 'Slippery Burst Assassin', util: 18, hpM: 1.0, abCd: [1, 0.5, 1], smoke: true, range: 7.0, curve: { d0: 0.95, dLvl: 0.072, mid: 0.24 }, basic: { dmg: 8.2, n: 2, cd: 0.48, targets: 1.0, type: 'ranged' } },
-  { id: 'Ninja', label: 'Ninja', cls: 'Ranger', color: '#8aa0ff', peak: 'Mid', role: 'Evasive Skirmisher', util: 22, hpM: 1.0, dodge: 0.15, spd: 1.10, range: 6.5, curve: { d0: 0.96, dLvl: 0.07, mid: 0.24 }, basic: { dmg: 10.5, n: 3, cd: 0.85, targets: 1.0, spreadHits: 0.82, type: 'ranged' } },
-  { id: 'Mage', label: 'Mage', cls: 'Mage', color: '#c9a6ff', peak: 'Late', role: 'Pure Arcane Burst', util: 16, hpM: 1.0, abCd: [0.85, 0.85, 0.85], range: 8.5, curve: { d0: 0.86, dLvl: 0.11 }, basic: { dmg: 19, cd: 0.84, targets: 1.0, type: 'ranged' } },
-  { id: 'Witch', label: 'Witch', cls: 'Mage', color: '#7dffc8', peak: 'Mid', role: 'Team +25% Hex Amplifier', util: 45, hpM: 0.95, vsSlow: 1.25, slows: true, sig: 'hexNova', range: 8.5, curve: { d0: 0.94, dLvl: 0.075, mid: 0.18 }, basic: { dmg: 14, cd: 0.85, targets: 1.0, type: 'ranged' } },
-  { id: 'Necromancer', label: 'Necromancer', cls: 'Mage', color: '#8dff6a', peak: 'Late', role: 'Scaling Hyper-Carry', util: 12, hpM: 1.1, souls: true, range: 8.5, curve: { d0: 0.76, dLvl: 0.095 }, basic: { dmg: 16, cd: 0.92, targets: 1.0, type: 'ranged' } },
-  { id: 'MagicalGirl', label: 'Spark Mage', cls: 'Mage', color: '#ff8ad8', peak: 'Late', role: 'Glass-Cannon Chain AoE', util: 8, hpM: 0.88, crit: 0.12, chain: 0.7, range: 8.5, curve: { d0: 0.82, dLvl: 0.115 }, basic: { dmg: 11.5, cd: 0.68, targets: 1.0, type: 'ranged' } },
-  { id: 'Druid', label: 'Druid', cls: 'Mage', color: '#9bd05a', peak: 'Mid–Late', role: 'Grove Healer / Root Warden', util: 44, hpM: 1.25, regen: 0.015, dot: 8, sig: 'wildBloom', range: 8.5, curve: { d0: 0.92, dLvl: 0.088, hpLvl: 15 }, basic: { dmg: 11.5, cd: 0.90, targets: 1.0, type: 'ranged' } },
-  { id: 'Vampire', label: 'Vampire', cls: 'Mage', color: '#ff5a7a', peak: 'Mid', role: 'Immortal Drain Flanker', util: 20, hpM: 1.2, steal: 0.16, sig: 'bloodNova', range: 8.5, curve: { d0: 0.86, dLvl: 0.085, mid: 0.18, hpLvl: 14 }, basic: { dmg: 15.5, cd: 0.84, targets: 1.0, type: 'ranged' } },
+  { id: 'Knight', label: 'Knight', cls: 'Knight', color: '#9fd8ff', peak: 'Early–Mid', role: 'Unbreakable Tank', util: 28, hpM: 1.0, taken: 0.8, range: 1.7, curve: { d0: 1.05, grow: 1.095, hpLvl: 24 }, basic: { dmg: 13, cd: 0.9, targets: 2.1, type: 'melee' } },
+  { id: 'Paladin', label: 'Paladin', cls: 'Knight', color: '#ffd27a', peak: 'Early–Mid', role: 'Team Healer / Base Mender', util: 42, hpM: 1.0, killHeal: 0.03, sig: 'holyBeacon', range: 6.0, curve: { d0: 1.08, grow: 1.095, hpLvl: 22 }, basic: { dmg: 18, cd: 1.0, targets: 1.9, type: 'hybrid' } },
+  { id: 'Barbarian', label: 'Barbarian', cls: 'Knight', color: '#ff7a5a', peak: 'Early', role: 'Early Tempo Camp Breaker', util: 12, hpM: 0.88, lust: true, abCd: [1, 0.82, 1], range: 2.0, curve: { d0: 1.18, grow: 1.088, hpLvl: 20 }, basic: { dmg: 16.5, cd: 1.08, targets: 2.9, type: 'melee' } },
+  { id: 'Ranger', label: 'Ranger', cls: 'Ranger', color: '#9dffb8', peak: 'Early–Mid', role: 'Fast Scout / Harvester', util: 28, hpM: 1.0, spd: 1.15, abCd: [0.82, 1, 1], range: 9.5, curve: { d0: 1.12, grow: 1.098, mid: 0.22 }, basic: { dmg: 16, cd: 0.70, targets: 1.0, type: 'ranged' } },
+  { id: 'Marksman', label: 'Marksman', cls: 'Ranger', color: '#ffd27a', peak: 'Late', role: 'Boss & Line Executioner', util: 10, hpM: 0.92, crit: 0.16, vsElite: 1.2, range: 11.5, curve: { d0: 0.74, grow: 1.138 }, basic: { dmg: 23.5, cd: 1.5, targets: 2.4, pierce: true, type: 'ranged' } },
+  { id: 'Rogue_Hooded', label: 'Hooded Rogue', cls: 'Ranger', color: '#b9a6d8', peak: 'Mid', role: 'Slippery Burst Assassin', util: 18, hpM: 1.0, abCd: [1, 0.5, 1], smoke: true, range: 7.0, curve: { d0: 0.90, grow: 1.112, mid: 0.42 }, basic: { dmg: 8.2, n: 2, cd: 0.48, targets: 1.0, type: 'ranged' } },
+  { id: 'Ninja', label: 'Ninja', cls: 'Ranger', color: '#8aa0ff', peak: 'Mid', role: 'Evasive Skirmisher', util: 22, hpM: 1.0, dodge: 0.15, spd: 1.10, range: 6.5, curve: { d0: 0.90, grow: 1.11, mid: 0.42 }, basic: { dmg: 10.5, n: 3, cd: 0.85, targets: 1.0, spreadHits: 0.82, type: 'ranged' } },
+  { id: 'Mage', label: 'Mage', cls: 'Mage', color: '#c9a6ff', peak: 'Late', role: 'Pure Arcane Burst', util: 16, hpM: 1.0, abCd: [0.85, 0.85, 0.85], range: 8.5, curve: { d0: 0.78, grow: 1.14 }, basic: { dmg: 19, cd: 0.84, targets: 1.0, type: 'ranged' } },
+  { id: 'Witch', label: 'Witch', cls: 'Mage', color: '#7dffc8', peak: 'Mid', role: 'Team +25% Hex Amplifier', util: 45, hpM: 0.95, vsSlow: 1.25, slows: true, sig: 'hexNova', range: 8.5, curve: { d0: 0.88, grow: 1.112, mid: 0.32 }, basic: { dmg: 14, cd: 0.85, targets: 1.0, type: 'ranged' } },
+  { id: 'Necromancer', label: 'Necromancer', cls: 'Mage', color: '#8dff6a', peak: 'Late', role: 'Scaling Hyper-Carry', util: 12, hpM: 1.1, souls: true, range: 8.5, curve: { d0: 0.70, grow: 1.132 }, basic: { dmg: 16, cd: 0.92, targets: 1.0, type: 'ranged' } },
+  { id: 'MagicalGirl', label: 'Spark Mage', cls: 'Mage', color: '#ff8ad8', peak: 'Late', role: 'Glass-Cannon Chain AoE', util: 8, hpM: 0.88, crit: 0.12, chain: 0.7, range: 8.5, curve: { d0: 0.74, grow: 1.142 }, basic: { dmg: 11.5, cd: 0.68, targets: 1.0, type: 'ranged' } },
+  { id: 'Druid', label: 'Druid', cls: 'Mage', color: '#9bd05a', peak: 'Mid–Late', role: 'Grove Healer / Root Warden', util: 44, hpM: 1.25, regen: 0.015, dot: 8, sig: 'wildBloom', range: 8.5, curve: { d0: 0.86, grow: 1.115, hpLvl: 22 }, basic: { dmg: 11.5, cd: 0.90, targets: 1.0, type: 'ranged' } },
+  { id: 'Vampire', label: 'Vampire', cls: 'Mage', color: '#ff5a7a', peak: 'Mid', role: 'Immortal Drain Flanker', util: 20, hpM: 1.2, steal: 0.16, sig: 'bloodNova', range: 8.5, curve: { d0: 0.82, grow: 1.118, mid: 0.30, hpLvl: 20 }, basic: { dmg: 15.5, cd: 0.84, targets: 1.0, type: 'ranged' } },
 ];
 
 const CLS_HP = { Knight: 150, Ranger: 90, Mage: 80 };
@@ -26,10 +26,10 @@ const BIAS = {
   Ranger: { spd: 3, crit: 2, dmg: 2, cd: 1.2, slayer: 2, glass: 1.5 },
 };
 const PERKS = [
-  { id: 'dmg', kind: 'hero', max: 5, up: (m) => { m.dmg *= 1.12; } },
-  { id: 'hp', kind: 'hero', max: 5, up: (m) => { m.hp *= 1.18; } },
-  { id: 'cd', kind: 'hero', max: 4, up: (m) => { m.cd *= 0.92; } },
-  { id: 'crit', kind: 'hero', max: 4, up: (m) => { m.crit += 0.08; } },
+  { id: 'dmg', kind: 'hero', max: 5, up: (m) => { m.dmg *= 1.20; } },
+  { id: 'hp', kind: 'hero', max: 5, up: (m) => { m.hp *= 1.25; } },
+  { id: 'cd', kind: 'hero', max: 4, up: (m) => { m.cd *= 0.88; } },
+  { id: 'crit', kind: 'hero', max: 4, up: (m) => { m.crit += 0.10; } },
   { id: 'spd', kind: 'hero', max: 3, up: (m) => { m.spd *= 1.08; } },
   { id: 'mag', kind: 'hero', max: 3, up: () => {} },
   { id: 'kh', kind: 'hero', max: 3, up: (m) => { m.kh += 2; } },
@@ -81,10 +81,11 @@ const levelAtMin = (m) => Math.max(1, Math.min(14, Math.floor(1 + 0.72 * m - 0.0
 const evalHero = (h, minute, pm, scenario) => {
   const lvl = levelAtMin(minute), lv = lvl - 1, cv = h.curve || {};
   const baseHp = Math.round(CLS_HP[h.cls] * h.hpM);
-  const maxHp = Math.round((baseHp + (cv.hpLvl ?? 12) * lv) * pm.hp);
+  const maxHp = Math.round((baseHp + (cv.hpLvl ?? 18) * lv + 0.9 * lv * lv) * pm.hp);
   const midBump = cv.mid ? cv.mid * Math.exp(-((lv - 6.5) ** 2) / 14) : 0;
-  const dmgStat = ((cv.d0 ?? 1) + (cv.dLvl ?? 0.08) * lv + midBump) * pm.dmg;
-  const cdMul = Math.max(0.45, (1 - 0.03 * lv) * pm.cd);
+  const tierSpike = (lvl >= 5 ? 1.14 : 1) * (lvl >= 10 ? 1.18 : 1);
+  const dmgStat = ((cv.d0 ?? 1) * Math.pow(cv.grow ?? 1.115, lv) + midBump) * tierSpike * pm.dmg;
+  const cdMul = Math.max(0.32, (1 - 0.04 * lv) * pm.cd);
   const critChance = Math.min(0.85, 0.1 + (h.crit || 0) + pm.crit);
   const critMul = 1 + critChance * 0.8;
   const eliteShare = scenario === 'boss' ? 1 : scenario === 'mixed' ? 0.15 : 0.08;
@@ -112,7 +113,7 @@ const evalHero = (h, minute, pm, scenario) => {
   const dotDps = h.dot ? h.dot * Math.min(pack, 2.2) : 0;
   const basicRaw = ((bHit / bCd) * dmgStat * critMul + dotDps * dmgStat) * soulMul * slowMul * hexSelf * eliteMul * buffMul;
 
-  const abMult = (i) => (1 + 0.07 * (pm.ab[i] - 1)) * (pm.up[i] ? 1.8 : 1);
+  const abMult = (i) => (1 + 0.18 * (pm.ab[i] - 1)) * (pm.up[i] ? 1.85 : 1);
   const abCd = (i, base) => base * cdMul * (h.abCd ? h.abCd[i] : 1) * (1 - 0.06 * (pm.ab[i] - 1));
   let abRaw = 0, bonusHeal = 0;
   if (h.cls === 'Knight') {
@@ -264,7 +265,8 @@ console.log('=== 20-MINUTE HERO BALANCE SIM (Pass 2: Real Uptime + Early/Mid/Lat
 const sorted = [...out.heroes].sort((a, b) => b.mixed.totalDmg - a.mixed.totalDmg);
 for (const h of sorted) {
   const m = h.mixed;
-  console.log(`${h.label.padEnd(13)} [${h.peak.padEnd(9)}] 20m:${String(m.totalDmg).padStart(7)} Avg:${String(m.avgDps).padStart(5)} (E:${String(m.earlyDps).padStart(4)} M:${String(m.midDps).padStart(5)} L:${String(m.lateDps).padStart(5)}) Up:${m.avgUp}% Fall:${m.estDeaths} EHP:${m.endEhp} Heal/s:${m.endSustain}`);
+  const mult = (m.endDps / Math.max(1, m.series[0].dps)).toFixed(1);
+  console.log(`${h.label.padEnd(13)} [${h.peak.padEnd(9)}] 20m:${String(m.totalDmg).padStart(7)} Start->End:${String(m.series[0].dps).padStart(4)}->${String(m.endDps).padStart(5)} (${mult}x) Up:${m.avgUp}% EHP:${m.endEhp} Heal/s:${m.endSustain}`);
 }
 console.log('=== CLASS AVERAGES (Mixed) ===');
 for (const cls of ['Knight', 'Ranger', 'Mage']) {

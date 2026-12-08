@@ -6,10 +6,10 @@ import { RES } from './world-gen.js';
 import { bus } from './fx-bus.js';
 
 export const PERKS = [
-  { id: 'dmg', name: 'Sharpened Steel', icon: '⚔️', kind: 'hero', desc: 'You hit 12% harder.', max: 5, up: (m) => { m.dmg *= 1.12; } },
-  { id: 'hp', name: 'Thick Skin', icon: '🛡️', kind: 'hero', desc: 'You have 18% more health.', max: 5, up: (m) => { m.hp *= 1.18; } },
-  { id: 'cd', name: 'Quick Hands', icon: '⏱️', kind: 'hero', desc: 'Your abilities recharge 8% faster.', max: 4, up: (m) => { m.cd *= 0.92; } },
-  { id: 'crit', name: 'Lucky Strikes', icon: '🍀', kind: 'hero', desc: '+8% chance to land a critical hit.', max: 4, up: (m) => { m.crit += 0.08; } },
+  { id: 'dmg', name: 'Sharpened Steel', icon: '⚔️', kind: 'hero', desc: 'You hit 20% harder.', max: 5, up: (m) => { m.dmg *= 1.20; } },
+  { id: 'hp', name: 'Thick Skin', icon: '🛡️', kind: 'hero', desc: 'You have 25% more health.', max: 5, up: (m) => { m.hp *= 1.25; } },
+  { id: 'cd', name: 'Quick Hands', icon: '⏱️', kind: 'hero', desc: 'Your abilities recharge 12% faster.', max: 4, up: (m) => { m.cd *= 0.88; } },
+  { id: 'crit', name: 'Lucky Strikes', icon: '🍀', kind: 'hero', desc: '+10% chance to land a critical hit.', max: 4, up: (m) => { m.crit += 0.10; } },
   { id: 'spd', name: 'Light Feet', icon: '👟', kind: 'hero', desc: 'You run 8% faster.', max: 3, up: (m) => { m.spd *= 1.08; } },
   { id: 'mag', name: 'Gem Magnet', icon: '🧲', kind: 'hero', desc: 'Gems fly to you from 45% farther away.', max: 3, up: (m) => { m.magnet *= 1.45; } },
   { id: 'kh', name: 'Blood Rush', icon: '🩸', kind: 'hero', desc: 'You heal 2 health per kill.', max: 3, up: (m) => { m.kh += 2; } },
@@ -102,7 +102,7 @@ export const initUpgrades = (cx) => {
     if (p.slot === undefined) return { name: p.name, icon: p.icon, desc: p.desc, color: kindColor(p.kind), tag: p.kind === 'hero' ? `YOUR HERO · LEVEL ${(st?.perks[p.id] || 0) + 1} OF ${p.max}` : `WHOLE TEAM · LEVEL ${(U.stacks[p.id] || 0) + 1} OF ${p.max}`, chip: p.icon + ((st?.perks[p.id] || U.stacks[p.id] || 0) > 1 ? ' ×' + (st?.perks[p.id] || U.stacks[p.id]) : '') };
     const a = st?.abs?.[p.slot] || { name: 'Ability', key: 'QER'[p.slot], color: '#ff9a6a' }, r = rankOf(st?.perks || {}, p.slot);
     if (p.kind === 'ascend') return { name: '★ ' + (ASC[a.name] || 'Twin ' + a.name), icon: `<span class="kb">${a.key}</span>`, desc: `ASCENDED FORM of ${a.name}: every cast repeats 0.8 seconds later at 80% power.`, color: GOLD, tag: '★ ASCEND · FINAL FORM', chip: `★${a.key}`, asc: true, cur: '★ ' + (ASC[a.name] || 'Twin ' + a.name) };
-    const nd = NODMG.includes(a.name), extra = a.name === 'Rally Cry' ? '+15% heal, +0.8s of bonus damage' : nd ? '' : '+15% damage';
+    const nd = NODMG.includes(a.name), extra = a.name === 'Rally Cry' ? '+15% heal, +0.8s of bonus damage' : nd ? '' : '+18% damage';
     return { name: `${a.name} · Rank ${r + 1}`, icon: `<span class="kb">${a.key}</span>`, desc: `${[extra, '6% faster recharge'].filter(Boolean).join(' and ')}.`, color: a.color, tag: `${a.key} ABILITY · RANK ${r} → ${r + 1}${r + 1 >= 5 ? ' (MAX)' : ''}`, chip: `${a.key}·R${r}`, pips: [r + 1, 5], cur: `${a.name} · Rank ${r}` };
   };
   // Each draft is built from three slots: an ability card (always the Ascend card once it is unlocked), a card about your hero, and a wildcard.
