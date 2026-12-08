@@ -379,8 +379,8 @@ export const initBuild = (cx) => {
   };
   const firePulse = (S, list) => {
     const p = V(S.x, S.t.y + 0.25, S.z), r = rangeOf(S);
-    coldMist(p, Math.min(r * 0.65, 4.5), 7);
-    if (list[0]) iceSpikes(V(list[0].x, gY(tileAt(list[0].x, list[0].z), list[0].x, list[0].z), list[0].z), 1.6, 5);
+    coldMist(p, r * 0.9, 8);
+    for (const m of list.slice(0, 3)) iceSpikes(V(m.x, gY(tileAt(m.x, m.z), m.x, m.z), m.z), 1.2, 4);
     sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 14, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.();
     for (const m of list) hitMob(m, S.def.dmg * LVL_DMG[S.level - 1], { slow: 0.5, slowT: 2.2, quiet: true });
   };

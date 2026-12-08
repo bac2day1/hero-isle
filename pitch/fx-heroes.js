@@ -23,15 +23,15 @@ export const ROSTER = [
   { cls: 'Mage', file: 'Mage.glb', label: 'Mage', title: 'Archmage', tag: 'Pure arcane control. Abilities are always coming back.', color: '#c9a6ff', weapons: [['staff.gltf', 'r', {}]], pose: 'Ranged_Magic_Shoot',
     passive: { name: 'Arcane Mastery', icon: 'star', desc: 'Abilities recharge 10% faster.' }, basic: 'Arcane Bolt', kill: 'Violet sparks crackle off every kill.', stats: [1, 4, 2, 4] },
   { cls: 'Mage', file: 'Witch.glb', label: 'Witch', title: 'Hexer', tag: 'Slows them down, then finishes them.', color: '#7dffc8', weapons: [['wand.gltf', 'r', {}], ['spellbook_closed.gltf', 'l', {}]], pose: 'Ranged_Magic_Spellcasting',
-    passive: { name: 'Withering Hex', icon: 'hex', desc: 'Deals 15% more damage to slowed enemies.' }, basic: 'Hex Bolt', kill: 'Green bubbles pop where they fall.', stats: [2, 3, 2, 4] },
+    passive: { name: 'Withering Hex', icon: 'hex', desc: 'Deals 25% more damage to slowed enemies.' }, basic: 'Hex Bolt', kill: 'Green bubbles pop where they fall.', stats: [2, 3, 2, 4] },
   { cls: 'Mage', file: 'Necromancer.glb', label: 'Necromancer', title: 'Soul Reaper', tag: 'Every kill feeds the staff. The longer the fight, the worse it gets.', color: '#8dff6a', weapons: [['Skeleton_Staff.gltf', 'r', {}]], pose: 'Ranged_Magic_Spellcasting',
     passive: { name: 'Soul Harvest', icon: 'skull', desc: 'Each kill gives +1% damage (up to +25%) and 2 health.' }, basic: 'Soul Bolt', kill: 'A soul drifts up out of every kill.', stats: [3, 4, 2, 4] },
   { cls: 'Mage', file: 'MagicalGirl.glb', label: 'Spark Mage', title: 'Starcaller', tag: 'Bolts that leap from one enemy to the next.', color: '#ff8ad8', weapons: [['wand.gltf', 'r', {}]], pose: 'Ranged_Magic_Shoot',
     passive: { name: 'Starlight', icon: 'star', desc: '10% more critical hits. Star Chain jumps to a second enemy.' }, basic: 'Star Chain', kill: 'Star bursts pop off every kill.', stats: [1, 4, 3, 4] },
   { cls: 'Mage', file: 'Druid.glb', label: 'Druid', title: 'Wildwarden', tag: 'Tough as an old oak. Poison does the talking.', color: '#9bd05a', weapons: [['druid_staff.gltf', 'r', {}]], pose: 'Ranged_Magic_Shoot',
-    passive: { name: 'Verdant Bloom', icon: 'leaf', desc: 'Regrows 1% of your health every second.' }, basic: 'Thorn Shot', kill: 'Falling leaves drift over the fallen.', stats: [5, 2, 2, 3] },
+    passive: { name: 'Verdant Bloom', icon: 'leaf', desc: 'Regrows 1.5% of your health every second.' }, basic: 'Thorn Shot', kill: 'Falling leaves drift over the fallen.', stats: [5, 2, 2, 3] },
   { cls: 'Mage', file: 'Vampire.glb', label: 'Vampire', title: 'Blood Count', tag: 'Drinks the fight. Hard to put down.', color: '#ff5a7a', weapons: [['spellbook_open.gltf', 'l', {}]], pose: 'Ranged_Magic_Shoot',
-    passive: { name: 'Blood Pact', icon: 'drop', desc: 'Heals for 12% of the damage your basic attack deals.' }, basic: 'Blood Bolt', kill: 'Crimson mist hangs where they fell.', stats: [4, 3, 3, 3] },
+    passive: { name: 'Blood Pact', icon: 'drop', desc: 'Heals for 16% of the damage your basic attack deals.' }, basic: 'Blood Bolt', kill: 'Crimson mist hangs where they fell.', stats: [4, 3, 3, 3] },
 ];
 export const CLASSES = ['Knight', 'Ranger', 'Mage'];
 export const classKey = (cls) => ROSTER.filter((r) => r.cls === cls);

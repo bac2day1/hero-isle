@@ -191,18 +191,17 @@ const render = () => {
   // Findings
   const kAvg = data.classes.Knight[sc].avgDps, rAvg = data.classes.Ranger[sc].avgDps, mAvg = data.classes.Mage[sc].avgDps;
   document.getElementById('findings').innerHTML = [
-    `<span class="tag hot">OVERTUNED</span><strong>Knight class dominates both DPS &amp; HP:</strong> ${kAvg} avg DPS vs Ranger (${rAvg}) and Mage (${mAvg}) — while also holding 1.7× higher Effective HP (${data.classes.Knight[sc].endEhp} vs ${data.classes.Mage[sc].endEhp}) and 12–17 HP/s sustain.`,
-    `<span class="tag hot">OUTLIER</span><strong>Marksman leads Rangers by ~2×:</strong> Piercing Heavy Bolt (${hs.find((x) => x.id === 'Marksman')[sc].avgDps} DPS) vastly outscales Ranger, Hooded Rogue, and Ninja in multi-target fights.`,
-    `<span class="tag low">UNDERTUNED</span><strong>Classic Ranger, Ninja &amp; Druid trail in DPS:</strong> ${lowH.label} deals ${(lowH[sc].totalDmg / topH[sc].totalDmg * 100).toFixed(0)}% of ${topH.label}'s total damage in this scenario.`,
-    `<span class="tag ok">HEALTH SPREAD</span><strong>Survivability tiers are distinct:</strong> Knights sit at 370–390 HP (394–509 EHP); Druid/Vampire are tanky Mages (258–273 HP + 3–8 HP/s sustain); Spark Mage/Witch are true glass cannons (219–220 EHP).`,
-    `<span class="tag ok">RECOMMENDED FIX</span>Trim Knight cone-cleave/Whirlwind damage ~25% (keep them durable bruisers) and buff single-target Ranger, Ninja, Mage, Witch &amp; Druid basics +25–35% so fragile ranged DPS actually out-damage tanks.`,
+    `<span class="tag ok">CLASS PARITY</span><strong>All 3 classes now sit tightly balanced in waves:</strong> Knight (${kAvg} DPS), Mage (${mAvg} DPS), Ranger (${rAvg} DPS) — while glass-cannon Rangers &amp; Mages dominate single-target Boss DPS (82–107 DPS vs Knight's 56–64 DPS).`,
+    `<span class="tag ok">ROLE FANTASIES</span><strong>Lower raw DPS is backed by high-impact team utility:</strong> Paladin (<em>Holy Beacon</em> heals allies &amp; walls), Druid (<em>Wild Bloom</em> grove heal + root/poison), Witch (<em>Hex Nova</em> +25% damage amp for ALL allies &amp; towers), Knight (509 EHP + stun), Vampire (28 HP/s drain), Ranger (+15% scout speed), Ninja (15% dodge).`,
+    `<span class="tag ok">PEAK CURVES</span><strong>Distinct Early / Mid / Late power spikes:</strong> Barbarian, Knight, Paladin &amp; Ranger power early footholds and camps; Rogue, Ninja, Mage &amp; Witch shine mid-game; Marksman, Necromancer &amp; Spark Mage scale into late Boss-killing carries.`,
+    `<span class="tag ok">HEALTH SPREAD</span><strong>Clear survivability tiers:</strong> Knights lead at 362–390 HP (384–509 EHP); Ninja (292 EHP), Druid (273 HP + 12.5/s), and Vampire (258 HP + 28/s) bridge the middle; Spark Mage (218 EHP) &amp; Witch (219 EHP) are true glass cannons.`,
   ].map((x) => `<li>${x}</li>`).join('');
 
   // Table
   document.getElementById('tblSub').textContent = sc === 'mixed' ? 'Mixed Waves' : sc === 'pack' ? 'Dense Pack AoE' : 'Boss Single-Target';
   document.getElementById('tbl').innerHTML = byDmg.map((h) => {
     const d = h[sc];
-    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}</td><td>${h.cls}</td><td class="num">${d.totalDmg.toLocaleString()}</td><td class="num">${d.avgDps}</td><td class="num">${d.endDps}</td><td class="num">${d.endHp}</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
+    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}<br><small style="opacity:.65">${h.role || ''} · ${h.peak || ''}</small></td><td>${h.cls}</td><td class="num">${d.totalDmg.toLocaleString()}</td><td class="num">${d.avgDps}</td><td class="num">${d.endDps}</td><td class="num">${d.endHp}</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
   }).join('');
 };
 
