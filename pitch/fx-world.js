@@ -1149,7 +1149,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     makeBot: async (file) => { const c = await char(file, 0.82); g.add(c.wrap); c.play('Idle_A'); return c; },
   });
   window.__bots = bots;
-  hunt = initHunt({ things, toast, css, addChip, combat: () => combat, econ: () => econ, upg: () => upg, getLeader: () => leader, getEnts: () => ents, active: () => g.visible && !!W, tileAt, gY, patchObj, revealAll: () => revealAll });
+  hunt = initHunt({ things, toast, css, addChip, combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, getLeader: () => leader, getEnts: () => ents, active: () => g.visible && !!W, tileAt, gY, patchObj, revealAll: () => revealAll });
   window.__hunt = hunt;
   commander = createCommander({ combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, bots: () => bots, hunt: () => hunt, getW: () => W, getEnts: () => ents, getLeader: () => leader });
   window.__commander = commander;

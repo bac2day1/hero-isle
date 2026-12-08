@@ -1,7 +1,7 @@
 // Stage B: walls and towers. A built Command Post unlocks the build palette (B). Placing a piece pays for it and drops a construction site;
 // it only rises while a builder (your hero, later bots) stands close. Finished pieces are structures mobs can attack, and towers fight on their own.
 // Every change to the shared world goes through emit() so the multiplayer layer can replay it on other machines.
-import { THREE, V, rand, inst, onTick, spawn, sparks, debris, puff, ring, popText, sfx, explosion, flash, shake, scorch, star, trail, coldMist, iceSpikes } from './fx-core.js';
+import { THREE, V, rand, inst, onTick, spawn, after, sparks, debris, puff, ring, popText, sfx, explosion, flash, shake, scorch, star, trail, coldMist, iceSpikes } from './fx-core.js';
 import { RES, hexDist, isWalkable, DIRS } from './world-gen.js';
 import { bus } from './fx-bus.js';
 import { createCastleBatcher } from './fx-castle-batch.js';
@@ -341,6 +341,129 @@ export const initBuild = (cx) => {
   const postRepairFx = () => { const p = post(); sfx.hammer?.(); sparks(V(p.t.x, p.t.y + 2, p.t.z), { n: 20, speed: 5, color: 0x9dffb8, mult: 5, life: 0.6 }); popText(V(p.t.x, p.t.y + 3, p.t.z), 'REPAIRED', { color: '#9dffb8', size: 0.35 }); };
   const upgradeAny = (S) => { if (S.post) upgradePost(); else upgrade(S); };
 
+  // ---------------------------------------------------------------- the extraction zone: the beam takes the heroes and wrecks everything else
+  // The last twelve seconds of the charge shake every building inside the zone (they keep firing). At beam-up each one ruptures at its own random
+  // moment during the ascent: it tears into halves or quarters, the top pieces are flung into the light, and once the heroes are gone the lower husk
+  // collapses onto its foundation and leaves a destroyed tower behind. The Command Post is the beacon at the centre and is never in the list.
+  const quake = { on: false, x: 0, z: 0, r: 0, k: 0 };
+  // a batched building is placed by its own transform; walls with joined segments are hidden stubs (scale 0) as in addSeg
+  const placeBatch = (S, jx = 0, jz = 0, dr = 0) => {
+    if (!S.batch) return;
+    const hide = S.type === 'wall' && S.segs.length, [sx, sy, sz] = baseScaleOf(S);
+    S.batch.setTransform(S.x + jx, S.t.y, S.z + jz, (S.type === 'wall' ? outwardAngle(S.t) : 0) + dr, hide ? 0 : sx, hide ? 0 : sy, hide ? 0 : sz);
+  };
+  const zoneQuake = (x, z, r, k) => { quake.on = true; quake.x = x; quake.z = z; quake.r = r; quake.k = k; };
+  const zoneQuakeOff = () => {
+    if (!quake.on) return; quake.on = false;
+    for (const S of B.list) if (S.batch && S.built && !S.dead) placeBatch(S);
+  };
+  const pieceMats = (root) => {
+    const mats = [];
+    root.traverse((m) => {
+      if (!m.material) return;
+      m.material = Array.isArray(m.material) ? m.material.map((x) => { const c = x.clone(); mats.push(c); return c; }) : (() => { const c = m.material.clone(); mats.push(c); return c; })();
+    });
+    return mats;
+  };
+  // A piece is a clone of the building, cut by world-space planes. The planes are stored in the piece's own frame so they travel with it as it flies.
+  const makePiece = (base, worldPlanes, sp, gy, cutY) => {
+    const root = base.clone(true); const mats = pieceMats(root); things.add(root); root.updateMatrixWorld(true);
+    const inv = root.matrixWorld.clone().invert();
+    return { root, mats, local: worldPlanes.map((p) => p.clone().applyMatrix4(inv)), husk: !!sp.husk, gy, off: sp.planes.some((p) => p.normal.y > 0.5) ? cutY - gy : 0, sp };
+  };
+  const applyCut = (piece) => {
+    piece.root.updateMatrixWorld(true);
+    const wp = piece.local.map((p) => p.clone().applyMatrix4(piece.root.matrixWorld));
+    for (const m of piece.mats) m.clippingPlanes = wp;
+  };
+  const disposePiece = (piece) => { things.remove(piece.root); for (const m of piece.mats) m.dispose(); };
+  const placeRubble = (t, S) => {
+    prep('building_destroyed.gltf').then((r) => {
+      if (t.solid || rubble.has(t)) return;
+      r.position.set(t.x, t.y, t.z); r.rotation.y = rand(0, 6.28); r.scale.setScalar(S.type === 'wall' ? 0.6 : 0.9); things.add(r); rubble.set(t, r);
+    });
+  };
+  const collapse = (piece, S, dur = 1.7) => {
+    const r = piece.root, q0 = r.quaternion.clone(), t = S.t, a = rand(0, Math.PI * 2), axis = V(Math.cos(a), 0, Math.sin(a));
+    let k = 0;
+    spawn({ update(dt) {
+      k = Math.min(1, k + dt / dur); const e = k * k;
+      r.quaternion.copy(q0).premultiply(new THREE.Quaternion().setFromAxisAngle(axis, e * 1.05));
+      r.position.y = t.y - e * 0.35;
+      if (Math.random() < dt * 8) puff(V(S.x + rand(-0.8, 0.8), t.y + 0.4, S.z + rand(-0.8, 0.8)), { size: 0.9, grow: 2, life: 1.1, color: 0x8a8070, rise: 0.4, a0: 0.4 });
+      applyCut(piece);
+      if (k >= 1) { disposePiece(piece); sfx.thud?.(); placeRubble(t, S); return false; }
+      return true;
+    } });
+  };
+  const flingPiece = (piece, vel, spin) => {
+    let age = 0, rest = false;
+    spawn({ update(dt) {
+      age += dt;
+      const r = piece.root;
+      if (!rest) {
+        vel.y -= 18 * dt; r.position.addScaledVector(vel, dt);
+        r.rotation.x += spin.x * dt; r.rotation.y += spin.y * dt; r.rotation.z += spin.z * dt;
+        const floor = piece.gy - piece.off;
+        if (r.position.y < floor) {
+          r.position.y = floor;
+          if (vel.y < -2.2) { vel.y *= -0.32; vel.x *= 0.55; vel.z *= 0.55; spin.multiplyScalar(0.5); }
+          else { rest = true; vel.set(0, 0, 0); spin.set(0, 0, 0); }
+        }
+      }
+      applyCut(piece);
+      if (age > 6.5) { disposePiece(piece); return false; }
+      return true;
+    } });
+  };
+  // the building ruptures: its base is removed from the batch and replaced by real cut pieces
+  const rupture = async (S, collapseIn) => {
+    if (S.removed) return;
+    const { t, def } = S;
+    S.dead = true; C()?.refreshFlow?.();
+    const base = await prep(def.file || 'wall_straight.gltf', true);
+    if (S.removed) { base.traverse((m) => { for (const mt of [].concat(m.material || [])) mt?.dispose?.(); }); return; }
+    const [sx, sy, sz] = baseScaleOf(S);
+    base.position.set(S.x, t.y, S.z); base.scale.set(sx, sy, sz); base.rotation.y = S.type === 'wall' ? outwardAngle(t) : 0; base.updateMatrixWorld(true); things.add(base);
+    removeVisual(S);
+    if (B.list.includes(S)) unSolid(S);
+    emit('dead', { id: S.id, zone: true });
+    const box = new THREE.Box3().setFromObject(base), cutY = box.min.y + (box.max.y - box.min.y) * (0.34 + Math.random() * 0.26);
+    const up = new THREE.Plane(V(0, 1, 0), -cutY), low = new THREE.Plane(V(0, -1, 0), cutY);
+    let specs;
+    if (Math.random() < 0.5) specs = [{ planes: [up], fly: 1 }, { planes: [low], husk: true }];
+    else {
+      const a = Math.random() * Math.PI, nx = Math.cos(a), nz = Math.sin(a);
+      const pr = new THREE.Plane(V(nx, 0, nz), -(nx * S.x + nz * S.z)), pl = new THREE.Plane(V(-nx, 0, -nz), nx * S.x + nz * S.z);
+      specs = [{ planes: [up, pr], fly: 1, dir: [nx, nz] }, { planes: [up, pl], fly: 1, dir: [-nx, -nz] }, { planes: [low, pr], fly: 0.6, dir: [nx, nz] }, { planes: [low, pl], husk: true }];
+    }
+    let husk = null;
+    for (const sp of specs) {
+      const piece = makePiece(base, sp.planes, sp, t.y, cutY);
+      if (sp.husk) { husk = piece; continue; }
+      const ang = sp.dir ? Math.atan2(sp.dir[1], sp.dir[0]) : Math.random() * 6.283, spd = rand(2.2, 4.2) * (sp.fly || 1);
+      const vel = V(Math.cos(ang) * spd, rand(4.5, 7.5) * (sp.fly || 1), Math.sin(ang) * spd);
+      flingPiece(piece, vel, V(rand(-6, 6), rand(-4, 4), rand(-6, 6)));
+    }
+    // the base itself is gone now: its pieces carry the look (materials only; geometry is shared with the pieces)
+    things.remove(base); base.traverse((m) => { for (const mt of [].concat(m.material || [])) mt?.dispose?.(); });
+    applyCut(husk); sfx.boom?.(0.5); shake(0.45);
+    explosion(V(S.x, t.y + 1, S.z), 0.7, { color: 0xff9a3a, dirt: false }); debris(V(S.x, t.y + 1, S.z), { n: 18, speed: 6, size: 0.18, colors: [0x8a8f98, 0x6d7683, 0x6b4a2a] });
+    for (let i = 0; i < 4; i++) puff(V(S.x + rand(-0.6, 0.6), t.y + rand(0.4, 2), S.z + rand(-0.6, 0.6)), { size: 1, grow: 2, life: 1.3, color: 0x4a4038, rise: 0.8, a0: 0.5 });
+    after(Math.max(0.1, collapseIn), () => collapse(husk, S));
+  };
+  // Called the moment the beam starts: every building in the zone ruptures at a random point in the ascent and the husks collapse once the heroes are gone
+  const zoneRupture = (x, z, r, ascent) => {
+    zoneQuake(x, z, r, 1);
+    const targets = B.list.filter((S) => !S.dead && dist(S.x, S.z, x, z) <= r + S.rad);
+    for (const S of targets) {
+      if (!S.built) { goneFx(S, true); continue; }
+      const d = rand(0.2, Math.max(0.3, ascent - 0.7));
+      after(d, () => rupture(S, ascent + rand(0.3, 1.0) - d));
+    }
+    after(ascent + 2.8, () => zoneQuakeOff());
+  };
+
   // online: the host decides, everyone else asks; these replay what the host announced
   bus.on('ask:b:place', (d) => { const t = tileQR(d); if (t && TYPES[d.type]) place(t, d.type, 'remote'); });
   bus.on('ask:b:repair', (d) => { const S = byId(d.id); if (S) repair(S, 'remote'); });
@@ -471,6 +594,8 @@ export const initBuild = (cx) => {
     for (const S of B.list) {
       S.fixCd -= dt; if (S.hurt > 0) S.hurt -= dt;
       if (S.shook && S.batch && S.built && S.hurt <= 0) { const [sx, sy, sz] = baseScaleOf(S); if (!(S.type === 'wall' && S.segs.length)) S.batch.setTransform(S.x, S.t.y, S.z, S.type === 'wall' ? outwardAngle(S.t) : 0, sx, sy, sz); S.shook = false; }
+      // the extraction charge: buildings inside the zone shake harder as the beam nears, and keep working
+      if (quake.on && S.batch && S.built && !S.dead && dist(S.x, S.z, quake.x, quake.z) <= quake.r + S.rad) { const tt = performance.now() / 1000, k = quake.k; placeBatch(S, Math.sin(tt * 37 + S.x) * 0.07 * k, Math.cos(tt * 31 + S.z) * 0.07 * k, Math.sin(tt * 23 + S.z) * 0.05 * k); }
       else if (S.obj && S.built && S.obj.position.x !== S.x && S.hurt <= 0) { S.obj.position.x = S.x; S.obj.position.z = S.z; }
       if (S.built || S.dead) continue; S.work = 0;
       if (!S.ready) continue;
@@ -518,7 +643,7 @@ export const initBuild = (cx) => {
   const reset = () => {
     for (const S of B.list) { removeVisual(S); S.t.solid = false; S.dead = true; } B.list.length = 0; byTile.clear();
     for (const t of [...rubble.keys()]) clearRubble(t);
-    B.next = 1; lvlPost.v = 1; setOpen(false); palKey = ''; for (const b of barPool) b.on = false; ctxShow = false;
+    B.next = 1; lvlPost.v = 1; setOpen(false); palKey = ''; for (const b of barPool) b.on = false; ctxShow = false; quake.on = false;
   };
   const placeInstant = (t, type) => {
     if (!t || t.solid || !TYPES[type]) return null;
@@ -530,7 +655,7 @@ export const initBuild = (cx) => {
   };
   const structures = () => B.list.filter((S) => S.built && !S.dead);
   return {
-    tileClick, reset, structures, upgradePost, place, placeInstant, salvage, repair, repairAny, healWallGroup, wallGroup, upgrade, why, buildR, upgCost, repairCost, postUp: () => POST_UP[lvlPost.v], postRef, TYPES,
+    tileClick, reset, structures, zoneQuake, zoneQuakeOff, zoneRupture, upgradePost, place, placeInstant, salvage, repair, repairAny, healWallGroup, wallGroup, upgrade, why, buildR, upgCost, repairCost, postUp: () => POST_UP[lvlPost.v], postRef, TYPES,
     get open() { return B.open; }, get level() { return lvlPost.v; }, list: () => B.list, open_: setOpen,
     on: (f) => listeners.push(f), addWorker: (f) => workers.push(f),
     mini: (c, mx, my) => { for (const S of B.list) { c.fillStyle = S.type === 'wall' ? '#b8c0cc' : S.type === 'frost' ? '#7fd8ff' : S.type === 'cannon' ? '#ffb060' : '#5aa8ff'; c.globalAlpha = S.built ? 1 : 0.45; const r = S.type === 'wall' ? 5 : 8; c.fillRect(mx(S.x) - r / 2, my(S.z) - r / 2, r, r); } c.globalAlpha = 1; },

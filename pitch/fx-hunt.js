@@ -195,6 +195,8 @@ export const initHunt = (cx) => {
 
     // 1. Pull EVERYTHING around the zone up: mobs + 28 lifted stones/rubble that lose grip & crash back down one by one!
     c?.liftMobsIn?.(zx, zz, cr.r + 3.5);
+    // the zone's buildings rupture during the ascent: heroes go up, everything else is torn apart and falls
+    cx.build?.()?.zoneRupture?.(zx, zz, cr.r, 2.9);
     const stones = [];
     const sGeo = new THREE.DodecahedronGeometry(0.28, 0);
     const sMat = new THREE.MeshStandardMaterial({ color: 0x7c7468, roughness: 0.9, flatShading: true });
@@ -408,6 +410,8 @@ export const initHunt = (cx) => {
         cr.orb.rotation.y += dt * (3 + 7 * p);
         if (cr.orb.userData.halo) cr.orb.userData.halo.rotation.z += dt * (4 + 10 * p);
         cr.beam.k = 0.55 + p * 0.65;
+        // the last twelve seconds: buildings inside the zone start to shake (they keep firing) and the ground heaves harder
+        if (left <= 12) cx.build?.()?.zoneQuake?.(zp.x, zp.z, cr.r, 0.25 + 0.75 * (1 - left / 12));
         if ((cr.tremT -= dt) <= 0 && left > 1) {
           cr.tremT = 11.5;
           const zs = blob(V(zp.x, zy, zp.z), cr.r);

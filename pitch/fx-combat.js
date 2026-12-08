@@ -1177,7 +1177,9 @@ export const initCombat = (cx) => {
   .cb-pass svg{width:16px;height:16px}.cb-pass i{font-style:normal;opacity:.6;font-weight:600}
   .cb-pass div{display:none;position:absolute;bottom:30px;left:0;width:230px;background:rgba(12,18,30,.97);border:1px solid var(--c);border-radius:10px;padding:8px 11px;font:500 12px/1.3 system-ui,sans-serif;white-space:normal}
   .cb-pass:hover div{display:block}.cb-pass div b{display:block;color:var(--c);font-size:13px;margin-bottom:2px}
+  .cb-picking .wx:not(.cb){display:none !important}
   .cb-picking .ec-bar,.cb-picking .wx-chip,.cb-picking .wx-name,.cb-picking .wx-hud,.cb-picking .ec-chip,.cb-picking .ec-ctx,.cb-picking .bd-bar,.cb-picking .bd-ctx,.cb-picking .ht-ctx{display:none !important}
+  .pk-tile .pk-ico{position:absolute;left:2px;top:2px;z-index:2;filter:drop-shadow(0 2px 4px rgba(0,0,0,.7));pointer-events:none}
   .cb-slot svg{position:absolute;left:50%;top:50%;width:62%;height:62%;margin:-31% 0 0 -31%}
   .cb-slot .cd{position:absolute;inset:0;border-radius:11px;background:conic-gradient(rgba(6,10,18,.8) calc(var(--p,0)*360deg),transparent 0)}
   .cb-slot .t{position:absolute;inset:0;display:grid;place-items:center;font:800 22px system-ui,sans-serif;text-shadow:0 1px 4px #000}
@@ -1218,7 +1220,7 @@ export const initCombat = (cx) => {
   .pk-tile{position:relative;height:84px;border-radius:10px;border:2px solid transparent;background:radial-gradient(ellipse at 50% 85%,color-mix(in srgb,var(--c) 40%,#18223a),#141c30);cursor:pointer;overflow:hidden;transition:transform .12s}
   .pk-tile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--c) 60%,transparent)}.pk-tile.on{border-color:var(--c);box-shadow:0 0 12px color-mix(in srgb,var(--c) 55%,transparent)}
   .pk-tile img{position:absolute;left:50%;top:2px;height:86px;width:auto;transform:translateX(-50%);pointer-events:none}
-  .pk-tile .pk-ico{position:absolute;left:4px;top:4px;width:18px;height:18px;border-radius:50%;background:rgba(8,12,20,.84);border:1px solid color-mix(in srgb,var(--c) 75%,transparent);display:grid;place-items:center;pointer-events:none;z-index:2}
+  .pk-tile .pk-ico{position:absolute;left:3px;top:3px;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));pointer-events:none}
   .pk-peak{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font:800 10px system-ui,sans-serif;letter-spacing:.05em;background:color-mix(in srgb,var(--c) 22%,#0d1322);border:1px solid color-mix(in srgb,var(--c) 65%,transparent);color:var(--c);vertical-align:2px}
   .pk-ab .meta{display:inline-block;margin-left:5px;font:700 9px ui-monospace,monospace;opacity:.65;color:#cfe0ff}
   .pk-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}
@@ -1345,7 +1347,7 @@ export const initCombat = (cx) => {
   const showPicker = () => {
     R.picking = true; cardEl.style.display = 'block'; cardEl.className = 'cb cb-card pk'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflowY = ''; ui.classList.add('cb-picking');
     const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
-    const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 11)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
+    const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 40)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
     const autoPreset = autonomy.build && autonomy.hunt ? 'full' : autonomy.build ? 'guard' : autonomy.harvest && !autonomy.build ? 'harvest' : 'follow';
     cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:8px">🌐 LAN / Online</button>' : ''}</div></div>
       ${window.__PLAY && R.team > 1 ? `<div class="pk-sub"><span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}</div>` : ''}
@@ -1369,7 +1371,7 @@ export const initCombat = (cx) => {
         const rng = a.range ? ` · ${a.range}u` : '';
         return `<span class="meta">${cd}${rng}</span>`;
       };
-      info.innerHTML = `<div class="cl">${r.cls} · ${k.role}${r.peak ? `<span class="pk-peak">${r.peak}</span>` : ''}</div><h2 style="display:flex;align-items:center;gap:8px">${heroIconSvg(r, 24)}<span>${r.label}<small>${r.title}</small></span></h2><p>${r.tag}</p>
+      info.innerHTML = `<div class="cl">${r.cls} · ${k.role}${r.peak ? `<span class="pk-peak">${r.peak}</span>` : ''}</div><h2 style="display:flex;align-items:center;gap:8px">${heroIconSvg(r, 44)}<span>${r.label}<small>${r.title}</small></span></h2><p>${r.tag}</p>
         <div class="pk-pass">${svg(r.passive.icon, r.color)}<div><b>${r.passive.name} <span style="opacity:.6;font-weight:600">· passive</span></b><span>${r.passive.desc}</span></div></div>
         <div class="pk-stats">${['Health', 'Power', 'Speed', 'Reach'].map((n, i) => `<span>${n}</span>${pips(r.stats[i])}`).join('')}</div>
         <div class="pk-ab">${abRows(r).map((a, idx) => `<div style="--c:${a.color}">${svg(a.icon, a.color)}<span><b>${a.name}<em>${a.key}</em>${metaOf(a, idx)}</b>${a.desc}</span></div>`).join('')}</div>

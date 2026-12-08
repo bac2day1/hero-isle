@@ -4,21 +4,27 @@ import { THREE, char, equip } from './fx-core.js';
 import { createReel } from './fx-reel.js';
 
 const BOW = ['bow_withString.gltf', 'l', { rot: [0, 0, Math.PI] }];
-// Distinct crisp vector icon per hero (used beside every hero's name & on the left of every hero's in-game color bar)
-export const HERO_ICONS = {
-  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',
-  hammer: '<path d="M5 20l9-9" fill="none"/><rect x="11" y="3" width="10" height="7" rx="1.5" transform="rotate(45 16 6.5)"/>',
-  axe: '<path d="M5 20L15 7" fill="none"/><path d="M11 4c4.5-2 8.5 0 9.5 4.2-3.2 1.2-6.5 1.2-8.5 0z"/>',
-  bow: '<path d="M6 4c8 2 12 8 12 16M6 4v16c4-1 8-1 12 0" fill="none"/><path d="M5 12h13M15 9l3 3-3 3" fill="none"/>',
-  xbow: '<path d="M3 9c6-4 12-4 18 0M12 5v15M9 17l3 3 3-3" fill="none"/><circle cx="12" cy="9" r="1.3"/>',
-  knife: '<path d="M5 19L17 5l2 2-11 14zM4 20l3-1"/>',
-  shuriken: '<path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/><circle cx="12" cy="12" r="2" fill="#0d1422"/>',
-  bolt: '<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>',
-  hex: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" fill="none"/><path d="M12 8v5M12 16h.01" fill="none"/>',
-  skull: '<path d="M12 3c-5 0-8 3-8 7 0 3 1.5 4.5 3 5.5V20h10v-4.5c1.5-1 3-2.5 3-5.5 0-4-3-7-8-7z"/><circle cx="9.2" cy="11" r="1.2" fill="#0d1422"/><circle cx="14.8" cy="11" r="1.2" fill="#0d1422"/>',
-  star: '<path d="M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.2 1.3-6.6L2.5 9l6.6-.8z"/>',
-  leaf: '<path d="M5 19C4 9 10 4 20 4c0 10-5 16-15 15zM5 19l9-9"/>',
-  drop: '<path d="M12 3s7 7.5 7 12a7 7 0 0 1-14 0c0-4.5 7-12 7-12z"/>',
+// Each hero gets a filled crest medallion: a class-colored gradient rim, a dark glossy disc and a bold glyph filled with the same gradient.
+// The glyphs are drawn on a 24-unit grid and scaled into the disc, so they stay readable at 13px on a nameplate and large in the picker.
+export const HERO_GLYPHS = {
+  shield: '<path d="M12 2.5 19.8 5.6V11.6C19.8 16.5 16.7 19.9 12 21.6 7.3 19.9 4.2 16.5 4.2 11.6V5.6Z"/><path d="M12 6.6V17.2M8.2 10.6H15.8" fill="none" stroke="#0a1020" stroke-width="1.9"/>',
+  hammer: '<path d="M9.6 2.8h8.6a1.6 1.6 0 0 1 1.6 1.6v5.2a1.6 1.6 0 0 1-1.6 1.6H9.6a1.6 1.6 0 0 1-1.6-1.6V4.4a1.6 1.6 0 0 1 1.6-1.6Z" transform="rotate(35 14 7)"/><path d="M11.4 11.2 4.2 20" fill="none" stroke-width="2.8"/><circle cx="20.2" cy="3.6" r="1.5" fill="#fff"/>',
+  axe: '<path d="M3.2 8.4C8.2 2.6 15.6 2.2 20.8 6.4 17.2 9.2 15.2 9.4 13.6 9.8V14.6C11.4 14.2 8.4 15.6 5.8 17.6 4.4 14 4.1 11 3.2 8.4Z"/><path d="M11.4 12.6 4.6 21.2" fill="none" stroke-width="2.6"/>',
+  bow: '<path d="M5 2.6C12.6 6.4 13.4 17.6 5 21.4" fill="none" stroke-width="2.3"/><path d="M5 3.6V20.4" fill="none" stroke="#0a1020" stroke-width=".9"/><path d="M4.8 12H20.4" fill="none" stroke-width="1.5"/><path d="M17.4 7.6 21.6 12 17.4 16.4Z"/>',
+  xbow: '<path d="M2.6 8.6C7.6 4.2 16.4 4.2 21.4 8.6" fill="none" stroke-width="2.5"/><path d="M11.2 6.4V20.6M4.6 15.6 11.2 13.6 17.8 15.6" fill="none" stroke-width="1.8"/><path d="M19.2 11.2 23 13.4 19.2 15.6Z"/>',
+  knife: '<path d="M3.6 20.4 16.6 3.8 20.4 3.6 20.2 7.4 7.4 20.4Z"/><path d="M20.4 20.4 7.4 3.8 3.6 3.6 3.8 7.4 16.6 20.4Z" opacity=".85"/><path d="M9.6 12.4 11.6 14.4" fill="none" stroke="#0a1020" stroke-width="1.2"/>',
+  shuriken: '<path d="M12 1.8 14.3 9.7 22.2 12 14.3 14.3 12 22.2 9.7 14.3 1.8 12 9.7 9.7Z"/><circle cx="12" cy="12" r="2.4" fill="#0a1020"/>',
+  bolt: '<path d="M5.2 22.2 14.2 9.6" fill="none" stroke-width="2.4"/><circle cx="16.6" cy="6.8" r="4.6"/><path d="M16.6 4.2 17.3 6.1 19.2 6.8 17.3 7.5 16.6 9.4 15.9 7.5 14 6.8 15.9 6.1Z" fill="#0a1020"/>',
+  hex: '<path d="M12 2.2 20.4 7.1V16.9L12 21.8 3.6 16.9V7.1Z"/><path d="M12 7 16.8 9.8V15.2L12 18 7.2 15.2V9.8Z" fill="#0a1020"/><path d="M12 9.6 13.2 12 12 14.4 10.8 12Z"/>',
+  skull: '<path d="M12 2.6C6.8 2.6 3.6 6.1 3.6 10.4c0 2.7 1.3 4.5 3.2 5.5V19.6c0 1.2.9 2 2 2h1.8v-2.4h1.8v2.4h2.4v-2.4h1.8v2.4c1.1 0 2-.8 2-2v-3.7c1.9-1 3.2-2.8 3.2-5.5 0-4.3-3.2-7.8-8.4-7.8Z"/><ellipse cx="8.9" cy="11.2" rx="2" ry="2.3" fill="#0a1020"/><ellipse cx="15.1" cy="11.2" rx="2" ry="2.3" fill="#0a1020"/><path d="M12 14.6 10.9 16.4H13.1Z" fill="#0a1020"/>',
+  star: '<path d="M12 2 14.9 8.7 22 9.3 16.6 14 18.2 21 12 17.4 5.8 21 7.4 14 2 9.3 9.1 8.7Z"/>',
+  leaf: '<path d="M4 20.4C2.9 10.6 8.8 4.2 20.8 3.2 21.7 14.2 15.4 20.6 4 20.4Z"/><path d="M4.2 20.2 14.6 9.8" fill="none" stroke="#0a1020" stroke-width="1.3"/>',
+  drop: '<path d="M12 2.4C12 2.4 19.6 10.6 19.6 15.4A7.6 7.6 0 0 1 4.4 15.4C4.4 10.6 12 2.4 12 2.4Z"/><path d="M8.4 14.8A3.6 3.6 0 0 0 11.6 18.2" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5"/>',
+};
+const shade = (hex, to, k) => {
+  const a = parseInt(hex.slice(1), 16), b = parseInt(to.slice(1), 16);
+  const m = (s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k);
+  return '#' + [16, 8, 0].map((s) => m(s).toString(16).padStart(2, '0')).join('');
 };
 // stats are 1-5 pips: Health, Power, Speed, Reach
 export const ROSTER = [
@@ -52,10 +58,25 @@ export const ROSTER = [
 export const CLASSES = ['Knight', 'Ranger', 'Mage'];
 export const classKey = (cls) => ROSTER.filter((r) => r.cls === cls);
 export const heroByFile = (f) => ROSTER.find((r) => r.file === f) || ROSTER[0];
+// The crest medallion as inline SVG. Gradient ids include the color so differently tinted copies on one page never share a gradient.
+export const heroEmblemMarkup = (r, c) => {
+  const id = (r.icon || 'x') + c.slice(1), lt = shade(c, '#ffffff', 0.5), dk = shade(c, '#000000', 0.4), p = HERO_GLYPHS[r.icon] || HERO_GLYPHS.shield;
+  return `<defs>
+    <linearGradient id="rim${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lt}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${dk}"/></linearGradient>
+    <radialGradient id="dsc${id}" cx=".5" cy=".36" r=".72"><stop offset="0" stop-color="#34497a"/><stop offset=".6" stop-color="#16203a"/><stop offset="1" stop-color="#070b16"/></radialGradient>
+    <linearGradient id="gl${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${lt}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${dk}"/></linearGradient>
+  </defs>
+  <circle cx="12" cy="12" r="11.9" fill="url(#rim${id})"/>
+  <circle cx="12" cy="12" r="11.9" fill="none" stroke="${lt}" stroke-opacity=".7" stroke-width=".5"/>
+  <circle cx="12" cy="12" r="10.3" fill="url(#dsc${id})"/>
+  <circle cx="12" cy="12" r="10.3" fill="none" stroke="${c}" stroke-opacity=".75" stroke-width=".55"/>
+  <ellipse cx="12" cy="6.4" rx="7" ry="3.2" fill="#fff" fill-opacity=".16"/>
+  <g transform="translate(12 12) scale(.72) translate(-12 -12)" fill="url(#gl${id})" stroke="url(#gl${id})" stroke-width=".7" stroke-linejoin="round" stroke-linecap="round">${p}</g>`;
+};
 export const heroIconSvg = (fileOrObj, size = 14, colorOverride = null) => {
   const r = typeof fileOrObj === 'string' ? heroByFile(fileOrObj) : (fileOrObj || ROSTER[0]);
-  const c = colorOverride || r.color || '#9fd8ff', p = HERO_ICONS[r.icon] || HERO_ICONS.shield;
-  return `<svg class="hi-ico" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="${c}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="${c}" fill-opacity=".32" style="flex:0 0 auto;vertical-align:-2px">${p}</svg>`;
+  const c = colorOverride || r.color || '#9fd8ff';
+  return `<svg class="hi-ico" width="${size}" height="${size}" viewBox="0 0 24 24" style="flex:0 0 auto;vertical-align:-3px;overflow:visible">${heroEmblemMarkup(r, c)}</svg>`;
 };
 const _icoImgCache = new Map();
 export const heroIconImg = (fileOrObj, colorOverride = null) => {
@@ -63,14 +84,14 @@ export const heroIconImg = (fileOrObj, colorOverride = null) => {
   const c = colorOverride || r.color || '#9fd8ff', key = (r.icon || 'shield') + '|' + c;
   let img = _icoImgCache.get(key);
   if (!img) {
-    const p = HERO_ICONS[r.icon] || HERO_ICONS.shield;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="${c}" fill-opacity=".38">${p}</svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24">${heroEmblemMarkup(r, c)}</svg>`;
     img = new Image();
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     _icoImgCache.set(key, img);
   }
   return img;
 };
+
 
 export const createStudio = () => {
   const W = 200, Hh = 250, dpr = Math.min(2, window.devicePixelRatio || 1);
