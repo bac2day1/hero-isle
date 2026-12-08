@@ -1,0 +1,5158 @@
+{
+  "minutes": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16,
+    18,
+    20
+  ],
+  "heroes": [
+    {
+      "id": "Knight",
+      "label": "Knight",
+      "cls": "Knight",
+      "color": "#9fd8ff",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 46.2,
+            "basicDps": 30.2,
+            "abDps": 16.1,
+            "maxHp": 150,
+            "ehp": 188,
+            "sustain": 2.5
+          },
+          {
+            "m": 2,
+            "dps": 54.1,
+            "basicDps": 35.2,
+            "abDps": 18.9,
+            "maxHp": 166,
+            "ehp": 209,
+            "sustain": 3
+          },
+          {
+            "m": 4,
+            "dps": 61.9,
+            "basicDps": 40.2,
+            "abDps": 21.7,
+            "maxHp": 184,
+            "ehp": 233,
+            "sustain": 3.4
+          },
+          {
+            "m": 6,
+            "dps": 80.8,
+            "basicDps": 52.1,
+            "abDps": 28.7,
+            "maxHp": 218,
+            "ehp": 281,
+            "sustain": 4.6
+          },
+          {
+            "m": 8,
+            "dps": 91.2,
+            "basicDps": 58.7,
+            "abDps": 32.5,
+            "maxHp": 235,
+            "ehp": 306,
+            "sustain": 5.3
+          },
+          {
+            "m": 10,
+            "dps": 103.3,
+            "basicDps": 66.4,
+            "abDps": 36.9,
+            "maxHp": 258,
+            "ehp": 338,
+            "sustain": 6.1
+          },
+          {
+            "m": 12,
+            "dps": 116.7,
+            "basicDps": 74.8,
+            "abDps": 41.9,
+            "maxHp": 277,
+            "ehp": 363,
+            "sustain": 7
+          },
+          {
+            "m": 14,
+            "dps": 151.6,
+            "basicDps": 96.6,
+            "abDps": 54.9,
+            "maxHp": 318,
+            "ehp": 415,
+            "sustain": 9
+          },
+          {
+            "m": 16,
+            "dps": 169.9,
+            "basicDps": 108.2,
+            "abDps": 61.7,
+            "maxHp": 345,
+            "ehp": 452,
+            "sustain": 10.3
+          },
+          {
+            "m": 18,
+            "dps": 193.4,
+            "basicDps": 122.7,
+            "abDps": 70.7,
+            "maxHp": 368,
+            "ehp": 482,
+            "sustain": 11.7
+          },
+          {
+            "m": 20,
+            "dps": 222.2,
+            "basicDps": 140.6,
+            "abDps": 81.6,
+            "maxHp": 390,
+            "ehp": 509,
+            "sustain": 13.2
+          }
+        ],
+        "totalDmg": 138852,
+        "avgDps": 115.7,
+        "endDps": 222.2,
+        "startHp": 150,
+        "endHp": 390,
+        "endEhp": 509,
+        "endSustain": 13.2
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 49.8,
+            "basicDps": 30.2,
+            "abDps": 19.7,
+            "maxHp": 150,
+            "ehp": 188,
+            "sustain": 2.5
+          },
+          {
+            "m": 2,
+            "dps": 57.4,
+            "basicDps": 34.6,
+            "abDps": 22.8,
+            "maxHp": 167,
+            "ehp": 210,
+            "sustain": 3
+          },
+          {
+            "m": 4,
+            "dps": 65.9,
+            "basicDps": 39.6,
+            "abDps": 26.3,
+            "maxHp": 182,
+            "ehp": 228,
+            "sustain": 3.5
+          },
+          {
+            "m": 6,
+            "dps": 86.3,
+            "basicDps": 51.6,
+            "abDps": 34.8,
+            "maxHp": 212,
+            "ehp": 270,
+            "sustain": 4.6
+          },
+          {
+            "m": 8,
+            "dps": 97.6,
+            "basicDps": 58.1,
+            "abDps": 39.4,
+            "maxHp": 229,
+            "ehp": 295,
+            "sustain": 5.3
+          },
+          {
+            "m": 10,
+            "dps": 110.6,
+            "basicDps": 65.7,
+            "abDps": 45,
+            "maxHp": 247,
+            "ehp": 321,
+            "sustain": 6
+          },
+          {
+            "m": 12,
+            "dps": 124.3,
+            "basicDps": 73.7,
+            "abDps": 50.5,
+            "maxHp": 267,
+            "ehp": 350,
+            "sustain": 6.9
+          },
+          {
+            "m": 14,
+            "dps": 161.4,
+            "basicDps": 94.9,
+            "abDps": 66.4,
+            "maxHp": 303,
+            "ehp": 400,
+            "sustain": 8.7
+          },
+          {
+            "m": 16,
+            "dps": 183.3,
+            "basicDps": 107.4,
+            "abDps": 75.9,
+            "maxHp": 323,
+            "ehp": 427,
+            "sustain": 9.9
+          },
+          {
+            "m": 18,
+            "dps": 208.7,
+            "basicDps": 121.9,
+            "abDps": 86.8,
+            "maxHp": 349,
+            "ehp": 461,
+            "sustain": 11.3
+          },
+          {
+            "m": 20,
+            "dps": 237.5,
+            "basicDps": 138.4,
+            "abDps": 99.1,
+            "maxHp": 373,
+            "ehp": 494,
+            "sustain": 12.8
+          }
+        ],
+        "totalDmg": 148698,
+        "avgDps": 123.9,
+        "endDps": 237.5,
+        "startHp": 150,
+        "endHp": 373,
+        "endEhp": 494,
+        "endSustain": 12.8
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 23.7,
+            "basicDps": 16.5,
+            "abDps": 7.2,
+            "maxHp": 150,
+            "ehp": 188,
+            "sustain": 2.5
+          },
+          {
+            "m": 2,
+            "dps": 27.7,
+            "basicDps": 19.3,
+            "abDps": 8.4,
+            "maxHp": 165,
+            "ehp": 208,
+            "sustain": 2.9
+          },
+          {
+            "m": 4,
+            "dps": 32.7,
+            "basicDps": 22.8,
+            "abDps": 9.9,
+            "maxHp": 182,
+            "ehp": 229,
+            "sustain": 3.3
+          },
+          {
+            "m": 6,
+            "dps": 44.7,
+            "basicDps": 31,
+            "abDps": 13.6,
+            "maxHp": 215,
+            "ehp": 270,
+            "sustain": 4.3
+          },
+          {
+            "m": 8,
+            "dps": 51.5,
+            "basicDps": 35.7,
+            "abDps": 15.8,
+            "maxHp": 233,
+            "ehp": 293,
+            "sustain": 4.9
+          },
+          {
+            "m": 10,
+            "dps": 59.6,
+            "basicDps": 41.2,
+            "abDps": 18.4,
+            "maxHp": 249,
+            "ehp": 315,
+            "sustain": 5.5
+          },
+          {
+            "m": 12,
+            "dps": 69.4,
+            "basicDps": 47.9,
+            "abDps": 21.5,
+            "maxHp": 267,
+            "ehp": 340,
+            "sustain": 6.2
+          },
+          {
+            "m": 14,
+            "dps": 91.6,
+            "basicDps": 62.8,
+            "abDps": 28.7,
+            "maxHp": 300,
+            "ehp": 386,
+            "sustain": 7.7
+          },
+          {
+            "m": 16,
+            "dps": 104.4,
+            "basicDps": 71.5,
+            "abDps": 32.9,
+            "maxHp": 323,
+            "ehp": 420,
+            "sustain": 8.8
+          },
+          {
+            "m": 18,
+            "dps": 118.7,
+            "basicDps": 81.2,
+            "abDps": 37.5,
+            "maxHp": 345,
+            "ehp": 453,
+            "sustain": 9.9
+          },
+          {
+            "m": 20,
+            "dps": 136.4,
+            "basicDps": 93.1,
+            "abDps": 43.3,
+            "maxHp": 363,
+            "ehp": 475,
+            "sustain": 11.1
+          }
+        ],
+        "totalDmg": 81642,
+        "avgDps": 68,
+        "endDps": 136.4,
+        "startHp": 150,
+        "endHp": 363,
+        "endEhp": 475,
+        "endSustain": 11.1
+      }
+    },
+    {
+      "id": "Paladin",
+      "label": "Paladin",
+      "cls": "Knight",
+      "color": "#ffd27a",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 58.4,
+            "basicDps": 40.4,
+            "abDps": 17.9,
+            "maxHp": 150,
+            "ehp": 150,
+            "sustain": 4.4
+          },
+          {
+            "m": 2,
+            "dps": 67.1,
+            "basicDps": 46.4,
+            "abDps": 20.7,
+            "maxHp": 164,
+            "ehp": 165,
+            "sustain": 5
+          },
+          {
+            "m": 4,
+            "dps": 77.1,
+            "basicDps": 53.1,
+            "abDps": 24,
+            "maxHp": 179,
+            "ehp": 180,
+            "sustain": 5.6
+          },
+          {
+            "m": 6,
+            "dps": 102.2,
+            "basicDps": 69.8,
+            "abDps": 32.4,
+            "maxHp": 209,
+            "ehp": 212,
+            "sustain": 7
+          },
+          {
+            "m": 8,
+            "dps": 115.8,
+            "basicDps": 78.9,
+            "abDps": 37,
+            "maxHp": 226,
+            "ehp": 231,
+            "sustain": 7.9
+          },
+          {
+            "m": 10,
+            "dps": 132.4,
+            "basicDps": 89.9,
+            "abDps": 42.4,
+            "maxHp": 242,
+            "ehp": 249,
+            "sustain": 8.8
+          },
+          {
+            "m": 12,
+            "dps": 151.1,
+            "basicDps": 102.1,
+            "abDps": 49,
+            "maxHp": 259,
+            "ehp": 269,
+            "sustain": 9.7
+          },
+          {
+            "m": 14,
+            "dps": 196,
+            "basicDps": 131.5,
+            "abDps": 64.4,
+            "maxHp": 299,
+            "ehp": 317,
+            "sustain": 12
+          },
+          {
+            "m": 16,
+            "dps": 222.6,
+            "basicDps": 149.5,
+            "abDps": 73.2,
+            "maxHp": 318,
+            "ehp": 339,
+            "sustain": 13.2
+          },
+          {
+            "m": 18,
+            "dps": 254.1,
+            "basicDps": 169.1,
+            "abDps": 85,
+            "maxHp": 342,
+            "ehp": 366,
+            "sustain": 14.9
+          },
+          {
+            "m": 20,
+            "dps": 290.4,
+            "basicDps": 193.1,
+            "abDps": 97.3,
+            "maxHp": 370,
+            "ehp": 394,
+            "sustain": 17
+          }
+        ],
+        "totalDmg": 179136,
+        "avgDps": 149.3,
+        "endDps": 290.4,
+        "startHp": 150,
+        "endHp": 370,
+        "endEhp": 394,
+        "endSustain": 17
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 62.4,
+            "basicDps": 40.4,
+            "abDps": 22,
+            "maxHp": 150,
+            "ehp": 150,
+            "sustain": 4.4
+          },
+          {
+            "m": 2,
+            "dps": 71.3,
+            "basicDps": 46.2,
+            "abDps": 25.2,
+            "maxHp": 167,
+            "ehp": 168,
+            "sustain": 5
+          },
+          {
+            "m": 4,
+            "dps": 82.6,
+            "basicDps": 53.4,
+            "abDps": 29.2,
+            "maxHp": 181,
+            "ehp": 185,
+            "sustain": 5.6
+          },
+          {
+            "m": 6,
+            "dps": 109.7,
+            "basicDps": 70.2,
+            "abDps": 39.5,
+            "maxHp": 215,
+            "ehp": 218,
+            "sustain": 7.1
+          },
+          {
+            "m": 8,
+            "dps": 125,
+            "basicDps": 79.8,
+            "abDps": 45.2,
+            "maxHp": 231,
+            "ehp": 237,
+            "sustain": 8
+          },
+          {
+            "m": 10,
+            "dps": 140.8,
+            "basicDps": 89.6,
+            "abDps": 51.2,
+            "maxHp": 250,
+            "ehp": 257,
+            "sustain": 9
+          },
+          {
+            "m": 12,
+            "dps": 158.8,
+            "basicDps": 100.8,
+            "abDps": 58,
+            "maxHp": 273,
+            "ehp": 282,
+            "sustain": 10.2
+          },
+          {
+            "m": 14,
+            "dps": 202.7,
+            "basicDps": 128.1,
+            "abDps": 74.5,
+            "maxHp": 311,
+            "ehp": 327,
+            "sustain": 12.5
+          },
+          {
+            "m": 16,
+            "dps": 230.3,
+            "basicDps": 144.7,
+            "abDps": 85.6,
+            "maxHp": 328,
+            "ehp": 347,
+            "sustain": 13.6
+          },
+          {
+            "m": 18,
+            "dps": 259.5,
+            "basicDps": 162.6,
+            "abDps": 96.9,
+            "maxHp": 353,
+            "ehp": 378,
+            "sustain": 15.3
+          },
+          {
+            "m": 20,
+            "dps": 294.9,
+            "basicDps": 184,
+            "abDps": 110.9,
+            "maxHp": 374,
+            "ehp": 403,
+            "sustain": 16.9
+          }
+        ],
+        "totalDmg": 187122,
+        "avgDps": 155.9,
+        "endDps": 294.9,
+        "startHp": 150,
+        "endHp": 374,
+        "endEhp": 403,
+        "endSustain": 16.9
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 32.5,
+            "basicDps": 24.5,
+            "abDps": 8,
+            "maxHp": 150,
+            "ehp": 150,
+            "sustain": 2.7
+          },
+          {
+            "m": 2,
+            "dps": 37.7,
+            "basicDps": 28.4,
+            "abDps": 9.4,
+            "maxHp": 165,
+            "ehp": 167,
+            "sustain": 3.1
+          },
+          {
+            "m": 4,
+            "dps": 43.5,
+            "basicDps": 32.7,
+            "abDps": 10.8,
+            "maxHp": 180,
+            "ehp": 184,
+            "sustain": 3.5
+          },
+          {
+            "m": 6,
+            "dps": 59.8,
+            "basicDps": 44.8,
+            "abDps": 15.1,
+            "maxHp": 213,
+            "ehp": 216,
+            "sustain": 4.5
+          },
+          {
+            "m": 8,
+            "dps": 67.5,
+            "basicDps": 50.5,
+            "abDps": 17.1,
+            "maxHp": 234,
+            "ehp": 240,
+            "sustain": 5.3
+          },
+          {
+            "m": 10,
+            "dps": 77.8,
+            "basicDps": 58,
+            "abDps": 19.8,
+            "maxHp": 255,
+            "ehp": 263,
+            "sustain": 6.1
+          },
+          {
+            "m": 12,
+            "dps": 88.8,
+            "basicDps": 66.1,
+            "abDps": 22.7,
+            "maxHp": 273,
+            "ehp": 286,
+            "sustain": 6.9
+          },
+          {
+            "m": 14,
+            "dps": 117.5,
+            "basicDps": 87.1,
+            "abDps": 30.4,
+            "maxHp": 312,
+            "ehp": 330,
+            "sustain": 8.7
+          },
+          {
+            "m": 16,
+            "dps": 134.5,
+            "basicDps": 99.5,
+            "abDps": 35,
+            "maxHp": 336,
+            "ehp": 357,
+            "sustain": 9.9
+          },
+          {
+            "m": 18,
+            "dps": 154.7,
+            "basicDps": 114.2,
+            "abDps": 40.5,
+            "maxHp": 357,
+            "ehp": 379,
+            "sustain": 11.2
+          },
+          {
+            "m": 20,
+            "dps": 179.4,
+            "basicDps": 132.1,
+            "abDps": 47.3,
+            "maxHp": 381,
+            "ehp": 405,
+            "sustain": 12.9
+          }
+        ],
+        "totalDmg": 106530,
+        "avgDps": 88.8,
+        "endDps": 179.4,
+        "startHp": 150,
+        "endHp": 381,
+        "endEhp": 405,
+        "endSustain": 12.9
+      }
+    },
+    {
+      "id": "Barbarian",
+      "label": "Barbarian",
+      "cls": "Knight",
+      "color": "#ff7a5a",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 63.2,
+            "basicDps": 47.2,
+            "abDps": 16.1,
+            "maxHp": 143,
+            "ehp": 143,
+            "sustain": 2.4
+          },
+          {
+            "m": 2,
+            "dps": 73.5,
+            "basicDps": 54.8,
+            "abDps": 18.7,
+            "maxHp": 158,
+            "ehp": 159,
+            "sustain": 2.7
+          },
+          {
+            "m": 4,
+            "dps": 84.4,
+            "basicDps": 62.8,
+            "abDps": 21.6,
+            "maxHp": 174,
+            "ehp": 176,
+            "sustain": 3.2
+          },
+          {
+            "m": 6,
+            "dps": 110.7,
+            "basicDps": 82,
+            "abDps": 28.7,
+            "maxHp": 209,
+            "ehp": 213,
+            "sustain": 4.3
+          },
+          {
+            "m": 8,
+            "dps": 125.4,
+            "basicDps": 92.7,
+            "abDps": 32.7,
+            "maxHp": 229,
+            "ehp": 236,
+            "sustain": 5
+          },
+          {
+            "m": 10,
+            "dps": 141.2,
+            "basicDps": 104.1,
+            "abDps": 37.2,
+            "maxHp": 247,
+            "ehp": 257,
+            "sustain": 5.7
+          },
+          {
+            "m": 12,
+            "dps": 159,
+            "basicDps": 116.9,
+            "abDps": 42.1,
+            "maxHp": 267,
+            "ehp": 279,
+            "sustain": 6.5
+          },
+          {
+            "m": 14,
+            "dps": 203.7,
+            "basicDps": 149.2,
+            "abDps": 54.4,
+            "maxHp": 308,
+            "ehp": 325,
+            "sustain": 8.4
+          },
+          {
+            "m": 16,
+            "dps": 232.5,
+            "basicDps": 169.8,
+            "abDps": 62.7,
+            "maxHp": 332,
+            "ehp": 348,
+            "sustain": 9.6
+          },
+          {
+            "m": 18,
+            "dps": 262.6,
+            "basicDps": 191.3,
+            "abDps": 71.3,
+            "maxHp": 355,
+            "ehp": 374,
+            "sustain": 10.9
+          },
+          {
+            "m": 20,
+            "dps": 297.3,
+            "basicDps": 215.7,
+            "abDps": 81.7,
+            "maxHp": 376,
+            "ehp": 399,
+            "sustain": 12.3
+          }
+        ],
+        "totalDmg": 188790,
+        "avgDps": 157.3,
+        "endDps": 297.3,
+        "startHp": 143,
+        "endHp": 376,
+        "endEhp": 399,
+        "endSustain": 12.3
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 71.9,
+            "basicDps": 52.2,
+            "abDps": 19.7,
+            "maxHp": 143,
+            "ehp": 143,
+            "sustain": 2.4
+          },
+          {
+            "m": 2,
+            "dps": 81.8,
+            "basicDps": 59.2,
+            "abDps": 22.7,
+            "maxHp": 157,
+            "ehp": 159,
+            "sustain": 2.8
+          },
+          {
+            "m": 4,
+            "dps": 93.4,
+            "basicDps": 67.4,
+            "abDps": 26,
+            "maxHp": 173,
+            "ehp": 176,
+            "sustain": 3.2
+          },
+          {
+            "m": 6,
+            "dps": 120.5,
+            "basicDps": 86.7,
+            "abDps": 33.9,
+            "maxHp": 205,
+            "ehp": 212,
+            "sustain": 4.3
+          },
+          {
+            "m": 8,
+            "dps": 135.8,
+            "basicDps": 97.5,
+            "abDps": 38.3,
+            "maxHp": 224,
+            "ehp": 232,
+            "sustain": 5
+          },
+          {
+            "m": 10,
+            "dps": 154.1,
+            "basicDps": 110.2,
+            "abDps": 43.9,
+            "maxHp": 239,
+            "ehp": 249,
+            "sustain": 5.7
+          },
+          {
+            "m": 12,
+            "dps": 173.5,
+            "basicDps": 123.9,
+            "abDps": 49.6,
+            "maxHp": 259,
+            "ehp": 271,
+            "sustain": 6.6
+          },
+          {
+            "m": 14,
+            "dps": 224.4,
+            "basicDps": 159.3,
+            "abDps": 65.1,
+            "maxHp": 302,
+            "ehp": 318,
+            "sustain": 8.5
+          },
+          {
+            "m": 16,
+            "dps": 252.9,
+            "basicDps": 179.1,
+            "abDps": 73.7,
+            "maxHp": 325,
+            "ehp": 346,
+            "sustain": 9.7
+          },
+          {
+            "m": 18,
+            "dps": 284.8,
+            "basicDps": 201.2,
+            "abDps": 83.6,
+            "maxHp": 349,
+            "ehp": 374,
+            "sustain": 11.1
+          },
+          {
+            "m": 20,
+            "dps": 325.1,
+            "basicDps": 229.1,
+            "abDps": 96,
+            "maxHp": 376,
+            "ehp": 405,
+            "sustain": 12.5
+          }
+        ],
+        "totalDmg": 206364,
+        "avgDps": 172,
+        "endDps": 325.1,
+        "startHp": 143,
+        "endHp": 376,
+        "endEhp": 405,
+        "endSustain": 12.5
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 27.5,
+            "basicDps": 20.3,
+            "abDps": 7.2,
+            "maxHp": 143,
+            "ehp": 143,
+            "sustain": 2.4
+          },
+          {
+            "m": 2,
+            "dps": 32,
+            "basicDps": 23.6,
+            "abDps": 8.4,
+            "maxHp": 159,
+            "ehp": 160,
+            "sustain": 2.7
+          },
+          {
+            "m": 4,
+            "dps": 37.6,
+            "basicDps": 27.7,
+            "abDps": 9.9,
+            "maxHp": 173,
+            "ehp": 176,
+            "sustain": 3.2
+          },
+          {
+            "m": 6,
+            "dps": 48.3,
+            "basicDps": 35.5,
+            "abDps": 12.8,
+            "maxHp": 209,
+            "ehp": 219,
+            "sustain": 4.3
+          },
+          {
+            "m": 8,
+            "dps": 55.5,
+            "basicDps": 40.7,
+            "abDps": 14.8,
+            "maxHp": 225,
+            "ehp": 237,
+            "sustain": 4.9
+          },
+          {
+            "m": 10,
+            "dps": 63.4,
+            "basicDps": 46.5,
+            "abDps": 17,
+            "maxHp": 245,
+            "ehp": 259,
+            "sustain": 5.7
+          },
+          {
+            "m": 12,
+            "dps": 73.5,
+            "basicDps": 53.8,
+            "abDps": 19.7,
+            "maxHp": 266,
+            "ehp": 282,
+            "sustain": 6.5
+          },
+          {
+            "m": 14,
+            "dps": 94.2,
+            "basicDps": 68.7,
+            "abDps": 25.5,
+            "maxHp": 302,
+            "ehp": 324,
+            "sustain": 8.4
+          },
+          {
+            "m": 16,
+            "dps": 107.4,
+            "basicDps": 78,
+            "abDps": 29.3,
+            "maxHp": 324,
+            "ehp": 348,
+            "sustain": 9.5
+          },
+          {
+            "m": 18,
+            "dps": 121.2,
+            "basicDps": 87.9,
+            "abDps": 33.3,
+            "maxHp": 350,
+            "ehp": 381,
+            "sustain": 11
+          },
+          {
+            "m": 20,
+            "dps": 139.5,
+            "basicDps": 100.8,
+            "abDps": 38.6,
+            "maxHp": 371,
+            "ehp": 404,
+            "sustain": 12.4
+          }
+        ],
+        "totalDmg": 85992,
+        "avgDps": 71.7,
+        "endDps": 139.5,
+        "startHp": 143,
+        "endHp": 371,
+        "endEhp": 404,
+        "endSustain": 12.4
+      }
+    },
+    {
+      "id": "Ranger",
+      "label": "Ranger",
+      "cls": "Ranger",
+      "color": "#9dffb8",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 23,
+            "basicDps": 12.2,
+            "abDps": 10.8,
+            "maxHp": 90,
+            "ehp": 90,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 26.9,
+            "basicDps": 14.2,
+            "abDps": 12.7,
+            "maxHp": 103,
+            "ehp": 102,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 30.9,
+            "basicDps": 16.2,
+            "abDps": 14.7,
+            "maxHp": 116,
+            "ehp": 114,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 41.2,
+            "basicDps": 21.5,
+            "abDps": 19.7,
+            "maxHp": 143,
+            "ehp": 139,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 47.3,
+            "basicDps": 24.5,
+            "abDps": 22.7,
+            "maxHp": 156,
+            "ehp": 151,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 55,
+            "basicDps": 28.5,
+            "abDps": 26.5,
+            "maxHp": 169,
+            "ehp": 162,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 63.8,
+            "basicDps": 33,
+            "abDps": 30.9,
+            "maxHp": 182,
+            "ehp": 172,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 82.4,
+            "basicDps": 42.2,
+            "abDps": 40.2,
+            "maxHp": 211,
+            "ehp": 199,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 94.4,
+            "basicDps": 48.1,
+            "abDps": 46.3,
+            "maxHp": 226,
+            "ehp": 211,
+            "sustain": 0.3
+          },
+          {
+            "m": 18,
+            "dps": 109.3,
+            "basicDps": 55.5,
+            "abDps": 53.8,
+            "maxHp": 241,
+            "ehp": 222,
+            "sustain": 0.3
+          },
+          {
+            "m": 20,
+            "dps": 122.4,
+            "basicDps": 61.9,
+            "abDps": 60.5,
+            "maxHp": 256,
+            "ehp": 236,
+            "sustain": 0.3
+          }
+        ],
+        "totalDmg": 74868,
+        "avgDps": 62.4,
+        "endDps": 122.4,
+        "startHp": 90,
+        "endHp": 256,
+        "endEhp": 236,
+        "endSustain": 0.3
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 31.1,
+            "basicDps": 12.2,
+            "abDps": 18.9,
+            "maxHp": 90,
+            "ehp": 90,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 36.9,
+            "basicDps": 14.4,
+            "abDps": 22.5,
+            "maxHp": 103,
+            "ehp": 101,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 42.6,
+            "basicDps": 16.5,
+            "abDps": 26.1,
+            "maxHp": 116,
+            "ehp": 114,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 56.3,
+            "basicDps": 21.7,
+            "abDps": 34.6,
+            "maxHp": 143,
+            "ehp": 141,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 64.6,
+            "basicDps": 24.7,
+            "abDps": 39.9,
+            "maxHp": 155,
+            "ehp": 152,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 74.8,
+            "basicDps": 28.5,
+            "abDps": 46.3,
+            "maxHp": 169,
+            "ehp": 165,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 85,
+            "basicDps": 32.2,
+            "abDps": 52.8,
+            "maxHp": 182,
+            "ehp": 177,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 109.2,
+            "basicDps": 40.8,
+            "abDps": 68.4,
+            "maxHp": 208,
+            "ehp": 203,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 123,
+            "basicDps": 45.6,
+            "abDps": 77.4,
+            "maxHp": 225,
+            "ehp": 219,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 141,
+            "basicDps": 52,
+            "abDps": 89,
+            "maxHp": 239,
+            "ehp": 232,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 160.8,
+            "basicDps": 59,
+            "abDps": 101.8,
+            "maxHp": 254,
+            "ehp": 245,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 99522,
+        "avgDps": 82.9,
+        "endDps": 160.8,
+        "startHp": 90,
+        "endHp": 254,
+        "endEhp": 245,
+        "endSustain": 0.4
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 20.5,
+            "basicDps": 13.7,
+            "abDps": 6.8,
+            "maxHp": 90,
+            "ehp": 90,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 24.3,
+            "basicDps": 16.1,
+            "abDps": 8.1,
+            "maxHp": 102,
+            "ehp": 102,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 28.8,
+            "basicDps": 19.1,
+            "abDps": 9.7,
+            "maxHp": 114,
+            "ehp": 113,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 39.9,
+            "basicDps": 26.3,
+            "abDps": 13.6,
+            "maxHp": 142,
+            "ehp": 138,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 46.3,
+            "basicDps": 30.5,
+            "abDps": 15.8,
+            "maxHp": 155,
+            "ehp": 150,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 53.6,
+            "basicDps": 35.1,
+            "abDps": 18.4,
+            "maxHp": 168,
+            "ehp": 162,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 61.5,
+            "basicDps": 40.2,
+            "abDps": 21.3,
+            "maxHp": 180,
+            "ehp": 173,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 84,
+            "basicDps": 54.7,
+            "abDps": 29.3,
+            "maxHp": 207,
+            "ehp": 195,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 96.2,
+            "basicDps": 62.5,
+            "abDps": 33.7,
+            "maxHp": 221,
+            "ehp": 208,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 110.8,
+            "basicDps": 71.8,
+            "abDps": 39,
+            "maxHp": 236,
+            "ehp": 221,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 126.6,
+            "basicDps": 81.8,
+            "abDps": 44.9,
+            "maxHp": 250,
+            "ehp": 234,
+            "sustain": 0
+          }
+        ],
+        "totalDmg": 74274,
+        "avgDps": 61.9,
+        "endDps": 126.6,
+        "startHp": 90,
+        "endHp": 250,
+        "endEhp": 234,
+        "endSustain": 0
+      }
+    },
+    {
+      "id": "Marksman",
+      "label": "Marksman",
+      "cls": "Ranger",
+      "color": "#ffd27a",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 51.9,
+            "basicDps": 40.1,
+            "abDps": 11.7,
+            "maxHp": 86,
+            "ehp": 86,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 59.7,
+            "basicDps": 46.1,
+            "abDps": 13.6,
+            "maxHp": 99,
+            "ehp": 99,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 69.7,
+            "basicDps": 53.8,
+            "abDps": 15.9,
+            "maxHp": 112,
+            "ehp": 112,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 90.5,
+            "basicDps": 69.6,
+            "abDps": 21,
+            "maxHp": 138,
+            "ehp": 138,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 103.1,
+            "basicDps": 79.1,
+            "abDps": 24.1,
+            "maxHp": 152,
+            "ehp": 151,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 117.6,
+            "basicDps": 90,
+            "abDps": 27.6,
+            "maxHp": 167,
+            "ehp": 165,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 133.2,
+            "basicDps": 101.7,
+            "abDps": 31.5,
+            "maxHp": 182,
+            "ehp": 180,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 172.5,
+            "basicDps": 131.1,
+            "abDps": 41.4,
+            "maxHp": 210,
+            "ehp": 203,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 199.2,
+            "basicDps": 150.9,
+            "abDps": 48.3,
+            "maxHp": 224,
+            "ehp": 215,
+            "sustain": 0.3
+          },
+          {
+            "m": 18,
+            "dps": 224.4,
+            "basicDps": 169.5,
+            "abDps": 54.9,
+            "maxHp": 239,
+            "ehp": 229,
+            "sustain": 0.3
+          },
+          {
+            "m": 20,
+            "dps": 254.9,
+            "basicDps": 192.2,
+            "abDps": 62.6,
+            "maxHp": 253,
+            "ehp": 243,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 158796,
+        "avgDps": 132.3,
+        "endDps": 254.9,
+        "startHp": 86,
+        "endHp": 253,
+        "endEhp": 243,
+        "endSustain": 0.4
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 60.7,
+            "basicDps": 40.1,
+            "abDps": 20.6,
+            "maxHp": 86,
+            "ehp": 86,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 70.8,
+            "basicDps": 46.7,
+            "abDps": 24.1,
+            "maxHp": 98,
+            "ehp": 98,
+            "sustain": 0.1
+          },
+          {
+            "m": 4,
+            "dps": 82,
+            "basicDps": 53.9,
+            "abDps": 28,
+            "maxHp": 110,
+            "ehp": 109,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 106.8,
+            "basicDps": 69.9,
+            "abDps": 36.9,
+            "maxHp": 136,
+            "ehp": 135,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 124.2,
+            "basicDps": 81.1,
+            "abDps": 43,
+            "maxHp": 149,
+            "ehp": 146,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 142.4,
+            "basicDps": 92.8,
+            "abDps": 49.6,
+            "maxHp": 162,
+            "ehp": 158,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 163,
+            "basicDps": 105.9,
+            "abDps": 57.1,
+            "maxHp": 175,
+            "ehp": 169,
+            "sustain": 0.3
+          },
+          {
+            "m": 14,
+            "dps": 208,
+            "basicDps": 134.4,
+            "abDps": 73.6,
+            "maxHp": 201,
+            "ehp": 193,
+            "sustain": 0.4
+          },
+          {
+            "m": 16,
+            "dps": 232.5,
+            "basicDps": 149.7,
+            "abDps": 82.7,
+            "maxHp": 215,
+            "ehp": 208,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 261,
+            "basicDps": 167.7,
+            "abDps": 93.3,
+            "maxHp": 229,
+            "ehp": 221,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 294.9,
+            "basicDps": 188.9,
+            "abDps": 106,
+            "maxHp": 243,
+            "ehp": 235,
+            "sustain": 0.5
+          }
+        ],
+        "totalDmg": 188220,
+        "avgDps": 156.8,
+        "endDps": 294.9,
+        "startHp": 86,
+        "endHp": 243,
+        "endEhp": 235,
+        "endSustain": 0.5
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 26.2,
+            "basicDps": 18.8,
+            "abDps": 7.4,
+            "maxHp": 86,
+            "ehp": 86,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 31.1,
+            "basicDps": 22.2,
+            "abDps": 8.9,
+            "maxHp": 99,
+            "ehp": 99,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 37.6,
+            "basicDps": 26.8,
+            "abDps": 10.8,
+            "maxHp": 112,
+            "ehp": 111,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 51.8,
+            "basicDps": 36.8,
+            "abDps": 15.1,
+            "maxHp": 138,
+            "ehp": 136,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 60,
+            "basicDps": 42.5,
+            "abDps": 17.5,
+            "maxHp": 153,
+            "ehp": 148,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 70.2,
+            "basicDps": 49.6,
+            "abDps": 20.5,
+            "maxHp": 165,
+            "ehp": 159,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 80.2,
+            "basicDps": 56.6,
+            "abDps": 23.6,
+            "maxHp": 179,
+            "ehp": 172,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 108.2,
+            "basicDps": 75.9,
+            "abDps": 32.3,
+            "maxHp": 207,
+            "ehp": 199,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 125,
+            "basicDps": 87.6,
+            "abDps": 37.4,
+            "maxHp": 223,
+            "ehp": 213,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 144.8,
+            "basicDps": 101.2,
+            "abDps": 43.6,
+            "maxHp": 238,
+            "ehp": 227,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 167.6,
+            "basicDps": 116.9,
+            "abDps": 50.7,
+            "maxHp": 254,
+            "ehp": 241,
+            "sustain": 0
+          }
+        ],
+        "totalDmg": 96696,
+        "avgDps": 80.6,
+        "endDps": 167.6,
+        "startHp": 86,
+        "endHp": 254,
+        "endEhp": 241,
+        "endSustain": 0
+      }
+    },
+    {
+      "id": "Rogue_Hooded",
+      "label": "Hooded Rogue",
+      "cls": "Ranger",
+      "color": "#b9a6d8",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 25.6,
+            "basicDps": 14.8,
+            "abDps": 10.8,
+            "maxHp": 90,
+            "ehp": 90,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 30,
+            "basicDps": 17.3,
+            "abDps": 12.7,
+            "maxHp": 103,
+            "ehp": 103,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 34.3,
+            "basicDps": 19.7,
+            "abDps": 14.6,
+            "maxHp": 116,
+            "ehp": 116,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 46.4,
+            "basicDps": 26.4,
+            "abDps": 19.9,
+            "maxHp": 142,
+            "ehp": 140,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 53.6,
+            "basicDps": 30.5,
+            "abDps": 23.1,
+            "maxHp": 156,
+            "ehp": 152,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 60.7,
+            "basicDps": 34.5,
+            "abDps": 26.3,
+            "maxHp": 171,
+            "ehp": 166,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 70.4,
+            "basicDps": 39.8,
+            "abDps": 30.6,
+            "maxHp": 186,
+            "ehp": 179,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 91.4,
+            "basicDps": 51.3,
+            "abDps": 40.1,
+            "maxHp": 216,
+            "ehp": 205,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 103.7,
+            "basicDps": 58,
+            "abDps": 45.7,
+            "maxHp": 231,
+            "ehp": 219,
+            "sustain": 0.3
+          },
+          {
+            "m": 18,
+            "dps": 117.4,
+            "basicDps": 65.4,
+            "abDps": 52,
+            "maxHp": 246,
+            "ehp": 234,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 133.7,
+            "basicDps": 74.1,
+            "abDps": 59.5,
+            "maxHp": 264,
+            "ehp": 250,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 82506,
+        "avgDps": 68.8,
+        "endDps": 133.7,
+        "startHp": 90,
+        "endHp": 264,
+        "endEhp": 250,
+        "endSustain": 0.4
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 33.7,
+            "basicDps": 14.8,
+            "abDps": 18.9,
+            "maxHp": 90,
+            "ehp": 90,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 39.2,
+            "basicDps": 17.1,
+            "abDps": 22.1,
+            "maxHp": 103,
+            "ehp": 102,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 45.1,
+            "basicDps": 19.6,
+            "abDps": 25.4,
+            "maxHp": 117,
+            "ehp": 116,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 61.5,
+            "basicDps": 26.5,
+            "abDps": 35,
+            "maxHp": 143,
+            "ehp": 140,
+            "sustain": 0.2
+          },
+          {
+            "m": 8,
+            "dps": 69.8,
+            "basicDps": 30,
+            "abDps": 39.8,
+            "maxHp": 158,
+            "ehp": 155,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 80,
+            "basicDps": 34.1,
+            "abDps": 45.9,
+            "maxHp": 173,
+            "ehp": 169,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 90.6,
+            "basicDps": 38.3,
+            "abDps": 52.3,
+            "maxHp": 188,
+            "ehp": 183,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 119.2,
+            "basicDps": 49.7,
+            "abDps": 69.5,
+            "maxHp": 215,
+            "ehp": 206,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 136.6,
+            "basicDps": 56.7,
+            "abDps": 79.9,
+            "maxHp": 229,
+            "ehp": 220,
+            "sustain": 0.3
+          },
+          {
+            "m": 18,
+            "dps": 157.8,
+            "basicDps": 65.1,
+            "abDps": 92.8,
+            "maxHp": 242,
+            "ehp": 230,
+            "sustain": 0.3
+          },
+          {
+            "m": 20,
+            "dps": 179,
+            "basicDps": 73,
+            "abDps": 106,
+            "maxHp": 259,
+            "ehp": 245,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 108738,
+        "avgDps": 90.6,
+        "endDps": 179,
+        "startHp": 90,
+        "endHp": 259,
+        "endEhp": 245,
+        "endSustain": 0.4
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 24.9,
+            "basicDps": 18.1,
+            "abDps": 6.8,
+            "maxHp": 90,
+            "ehp": 90,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 30,
+            "basicDps": 21.7,
+            "abDps": 8.3,
+            "maxHp": 102,
+            "ehp": 101,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 35.2,
+            "basicDps": 25.4,
+            "abDps": 9.7,
+            "maxHp": 115,
+            "ehp": 114,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 47.9,
+            "basicDps": 34.5,
+            "abDps": 13.4,
+            "maxHp": 143,
+            "ehp": 141,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 56.2,
+            "basicDps": 40.5,
+            "abDps": 15.8,
+            "maxHp": 157,
+            "ehp": 154,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 65.4,
+            "basicDps": 46.9,
+            "abDps": 18.5,
+            "maxHp": 170,
+            "ehp": 165,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 76.1,
+            "basicDps": 54.4,
+            "abDps": 21.7,
+            "maxHp": 183,
+            "ehp": 178,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 100.7,
+            "basicDps": 71.8,
+            "abDps": 28.9,
+            "maxHp": 213,
+            "ehp": 204,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 115.6,
+            "basicDps": 82.2,
+            "abDps": 33.4,
+            "maxHp": 229,
+            "ehp": 218,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 133.4,
+            "basicDps": 94.7,
+            "abDps": 38.7,
+            "maxHp": 244,
+            "ehp": 230,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 155.3,
+            "basicDps": 110.2,
+            "abDps": 45.2,
+            "maxHp": 259,
+            "ehp": 243,
+            "sustain": 0.1
+          }
+        ],
+        "totalDmg": 90072,
+        "avgDps": 75.1,
+        "endDps": 155.3,
+        "startHp": 90,
+        "endHp": 259,
+        "endEhp": 243,
+        "endSustain": 0.1
+      }
+    },
+    {
+      "id": "Ninja",
+      "label": "Ninja",
+      "cls": "Ranger",
+      "color": "#8aa0ff",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 23.9,
+            "basicDps": 13.1,
+            "abDps": 10.8,
+            "maxHp": 90,
+            "ehp": 106,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 27.6,
+            "basicDps": 15.1,
+            "abDps": 12.5,
+            "maxHp": 103,
+            "ehp": 121,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 31.7,
+            "basicDps": 17.3,
+            "abDps": 14.4,
+            "maxHp": 116,
+            "ehp": 137,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 42.2,
+            "basicDps": 22.8,
+            "abDps": 19.3,
+            "maxHp": 142,
+            "ehp": 166,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 47.7,
+            "basicDps": 25.7,
+            "abDps": 21.9,
+            "maxHp": 156,
+            "ehp": 183,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 54.9,
+            "basicDps": 29.5,
+            "abDps": 25.4,
+            "maxHp": 169,
+            "ehp": 197,
+            "sustain": 0.1
+          },
+          {
+            "m": 12,
+            "dps": 61.8,
+            "basicDps": 33,
+            "abDps": 28.8,
+            "maxHp": 183,
+            "ehp": 213,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 81.2,
+            "basicDps": 43.1,
+            "abDps": 38.1,
+            "maxHp": 211,
+            "ehp": 244,
+            "sustain": 0.2
+          },
+          {
+            "m": 16,
+            "dps": 93.1,
+            "basicDps": 49.1,
+            "abDps": 44.1,
+            "maxHp": 227,
+            "ehp": 262,
+            "sustain": 0.2
+          },
+          {
+            "m": 18,
+            "dps": 105.8,
+            "basicDps": 55.5,
+            "abDps": 50.2,
+            "maxHp": 240,
+            "ehp": 276,
+            "sustain": 0.3
+          },
+          {
+            "m": 20,
+            "dps": 122.4,
+            "basicDps": 63.7,
+            "abDps": 58.7,
+            "maxHp": 256,
+            "ehp": 292,
+            "sustain": 0.3
+          }
+        ],
+        "totalDmg": 74298,
+        "avgDps": 61.9,
+        "endDps": 122.4,
+        "startHp": 90,
+        "endHp": 256,
+        "endEhp": 292,
+        "endSustain": 0.3
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 32,
+            "basicDps": 13.1,
+            "abDps": 18.9,
+            "maxHp": 90,
+            "ehp": 106,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 37.5,
+            "basicDps": 15.3,
+            "abDps": 22.2,
+            "maxHp": 103,
+            "ehp": 120,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 43.5,
+            "basicDps": 17.7,
+            "abDps": 25.8,
+            "maxHp": 117,
+            "ehp": 135,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 58.5,
+            "basicDps": 23.6,
+            "abDps": 35,
+            "maxHp": 142,
+            "ehp": 163,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 67.8,
+            "basicDps": 27.2,
+            "abDps": 40.6,
+            "maxHp": 157,
+            "ehp": 179,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 77.1,
+            "basicDps": 30.8,
+            "abDps": 46.3,
+            "maxHp": 171,
+            "ehp": 194,
+            "sustain": 0.3
+          },
+          {
+            "m": 12,
+            "dps": 88,
+            "basicDps": 34.8,
+            "abDps": 53.2,
+            "maxHp": 186,
+            "ehp": 210,
+            "sustain": 0.3
+          },
+          {
+            "m": 14,
+            "dps": 114,
+            "basicDps": 44.6,
+            "abDps": 69.3,
+            "maxHp": 215,
+            "ehp": 244,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 130.5,
+            "basicDps": 50.9,
+            "abDps": 79.6,
+            "maxHp": 229,
+            "ehp": 257,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 149.4,
+            "basicDps": 58.1,
+            "abDps": 91.3,
+            "maxHp": 243,
+            "ehp": 271,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 171.7,
+            "basicDps": 66,
+            "abDps": 105.7,
+            "maxHp": 259,
+            "ehp": 288,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 104178,
+        "avgDps": 86.8,
+        "endDps": 171.7,
+        "startHp": 90,
+        "endHp": 259,
+        "endEhp": 288,
+        "endSustain": 0.4
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 19.7,
+            "basicDps": 12.9,
+            "abDps": 6.8,
+            "maxHp": 90,
+            "ehp": 106,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 23.2,
+            "basicDps": 15.1,
+            "abDps": 8.1,
+            "maxHp": 103,
+            "ehp": 121,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 27.4,
+            "basicDps": 17.9,
+            "abDps": 9.6,
+            "maxHp": 117,
+            "ehp": 136,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 37.9,
+            "basicDps": 24.6,
+            "abDps": 13.3,
+            "maxHp": 142,
+            "ehp": 164,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 43.5,
+            "basicDps": 28.1,
+            "abDps": 15.4,
+            "maxHp": 157,
+            "ehp": 179,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 51.9,
+            "basicDps": 33.4,
+            "abDps": 18.4,
+            "maxHp": 170,
+            "ehp": 192,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 60.3,
+            "basicDps": 38.7,
+            "abDps": 21.6,
+            "maxHp": 184,
+            "ehp": 209,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 80.4,
+            "basicDps": 51.4,
+            "abDps": 29.1,
+            "maxHp": 213,
+            "ehp": 240,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 93.8,
+            "basicDps": 59.7,
+            "abDps": 34,
+            "maxHp": 228,
+            "ehp": 256,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 106.5,
+            "basicDps": 67.5,
+            "abDps": 39.1,
+            "maxHp": 243,
+            "ehp": 273,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 121.4,
+            "basicDps": 76.7,
+            "abDps": 44.7,
+            "maxHp": 259,
+            "ehp": 291,
+            "sustain": 0
+          }
+        ],
+        "totalDmg": 71454,
+        "avgDps": 59.5,
+        "endDps": 121.4,
+        "startHp": 90,
+        "endHp": 259,
+        "endEhp": 291,
+        "endSustain": 0
+      }
+    },
+    {
+      "id": "Mage",
+      "label": "Mage",
+      "cls": "Mage",
+      "color": "#c9a6ff",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 25.1,
+            "basicDps": 12.1,
+            "abDps": 13,
+            "maxHp": 80,
+            "ehp": 80,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 29.3,
+            "basicDps": 14.1,
+            "abDps": 15.2,
+            "maxHp": 93,
+            "ehp": 92,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 33.9,
+            "basicDps": 16.3,
+            "abDps": 17.6,
+            "maxHp": 107,
+            "ehp": 106,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 45.6,
+            "basicDps": 21.8,
+            "abDps": 23.8,
+            "maxHp": 133,
+            "ehp": 130,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 52.6,
+            "basicDps": 25,
+            "abDps": 27.6,
+            "maxHp": 146,
+            "ehp": 143,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 61,
+            "basicDps": 29,
+            "abDps": 31.9,
+            "maxHp": 159,
+            "ehp": 153,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 70.3,
+            "basicDps": 33.4,
+            "abDps": 36.8,
+            "maxHp": 172,
+            "ehp": 165,
+            "sustain": 0.3
+          },
+          {
+            "m": 14,
+            "dps": 92,
+            "basicDps": 43.6,
+            "abDps": 48.4,
+            "maxHp": 201,
+            "ehp": 190,
+            "sustain": 0.4
+          },
+          {
+            "m": 16,
+            "dps": 107.1,
+            "basicDps": 50.7,
+            "abDps": 56.4,
+            "maxHp": 217,
+            "ehp": 204,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 121.9,
+            "basicDps": 57.7,
+            "abDps": 64.2,
+            "maxHp": 230,
+            "ehp": 216,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 141.2,
+            "basicDps": 66,
+            "abDps": 75.2,
+            "maxHp": 246,
+            "ehp": 227,
+            "sustain": 0.5
+          }
+        ],
+        "totalDmg": 83622,
+        "avgDps": 69.7,
+        "endDps": 141.2,
+        "startHp": 80,
+        "endHp": 246,
+        "endEhp": 227,
+        "endSustain": 0.5
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 28.4,
+            "basicDps": 12.1,
+            "abDps": 16.3,
+            "maxHp": 80,
+            "ehp": 80,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 33.8,
+            "basicDps": 14.5,
+            "abDps": 19.4,
+            "maxHp": 93,
+            "ehp": 91,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 39.5,
+            "basicDps": 16.9,
+            "abDps": 22.7,
+            "maxHp": 105,
+            "ehp": 102,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 52.8,
+            "basicDps": 22.4,
+            "abDps": 30.4,
+            "maxHp": 131,
+            "ehp": 125,
+            "sustain": 0.2
+          },
+          {
+            "m": 8,
+            "dps": 61,
+            "basicDps": 25.8,
+            "abDps": 35.2,
+            "maxHp": 145,
+            "ehp": 139,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 70.7,
+            "basicDps": 29.8,
+            "abDps": 40.9,
+            "maxHp": 159,
+            "ehp": 150,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 82.3,
+            "basicDps": 34.5,
+            "abDps": 47.7,
+            "maxHp": 172,
+            "ehp": 159,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 105.9,
+            "basicDps": 44.1,
+            "abDps": 61.8,
+            "maxHp": 201,
+            "ehp": 183,
+            "sustain": 0.4
+          },
+          {
+            "m": 16,
+            "dps": 120.4,
+            "basicDps": 49.8,
+            "abDps": 70.6,
+            "maxHp": 216,
+            "ehp": 196,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 138,
+            "basicDps": 56.4,
+            "abDps": 81.7,
+            "maxHp": 230,
+            "ehp": 207,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 157.6,
+            "basicDps": 64,
+            "abDps": 93.6,
+            "maxHp": 246,
+            "ehp": 219,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 95688,
+        "avgDps": 79.7,
+        "endDps": 157.6,
+        "startHp": 80,
+        "endHp": 246,
+        "endEhp": 219,
+        "endSustain": 0.4
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 18.8,
+            "basicDps": 13.6,
+            "abDps": 5.2,
+            "maxHp": 80,
+            "ehp": 80,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 22.6,
+            "basicDps": 16.3,
+            "abDps": 6.3,
+            "maxHp": 92,
+            "ehp": 91,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 27,
+            "basicDps": 19.5,
+            "abDps": 7.5,
+            "maxHp": 106,
+            "ehp": 102,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 37.7,
+            "basicDps": 27.2,
+            "abDps": 10.6,
+            "maxHp": 131,
+            "ehp": 125,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 43.4,
+            "basicDps": 31.2,
+            "abDps": 12.2,
+            "maxHp": 144,
+            "ehp": 137,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 50.3,
+            "basicDps": 36.2,
+            "abDps": 14.1,
+            "maxHp": 158,
+            "ehp": 150,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 58.4,
+            "basicDps": 41.9,
+            "abDps": 16.5,
+            "maxHp": 172,
+            "ehp": 161,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 78.2,
+            "basicDps": 56.1,
+            "abDps": 22.1,
+            "maxHp": 200,
+            "ehp": 185,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 91.1,
+            "basicDps": 65.2,
+            "abDps": 25.9,
+            "maxHp": 214,
+            "ehp": 194,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 105.3,
+            "basicDps": 75.3,
+            "abDps": 30,
+            "maxHp": 228,
+            "ehp": 205,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 118.6,
+            "basicDps": 84.8,
+            "abDps": 33.9,
+            "maxHp": 242,
+            "ehp": 219,
+            "sustain": 0.1
+          }
+        ],
+        "totalDmg": 69924,
+        "avgDps": 58.3,
+        "endDps": 118.6,
+        "startHp": 80,
+        "endHp": 242,
+        "endEhp": 219,
+        "endSustain": 0.1
+      }
+    },
+    {
+      "id": "Witch",
+      "label": "Witch",
+      "cls": "Mage",
+      "color": "#7dffc8",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 25,
+            "basicDps": 12,
+            "abDps": 13,
+            "maxHp": 76,
+            "ehp": 76,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 29.2,
+            "basicDps": 14,
+            "abDps": 15.2,
+            "maxHp": 89,
+            "ehp": 88,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 34.3,
+            "basicDps": 16.4,
+            "abDps": 17.9,
+            "maxHp": 102,
+            "ehp": 100,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 46.1,
+            "basicDps": 22,
+            "abDps": 24,
+            "maxHp": 127,
+            "ehp": 124,
+            "sustain": 0.2
+          },
+          {
+            "m": 8,
+            "dps": 52.7,
+            "basicDps": 25.1,
+            "abDps": 27.5,
+            "maxHp": 140,
+            "ehp": 136,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 61.1,
+            "basicDps": 29.1,
+            "abDps": 32,
+            "maxHp": 153,
+            "ehp": 148,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 69.6,
+            "basicDps": 33.2,
+            "abDps": 36.4,
+            "maxHp": 167,
+            "ehp": 160,
+            "sustain": 0.3
+          },
+          {
+            "m": 14,
+            "dps": 91.5,
+            "basicDps": 43.4,
+            "abDps": 48.1,
+            "maxHp": 194,
+            "ehp": 183,
+            "sustain": 0.4
+          },
+          {
+            "m": 16,
+            "dps": 104.2,
+            "basicDps": 49.3,
+            "abDps": 55,
+            "maxHp": 209,
+            "ehp": 197,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 120.6,
+            "basicDps": 56.7,
+            "abDps": 63.8,
+            "maxHp": 224,
+            "ehp": 208,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 138.1,
+            "basicDps": 64.9,
+            "abDps": 73.2,
+            "maxHp": 238,
+            "ehp": 219,
+            "sustain": 0.5
+          }
+        ],
+        "totalDmg": 82902,
+        "avgDps": 69.1,
+        "endDps": 138.1,
+        "startHp": 76,
+        "endHp": 238,
+        "endEhp": 219,
+        "endSustain": 0.5
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 28.3,
+            "basicDps": 12,
+            "abDps": 16.2,
+            "maxHp": 76,
+            "ehp": 76,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 33,
+            "basicDps": 14,
+            "abDps": 19,
+            "maxHp": 88,
+            "ehp": 88,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 38.5,
+            "basicDps": 16.3,
+            "abDps": 22.2,
+            "maxHp": 101,
+            "ehp": 100,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 52.2,
+            "basicDps": 22,
+            "abDps": 30.2,
+            "maxHp": 128,
+            "ehp": 124,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 59.6,
+            "basicDps": 25.2,
+            "abDps": 34.4,
+            "maxHp": 142,
+            "ehp": 137,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 69.2,
+            "basicDps": 29.3,
+            "abDps": 39.9,
+            "maxHp": 156,
+            "ehp": 150,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 78.2,
+            "basicDps": 33,
+            "abDps": 45.2,
+            "maxHp": 170,
+            "ehp": 164,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 104,
+            "basicDps": 43.6,
+            "abDps": 60.4,
+            "maxHp": 197,
+            "ehp": 185,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 119.4,
+            "basicDps": 50.1,
+            "abDps": 69.3,
+            "maxHp": 213,
+            "ehp": 198,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 135.5,
+            "basicDps": 56.7,
+            "abDps": 78.8,
+            "maxHp": 227,
+            "ehp": 209,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 155.4,
+            "basicDps": 64.8,
+            "abDps": 90.6,
+            "maxHp": 243,
+            "ehp": 223,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 93774,
+        "avgDps": 78.1,
+        "endDps": 155.4,
+        "startHp": 76,
+        "endHp": 243,
+        "endEhp": 223,
+        "endSustain": 0.4
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 18.9,
+            "basicDps": 13.6,
+            "abDps": 5.3,
+            "maxHp": 76,
+            "ehp": 76,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 22.2,
+            "basicDps": 16,
+            "abDps": 6.3,
+            "maxHp": 88,
+            "ehp": 87,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 26.2,
+            "basicDps": 18.8,
+            "abDps": 7.4,
+            "maxHp": 101,
+            "ehp": 99,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 36.3,
+            "basicDps": 26,
+            "abDps": 10.3,
+            "maxHp": 126,
+            "ehp": 123,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 43.1,
+            "basicDps": 30.9,
+            "abDps": 12.2,
+            "maxHp": 140,
+            "ehp": 134,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 50.1,
+            "basicDps": 35.9,
+            "abDps": 14.2,
+            "maxHp": 152,
+            "ehp": 145,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 57.6,
+            "basicDps": 41.1,
+            "abDps": 16.4,
+            "maxHp": 165,
+            "ehp": 155,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 74.6,
+            "basicDps": 53.2,
+            "abDps": 21.5,
+            "maxHp": 194,
+            "ehp": 180,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 87.1,
+            "basicDps": 61.9,
+            "abDps": 25.2,
+            "maxHp": 209,
+            "ehp": 192,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 101.4,
+            "basicDps": 71.8,
+            "abDps": 29.6,
+            "maxHp": 224,
+            "ehp": 205,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 117.9,
+            "basicDps": 83.3,
+            "abDps": 34.6,
+            "maxHp": 237,
+            "ehp": 214,
+            "sustain": 0
+          }
+        ],
+        "totalDmg": 68040,
+        "avgDps": 56.7,
+        "endDps": 117.9,
+        "startHp": 76,
+        "endHp": 237,
+        "endEhp": 214,
+        "endSustain": 0
+      }
+    },
+    {
+      "id": "Necromancer",
+      "label": "Necromancer",
+      "cls": "Mage",
+      "color": "#8dff6a",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 24.1,
+            "basicDps": 12.4,
+            "abDps": 11.7,
+            "maxHp": 88,
+            "ehp": 88,
+            "sustain": 0.8
+          },
+          {
+            "m": 2,
+            "dps": 30.2,
+            "basicDps": 15.5,
+            "abDps": 14.7,
+            "maxHp": 101,
+            "ehp": 100,
+            "sustain": 0.8
+          },
+          {
+            "m": 4,
+            "dps": 37.4,
+            "basicDps": 19.1,
+            "abDps": 18.3,
+            "maxHp": 114,
+            "ehp": 113,
+            "sustain": 0.9
+          },
+          {
+            "m": 6,
+            "dps": 53.5,
+            "basicDps": 27.3,
+            "abDps": 26.2,
+            "maxHp": 141,
+            "ehp": 136,
+            "sustain": 1
+          },
+          {
+            "m": 8,
+            "dps": 65,
+            "basicDps": 33.1,
+            "abDps": 31.9,
+            "maxHp": 154,
+            "ehp": 147,
+            "sustain": 1
+          },
+          {
+            "m": 10,
+            "dps": 75.9,
+            "basicDps": 38.6,
+            "abDps": 37.4,
+            "maxHp": 166,
+            "ehp": 158,
+            "sustain": 1
+          },
+          {
+            "m": 12,
+            "dps": 87.1,
+            "basicDps": 44.2,
+            "abDps": 42.9,
+            "maxHp": 181,
+            "ehp": 171,
+            "sustain": 1
+          },
+          {
+            "m": 14,
+            "dps": 112.1,
+            "basicDps": 56.7,
+            "abDps": 55.4,
+            "maxHp": 211,
+            "ehp": 198,
+            "sustain": 1.1
+          },
+          {
+            "m": 16,
+            "dps": 129.8,
+            "basicDps": 65.3,
+            "abDps": 64.5,
+            "maxHp": 224,
+            "ehp": 207,
+            "sustain": 1.1
+          },
+          {
+            "m": 18,
+            "dps": 148.8,
+            "basicDps": 74.4,
+            "abDps": 74.3,
+            "maxHp": 239,
+            "ehp": 220,
+            "sustain": 1.1
+          },
+          {
+            "m": 20,
+            "dps": 166.4,
+            "basicDps": 82.8,
+            "abDps": 83.6,
+            "maxHp": 254,
+            "ehp": 234,
+            "sustain": 1.1
+          }
+        ],
+        "totalDmg": 100206,
+        "avgDps": 83.5,
+        "endDps": 166.4,
+        "startHp": 88,
+        "endHp": 254,
+        "endEhp": 234,
+        "endSustain": 1.1
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 27,
+            "basicDps": 12.4,
+            "abDps": 14.6,
+            "maxHp": 88,
+            "ehp": 88,
+            "sustain": 0.8
+          },
+          {
+            "m": 2,
+            "dps": 34,
+            "basicDps": 15.6,
+            "abDps": 18.4,
+            "maxHp": 101,
+            "ehp": 100,
+            "sustain": 0.8
+          },
+          {
+            "m": 4,
+            "dps": 41.7,
+            "basicDps": 19,
+            "abDps": 22.7,
+            "maxHp": 113,
+            "ehp": 112,
+            "sustain": 0.8
+          },
+          {
+            "m": 6,
+            "dps": 58.3,
+            "basicDps": 26.5,
+            "abDps": 31.8,
+            "maxHp": 140,
+            "ehp": 138,
+            "sustain": 0.9
+          },
+          {
+            "m": 8,
+            "dps": 69.1,
+            "basicDps": 31.3,
+            "abDps": 37.8,
+            "maxHp": 154,
+            "ehp": 151,
+            "sustain": 0.9
+          },
+          {
+            "m": 10,
+            "dps": 79,
+            "basicDps": 35.6,
+            "abDps": 43.3,
+            "maxHp": 167,
+            "ehp": 163,
+            "sustain": 0.9
+          },
+          {
+            "m": 12,
+            "dps": 91.8,
+            "basicDps": 41.1,
+            "abDps": 50.6,
+            "maxHp": 180,
+            "ehp": 173,
+            "sustain": 1
+          },
+          {
+            "m": 14,
+            "dps": 118.6,
+            "basicDps": 52.9,
+            "abDps": 65.6,
+            "maxHp": 208,
+            "ehp": 199,
+            "sustain": 1.2
+          },
+          {
+            "m": 16,
+            "dps": 135.8,
+            "basicDps": 60.4,
+            "abDps": 75.4,
+            "maxHp": 222,
+            "ehp": 211,
+            "sustain": 1.2
+          },
+          {
+            "m": 18,
+            "dps": 156.7,
+            "basicDps": 69.5,
+            "abDps": 87.2,
+            "maxHp": 236,
+            "ehp": 222,
+            "sustain": 1.2
+          },
+          {
+            "m": 20,
+            "dps": 179.1,
+            "basicDps": 78.7,
+            "abDps": 100.4,
+            "maxHp": 250,
+            "ehp": 235,
+            "sustain": 1.2
+          }
+        ],
+        "totalDmg": 106566,
+        "avgDps": 88.8,
+        "endDps": 179.1,
+        "startHp": 88,
+        "endHp": 250,
+        "endEhp": 235,
+        "endSustain": 1.2
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 18.6,
+            "basicDps": 13.9,
+            "abDps": 4.7,
+            "maxHp": 88,
+            "ehp": 88,
+            "sustain": 0.1
+          },
+          {
+            "m": 2,
+            "dps": 23.6,
+            "basicDps": 17.6,
+            "abDps": 6,
+            "maxHp": 100,
+            "ehp": 100,
+            "sustain": 0.1
+          },
+          {
+            "m": 4,
+            "dps": 30.4,
+            "basicDps": 22.7,
+            "abDps": 7.7,
+            "maxHp": 113,
+            "ehp": 111,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 44.4,
+            "basicDps": 33.1,
+            "abDps": 11.3,
+            "maxHp": 138,
+            "ehp": 134,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 54.1,
+            "basicDps": 40.2,
+            "abDps": 13.8,
+            "maxHp": 152,
+            "ehp": 145,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 62.2,
+            "basicDps": 46.3,
+            "abDps": 15.9,
+            "maxHp": 164,
+            "ehp": 156,
+            "sustain": 0.1
+          },
+          {
+            "m": 12,
+            "dps": 72,
+            "basicDps": 53.5,
+            "abDps": 18.5,
+            "maxHp": 177,
+            "ehp": 168,
+            "sustain": 0.1
+          },
+          {
+            "m": 14,
+            "dps": 97.3,
+            "basicDps": 72.2,
+            "abDps": 25.1,
+            "maxHp": 206,
+            "ehp": 192,
+            "sustain": 0.1
+          },
+          {
+            "m": 16,
+            "dps": 112.6,
+            "basicDps": 83.5,
+            "abDps": 29.1,
+            "maxHp": 221,
+            "ehp": 205,
+            "sustain": 0.1
+          },
+          {
+            "m": 18,
+            "dps": 128.9,
+            "basicDps": 95.4,
+            "abDps": 33.4,
+            "maxHp": 236,
+            "ehp": 218,
+            "sustain": 0.1
+          },
+          {
+            "m": 20,
+            "dps": 146.2,
+            "basicDps": 108.1,
+            "abDps": 38.1,
+            "maxHp": 249,
+            "ehp": 229,
+            "sustain": 0.1
+          }
+        ],
+        "totalDmg": 84948,
+        "avgDps": 70.8,
+        "endDps": 146.2,
+        "startHp": 88,
+        "endHp": 249,
+        "endEhp": 229,
+        "endSustain": 0.1
+      }
+    },
+    {
+      "id": "MagicalGirl",
+      "label": "Spark Mage",
+      "cls": "Mage",
+      "color": "#ff8ad8",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 31.5,
+            "basicDps": 19.6,
+            "abDps": 11.9,
+            "maxHp": 72,
+            "ehp": 72,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 36.6,
+            "basicDps": 22.7,
+            "abDps": 13.8,
+            "maxHp": 85,
+            "ehp": 84,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 42.1,
+            "basicDps": 26.1,
+            "abDps": 16,
+            "maxHp": 98,
+            "ehp": 98,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 57.1,
+            "basicDps": 35.3,
+            "abDps": 21.8,
+            "maxHp": 126,
+            "ehp": 123,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 65.7,
+            "basicDps": 40.4,
+            "abDps": 25.3,
+            "maxHp": 139,
+            "ehp": 135,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 76.1,
+            "basicDps": 46.8,
+            "abDps": 29.3,
+            "maxHp": 153,
+            "ehp": 147,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 89.2,
+            "basicDps": 54.5,
+            "abDps": 34.8,
+            "maxHp": 167,
+            "ehp": 158,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 116.4,
+            "basicDps": 70.8,
+            "abDps": 45.6,
+            "maxHp": 198,
+            "ehp": 184,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 134.9,
+            "basicDps": 81.8,
+            "abDps": 53.1,
+            "maxHp": 212,
+            "ehp": 196,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 154,
+            "basicDps": 93.1,
+            "abDps": 60.9,
+            "maxHp": 227,
+            "ehp": 210,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 177.1,
+            "basicDps": 106.9,
+            "abDps": 70.2,
+            "maxHp": 241,
+            "ehp": 220,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 105168,
+        "avgDps": 87.6,
+        "endDps": 177.1,
+        "startHp": 72,
+        "endHp": 241,
+        "endEhp": 220,
+        "endSustain": 0.4
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 34.5,
+            "basicDps": 19.6,
+            "abDps": 14.9,
+            "maxHp": 72,
+            "ehp": 72,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 40.7,
+            "basicDps": 23,
+            "abDps": 17.6,
+            "maxHp": 85,
+            "ehp": 84,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 46.9,
+            "basicDps": 26.5,
+            "abDps": 20.4,
+            "maxHp": 97,
+            "ehp": 95,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 63.9,
+            "basicDps": 36.1,
+            "abDps": 27.9,
+            "maxHp": 124,
+            "ehp": 119,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 73.1,
+            "basicDps": 41.1,
+            "abDps": 32,
+            "maxHp": 137,
+            "ehp": 132,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 84.5,
+            "basicDps": 47.3,
+            "abDps": 37.2,
+            "maxHp": 152,
+            "ehp": 145,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 96.9,
+            "basicDps": 54.2,
+            "abDps": 42.6,
+            "maxHp": 165,
+            "ehp": 157,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 126.4,
+            "basicDps": 70.5,
+            "abDps": 56,
+            "maxHp": 193,
+            "ehp": 180,
+            "sustain": 0.2
+          },
+          {
+            "m": 16,
+            "dps": 145.9,
+            "basicDps": 81.1,
+            "abDps": 64.7,
+            "maxHp": 207,
+            "ehp": 191,
+            "sustain": 0.3
+          },
+          {
+            "m": 18,
+            "dps": 166.6,
+            "basicDps": 92.3,
+            "abDps": 74.3,
+            "maxHp": 221,
+            "ehp": 202,
+            "sustain": 0.3
+          },
+          {
+            "m": 20,
+            "dps": 190.9,
+            "basicDps": 105.6,
+            "abDps": 85.3,
+            "maxHp": 237,
+            "ehp": 215,
+            "sustain": 0.4
+          }
+        ],
+        "totalDmg": 114912,
+        "avgDps": 95.8,
+        "endDps": 190.9,
+        "startHp": 72,
+        "endHp": 237,
+        "endEhp": 215,
+        "endSustain": 0.4
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 18.5,
+            "basicDps": 13.7,
+            "abDps": 4.8,
+            "maxHp": 72,
+            "ehp": 72,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 21.7,
+            "basicDps": 16.1,
+            "abDps": 5.6,
+            "maxHp": 85,
+            "ehp": 84,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 25.3,
+            "basicDps": 18.8,
+            "abDps": 6.6,
+            "maxHp": 98,
+            "ehp": 97,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 34.4,
+            "basicDps": 25.4,
+            "abDps": 9,
+            "maxHp": 124,
+            "ehp": 122,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 41,
+            "basicDps": 30.3,
+            "abDps": 10.7,
+            "maxHp": 137,
+            "ehp": 131,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 47.5,
+            "basicDps": 35,
+            "abDps": 12.5,
+            "maxHp": 151,
+            "ehp": 143,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 54.8,
+            "basicDps": 40.4,
+            "abDps": 14.4,
+            "maxHp": 165,
+            "ehp": 155,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 72.9,
+            "basicDps": 53.6,
+            "abDps": 19.3,
+            "maxHp": 193,
+            "ehp": 179,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 83.8,
+            "basicDps": 61.6,
+            "abDps": 22.2,
+            "maxHp": 206,
+            "ehp": 191,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 97.2,
+            "basicDps": 71.3,
+            "abDps": 25.9,
+            "maxHp": 219,
+            "ehp": 202,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 113.2,
+            "basicDps": 83,
+            "abDps": 30.3,
+            "maxHp": 233,
+            "ehp": 212,
+            "sustain": 0
+          }
+        ],
+        "totalDmg": 65334,
+        "avgDps": 54.4,
+        "endDps": 113.2,
+        "startHp": 72,
+        "endHp": 233,
+        "endEhp": 212,
+        "endSustain": 0
+      }
+    },
+    {
+      "id": "Druid",
+      "label": "Druid",
+      "cls": "Mage",
+      "color": "#9bd05a",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 25.1,
+            "basicDps": 13.4,
+            "abDps": 11.7,
+            "maxHp": 100,
+            "ehp": 100,
+            "sustain": 1
+          },
+          {
+            "m": 2,
+            "dps": 28.8,
+            "basicDps": 15.2,
+            "abDps": 13.6,
+            "maxHp": 113,
+            "ehp": 113,
+            "sustain": 1.2
+          },
+          {
+            "m": 4,
+            "dps": 33.7,
+            "basicDps": 17.5,
+            "abDps": 16.2,
+            "maxHp": 127,
+            "ehp": 125,
+            "sustain": 1.3
+          },
+          {
+            "m": 6,
+            "dps": 44.4,
+            "basicDps": 22.4,
+            "abDps": 21.9,
+            "maxHp": 155,
+            "ehp": 150,
+            "sustain": 1.7
+          },
+          {
+            "m": 8,
+            "dps": 50.7,
+            "basicDps": 25.2,
+            "abDps": 25.4,
+            "maxHp": 169,
+            "ehp": 163,
+            "sustain": 1.9
+          },
+          {
+            "m": 10,
+            "dps": 58,
+            "basicDps": 28.4,
+            "abDps": 29.6,
+            "maxHp": 185,
+            "ehp": 176,
+            "sustain": 2.1
+          },
+          {
+            "m": 12,
+            "dps": 65.6,
+            "basicDps": 31.7,
+            "abDps": 33.9,
+            "maxHp": 199,
+            "ehp": 189,
+            "sustain": 2.2
+          },
+          {
+            "m": 14,
+            "dps": 86.1,
+            "basicDps": 39.8,
+            "abDps": 46.4,
+            "maxHp": 229,
+            "ehp": 213,
+            "sustain": 2.7
+          },
+          {
+            "m": 16,
+            "dps": 99.2,
+            "basicDps": 45,
+            "abDps": 54.2,
+            "maxHp": 246,
+            "ehp": 226,
+            "sustain": 2.8
+          },
+          {
+            "m": 18,
+            "dps": 112,
+            "basicDps": 50,
+            "abDps": 62,
+            "maxHp": 260,
+            "ehp": 237,
+            "sustain": 3
+          },
+          {
+            "m": 20,
+            "dps": 128,
+            "basicDps": 56.1,
+            "abDps": 72,
+            "maxHp": 273,
+            "ehp": 247,
+            "sustain": 3.2
+          }
+        ],
+        "totalDmg": 78606,
+        "avgDps": 65.5,
+        "endDps": 128,
+        "startHp": 100,
+        "endHp": 273,
+        "endEhp": 247,
+        "endSustain": 3.2
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 28,
+            "basicDps": 13.4,
+            "abDps": 14.6,
+            "maxHp": 100,
+            "ehp": 100,
+            "sustain": 1
+          },
+          {
+            "m": 2,
+            "dps": 32.2,
+            "basicDps": 15.2,
+            "abDps": 17,
+            "maxHp": 113,
+            "ehp": 112,
+            "sustain": 1.2
+          },
+          {
+            "m": 4,
+            "dps": 37.3,
+            "basicDps": 17.4,
+            "abDps": 19.9,
+            "maxHp": 126,
+            "ehp": 124,
+            "sustain": 1.3
+          },
+          {
+            "m": 6,
+            "dps": 49,
+            "basicDps": 22.2,
+            "abDps": 26.8,
+            "maxHp": 153,
+            "ehp": 148,
+            "sustain": 1.7
+          },
+          {
+            "m": 8,
+            "dps": 55.7,
+            "basicDps": 24.8,
+            "abDps": 31,
+            "maxHp": 166,
+            "ehp": 160,
+            "sustain": 1.9
+          },
+          {
+            "m": 10,
+            "dps": 62.9,
+            "basicDps": 27.5,
+            "abDps": 35.4,
+            "maxHp": 178,
+            "ehp": 171,
+            "sustain": 2.1
+          },
+          {
+            "m": 12,
+            "dps": 72.7,
+            "basicDps": 31.3,
+            "abDps": 41.4,
+            "maxHp": 191,
+            "ehp": 181,
+            "sustain": 2.2
+          },
+          {
+            "m": 14,
+            "dps": 93.2,
+            "basicDps": 38.6,
+            "abDps": 54.5,
+            "maxHp": 218,
+            "ehp": 204,
+            "sustain": 2.6
+          },
+          {
+            "m": 16,
+            "dps": 104,
+            "basicDps": 42.4,
+            "abDps": 61.6,
+            "maxHp": 233,
+            "ehp": 217,
+            "sustain": 2.8
+          },
+          {
+            "m": 18,
+            "dps": 116.5,
+            "basicDps": 46.6,
+            "abDps": 69.9,
+            "maxHp": 248,
+            "ehp": 231,
+            "sustain": 3
+          },
+          {
+            "m": 20,
+            "dps": 132.2,
+            "basicDps": 52,
+            "abDps": 80.1,
+            "maxHp": 264,
+            "ehp": 245,
+            "sustain": 3.2
+          }
+        ],
+        "totalDmg": 84432,
+        "avgDps": 70.4,
+        "endDps": 132.2,
+        "startHp": 100,
+        "endHp": 264,
+        "endEhp": 245,
+        "endSustain": 3.2
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 15.3,
+            "basicDps": 10.6,
+            "abDps": 4.7,
+            "maxHp": 100,
+            "ehp": 100,
+            "sustain": 1
+          },
+          {
+            "m": 2,
+            "dps": 17.7,
+            "basicDps": 12.2,
+            "abDps": 5.5,
+            "maxHp": 113,
+            "ehp": 112,
+            "sustain": 1.1
+          },
+          {
+            "m": 4,
+            "dps": 20.4,
+            "basicDps": 14,
+            "abDps": 6.4,
+            "maxHp": 126,
+            "ehp": 125,
+            "sustain": 1.2
+          },
+          {
+            "m": 6,
+            "dps": 27.1,
+            "basicDps": 18.4,
+            "abDps": 8.8,
+            "maxHp": 153,
+            "ehp": 149,
+            "sustain": 1.6
+          },
+          {
+            "m": 8,
+            "dps": 31.5,
+            "basicDps": 21.2,
+            "abDps": 10.3,
+            "maxHp": 168,
+            "ehp": 161,
+            "sustain": 1.7
+          },
+          {
+            "m": 10,
+            "dps": 35.6,
+            "basicDps": 23.8,
+            "abDps": 11.8,
+            "maxHp": 181,
+            "ehp": 174,
+            "sustain": 1.8
+          },
+          {
+            "m": 12,
+            "dps": 41.1,
+            "basicDps": 27.3,
+            "abDps": 13.9,
+            "maxHp": 195,
+            "ehp": 184,
+            "sustain": 2
+          },
+          {
+            "m": 14,
+            "dps": 53.8,
+            "basicDps": 35.1,
+            "abDps": 18.7,
+            "maxHp": 222,
+            "ehp": 207,
+            "sustain": 2.3
+          },
+          {
+            "m": 16,
+            "dps": 62,
+            "basicDps": 40.2,
+            "abDps": 21.8,
+            "maxHp": 236,
+            "ehp": 219,
+            "sustain": 2.4
+          },
+          {
+            "m": 18,
+            "dps": 70.6,
+            "basicDps": 45.6,
+            "abDps": 25,
+            "maxHp": 252,
+            "ehp": 232,
+            "sustain": 2.5
+          },
+          {
+            "m": 20,
+            "dps": 80,
+            "basicDps": 51.3,
+            "abDps": 28.7,
+            "maxHp": 268,
+            "ehp": 247,
+            "sustain": 2.7
+          }
+        ],
+        "totalDmg": 48894,
+        "avgDps": 40.7,
+        "endDps": 80,
+        "startHp": 100,
+        "endHp": 268,
+        "endEhp": 247,
+        "endSustain": 2.7
+      }
+    },
+    {
+      "id": "Vampire",
+      "label": "Vampire",
+      "cls": "Mage",
+      "color": "#ff5a7a",
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 23.5,
+            "basicDps": 11.8,
+            "abDps": 11.7,
+            "maxHp": 96,
+            "ehp": 96,
+            "sustain": 1.4
+          },
+          {
+            "m": 2,
+            "dps": 28.1,
+            "basicDps": 14,
+            "abDps": 14,
+            "maxHp": 108,
+            "ehp": 106,
+            "sustain": 1.7
+          },
+          {
+            "m": 4,
+            "dps": 33,
+            "basicDps": 16.5,
+            "abDps": 16.6,
+            "maxHp": 121,
+            "ehp": 118,
+            "sustain": 2
+          },
+          {
+            "m": 6,
+            "dps": 44.5,
+            "basicDps": 22.2,
+            "abDps": 22.4,
+            "maxHp": 147,
+            "ehp": 140,
+            "sustain": 2.7
+          },
+          {
+            "m": 8,
+            "dps": 52.6,
+            "basicDps": 26.1,
+            "abDps": 26.5,
+            "maxHp": 160,
+            "ehp": 151,
+            "sustain": 3.2
+          },
+          {
+            "m": 10,
+            "dps": 61,
+            "basicDps": 30.1,
+            "abDps": 31,
+            "maxHp": 173,
+            "ehp": 161,
+            "sustain": 3.7
+          },
+          {
+            "m": 12,
+            "dps": 69.6,
+            "basicDps": 34.2,
+            "abDps": 35.3,
+            "maxHp": 185,
+            "ehp": 172,
+            "sustain": 4.3
+          },
+          {
+            "m": 14,
+            "dps": 88.7,
+            "basicDps": 43.6,
+            "abDps": 45.1,
+            "maxHp": 215,
+            "ehp": 200,
+            "sustain": 5.4
+          },
+          {
+            "m": 16,
+            "dps": 100,
+            "basicDps": 49,
+            "abDps": 51,
+            "maxHp": 228,
+            "ehp": 212,
+            "sustain": 6.1
+          },
+          {
+            "m": 18,
+            "dps": 115.4,
+            "basicDps": 56.3,
+            "abDps": 59.1,
+            "maxHp": 243,
+            "ehp": 222,
+            "sustain": 7
+          },
+          {
+            "m": 20,
+            "dps": 131.9,
+            "basicDps": 64.4,
+            "abDps": 67.5,
+            "maxHp": 258,
+            "ehp": 234,
+            "sustain": 8
+          }
+        ],
+        "totalDmg": 80472,
+        "avgDps": 67.1,
+        "endDps": 131.9,
+        "startHp": 96,
+        "endHp": 258,
+        "endEhp": 234,
+        "endSustain": 8
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 26.4,
+            "basicDps": 11.8,
+            "abDps": 14.6,
+            "maxHp": 96,
+            "ehp": 96,
+            "sustain": 1.4
+          },
+          {
+            "m": 2,
+            "dps": 31.4,
+            "basicDps": 14,
+            "abDps": 17.4,
+            "maxHp": 109,
+            "ehp": 107,
+            "sustain": 1.8
+          },
+          {
+            "m": 4,
+            "dps": 35.8,
+            "basicDps": 15.9,
+            "abDps": 19.9,
+            "maxHp": 122,
+            "ehp": 120,
+            "sustain": 2
+          },
+          {
+            "m": 6,
+            "dps": 47.7,
+            "basicDps": 21.1,
+            "abDps": 26.6,
+            "maxHp": 150,
+            "ehp": 147,
+            "sustain": 2.7
+          },
+          {
+            "m": 8,
+            "dps": 54.2,
+            "basicDps": 23.9,
+            "abDps": 30.3,
+            "maxHp": 163,
+            "ehp": 161,
+            "sustain": 3
+          },
+          {
+            "m": 10,
+            "dps": 62.7,
+            "basicDps": 27.3,
+            "abDps": 35.3,
+            "maxHp": 176,
+            "ehp": 173,
+            "sustain": 3.4
+          },
+          {
+            "m": 12,
+            "dps": 72.3,
+            "basicDps": 31.5,
+            "abDps": 40.8,
+            "maxHp": 188,
+            "ehp": 183,
+            "sustain": 3.9
+          },
+          {
+            "m": 14,
+            "dps": 93.6,
+            "basicDps": 40.6,
+            "abDps": 53,
+            "maxHp": 216,
+            "ehp": 208,
+            "sustain": 5.1
+          },
+          {
+            "m": 16,
+            "dps": 106,
+            "basicDps": 45.9,
+            "abDps": 60.1,
+            "maxHp": 229,
+            "ehp": 221,
+            "sustain": 5.8
+          },
+          {
+            "m": 18,
+            "dps": 122.5,
+            "basicDps": 52.8,
+            "abDps": 69.7,
+            "maxHp": 242,
+            "ehp": 232,
+            "sustain": 6.6
+          },
+          {
+            "m": 20,
+            "dps": 138.3,
+            "basicDps": 59.4,
+            "abDps": 78.9,
+            "maxHp": 257,
+            "ehp": 246,
+            "sustain": 7.5
+          }
+        ],
+        "totalDmg": 85026,
+        "avgDps": 70.9,
+        "endDps": 138.3,
+        "startHp": 96,
+        "endHp": 257,
+        "endEhp": 246,
+        "endSustain": 7.5
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 17.9,
+            "basicDps": 13.2,
+            "abDps": 4.7,
+            "maxHp": 96,
+            "ehp": 96,
+            "sustain": 1.6
+          },
+          {
+            "m": 2,
+            "dps": 21.5,
+            "basicDps": 15.9,
+            "abDps": 5.6,
+            "maxHp": 108,
+            "ehp": 107,
+            "sustain": 1.9
+          },
+          {
+            "m": 4,
+            "dps": 24.9,
+            "basicDps": 18.4,
+            "abDps": 6.5,
+            "maxHp": 122,
+            "ehp": 120,
+            "sustain": 2.2
+          },
+          {
+            "m": 6,
+            "dps": 33.4,
+            "basicDps": 24.6,
+            "abDps": 8.8,
+            "maxHp": 149,
+            "ehp": 146,
+            "sustain": 2.9
+          },
+          {
+            "m": 8,
+            "dps": 39.3,
+            "basicDps": 28.9,
+            "abDps": 10.4,
+            "maxHp": 163,
+            "ehp": 158,
+            "sustain": 3.3
+          },
+          {
+            "m": 10,
+            "dps": 45,
+            "basicDps": 33,
+            "abDps": 12,
+            "maxHp": 178,
+            "ehp": 172,
+            "sustain": 3.8
+          },
+          {
+            "m": 12,
+            "dps": 52.7,
+            "basicDps": 38.7,
+            "abDps": 14.1,
+            "maxHp": 192,
+            "ehp": 182,
+            "sustain": 4.4
+          },
+          {
+            "m": 14,
+            "dps": 69.7,
+            "basicDps": 50.9,
+            "abDps": 18.7,
+            "maxHp": 221,
+            "ehp": 208,
+            "sustain": 5.6
+          },
+          {
+            "m": 16,
+            "dps": 79.6,
+            "basicDps": 58.1,
+            "abDps": 21.5,
+            "maxHp": 237,
+            "ehp": 223,
+            "sustain": 6.3
+          },
+          {
+            "m": 18,
+            "dps": 90.8,
+            "basicDps": 66.2,
+            "abDps": 24.6,
+            "maxHp": 251,
+            "ehp": 234,
+            "sustain": 7.1
+          },
+          {
+            "m": 20,
+            "dps": 102.8,
+            "basicDps": 74.9,
+            "abDps": 27.9,
+            "maxHp": 265,
+            "ehp": 248,
+            "sustain": 8.1
+          }
+        ],
+        "totalDmg": 62070,
+        "avgDps": 51.7,
+        "endDps": 102.8,
+        "startHp": 96,
+        "endHp": 265,
+        "endEhp": 248,
+        "endSustain": 8.1
+      }
+    }
+  ],
+  "classes": {
+    "Knight": {
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 55.9,
+            "maxHp": 148,
+            "ehp": 160,
+            "sustain": 3.1
+          },
+          {
+            "m": 2,
+            "dps": 64.9,
+            "maxHp": 163,
+            "ehp": 178,
+            "sustain": 3.6
+          },
+          {
+            "m": 4,
+            "dps": 74.5,
+            "maxHp": 179,
+            "ehp": 196,
+            "sustain": 4.1
+          },
+          {
+            "m": 6,
+            "dps": 97.9,
+            "maxHp": 212,
+            "ehp": 235,
+            "sustain": 5.3
+          },
+          {
+            "m": 8,
+            "dps": 110.8,
+            "maxHp": 230,
+            "ehp": 258,
+            "sustain": 6.1
+          },
+          {
+            "m": 10,
+            "dps": 125.6,
+            "maxHp": 249,
+            "ehp": 281,
+            "sustain": 6.9
+          },
+          {
+            "m": 12,
+            "dps": 142.3,
+            "maxHp": 268,
+            "ehp": 304,
+            "sustain": 7.7
+          },
+          {
+            "m": 14,
+            "dps": 183.8,
+            "maxHp": 308,
+            "ehp": 352,
+            "sustain": 9.8
+          },
+          {
+            "m": 16,
+            "dps": 208.3,
+            "maxHp": 332,
+            "ehp": 380,
+            "sustain": 11
+          },
+          {
+            "m": 18,
+            "dps": 236.7,
+            "maxHp": 355,
+            "ehp": 407,
+            "sustain": 12.5
+          },
+          {
+            "m": 20,
+            "dps": 270,
+            "maxHp": 379,
+            "ehp": 434,
+            "sustain": 14.2
+          }
+        ],
+        "avgDps": 140.8,
+        "totalDmg": 168926,
+        "endHp": 379,
+        "endEhp": 434
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 61.4,
+            "maxHp": 148,
+            "ehp": 160,
+            "sustain": 3.1
+          },
+          {
+            "m": 2,
+            "dps": 70.2,
+            "maxHp": 164,
+            "ehp": 179,
+            "sustain": 3.6
+          },
+          {
+            "m": 4,
+            "dps": 80.6,
+            "maxHp": 179,
+            "ehp": 196,
+            "sustain": 4.1
+          },
+          {
+            "m": 6,
+            "dps": 105.5,
+            "maxHp": 211,
+            "ehp": 233,
+            "sustain": 5.3
+          },
+          {
+            "m": 8,
+            "dps": 119.5,
+            "maxHp": 228,
+            "ehp": 255,
+            "sustain": 6.1
+          },
+          {
+            "m": 10,
+            "dps": 135.2,
+            "maxHp": 245,
+            "ehp": 276,
+            "sustain": 6.9
+          },
+          {
+            "m": 12,
+            "dps": 152.2,
+            "maxHp": 266,
+            "ehp": 301,
+            "sustain": 7.9
+          },
+          {
+            "m": 14,
+            "dps": 196.2,
+            "maxHp": 305,
+            "ehp": 348,
+            "sustain": 9.9
+          },
+          {
+            "m": 16,
+            "dps": 222.2,
+            "maxHp": 325,
+            "ehp": 373,
+            "sustain": 11.1
+          },
+          {
+            "m": 18,
+            "dps": 251,
+            "maxHp": 350,
+            "ehp": 404,
+            "sustain": 12.6
+          },
+          {
+            "m": 20,
+            "dps": 285.8,
+            "maxHp": 374,
+            "ehp": 434,
+            "sustain": 14.1
+          }
+        ],
+        "avgDps": 150.6,
+        "totalDmg": 180728,
+        "endHp": 374,
+        "endEhp": 434
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 27.9,
+            "maxHp": 148,
+            "ehp": 160,
+            "sustain": 2.5
+          },
+          {
+            "m": 2,
+            "dps": 32.5,
+            "maxHp": 163,
+            "ehp": 178,
+            "sustain": 2.9
+          },
+          {
+            "m": 4,
+            "dps": 37.9,
+            "maxHp": 178,
+            "ehp": 196,
+            "sustain": 3.3
+          },
+          {
+            "m": 6,
+            "dps": 50.9,
+            "maxHp": 212,
+            "ehp": 235,
+            "sustain": 4.4
+          },
+          {
+            "m": 8,
+            "dps": 58.2,
+            "maxHp": 231,
+            "ehp": 257,
+            "sustain": 5
+          },
+          {
+            "m": 10,
+            "dps": 66.9,
+            "maxHp": 250,
+            "ehp": 279,
+            "sustain": 5.8
+          },
+          {
+            "m": 12,
+            "dps": 77.2,
+            "maxHp": 269,
+            "ehp": 303,
+            "sustain": 6.5
+          },
+          {
+            "m": 14,
+            "dps": 101.1,
+            "maxHp": 305,
+            "ehp": 347,
+            "sustain": 8.3
+          },
+          {
+            "m": 16,
+            "dps": 115.4,
+            "maxHp": 328,
+            "ehp": 375,
+            "sustain": 9.4
+          },
+          {
+            "m": 18,
+            "dps": 131.5,
+            "maxHp": 351,
+            "ehp": 404,
+            "sustain": 10.7
+          },
+          {
+            "m": 20,
+            "dps": 151.8,
+            "maxHp": 372,
+            "ehp": 428,
+            "sustain": 12.1
+          }
+        ],
+        "avgDps": 76.2,
+        "totalDmg": 91388,
+        "endHp": 372,
+        "endEhp": 428
+      }
+    },
+    "Ranger": {
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 31.1,
+            "maxHp": 89,
+            "ehp": 93,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 36,
+            "maxHp": 102,
+            "ehp": 106,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 41.6,
+            "maxHp": 115,
+            "ehp": 120,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 55.1,
+            "maxHp": 141,
+            "ehp": 146,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 62.9,
+            "maxHp": 155,
+            "ehp": 159,
+            "sustain": 0.1
+          },
+          {
+            "m": 10,
+            "dps": 72,
+            "maxHp": 169,
+            "ehp": 173,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 82.3,
+            "maxHp": 183,
+            "ehp": 186,
+            "sustain": 0.2
+          },
+          {
+            "m": 14,
+            "dps": 106.9,
+            "maxHp": 212,
+            "ehp": 213,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 122.6,
+            "maxHp": 227,
+            "ehp": 227,
+            "sustain": 0.3
+          },
+          {
+            "m": 18,
+            "dps": 139.2,
+            "maxHp": 242,
+            "ehp": 240,
+            "sustain": 0.3
+          },
+          {
+            "m": 20,
+            "dps": 158.3,
+            "maxHp": 257,
+            "ehp": 255,
+            "sustain": 0.4
+          }
+        ],
+        "avgDps": 81.3,
+        "totalDmg": 97617,
+        "endHp": 257,
+        "endEhp": 255
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 39.4,
+            "maxHp": 89,
+            "ehp": 93,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 46.1,
+            "maxHp": 102,
+            "ehp": 105,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 53.3,
+            "maxHp": 115,
+            "ehp": 119,
+            "sustain": 0.1
+          },
+          {
+            "m": 6,
+            "dps": 70.8,
+            "maxHp": 141,
+            "ehp": 145,
+            "sustain": 0.1
+          },
+          {
+            "m": 8,
+            "dps": 81.6,
+            "maxHp": 155,
+            "ehp": 158,
+            "sustain": 0.2
+          },
+          {
+            "m": 10,
+            "dps": 93.6,
+            "maxHp": 169,
+            "ehp": 172,
+            "sustain": 0.2
+          },
+          {
+            "m": 12,
+            "dps": 106.7,
+            "maxHp": 183,
+            "ehp": 185,
+            "sustain": 0.3
+          },
+          {
+            "m": 14,
+            "dps": 137.6,
+            "maxHp": 210,
+            "ehp": 212,
+            "sustain": 0.3
+          },
+          {
+            "m": 16,
+            "dps": 155.7,
+            "maxHp": 225,
+            "ehp": 226,
+            "sustain": 0.4
+          },
+          {
+            "m": 18,
+            "dps": 177.3,
+            "maxHp": 238,
+            "ehp": 239,
+            "sustain": 0.4
+          },
+          {
+            "m": 20,
+            "dps": 201.6,
+            "maxHp": 254,
+            "ehp": 253,
+            "sustain": 0.4
+          }
+        ],
+        "avgDps": 104.3,
+        "totalDmg": 125165,
+        "endHp": 254,
+        "endEhp": 253
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 22.8,
+            "maxHp": 89,
+            "ehp": 93,
+            "sustain": 0
+          },
+          {
+            "m": 2,
+            "dps": 27.2,
+            "maxHp": 102,
+            "ehp": 106,
+            "sustain": 0
+          },
+          {
+            "m": 4,
+            "dps": 32.3,
+            "maxHp": 115,
+            "ehp": 119,
+            "sustain": 0
+          },
+          {
+            "m": 6,
+            "dps": 44.4,
+            "maxHp": 141,
+            "ehp": 145,
+            "sustain": 0
+          },
+          {
+            "m": 8,
+            "dps": 51.5,
+            "maxHp": 156,
+            "ehp": 158,
+            "sustain": 0
+          },
+          {
+            "m": 10,
+            "dps": 60.3,
+            "maxHp": 168,
+            "ehp": 170,
+            "sustain": 0
+          },
+          {
+            "m": 12,
+            "dps": 69.5,
+            "maxHp": 182,
+            "ehp": 183,
+            "sustain": 0
+          },
+          {
+            "m": 14,
+            "dps": 93.3,
+            "maxHp": 210,
+            "ehp": 210,
+            "sustain": 0
+          },
+          {
+            "m": 16,
+            "dps": 107.6,
+            "maxHp": 225,
+            "ehp": 224,
+            "sustain": 0
+          },
+          {
+            "m": 18,
+            "dps": 123.9,
+            "maxHp": 240,
+            "ehp": 238,
+            "sustain": 0
+          },
+          {
+            "m": 20,
+            "dps": 142.7,
+            "maxHp": 256,
+            "ehp": 252,
+            "sustain": 0
+          }
+        ],
+        "avgDps": 69.3,
+        "totalDmg": 83124,
+        "endHp": 256,
+        "endEhp": 252
+      }
+    },
+    "Mage": {
+      "mixed": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 25.7,
+            "maxHp": 85,
+            "ehp": 85,
+            "sustain": 0.5
+          },
+          {
+            "m": 2,
+            "dps": 30.4,
+            "maxHp": 98,
+            "ehp": 97,
+            "sustain": 0.6
+          },
+          {
+            "m": 4,
+            "dps": 35.7,
+            "maxHp": 112,
+            "ehp": 110,
+            "sustain": 0.8
+          },
+          {
+            "m": 6,
+            "dps": 48.5,
+            "maxHp": 138,
+            "ehp": 134,
+            "sustain": 1
+          },
+          {
+            "m": 8,
+            "dps": 56.6,
+            "maxHp": 151,
+            "ehp": 146,
+            "sustain": 1.1
+          },
+          {
+            "m": 10,
+            "dps": 65.5,
+            "maxHp": 165,
+            "ehp": 157,
+            "sustain": 1.2
+          },
+          {
+            "m": 12,
+            "dps": 75.2,
+            "maxHp": 179,
+            "ehp": 169,
+            "sustain": 1.4
+          },
+          {
+            "m": 14,
+            "dps": 97.8,
+            "maxHp": 208,
+            "ehp": 195,
+            "sustain": 1.7
+          },
+          {
+            "m": 16,
+            "dps": 112.5,
+            "maxHp": 223,
+            "ehp": 207,
+            "sustain": 1.9
+          },
+          {
+            "m": 18,
+            "dps": 128.8,
+            "maxHp": 237,
+            "ehp": 219,
+            "sustain": 2.1
+          },
+          {
+            "m": 20,
+            "dps": 147.1,
+            "maxHp": 252,
+            "ehp": 230,
+            "sustain": 2.3
+          }
+        ],
+        "avgDps": 73.8,
+        "totalDmg": 88496,
+        "endHp": 252,
+        "endEhp": 230
+      },
+      "pack": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 28.8,
+            "maxHp": 85,
+            "ehp": 85,
+            "sustain": 0.5
+          },
+          {
+            "m": 2,
+            "dps": 34.2,
+            "maxHp": 98,
+            "ehp": 97,
+            "sustain": 0.6
+          },
+          {
+            "m": 4,
+            "dps": 39.9,
+            "maxHp": 111,
+            "ehp": 109,
+            "sustain": 0.7
+          },
+          {
+            "m": 6,
+            "dps": 54,
+            "maxHp": 138,
+            "ehp": 134,
+            "sustain": 1
+          },
+          {
+            "m": 8,
+            "dps": 62.1,
+            "maxHp": 151,
+            "ehp": 147,
+            "sustain": 1
+          },
+          {
+            "m": 10,
+            "dps": 71.5,
+            "maxHp": 165,
+            "ehp": 159,
+            "sustain": 1.2
+          },
+          {
+            "m": 12,
+            "dps": 82.4,
+            "maxHp": 178,
+            "ehp": 170,
+            "sustain": 1.3
+          },
+          {
+            "m": 14,
+            "dps": 107,
+            "maxHp": 206,
+            "ehp": 193,
+            "sustain": 1.6
+          },
+          {
+            "m": 16,
+            "dps": 121.9,
+            "maxHp": 220,
+            "ehp": 206,
+            "sustain": 1.8
+          },
+          {
+            "m": 18,
+            "dps": 139.3,
+            "maxHp": 234,
+            "ehp": 217,
+            "sustain": 2
+          },
+          {
+            "m": 20,
+            "dps": 158.9,
+            "maxHp": 250,
+            "ehp": 231,
+            "sustain": 2.2
+          }
+        ],
+        "avgDps": 80.6,
+        "totalDmg": 96733,
+        "endHp": 250,
+        "endEhp": 231
+      },
+      "boss": {
+        "series": [
+          {
+            "m": 0,
+            "dps": 18,
+            "maxHp": 85,
+            "ehp": 85,
+            "sustain": 0.5
+          },
+          {
+            "m": 2,
+            "dps": 21.6,
+            "maxHp": 98,
+            "ehp": 97,
+            "sustain": 0.5
+          },
+          {
+            "m": 4,
+            "dps": 25.7,
+            "maxHp": 111,
+            "ehp": 109,
+            "sustain": 0.6
+          },
+          {
+            "m": 6,
+            "dps": 35.6,
+            "maxHp": 137,
+            "ehp": 133,
+            "sustain": 0.8
+          },
+          {
+            "m": 8,
+            "dps": 42.1,
+            "maxHp": 151,
+            "ehp": 144,
+            "sustain": 0.8
+          },
+          {
+            "m": 10,
+            "dps": 48.5,
+            "maxHp": 164,
+            "ehp": 157,
+            "sustain": 1
+          },
+          {
+            "m": 12,
+            "dps": 56.1,
+            "maxHp": 178,
+            "ehp": 168,
+            "sustain": 1.1
+          },
+          {
+            "m": 14,
+            "dps": 74.4,
+            "maxHp": 206,
+            "ehp": 192,
+            "sustain": 1.3
+          },
+          {
+            "m": 16,
+            "dps": 86,
+            "maxHp": 221,
+            "ehp": 204,
+            "sustain": 1.5
+          },
+          {
+            "m": 18,
+            "dps": 99,
+            "maxHp": 235,
+            "ehp": 216,
+            "sustain": 1.6
+          },
+          {
+            "m": 20,
+            "dps": 113.1,
+            "maxHp": 249,
+            "ehp": 228,
+            "sustain": 1.8
+          }
+        ],
+        "avgDps": 55.4,
+        "totalDmg": 66535,
+        "endHp": 249,
+        "endEhp": 228
+      }
+    }
+  }
+}

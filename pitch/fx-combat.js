@@ -127,7 +127,7 @@ export const initCombat = (cx) => {
   const ATT = { on: false, progOv: null, onEnd: null };
   const prog = () => ATT.progOv ?? R.t / R.len;
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
-  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0 }); return s; };
+  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
   const TL = [], EV = []; let tlAcc = 0;
   const hpMul = () => (1 + 1.65 * prog() + 0.14 * Math.max(0, P0.H.lvl - 1)) * (1 + 0.18 * (pressure() - 1));
   const dmgMul = (m) => (m?.d?.boss ? 1 : (1 + 0.55 * Math.min(prog(), 1.5))) * (m?.tierMul || 1);
@@ -240,7 +240,7 @@ export const initCombat = (cx) => {
     }
     const v = H.v, vm = (v.vsSlow && m.slow ? v.vsSlow : 1) * (v.souls ? 1 + 0.01 * H.souls : 1);
     const crit = !o.raw && !o.noCrit && Math.random() < 0.1 + (v.crit || 0) + CUR.pm.crit, d = o.raw ? Math.max(1, Math.round(amt)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite : 1) * (H.buff > 0 ? 1.4 : 1) * (mods.surge > 0 ? 1.35 : 1) * (crit ? 1.8 : 1)));
-    m.hp -= d; m.hitT = 0.12; H.calm = 0; stOf(CUR).dmg += d;
+    m.hp -= d; m.hitT = 0.12; H.calm = 0; const stc = stOf(CUR); stc.dmg += d; stc.hitAt = R.t;
     floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(d), crit ? '#ffd34d' : '#fff', crit ? 1.3 : 1);
     if (o.kb) { const a = ang(m.x - L().x, m.z - L().z), k = m.d.elite ? o.kb * 0.35 : o.kb; m.kx += Math.sin(a) * k * 3; m.kz += Math.cos(a) * k * 3; }
     if (o.stun && !m.d.boss) m.stun = Math.max(m.stun, m.d.elite ? o.stun * 0.4 : o.stun);
@@ -1155,7 +1155,7 @@ export const initCombat = (cx) => {
     cardEl.querySelectorAll('[data-len]').forEach((e) => e.addEventListener('click', () => { R.len = +e.dataset.len; showPicker(); }));
     cardEl.querySelectorAll('[data-team]').forEach((e) => e.addEventListener('click', () => { R.team = +e.dataset.team; showPicker(); }));
     cardEl.querySelector('#pk-go').addEventListener('click', () => { const r = ROSTER.find((x) => x.file === pickSel); R.look[r.cls] = r.file; startRun(r.cls); });
-    cardEl.querySelector('#pk-no').addEventListener('click', closePicker);
+    cardEl.querySelector('#pk-no').addEventListener('click', () => { closePicker(); if (window.__PLAY && !R.on && window.__attract) window.__attract.start(); });
     cardEl.querySelector('#pk-online')?.addEventListener('click', () => window.__net?.open());
     detail(); st.start(); fitCard(); setTimeout(fitCard, 250);
   };
@@ -1794,7 +1794,10 @@ export const initCombat = (cx) => {
     if (NET.host) { NET.snapT += dt; if (NET.snapT >= 0.08) { NET.snapT = 0; NET.out?.(pack()); } }
     if (intro.on) { introTick(dt); updateHud(dt); return; }
     if (R.ghost) { ghostFrame(dt); return; }
-    if (!R.over) R.t += dt;
+    if (!R.over) {
+      R.t += dt;
+      for (const P of players) { const s = stOf(P); if (!P.H.dead && R.t - s.hitAt <= 3.0) s.up += dt; }
+    }
     if (mods.surge > 0) mods.surge -= dt; if (mods.drive > 0 && (mods.drive -= dt) <= 0) { mods.drive = 0; reapply(); }
     if (fall.on && (fall.t += dt) >= 5.4) { fall.on = false; endRun(false, fall.msg); }
     structs = cx.structures?.() || [];
@@ -1834,8 +1837,9 @@ export const initCombat = (cx) => {
     allBots: () => R.allBots,
     botStatus: () => players.map((P) => {
       const e = posOf(P), f = e?.file || R.look[P.H.name], info = ROSTER.find((r) => r.file === f);
-      const dmg = stOf(P).dmg || 0, dpm = R.t >= 3 ? Math.round((dmg / Math.max(5, R.t)) * 60) : 0;
-      return { name: info?.label || P.H.name || 'Bot', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, lvl: P.H.lvl, dpm, status: P.brain?.status || 'Ready', x: e?.x || 0, z: e?.z || 0 };
+      const st = stOf(P), dmg = st.dmg || 0, dps = R.t >= 2 ? dmg / Math.max(3, R.t) : 0;
+      const up = R.t >= 2 ? Math.min(100, Math.round((st.up / Math.max(1, R.t)) * 100)) : 0;
+      return { name: info?.label || P.H.name || 'Bot', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, lvl: P.H.lvl, dps, up, status: P.brain?.status || 'Ready', x: e?.x || 0, z: e?.z || 0 };
     }),
     callWarlord: () => { if (!R.on) return; WV.at = R.t; WV.n = Math.max(WV.n, 2); }, onWorld: (f) => { wl.push(f); }, hurt: (n) => hurtHero(n),
     addXp: (v) => R.on && gainXp(v),

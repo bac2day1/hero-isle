@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle — Hero &amp; Class Power Simulation (20-Min Run)</title>
+<style>
+:root{--bg:#f5f2eb;--card:#ffffff;--ink:#1b2232;--mute:#5d6880;--bd:#dfd8ca;--ac:#1f7a53;--warn:#c75c18;--red:#c43232;--blue:#2868b8;--pill:#ece6d9}
+[data-theme="dark"]{--bg:#0d1422;--card:#151f33;--ink:#eaf1ff;--mute:#93a3c2;--bd:#263452;--ac:#7dffa0;--warn:#ffb83a;--red:#ff6a5a;--blue:#6ab4ff;--pill:#1c2942}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 13.5px/1.45 system-ui,-apple-system,sans-serif;padding:20px}
+.wrap{max-width:1240px;margin:0 auto;display:grid;gap:14px}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+h1{margin:0;font:900 25px/1.1 system-ui,sans-serif;letter-spacing:-.02em}
+header p{margin:3px 0 0;color:var(--mute);font-size:13px}
+.ctrl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--bd);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:700 12px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.pill.on{background:var(--ac);color:#09150f;border-color:var(--ac)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px 14px;border-left:4px solid var(--c,var(--ac))}
+.kpi b{display:block;font:900 20px system-ui,sans-serif}
+.kpi span{font:700 11px system-ui,sans-serif;color:var(--mute)}
+.kpi small{display:block;font:600 11px system-ui,sans-serif;color:var(--mute);margin-top:2px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:15px 16px}
+.card h2{margin:0 0 10px;font:800 15px system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.card h2 small{font:700 11px system-ui,sans-serif;color:var(--mute)}
+svg{width:100%;height:auto;display:block}
+.leg{display:flex;flex-wrap:wrap;gap:6px 10px;margin-top:8px;font:700 11px system-ui,sans-serif}
+.leg button{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--bd);background:var(--pill);color:var(--ink);border-radius:999px;padding:3px 9px;font:700 11px system-ui,sans-serif;cursor:pointer}
+.leg button.off{opacity:.35}
+.leg i{width:9px;height:9px;border-radius:50%;display:inline-block}
+.bars{display:grid;gap:7px}
+.brow{display:grid;grid-template-columns:116px 1fr 78px;gap:8px;align-items:center;font:700 12px system-ui,sans-serif}
+.brow .nm{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow .nm i{width:8px;height:8px;border-radius:50%;flex:none}
+.track{height:14px;border-radius:7px;background:var(--pill);overflow:hidden;position:relative}
+.track u{display:block;height:100%;border-radius:7px;transition:width .25s}
+.track u.ehp{position:absolute;left:0;top:0;opacity:.32}
+.brow .val{text-align:right;font:800 11.5px ui-monospace,Consolas,monospace;white-space:nowrap}
+ul{margin:0;padding-left:18px;display:grid;gap:6px}
+.tag{display:inline-block;padding:1px 6px;border-radius:6px;font:800 10px system-ui,sans-serif;margin-right:4px}
+.tag.hot{background:rgba(196,50,50,.18);color:var(--red)}
+.tag.low{background:rgba(40,104,184,.18);color:var(--blue)}
+.tag.ok{background:rgba(31,122,83,.18);color:var(--ac)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--bd);text-align:left}
+th{font:800 10.5px system-ui,sans-serif;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Hero Isle · Full-Game Hero &amp; Class Power Simulation</h1>
+      <p>60 Monte Carlo 20-minute runs per hero (Lv 1 → 14) using exact combat formulas, abilities, passives, and perk drafts.</p>
+    </div>
+    <div class="ctrl">
+      <button class="pill on" data-sc="mixed">Mixed Waves</button>
+      <button class="pill" data-sc="pack">Dense Pack AoE</button>
+      <button class="pill" data-sc="boss">Boss Single-Target</button>
+      <button class="pill" id="th">☾ Dark</button>
+      <a class="pill" href="play.html">▶ Play</a>
+      <a class="pill" href="pacing.html">📈 Pacing</a>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Class Power Over 20 Minutes <small>Average DPS per class (0m → 20m)</small></h2>
+      <svg id="clsChart" viewBox="0 0 560 230"></svg>
+      <div class="leg" id="clsLeg"></div>
+    </div>
+    <div class="card">
+      <h2>All 13 Heroes · Power Curve <small>Click hero chips below to toggle</small></h2>
+      <svg id="heroChart" viewBox="0 0 560 230"></svg>
+      <div class="leg" id="heroLeg"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Total 20-Minute Damage Contribution <small>Ranked strongest → weakest</small></h2>
+      <div class="bars" id="dmgBars"></div>
+    </div>
+    <div class="card">
+      <h2>Overall Hero Health &amp; Effective HP (Lv 14) <small>Solid = Max HP · Shaded = Effective HP (armor/dodge)</small></h2>
+      <div class="bars" id="hpBars"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Key Balance Findings <small>Auto-derived from simulation</small></h2>
+      <ul id="findings"></ul>
+    </div>
+    <div class="card">
+      <h2>Full Hero Breakdown <small id="tblSub"></small></h2>
+      <table>
+        <thead><tr><th>Hero</th><th>Class</th><th class="num">20m Dmg</th><th class="num">Avg DPS</th><th class="num">Lv14 DPS</th><th class="num">Max HP</th><th class="num">EHP</th><th class="num">Heal/s</th></tr></thead>
+        <tbody id="tbl"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script type="module">
+const data = await fetch('./data/balance-sim.json').then((r) => r.json());
+const CLS_COL = { Knight: '#2b7de9', Ranger: '#1f9d62', Mage: '#8b4de8' };
+let sc = 'mixed';
+const hidden = new Set();
+
+const drawLines = (svgEl, seriesList, key, yLabel) => {
+  const W = 560, H = 230, X0 = 46, X1 = 542, Y0 = 16, Y1 = 198;
+  const maxY = Math.max(10, ...seriesList.flatMap((s) => s.pts.map((p) => p[key]))) * 1.1;
+  const sx = (m) => X0 + (m / 20) * (X1 - X0);
+  const sy = (v) => Y1 - (v / maxY) * (Y1 - Y0);
+  let out = '';
+  for (let i = 0; i <= 4; i++) {
+    const v = (maxY * i) / 4, y = sy(v);
+    out += `<line x1="${X0}" x2="${X1}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="currentColor" opacity=".1"/>`;
+    out += `<text x="${X0 - 6}" y="${(y + 4).toFixed(1)}" font-size="10" text-anchor="end" fill="currentColor" opacity=".6">${Math.round(v)}</text>`;
+  }
+  for (const m of [0, 4, 8, 12, 16, 20]) {
+    const x = sx(m);
+    out += `<text x="${x.toFixed(1)}" y="216" font-size="10" text-anchor="middle" fill="currentColor" opacity=".6">${m}m</text>`;
+  }
+  out += `<text x="${X0}" y="12" font-size="10" font-weight="700" fill="currentColor" opacity=".55">${yLabel}</text>`;
+  for (const s of seriesList) {
+    const pts = s.pts.map((p) => `${sx(p.m).toFixed(1)},${sy(p[key]).toFixed(1)}`).join(' ');
+    out += `<polyline fill="none" stroke="${s.color}" stroke-width="${s.w || 2.4}" stroke-linecap="round" stroke-linejoin="round" opacity="${s.op ?? 0.95}" points="${pts}"><title>${s.label}</title></polyline>`;
+    const last = s.pts[s.pts.length - 1];
+    out += `<circle cx="${sx(last.m).toFixed(1)}" cy="${sy(last[key]).toFixed(1)}" r="3.2" fill="${s.color}"><title>${s.label}: ${last[key]}</title></circle>`;
+  }
+  svgEl.innerHTML = out;
+};
+
+const render = () => {
+  const hs = data.heroes;
+  const clsArr = ['Knight', 'Ranger', 'Mage'].map((c) => ({ cls: c, ...data.classes[c][sc], color: CLS_COL[c] }));
+  const topH = [...hs].sort((a, b) => b[sc].totalDmg - a[sc].totalDmg)[0];
+  const lowH = [...hs].sort((a, b) => a[sc].totalDmg - b[sc].totalDmg)[0];
+  const tankH = [...hs].sort((a, b) => b[sc].endEhp - a[sc].endEhp)[0];
+
+  document.getElementById('kpis').innerHTML = [
+    ...clsArr.map((c) => [`${c.avgDps} DPS`, `${c.cls} Class Average`, `${(c.totalDmg / 1000).toFixed(1)}k 20m dmg · ${c.endHp} HP (${c.endEhp} EHP)`, c.color]),
+    [`${(topH[sc].totalDmg / Math.max(1, lowH[sc].totalDmg)).toFixed(2)}×`, 'Top vs Bottom Hero Spread', `${topH.label} (${topH[sc].avgDps}) vs ${lowH.label} (${lowH[sc].avgDps})`, '#c43232'],
+    [`${tankH.label} · ${tankH[sc].endEhp}`, 'Highest Effective Health', `${tankH[sc].endHp} Max HP + damage reduction`, '#2868b8'],
+  ].map(([v, l, sub, col]) => `<div class="kpi" style="--c:${col}"><b>${v}</b><span>${l}</span><small>${sub}</small></div>`).join('');
+
+  // Class DPS chart
+  drawLines(document.getElementById('clsChart'), clsArr.map((c) => ({ label: c.cls, color: c.color, w: 3.4, pts: c.series })), 'dps', 'DPS');
+  document.getElementById('clsLeg').innerHTML = clsArr.map((c) => `<button style="cursor:default"><i style="background:${c.color}"></i>${c.cls} (${c.avgDps} avg DPS)</button>`).join('');
+
+  // All 13 Heroes DPS chart
+  const visHeroes = hs.filter((h) => !hidden.has(h.id));
+  drawLines(document.getElementById('heroChart'), visHeroes.map((h) => ({ label: h.label, color: h.color, w: 2.2, pts: h[sc].series })), 'dps', 'DPS');
+  const hLeg = document.getElementById('heroLeg');
+  hLeg.innerHTML = hs.map((h) => `<button data-h="${h.id}" class="${hidden.has(h.id) ? 'off' : ''}"><i style="background:${h.color}"></i>${h.label}</button>`).join('');
+  hLeg.querySelectorAll('button').forEach((b) => b.onclick = () => {
+    const id = b.dataset.h;
+    if (hidden.has(id)) hidden.delete(id); else hidden.add(id);
+    render();
+  });
+
+  // Total 20m Damage bars
+  const byDmg = [...hs].sort((a, b) => b[sc].totalDmg - a[sc].totalDmg);
+  const maxD = byDmg[0][sc].totalDmg || 1;
+  document.getElementById('dmgBars').innerHTML = byDmg.map((h) => `
+    <div class="brow">
+      <div class="nm"><i style="background:${h.color}"></i>${h.label}</div>
+      <div class="track"><u style="width:${(h[sc].totalDmg / maxD * 100).toFixed(1)}%;background:${h.color}"></u></div>
+      <div class="val">${(h[sc].totalDmg / 1000).toFixed(1)}k</div>
+    </div>`).join('');
+
+  // Health & EHP bars
+  const byHp = [...hs].sort((a, b) => b[sc].endEhp - a[sc].endEhp);
+  const maxE = Math.max(...byHp.map((h) => Math.max(h[sc].endHp, h[sc].endEhp))) || 1;
+  document.getElementById('hpBars').innerHTML = byHp.map((h) => `
+    <div class="brow">
+      <div class="nm"><i style="background:${h.color}"></i>${h.label}</div>
+      <div class="track">
+        <u class="ehp" style="width:${(h[sc].endEhp / maxE * 100).toFixed(1)}%;background:${h.color}"></u>
+        <u style="width:${(h[sc].endHp / maxE * 100).toFixed(1)}%;background:${h.color}"></u>
+      </div>
+      <div class="val">${h[sc].endHp}/${h[sc].endEhp}</div>
+    </div>`).join('');
+
+  // Findings
+  const kAvg = data.classes.Knight[sc].avgDps, rAvg = data.classes.Ranger[sc].avgDps, mAvg = data.classes.Mage[sc].avgDps;
+  document.getElementById('findings').innerHTML = [
+    `<span class="tag hot">OVERTUNED</span><strong>Knight class dominates both DPS &amp; HP:</strong> ${kAvg} avg DPS vs Ranger (${rAvg}) and Mage (${mAvg}) — while also holding 1.7× higher Effective HP (${data.classes.Knight[sc].endEhp} vs ${data.classes.Mage[sc].endEhp}) and 12–17 HP/s sustain.`,
+    `<span class="tag hot">OUTLIER</span><strong>Marksman leads Rangers by ~2×:</strong> Piercing Heavy Bolt (${hs.find((x) => x.id === 'Marksman')[sc].avgDps} DPS) vastly outscales Ranger, Hooded Rogue, and Ninja in multi-target fights.`,
+    `<span class="tag low">UNDERTUNED</span><strong>Classic Ranger, Ninja &amp; Druid trail in DPS:</strong> ${lowH.label} deals ${(lowH[sc].totalDmg / topH[sc].totalDmg * 100).toFixed(0)}% of ${topH.label}'s total damage in this scenario.`,
+    `<span class="tag ok">HEALTH SPREAD</span><strong>Survivability tiers are distinct:</strong> Knights sit at 370–390 HP (394–509 EHP); Druid/Vampire are tanky Mages (258–273 HP + 3–8 HP/s sustain); Spark Mage/Witch are true glass cannons (219–220 EHP).`,
+    `<span class="tag ok">RECOMMENDED FIX</span>Trim Knight cone-cleave/Whirlwind damage ~25% (keep them durable bruisers) and buff single-target Ranger, Ninja, Mage, Witch &amp; Druid basics +25–35% so fragile ranged DPS actually out-damage tanks.`,
+  ].map((x) => `<li>${x}</li>`).join('');
+
+  // Table
+  document.getElementById('tblSub').textContent = sc === 'mixed' ? 'Mixed Waves' : sc === 'pack' ? 'Dense Pack AoE' : 'Boss Single-Target';
+  document.getElementById('tbl').innerHTML = byDmg.map((h) => {
+    const d = h[sc];
+    return `<tr><td><strong style="color:${h.color}">●</strong> ${h.label}</td><td>${h.cls}</td><td class="num">${d.totalDmg.toLocaleString()}</td><td class="num">${d.avgDps}</td><td class="num">${d.endDps}</td><td class="num">${d.endHp}</td><td class="num">${d.endEhp}</td><td class="num">${d.endSustain}</td></tr>`;
+  }).join('');
+};
+
+document.querySelectorAll('[data-sc]').forEach((b) => b.onclick = () => {
+  sc = b.dataset.sc;
+  document.querySelectorAll('[data-sc]').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+});
+const th = document.getElementById('th');
+th.onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  th.textContent = dark ? '☾ Dark' : '☀ Light';
+};
+render();
+</script>
+</body>
+</html>

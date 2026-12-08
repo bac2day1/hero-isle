@@ -78,8 +78,9 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
         <span title="Helper bots">🤖<b data-f="bots">0</b></span>
       </span>
       <span class="sp-sep"></span>
+      <span class="sp-res" data-f="res"></span>
+      <span class="sp-sep"></span>
       <span class="sp-kv">
-        <span class="sp-res" data-f="res"></span>
         <span title="Enemies defeated">☠<b data-f="felled">0</b></span>
         <span title="Enemies alive">⚔<b data-f="alive">0</b></span>
       </span>
@@ -201,8 +202,8 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     const botsNow = c.botStatus?.() || [];
     squadEl.innerHTML = botsNow.map((b) => {
       const pct = b.dead ? 0 : Math.max(0, Math.min(100, Math.round((b.hp / Math.max(1, b.max)) * 100)));
-      const dpm = b.dpm >= 1000 ? (b.dpm / 1000).toFixed(1) + 'k/m' : b.dpm + '/m';
-      return `<div class="sp-bot${b.dead ? ' dead' : ''}${pct < 35 ? ' low' : ''}" style="--c:${b.color}"><b>${b.name}</b><small>${b.dead ? 'DOWN' : pct + '%'}</small><div class="sp-hp"><u style="width:${pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per minute">${dpm}</span></div>`;
+      const dpsTxt = b.dps >= 100 ? Math.round(b.dps) : b.dps >= 10 ? b.dps.toFixed(0) : b.dps.toFixed(1);
+      return `<div class="sp-bot${b.dead ? ' dead' : ''}${pct < 35 ? ' low' : ''}" style="--c:${b.color}"><b>${b.name}</b><small>${b.dead ? 'DOWN' : pct + '%'}</small><div class="sp-hp"><u style="width:${pct}%"></u></div><em>${b.status}</em><span class="sp-dpm" title="Damage per second (damage uptime %)">${dpsTxt} (${b.up}%)</span></div>`;
     }).join('') + `<div class="sp-hint">WASD move · Drag orbit/pan · Wheel zoom</div>`;
   };
 
