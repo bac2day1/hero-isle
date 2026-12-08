@@ -860,14 +860,16 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   let viewSm = null;
   const drawView = (dt = 0.016) => {
     const c = viewC.getContext('2d'); c.clearRect(0, 0, 520, 450);
-    const cp = camera.position, raw = VCORN.map(([nx, ny]) => {
+    camera.updateMatrixWorld();
+    const cp = camera.position, maxReach = Math.max(140, cp.y * 5), raw = VCORN.map(([nx, ny]) => {
       _vd.set(nx, ny, 0.5).unproject(camera).sub(cp).normalize();
-      const hl = Math.hypot(_vd.x, _vd.z) || 1e-6, t = Math.min(_vd.y < -0.02 ? -cp.y / _vd.y : 1e9, 50 / hl); // rays near the horizon stop at 50 units
+      const hl = Math.hypot(_vd.x, _vd.z) || 1e-6;
+      const t = Math.min(_vd.y < -0.02 ? -cp.y / _vd.y : 1e9, maxReach / hl);
       return [mxp(cp.x + _vd.x * t), myp(cp.z + _vd.z * t)];
     });
     if (!viewSm) viewSm = raw.map((p) => p.slice());
     else {
-      const k = 1 - Math.exp(-Math.min(dt, 0.05) * 10);
+      const k = 1 - Math.exp(-Math.min(dt, 0.05) * 14);
       for (let i = 0; i < 4; i++) {
         viewSm[i][0] += (raw[i][0] - viewSm[i][0]) * k;
         viewSm[i][1] += (raw[i][1] - viewSm[i][1]) * k;
