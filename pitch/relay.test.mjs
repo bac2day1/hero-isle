@@ -155,3 +155,48 @@ test('a silent (frozen/sleeping) socket is terminated by heartbeat and starts it
   host.ws.close(); back.ws.close(); silent.terminate();
 });
 
+test('security: HTTP server blocks .env, server source, traversal, and survives malformed URLs', async () => {
+  const httpBase = `http://127.0.0.1:${PORT}`;
+  for (const p of ['/.env', '/.env.example', '/serve.mjs', '/package.json', '/tools/make-sfx.mjs', '/relay.test.mjs', '/..%2Fpitch-x/a.js']) {
+    const r = await fetch(httpBase + p);
+    assert.equal(r.status, 403, `expected 403 for ${p}, got ${r.status}`);
+  }
+  const bad = await fetch(httpBase + '/%E0%A4%A');
+  assert.equal(bad.status, 400, 'malformed percent-encoding returns 400 instead of crashing');
+  const ok = await fetch(httpBase + '/__ping');
+  assert.equal(ok.status, 200);
+  assert.equal(await ok.text(), 'ok');
+});
+
+test('security: relay rejects cross-origin WebSocket upgrades and blocks guest spoofing', async () => {
+  const { host, room } = await newRoom('t-host-sec');
+  const guest = await connect(`room=${room}&name=Mallory&token=t-guest-sec`);
+  await guest.next((m) => m.t === 'hello');
+  await host.next((m) => m.t === 'join');
+
+  // Cross-origin browser upgrade must be rejected with 403
+  const status = await new Promise((res) => {
+    const ws = new WebSocket(`${base}?room=${room}&name=Evil&token=evil`, { headers: { Origin: 'http://evil.example' } });
+    ws.once('unexpected-response', (_, r) => res(r.statusCode));
+    ws.once('open', () => { ws.close(); res(101); });
+    ws.once('error', () => {});
+  });
+  assert.equal(status, 403, 'cross-origin WebSocket upgrade must be rejected');
+
+  // Guest attempts to spoof server control frames, host snapshots, world writes, and binary OP_MOBS
+  const before = host.msgs.length;
+  guest.ws.send(JSON.stringify({ t: 'hello', to: 'all', room: '<img src=x onerror=alert(1)>', id: 1, host: 2, players: [] }));
+  guest.ws.send(JSON.stringify({ t: 'closed', to: 'all', msg: 'kicked' }));
+  guest.ws.send(JSON.stringify({ t: 's', to: 'all', ev: [{ e: 'banner', t: 'pwned' }] }));
+  guest.ws.send(JSON.stringify({ t: 'w', to: 'all', k: 'inv', d: { bomb: '<svg onload=alert(1)>' } }));
+  guest.ws.send(Buffer.from([1, 0, 1, 0, 0, 0, 0, 0])); // binary OP_MOBS (op=1) from guest
+  // Valid guest-to-host message still works
+  guest.ws.send(JSON.stringify({ t: 'resync', to: 'host' }));
+  const got = await host.next((m) => m.t === 'resync');
+  assert.equal(got.from, 2);
+  const received = host.msgs.slice(before).map((m) => m.t);
+  assert.deepEqual(received, ['resync'], 'all spoofed frames must be dropped by the relay');
+  host.ws.close(); guest.ws.close();
+});
+
+

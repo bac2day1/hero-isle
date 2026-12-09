@@ -273,7 +273,11 @@ export const initUpgrades = (cx) => {
   };
   bus.on('ask:craft', (d) => craft(d.id));
   bus.on('ask:use', (d) => { if (Number.isFinite(d.x) && Number.isFinite(d.z)) use(d.id, { x: d.x, z: d.z }); });
-  bus.on('inv', (d) => { U.inv = d; renderHot.k = ''; renderHot(); if (U.shopOpen) renderShop(true); });
+  bus.on('inv', (d) => {
+    const clean = {};
+    if (d && typeof d === 'object') for (const c of CRAFTS) { const n = Math.max(0, Math.min(9, Number(d[c.id]) | 0)); if (n > 0) clean[c.id] = n; }
+    U.inv = clean; renderHot.k = ''; renderHot(); if (U.shopOpen) renderShop(true);
+  });
   bus.on('fx', (d) => EFX[d.id]?.(d.x, d.z));
   const renderHot = () => {
     const key = CRAFTS.map((d) => have(d.id)).join(',') + unlocked(); if (renderHot.k === key) return; renderHot.k = key;

@@ -40,7 +40,8 @@ export const initNet = (cx) => {
   const el = document.createElement('div'); el.className = 'nt'; ui.appendChild(el);
   const hud = document.createElement('div'); hud.className = 'nt-hud'; ui.appendChild(hud);
   const chat = document.createElement('div'); chat.className = 'nt-chat'; chat.innerHTML = '<input maxlength="80" placeholder="Say something to your team… (Enter)">'; ui.appendChild(chat);
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const cleanRoom = (r) => String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 
   const roster = () => N().roster, heroOf = (f) => roster().find((r) => r.file === f), colorOf = (f) => heroOf(f)?.color || '#9fd8ff';
   const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(o instanceof ArrayBuffer || ArrayBuffer.isView(o) ? o : JSON.stringify(o)); };
@@ -68,7 +69,7 @@ export const initNet = (cx) => {
     S.ws = ws; let opened = false;
     ws.onopen = () => { opened = true; };
     ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) { N().applyBin?.(ev.data, S.host); return; }
+      if (ev.data instanceof ArrayBuffer) { N().applyBin?.(ev.data, S.host, S.hostId); return; }
       let m; try { m = JSON.parse(ev.data); } catch { return; } onMsg(m);
     };
     ws.onclose = () => {
@@ -95,7 +96,7 @@ export const initNet = (cx) => {
   const resumed = (m) => {
     const wasHost = S.host, ph = S.phase;
     S.reconnect = null; S.reconnecting = false; S.msg = ''; S.busy = false; S.hostAway = false;
-    S.id = m.id; S.room = m.room; S.players = m.players; S.hostId = m.host; S.host = m.host === m.id;
+    S.id = m.id; S.room = cleanRoom(m.room); S.players = m.players; S.hostId = m.host; S.host = m.host === m.id;
     bus.online = true; bus.host = S.host; bus.my = S.id; bus.out = send; N().setSender(send); N().begin({ host: S.host, my: S.id, name: S.name });
     if (S.running || ph === 'run' || ph === 'loading') {
       if (ph !== 'loading') S.phase = 'run';
@@ -110,6 +111,7 @@ export const initNet = (cx) => {
     hudUpdate(); render();
   };
   const teardown = () => {
+    clearInterval(pingT); pingT = 0;
     const was = S.phase; S.phase = 'off'; S.id = 0; S.host = false; S.room = ''; S.players = []; S.picks = {}; S.busy = false; S.running = false; S.seed = 0; S.ready.clear(); S.reconnecting = false; S.reconnect = null; S.hostAway = false; prepping = false; prepSkip = false;
     bus.online = false; bus.host = false; bus.reset(); bus.out = null; N().end(); N().setSender(null); hud.classList.remove('on');
     if (was === 'run' || was === 'loading') { try { C().endRun(); } catch { /* run already over */ } }
@@ -122,15 +124,19 @@ export const initNet = (cx) => {
   const bcastLobby = () => { if (S.host) toPlayers({ t: 'lob', picks: S.picks, len: S.len, running: S.running }); };
 
   const onMsg = (m) => {
+    if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
+    const isFromHost = !S.host && m.from === S.hostId;
     switch (m.t) {
       case 'hello':
+        if ('from' in m) break;
         if (m.resumed) { resumed(m); break; }
-        S.id = m.id; S.hostId = m.host; S.host = m.host === m.id; S.room = m.room; S.players = m.players; S.phase = 'lobby'; S.busy = false; S.msg = '';
+        S.id = m.id; S.hostId = m.host; S.host = m.host === m.id; S.room = cleanRoom(m.room); S.players = m.players; S.phase = 'lobby'; S.busy = false; S.msg = '';
         bus.online = true; bus.host = S.host; bus.my = S.id; bus.out = send; bus.reset(); N().setSender(send);
         if (S.host) { S.picks = { [S.id]: S.pick || defaultPick() }; S.len = C().run.len; } else send({ t: 'pick', f: S.pick || defaultPick(), to: 'host' });
         S.pick = S.pick || defaultPick(); startPing(); render(); break;
-      case 'join': S.players = m.players; if (S.host) { S.picks[m.id] ??= defaultPick(); bcastLobby(); } toast(`<b>${esc(m.name)}</b> joined`, '#7dffa0'); sfx.chime?.(); render(); break;
+      case 'join': if ('from' in m) break; S.players = m.players; if (S.host) { S.picks[m.id] ??= defaultPick(); bcastLobby(); } toast(`<b>${esc(m.name)}</b> joined`, '#7dffa0'); sfx.chime?.(); render(); break;
       case 'leave': {
+        if ('from' in m) break;
         const who = nameOf(m.id); S.players = m.players; if (!m.wasHost) delete S.picks[m.id]; if (m.host) S.hostId = m.host;
         if (m.wasHost) {
           // the host is gone for good: the oldest connected player takes the room, and the old host's hero is held by AI
@@ -149,7 +155,7 @@ export const initNet = (cx) => {
       }
       // someone dropped off or came back: their hero is held by AI meanwhile, and the world holds still if the host is the one away
       case 'presence': {
-        if (m.id === S.id) break;
+        if ('from' in m || m.id === S.id) break;
         const who = m.name || nameOf(m.id), p = S.players.find((x) => x.id === m.id); if (p) p.away = m.state === 'away';
         if (m.state === 'away') {
           if (m.id === S.hostId) { S.hostAway = true; N().setPaused?.(true); toast(`<b>${esc(who)}</b> (host) lost connection · holding the room…`, '#ffd34d'); }
@@ -162,29 +168,32 @@ export const initNet = (cx) => {
       }
       case 'resync': if (S.host) N().resync?.(); break;
 
-      case 'closed': case 'error': S.msg = m.msg; { const w = S.ws; S.ws = null; w?.close(); } teardown(); break;
-      case 'pong': S.ping = Math.round(performance.now() - m.ts); N().setPing?.(S.ping); break;
-      case 'pick': if (S.host) { S.picks[m.from] = m.f; bcastLobby(); render(); } break;
-      case 'lob': S.picks = m.picks; S.len = m.len; S.running = m.running; render(); break;
+      case 'closed': case 'error': if ('from' in m) break; S.msg = m.msg; { const w = S.ws; S.ws = null; w?.close(); } teardown(); break;
+      case 'pong': if ('from' in m) break; S.ping = Math.round(performance.now() - m.ts); N().setPing?.(S.ping); break;
+      case 'pick': if (S.host && heroOf(m.f)) { S.picks[m.from] = m.f; bcastLobby(); render(); } break;
+      case 'lob': if (isFromHost) { S.picks = m.picks || {}; S.len = Number(m.len) || 180; S.running = !!m.running; render(); } break;
       case 'skip':
-        if (S.phase === 'loading') {
+        if (isFromHost && S.phase === 'loading') {
           if (prepping) prepSkip = true;
           else { S.phase = 'lobby'; open(); toast('The run started before you finished loading. Hit <b>Join the fight</b> to jump in.', '#ffd34d'); }
         }
         break;
-      case 'prep': guestPrep(m); break;
-      case 'ready': S.ready.add(m.from); break;
-      case 'go': guestGo(m); break;
-      case 'late': guestLate(m); break;
-      case 'want': hostWant(m); break;
-      case 's': if (!S.host) N().apply(m); break;
+      case 'prep': if (isFromHost) guestPrep(m); break;
+      case 'ready': if (S.host) S.ready.add(m.from); break;
+      case 'go': if (isFromHost) guestGo(m); break;
+      case 'late': if (isFromHost) guestLate(m); break;
+      case 'want': if (S.host) hostWant(m); break;
+      case 's': if (isFromHost) N().apply(m); break;
       case 'pos': if (S.host) N().input(m.from, m); break;
       case 'cast': if (S.host) N().cast(m.from, m.i); break;
       case 'tg': if (S.host) N().target(m.from, m.id); break;
       case 'rs': if (S.host) N().respawnMe(m.from); break;
-      case 'w': if (m.k.startsWith('ask:') ? S.host : !S.host) { if (m.kp && !S.host) bus.record(m.k, m.d, m.key); bus.fire(m.k, m.d, m.from); } break;
+      case 'w':
+        if (typeof m.k !== 'string') break;
+        if (m.k.startsWith('ask:') ? S.host : isFromHost) { if (m.kp && isFromHost) bus.record(m.k, m.d, m.key); bus.fire(m.k, m.d, m.from); }
+        break;
       case 'chat': toast(`<b style="color:${colorOf(S.picks[m.from])}">${esc(nameOf(m.from))}</b>: ${esc(m.txt)}`, '#9fd8ff'); sfx.ping?.(1.3); break;
-      case 'back': if (!S.host) backToLobby(); break;
+      case 'back': if (isFromHost) backToLobby(); break;
     }
   };
   let pingT = 0;
@@ -265,7 +274,7 @@ export const initNet = (cx) => {
     }
     const link = `${location.origin}${location.pathname}?join=${S.room}`, slots = Array.from({ length: 8 }, (_, i) => S.players[i]);
     const status = S.phase === 'loading' ? 'Building the island…' : S.running ? 'A run is in progress.' : '';
-    el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${S.room}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy invite link</button></div><div style="margin-left:auto;text-align:right;opacity:.75">${S.host ? 'You are the host' : 'Host: ' + esc(nameOf(S.hostId))}<br>ping ${S.ping || '…'} ms</div></div>
+    el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${esc(S.room)}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy invite link</button></div><div style="margin-left:auto;text-align:right;opacity:.75">${S.host ? 'You are the host' : 'Host: ' + esc(nameOf(S.hostId))}<br>ping ${S.ping || '…'} ms</div></div>
       <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>open slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? 'HOST · ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
       <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
       <div class="nt-row" style="margin-top:14px">${S.host ? `<span style="opacity:.75">Run length</span>${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}` : `<span style="opacity:.75">Run length: ${S.len >= 600 ? 'Full · 20 min' : 'Quick · 3 min'}</span>`}
@@ -291,7 +300,7 @@ export const initNet = (cx) => {
     if (S.phase !== 'run' && S.phase !== 'loading') { hud.classList.remove('on'); return; }
     hud.classList.add('on');
     const status = S.reconnecting ? '<b style="color:#ffd34d">RECONNECTING · seat held</b>' : S.hostAway ? '<b style="color:#ffd34d">HOST RECONNECTING · paused</b>' : '<i>●</i>';
-    hud.innerHTML = `${status} ROOM ${S.room} · ${S.players.filter((p) => !p.away).length} online · <u>${S.ping || '…'} ms</u><br><u>Enter: chat</u>`;
+    hud.innerHTML = `${status} ROOM ${esc(S.room)} · ${S.players.filter((p) => !p.away).length} online · <u>${Number(S.ping) || '…'} ms</u><br><u>Enter: chat</u>`;
   };
   window.addEventListener('keydown', (e) => {
     const inp = chat.firstChild;

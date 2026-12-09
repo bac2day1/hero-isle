@@ -93,7 +93,17 @@ export const initCombat = (cx) => {
   const NET = { host: false, ev: [], gid: 0, hsig: '', hsT: 0, snapT: 0, my: 0, ep: 0, cur: {}, pend: new Set(), pressT: [0, 0, 0], wave: '', alive: 0, wvT: 0, wv: null, key: 0, pred: [], bytes: 0, baseKey: 0, keySeq: -1, askedT: 0, paused: false, delay: NET_DELAY };
   // a cast is time-critical: send it the moment it happens instead of waiting for the next world update
   const netEv = (e, d) => { if (!NET.host) return; NET.ev.push({ e, ...d }); if (e === 'cast' && NET.out) NET.out({ t: 's', to: 'all', ev: NET.ev.splice(0) }); };
-  let mobs = [], live = [], uid = 0; const gems = [], shots = [], floats = [], fxList = [];
+  let mobs = [], live = [], uid = 0; const mobById = new Map(), iterMobs = [], gems = [], shots = [], floats = [], fxList = [];
+  const escHtml = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const safeCol = (c) => (typeof c === 'string' && /^#[0-9a-f]{3,8}$/i.test(c) ? c : '#ffd34d');
+  const fillLive = (skipSpawn = false) => {
+    live.length = 0;
+    for (let i = 0; i < mobs.length; i++) {
+      const m = mobs[i];
+      if (m.state !== 'dead' && (!skipSpawn || m.state !== 'spawn')) live.push(m);
+    }
+  };
+  const copyMobs = () => { iterMobs.length = mobs.length; for (let i = 0; i < mobs.length; i++) iterMobs[i] = mobs[i]; return iterMobs; };
   const dir = { next: 2, acc: 0, lord: 100, n: 0 };
   const L = () => CASTER || getLeader();
   // enemy pressure grows strongly with team size so waves demand 75-80% of the squad's focus
@@ -117,19 +127,21 @@ export const initCombat = (cx) => {
     const d = o.def || MOB[type], c = o.c || crowd.spawn(d); if (!c) return null;
     const bossScale = d.boss ? (1 + 0.35 * (pressure() - 1)) : 1;
     const hp = Math.round((o.hp || d.hp) * (o.lair ? bossScale : hpMul())), sc = o.sc || d.sc || 1;
-    const m = { type, d, c, x, z, y: 0, hp, max: hp, state: o.sleep ? 'idle' : 'spawn', t: 0, ry: 0, vx: 0, vz: 0, kx: 0, kz: 0, stun: 0, slow: 0, slowT: 0, cdT: rand(0.2, 0.9), rad: d.rad, id: ++uid, vis: false, anim: '', hitT: 0, slamT: rand(2.5, 4.5), home: o.home || null, lair: o.lair || null, own: !o.c, name: o.name || d.name, tag: d.tag || '', stuck: 0, hit: false, kind: o.kind || type, tierMul: o.tierMul || 1, phase: 1, phaseCol: 0, phaseGlow: 0 };
-    if (o.id) m.id = o.id; else m.id = ++uid;
+    const id = o.id || ++uid;
+    const m = { type, d, c, x, z, y: 0, hp, max: hp, state: o.sleep ? 'idle' : 'spawn', t: 0, ry: 0, vx: 0, vz: 0, kx: 0, kz: 0, stun: 0, slow: 0, slowT: 0, cdT: rand(0.2, 0.9), rad: d.rad, id, vis: false, anim: '', hitT: 0, slamT: rand(2.5, 4.5), home: o.home || null, lair: o.lair || null, own: !o.c, name: o.name || d.name, tag: d.tag || '', stuck: 0, hit: false, kind: o.kind || type, tierMul: o.tierMul || 1, phase: 1, phaseCol: 0, phaseGlow: 0 };
     m.c.resetPose?.();
     m.c.wrap.scale.setScalar(sc); m.sc = sc; m.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); m.c.wrap.visible = false;
     m.c.mixer.sleep = cx.deepFog ? cx.deepFog(x, z) : false;
     m.nap = m.c.mixer.sleep;
-    mobs.push(m); if (m.state === 'spawn') play(m, 'Spawn_Ground', true); else play(m, 'Idle_A');
+    mobs.push(m); mobById.set(id, m); if (m.state === 'spawn') play(m, 'Spawn_Ground', true); else play(m, 'Idle_A');
     return m;
   };
   const play = (m, name, once = false, speed = 1) => { const key = name + (once ? '!' : ''); if (m.anim === key && !once) return; m.anim = key; m.c.play(name, { once, speed, fade: once ? 0.06 : 0.15 }); };
   const mobY = (m) => gY(tileAt(m.x, m.z), m.x, m.z);
   const retire = (m) => {
-    m.c.resetPose?.(); m.c.wrap.visible = false; m.c.mixer.sleep = true; mobs.splice(mobs.indexOf(m), 1);
+    m.c.resetPose?.(); m.c.wrap.visible = false; m.c.mixer.sleep = true;
+    const idx = mobs.indexOf(m); if (idx >= 0) mobs.splice(idx, 1);
+    if (mobById.get(m.id) === m) mobById.delete(m.id);
     if (m.own) { if (m.c.isVat) m.c.release(); else m.c.wrap.scale.setScalar(m.d.sc || 1); }
   };
   const aggro = (m) => {
@@ -1246,7 +1258,7 @@ export const initCombat = (cx) => {
     if (sec !== rezSec) { rezSec = sec; b.textContent = rb ? Math.round(H.rk * 100) + '%' : sec; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }
     rezEl.querySelector('.ring').style.setProperty('--p', (rb ? H.rk * 100 : (1 - H.rt / (H.rtMax || 1)) * 100).toFixed(1));
     const hint = players.some((p) => p !== P0 && !p.H.dead) ? 'A teammate can revive you right here at your tomb' : 'No teammates standing · you return at the Command Post';
-    if (rb) rezEl.querySelector('span').innerHTML = `<b style="color:#7dffa0">${rb.name || 'A teammate'}</b> is bringing you back`;
+    if (rb) rezEl.querySelector('span').innerHTML = `<b style="color:#7dffa0">${escHtml(rb.name || 'A teammate')}</b> is bringing you back`;
     else if (S) { const pc = Math.max(0, S.hp / S.max * 100); rezEl.querySelector('span').innerHTML = `${hint}<br>Command Post<i><u style="width:${pc}%"></u></i>${Math.ceil(S.hp)} / ${S.max}`; }
     else rezEl.querySelector('span').innerHTML = 'No Command Post yet · a teammate has to revive you at your tomb';
     rezEl.querySelector('small').textContent = rb ? 'REVIVING' : S ? 'BACK AT THE COMMAND POST IN' : 'YOU ARE DOWN';
@@ -1263,11 +1275,11 @@ export const initCombat = (cx) => {
     hudT -= dt; if (hudT > 0) return; hudT = 0.1;
     L().lv = H.lvl;
     xpEl.firstChild.style.width = clamp(H.xp / H.need) * 100 + '%'; xpEl.lastChild.textContent = `TEAM XP  ${H.xp} / ${H.need}  ·  LEVEL ${H.lvl}`;
-        const left = R.endless ? null : Math.max(0, R.len - R.t), alive = R.ghost ? NET.alive : live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length;
-    runEl.innerHTML = `${R.endless ? '∞ ' + fmt(R.t) : '⏱ ' + fmt(left)}<small>${R.kills} defeated · ${alive} coming</small><small class="wv">${waveHud()}</small>`;
-    const t = H.target; if (t && t.state !== 'dead') { tgtEl.style.display = 'block'; tgtEl.innerHTML = `<div class="n"><span>${t.name}</span>${t.tag ? `<em>${t.tag}</em>` : ''}</div><div class="cb-track" style="height:12px"><u style="width:${clamp(t.hp / t.max) * 100}%;background:${t.d.elite ? '#ffb83a' : '#ff5a4a'}"></u><span>${Math.max(0, Math.ceil(t.hp))} / ${t.max}</span></div>`; } else tgtEl.style.display = 'none';
+    const left = R.endless ? null : Math.max(0, R.len - R.t), alive = R.ghost ? (Number(NET.alive) | 0) : live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length;
+    runEl.innerHTML = `${R.endless ? '∞ ' + fmt(R.t) : '⏱ ' + fmt(left)}<small>${Number(R.kills) | 0} defeated · ${alive} coming</small><small class="wv">${escHtml(waveHud())}</small>`;
+    const t = H.target; if (t && t.state !== 'dead') { tgtEl.style.display = 'block'; tgtEl.innerHTML = `<div class="n"><span>${escHtml(t.name)}</span>${t.tag ? `<em>${escHtml(t.tag)}</em>` : ''}</div><div class="cb-track" style="height:12px"><u style="width:${clamp(t.hp / t.max) * 100}%;background:${t.d.elite ? '#ffb83a' : '#ff5a4a'}"></u><span>${Math.max(0, Math.ceil(t.hp))} / ${t.max}</span></div>`; } else tgtEl.style.display = 'none';
   };
-  const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${color}">${title}</b><span>${sub}</span>`); setTimeout(() => b.remove(), 2700); };
+  const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${safeCol(color)}">${escHtml(title)}</b><span>${escHtml(sub)}</span>`); setTimeout(() => b.remove(), 2700); };
 
   // ------------------------------------------------------------------ choosing a class and starting / ending a run
   let studio = null, pickSel = null;
@@ -1782,7 +1794,7 @@ export const initCombat = (cx) => {
     R.extract = null; R.dm = null; R.beamed = false;
     for (const P of players) { P.extracted = false; P.lifting = false; }
     for (const m of [...mobs]) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
-    releaseLairs(); mobs = []; live = []; uid = 0; R.ghost = false;
+    releaseLairs(); mobs.length = 0; live.length = 0; iterMobs.length = 0; mobById.clear(); uid = 0; R.ghost = false;
     for (const p of gems) p.o.release(); gems.length = 0; for (const gp of gemInsts) gp.flush();
     for (const s of shots) { if (s.inst) s.o.release(); else g.remove(s.o); } shots.length = 0; arrowInst?.flush(); knifeInst?.flush(); clearDecals();
     for (const f of fxList) { g.remove(f.o); } fxList.length = 0; floats.length = 0; H.target = null; mark.visible = false; clearAI();
@@ -1828,10 +1840,10 @@ export const initCombat = (cx) => {
       const p = typeof key === 'string' ? ps.reduce((b, q) => (!b || st(q)[key] > st(b)[key] ? q : b), null) : key;
       const v = typeof key === 'string' ? st(p)[key] : 1; if (!p || (typeof key === 'string' && v <= 0)) return '';
       const txt = val ? val() : Math.round(v) + ' ' + ({ kills: 'defeated', dmg: 'damage', taken: 'damage taken', rev: 'revives', deaths: 'falls' })[key];
-      return `<div class="rc-aw" style="--c:${heroInfo(p).color}">${heroPic(p)}<div><b>${title}</b><span>${heroLabel(p)}</span><em>${txt}</em></div></div>`;
+      return `<div class="rc-aw" style="--c:${heroInfo(p).color}">${heroPic(p)}<div><b>${escHtml(title)}</b><span>${escHtml(heroLabel(p))}</span><em>${escHtml(txt)}</em></div></div>`;
     }).join('');
     const maxD = Math.max(1, ...ps.map((p) => st(p).dmg));
-    const rows = ps.map((p) => `<tr><td><div class="rc-who">${heroPic(p)}<span>${heroLabel(p)}</span></div></td><td><div class="rc-track"><u style="width:${(st(p).dmg / maxD * 100).toFixed(1)}%"></u></div></td><td>${Math.round(st(p).dmg)}</td><td>${st(p).kills}</td><td>${Math.round(st(p).taken)}</td><td>${st(p).rev}</td><td>${st(p).deaths}</td></tr>`).join('');
+    const rows = ps.map((p) => `<tr><td><div class="rc-who">${heroPic(p)}<span>${escHtml(heroLabel(p))}</span></div></td><td><div class="rc-track"><u style="width:${(st(p).dmg / maxD * 100).toFixed(1)}%"></u></div></td><td>${Math.round(st(p).dmg)}</td><td>${st(p).kills}</td><td>${Math.round(st(p).taken)}</td><td>${st(p).rev}</td><td>${st(p).deaths}</td></tr>`).join('');
     const chip = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
     return `<div class="rc-chips">${chip(fmt(R.t), 'time survived')}${chip(R.kills, 'enemies defeated')}${chip('Lv ' + H.lvl, 'team level')}${chip(R.gems, 'team XP gems')}${chip(R.lords, 'warlords felled')}${chip(R.deaths, 'times fallen')}${chip(R.hunt.portals, 'portals sealed')}${chip(R.hunt.camps, 'camps cleared')}</div>
       <div class="rc-sec">The fight over time</div>${svg}
@@ -1845,8 +1857,8 @@ export const initCombat = (cx) => {
     netEv('end', { win, gg, title, r: rsum() });
     R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
     cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(980px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflowY = 'auto'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
-    cardEl.innerHTML = `<h3>${title || (gg ? 'GG' : win ? 'You held out!' : 'Run over')}</h3>`;
-    cardEl.innerHTML += `<p>${gg || (win ? 'Three minutes against everything the portals could send.' : '')}</p>${recapHTML()}${gg ? '' : '<button class="cb-btn" id="cb-go">Keep going (endless)</button>'}<button class="cb-btn alt" id="cb-new">New run</button>`;
+    cardEl.innerHTML = `<h3>${escHtml(title || (gg ? 'GG' : win ? 'You held out!' : 'Run over'))}</h3>`;
+    cardEl.innerHTML += `<p>${escHtml(gg || (win ? 'Three minutes against everything the portals could send.' : ''))}</p>${recapHTML()}${gg ? '' : '<button class="cb-btn" id="cb-go">Keep going (endless)</button>'}<button class="cb-btn alt" id="cb-new">New run</button>`;
     const go = cardEl.querySelector('#cb-go'); if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; WV.at = R.t + 20; netEv('cont', {}); };
     cardEl.querySelector('#cb-new').onclick = () => { stop(); showPicker(); }; NET.onEnd?.(cardEl); fillPics(cardEl);
   };
@@ -1984,12 +1996,12 @@ export const initCombat = (cx) => {
   const applyEv = (e) => {
     switch (e.e) {
       case 'cast': {
-        const P = byNid(e.n); if (!P || !P.H.kit || P.H.dead) break; const tg = e.tg ? mobs.find((o) => o.id === e.tg) : null;
+        const P = byNid(e.n); if (!P || !P.H.kit || P.H.dead) break; const tg = e.tg ? mobById.get(e.tg) || null : null;
         if (P === P0) { const now = performance.now(); NET.pred = NET.pred.filter((q) => now - q.t < 2500); const k = NET.pred.findIndex((q) => q.i === e.i); if (k >= 0) { NET.pred.splice(k, 1); break; } }
         as(P, () => { const ab = e.i < 0 ? H.kit.basic : H.kit.ab[e.i]; if (!ab || (!tg && !ab.free)) return; if (e.i < 0) ab.cast(tg); else castAb(ab, e.i, tg); if (P !== P0) H.dash = null; else if (H.lock > 0.3) H.lock = 0.3; });
         break;
       }
-      case 'kill': { const m = mobs.find((o) => o.id === e.id); if (m && m.state !== 'dead') as(byNid(e.by) || P0, () => kill(m)); break; }
+      case 'kill': { const m = mobById.get(e.id); if (m && m.state !== 'dead') as(byNid(e.by) || P0, () => kill(m)); break; }
       case 'gem': makeGem(e.x, e.z, e.v, e.id, e.a, e.s, e.vy); break;
       case 'gget': { const p = gems.find((q) => q.id === e.id), P = byNid(e.n); if (p) { p.st = 2; p.tgt = !P || P === P0 ? getLeader() : P.ent; } break; }
       case 'level': levelFx(e.lvl); wemit('level', { lvl: e.lvl }); break;
@@ -2036,10 +2048,10 @@ export const initCombat = (cx) => {
     if (NET.paused) { updateHud(dt); drawOverlay(dt); return; }
     if (!R.over) R.t += dt;
     if (fall.on && (fall.t += dt) >= 5.4) { fall.on = false; if (!R.over) endRun(false, fall.msg); }
-    structs = cx.structures?.() || []; live = mobs.filter((m) => m.state !== 'dead'); mobGrid.rebuild(live);
+    structs = cx.structures?.() || []; fillLive(false); mobGrid.rebuild(live);
     for (const P of players) as(P, () => ghostHero(P, dt)); tombTick(dt);
-    for (const m of [...mobs]) puppetMob(m, dt);
-    live = mobs.filter((m) => m.state !== 'dead' && m.state !== 'spawn'); mobGrid.rebuild(live);
+    const snapMobs = copyMobs(); for (let i = 0; i < snapMobs.length; i++) puppetMob(snapMobs[i], dt);
+    fillLive(true); mobGrid.rebuild(live);
     crowd.tick(dt);
     updateShots(dt); updateGems(dt); updateDecals(dt); markTick();
     NET.snapT += dt; if (NET.snapT >= 0.05) { NET.snapT = 0; const l = getLeader(); NET.out?.(binCodec.encodePos(l.x, l.z, l.ry || 0, NET.ep)); }
@@ -2077,7 +2089,7 @@ export const initCombat = (cx) => {
     if (mods.surge > 0) mods.surge -= dt; if (mods.drive > 0 && (mods.drive -= dt) <= 0) { mods.drive = 0; reapply(); }
     if (fall.on && (fall.t += dt) >= 5.4) { fall.on = false; endRun(false, fall.msg); }
     structs = cx.structures?.() || [];
-    live = mobs.filter((m) => m.state !== 'dead'); mobGrid.rebuild(live); refreshFlow(false);
+    fillLive(false); mobGrid.rebuild(live); refreshFlow(false);
     if (R.allBots && !R.over) cx.commander?.()?.update(dt, players, live, structs, posOf, awakeM);
     if (P0.ai) { if (!P0.extracted && !P0.lifting) as(P0, () => { if (!R.over) brain(P0, dt); updateHero(dt); animAlly(P0, dt); }); }
     else if (!P0.extracted && !P0.lifting) updateHero(dt);
@@ -2085,8 +2097,8 @@ export const initCombat = (cx) => {
     for (const P of players) if (P.remote && !P.extracted && !P.lifting) as(P, () => { applyNet(P, dt); updateHero(dt); animAlly(P, dt); });
     rezSim(dt); tombTick(dt);
     if (!R.over || R.endless) direct(dt);
-    for (const m of [...mobs]) as(mobTarget(m), () => updateMob(m, dt));
-    live = mobs.filter((m) => m.state !== 'dead' && m.state !== 'spawn'); mobGrid.rebuild(live);
+    const stepMobs = copyMobs(); for (let i = 0; i < stepMobs.length; i++) as(mobTarget(stepMobs[i]), () => updateMob(stepMobs[i], dt));
+    fillLive(true); mobGrid.rebuild(live);
     crowd.tick(dt);
     updateShots(dt); updateGems(dt); updateDecals(dt);
     const t = H.target; if (t && t.state !== 'dead') { mark.visible = true; mark.position.set(t.x, t.y + 0.08, t.z); mark.scale.setScalar(t.rad + 0.55 + Math.sin(R.t * 8) * 0.05); mark.material.color.set(t.d.elite ? 0xffb83a : 0xffd34d); } else mark.visible = false;
@@ -2209,17 +2221,17 @@ export const initCombat = (cx) => {
     resync: () => { NET.key = 0; },
     get host() { return NET.host; }, get my() { return NET.my; },
     pack, apply: (m) => { if (!R.on || !R.ghost) return; if (m.s) applySnap(m.s); for (const e of m.ev || []) applyEv(e); },
-    applyBin: (buf, isHost) => {
+    applyBin: (buf, isHost, hostId = 0) => {
       if (!buf || buf.byteLength < 3) return;
-      const op = new DataView(buf).getUint8(0);
-      if (op === OP_MOBS && !isHost) applyBinMobs(buf);
+      const dv = new DataView(buf), op = dv.getUint8(0), from = dv.getUint8(2);
+      if (op === OP_MOBS && !isHost) { if (hostId && from !== (hostId & 255)) return; applyBinMobs(buf); }
       else if (op === OP_POS && isHost) { const p = binCodec.decodePos(buf); api.net.input(p.from, p); }
       else if (op === OP_CAST && isHost) { const c = binCodec.decodeCast(buf); api.net.cast(c.from, c.i); }
     },
     portrait: (f) => { const s = getStudio(); s.prep(); return s.ready(f) ? s.url(f) : ''; },
     input: (nid, m) => { const P = byNid(nid); if (!P || !P.remote || m.ep !== P.ep) return; P.nb ||= {}; pushNet(P.nb, m.x, m.z, m.ry, performance.now()); P.net = P.nb; },
     cast: (nid, i) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => cast(i, false)); },
-    target: (nid, id) => { const P = byNid(nid); if (P && P.remote) P.H.target = id ? mobs.find((m) => m.id === id) || null : null; },
+    target: (nid, id) => { const P = byNid(nid); if (P && P.remote) P.H.target = id ? mobById.get(id) || null : null; },
     respawnMe: (nid) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => { if (!H.dead) die(); }); },
     addRemote: async (r) => { if (byNid(r.nid)) return; const P = await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); if (P && R.on) { const AI = players.filter((p) => p.ai).pop(); if (AI) dropAlly(AI); } return P; },
     dropRemote: async (nid) => { const P = byNid(nid); if (P && (P.remote || P.cov)) { dropAlly(P); if (R.on && !R.ghost) await fillTeam(); } },

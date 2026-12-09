@@ -214,7 +214,11 @@ export const initBots = (cx) => {
       if (!ck) { if (b.carry) { b.carry = null; dropProp(b); } } else if (!b.carry) { b.carry = { kind: ck, n: cn }; loadProp(b, ck); } else b.carry.n = cn;
     }
   });
-  bus.on('bot', (d) => { if (!bots.some((q) => q.id === d.id)) spawnBot(d.id, d.file, d.x, d.z, d.ry, null, true); });
+  bus.on('bot', (d) => {
+    const bid = Number(d?.id) | 0;
+    if (!bid || bid <= 0 || !FILES.includes(d?.file) || !Number.isFinite(d?.x) || !Number.isFinite(d?.z)) return;
+    if (!bots.some((q) => q.id === bid)) spawnBot(bid, d.file, d.x, d.z, Number(d.ry) || 0, null, true);
+  });
   bus.on('botx', (d) => { const b = bots.find((q) => q.id === d.id); if (b) lose(b); });
   // the old host left and this browser now runs the game: take over the bots that were only copies
   bus.on('promote', () => { for (const b of bots) { b.owner = null; if (b.state === 'puppet') { b.state = 'think'; b.path = []; b.job = null; b.anim = null; b.queue = []; delete b.tx; } } });

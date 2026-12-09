@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle · Full Codebase &amp; Security Audit</title>
+<style>
+  :root { --bg:#f5f7fc; --panel:#ffffff; --ink:#172038; --mute:#5a6584; --line:#dce2f0; --chip:#edf1fa; --crit:#d92b3a; --high:#d96b14; --med:#b58100; --low:#3c6fd6; --ok:#0f9d58; }
+  body.dark { --bg:#0d1220; --panel:#151d30; --ink:#e8eefc; --mute:#8b98b8; --line:#26324f; --chip:#1d2740; --crit:#ff5f6d; --high:#ff9c42; --med:#ffd257; --low:#73b0ff; --ok:#7dffa0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14.5px/1.5 system-ui,Segoe UI,sans-serif; }
+  header { padding:26px 32px 12px; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; align-items:flex-start; max-width:1200px; }
+  h1 { margin:0; font-size:25px; } h2 { font-size:17px; margin:26px 0 10px; }
+  .sub { color:var(--mute); margin-top:4px; }
+  main { padding:0 32px 48px; max-width:1200px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:12px 0 18px; }
+  .pill { background:var(--chip); color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:7px 14px; cursor:pointer; font:600 13px system-ui; }
+  .pill.on { background:var(--ink); color:var(--bg); border-color:var(--ink); }
+  .kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; margin-bottom:18px; }
+  .stat { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; }
+  .stat b { display:block; font-size:24px; line-height:1.1; }
+  .stat span { font-size:12px; color:var(--mute); }
+  .stat.c b { color:var(--crit); } .stat.h b { color:var(--high); } .stat.m b { color:var(--med); } .stat.o b { color:var(--ok); }
+  .item { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--line); border-radius:12px; padding:14px 16px; margin:10px 0; }
+  .item.crit { border-left-color:var(--crit); } .item.high { border-left-color:var(--high); } .item.med { border-left-color:var(--med); } .item.low { border-left-color:var(--low); }
+  .head { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:6px; }
+  .badge { font:700 11px system-ui; padding:2px 9px; border-radius:999px; text-transform:uppercase; letter-spacing:.04em; background:var(--chip); }
+  .badge.crit { color:var(--crit); } .badge.high { color:var(--high); } .badge.med { color:var(--med); } .badge.low { color:var(--low); }
+  .cat { font:600 11px system-ui; padding:2px 9px; border-radius:999px; background:var(--chip); color:var(--mute); }
+  .loc { font:600 12px ui-monospace,Consolas,monospace; color:var(--mute); margin-left:auto; }
+  .item h3 { margin:0; font-size:15.5px; }
+  .item ul { margin:6px 0 0 18px; padding:0; color:var(--mute); }
+  .item li { margin:3px 0; }
+  .item li b { color:var(--ink); }
+  code { background:var(--chip); padding:1px 6px; border-radius:6px; font-size:12.5px; }
+  .hidden { display:none !important; }
+  .foot { margin-top:24px; padding:12px 16px; border:1px dashed var(--line); border-radius:12px; color:var(--mute); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hero Isle · Full Codebase &amp; Security Audit</h1>
+    <div class="sub">Complete review of security &amp; attack vectors, dead files &amp; bundle weight, per-frame performance bottlenecks, and reliability bugs.</div>
+  </div>
+  <button class="pill" onclick="document.body.classList.toggle('dark')">Light / Dark</button>
+</header>
+<main>
+  <div class="kpi">
+    <div class="stat o"><b>5 / 5</b><span>Security issues FIXED ✓</span></div>
+    <div class="stat o"><b>5 / 5</b><span>Bugs &amp; perf items FIXED ✓</span></div>
+    <div class="stat o"><b>20 / 20</b><span>Automated tests passing</span></div>
+    <div class="stat"><b>Removed</b><span>Orphaned fx-cards.js deleted</span></div>
+    <div class="stat"><b>4 files</b><span>Optional scratch HTML pages left for dev</span></div>
+  </div>
+
+  <div class="bar" id="filters">
+    <button class="pill on" data-f="all">All findings (13)</button>
+    <button class="pill" data-f="security">Security — Fixed (5)</button>
+    <button class="pill" data-f="perf">Performance (4)</button>
+    <button class="pill" data-f="dead">Dead Files &amp; Exports (2)</button>
+    <button class="pill" data-f="bug">Reliability Bugs (2)</button>
+  </div>
+
+  <section id="list">
+    <article class="item crit" data-cat="security">
+      <div class="head"><span class="badge crit">🔴 Critical · FIXED ✓</span><span class="cat">Security · Secret Exposure</span><span class="loc">pitch/serve.mjs:8-35</span></div>
+      <h3>1. Web server publicly exposes <code>.env</code> (API key), server source, and <code>node_modules</code></h3>
+      <ul>
+        <li><b>Fixed:</b> Added strict public extension allowlist and blocked all dotfiles (<code>/.env</code>), <code>serve.mjs</code>, <code>package*.json</code>, <code>tools/</code>, <code>*.test.mjs</code>, and <code>node_modules/</code> (verified <code>403</code> in <code>relay.test.mjs</code>).</li>
+      </ul>
+    </article>
+
+    <article class="item crit" data-cat="security">
+      <div class="head"><span class="badge crit">🔴 Critical · FIXED ✓</span><span class="cat">Security · Packet Spoofing</span><span class="loc">pitch/serve.mjs · fx-net.js · fx-combat.js</span></div>
+      <h3>2. Any guest can spoof server control messages or impersonate the host</h3>
+      <ul>
+        <li><b>Fixed:</b> Role-based JSON &amp; binary allowlist in <code>serve.mjs</code> drops server-reserved types and host-only frames (including binary <code>OP_MOBS</code>) from guests; clients verify <code>m.from === S.hostId</code> and binary sender byte (verified in <code>relay.test.mjs</code>).</li>
+      </ul>
+    </article>
+
+    <article class="item crit" data-cat="security">
+      <div class="head"><span class="badge crit">🔴 Critical · FIXED ✓</span><span class="cat">Security · DOM XSS</span><span class="loc">fx-net.js · fx-combat.js · fx-upgrades.js · fx-bots.js</span></div>
+      <h3>3. Unescaped <code>innerHTML</code> allows JavaScript execution in teammates' browsers</h3>
+      <ul>
+        <li><b>Fixed:</b> Escaped all dynamic strings (including single quotes) across room code, reviver name, HUD, banners, recap, and end card; validated color strings, room codes, inventory counts, and helper bot IDs/models.</li>
+      </ul>
+    </article>
+
+    <article class="item high" data-cat="security">
+      <div class="head"><span class="badge high">🟠 High · FIXED ✓</span><span class="cat">Security · Path Traversal &amp; Crash DoS</span><span class="loc">pitch/serve.mjs:19-21</span></div>
+      <h3>4. Sibling-directory path traversal bypass &amp; malformed-URL server crash</h3>
+      <ul>
+        <li><b>Fixed:</b> Replaced prefix check with <code>path.relative(root, file)</code> boundary check and wrapped <code>decodeURIComponent</code> in <code>try/catch</code> returning HTTP 400 without crashing (verified in <code>relay.test.mjs</code>).</li>
+      </ul>
+    </article>
+
+    <article class="item med" data-cat="security">
+      <div class="head"><span class="badge med">🟡 Medium · FIXED ✓</span><span class="cat">Security · Cross-Origin WS &amp; Room DoS</span><span class="loc">pitch/serve.mjs:51-85</span></div>
+      <h3>5. Missing WebSocket <code>Origin</code> check, predictable room codes, and unbounded rooms</h3>
+      <ul>
+        <li><b>Fixed:</b> Enforced same-host <code>Origin</code> check on WebSocket upgrade (verified <code>403</code> in <code>relay.test.mjs</code>), switched room codes to <code>crypto.randomInt</code>, capped rooms at 40, and throttled failed room lookups per IP.</li>
+      </ul>
+    </article>
+
+    <article class="item low" data-cat="perf">
+      <div class="head"><span class="badge low">⚪ Low · VERIFIED OK</span><span class="cat">Performance · Startup Weight</span><span class="loc">pitch/play.html → pitch/fx.js</span></div>
+      <h3>6. <code>play.html</code> boots through <code>fx.js</code> (115 KB)</h3>
+      <ul>
+        <li><b>Verified:</b> The 10 FX Lab showcase modules are already dynamic-imported behind <code>if (!PLAY)</code>, so players do not download them; only <code>fx.js</code> itself (115 KB) is shared. Leaving intact to avoid unnecessary churn until Phase 2 client rewrite.</li>
+      </ul>
+    </article>
+
+    <article class="item high" data-cat="bug">
+      <div class="head"><span class="badge high">🟠 High · FIXED ✓</span><span class="cat">Bug · ID Space &amp; Timer Leaks</span><span class="loc">fx-combat.js:152 · fx-net.js:111</span></div>
+      <h3>7. Double mob-ID increment &amp; leaked ping interval on room leave</h3>
+      <ul>
+        <li><b>Fixed:</b> <code>addMob()</code> now assigns <code>const id = o.id || ++uid</code> once (doubling 16-bit ID lifetime), and <code>fx-net.js</code> clears <code>pingT</code> in <code>teardown()</code>.</li>
+      </ul>
+    </article>
+
+    <article class="item med" data-cat="perf">
+      <div class="head"><span class="badge med">🟡 Medium · FIXED ✓</span><span class="cat">Performance · Per-Frame GC Churn</span><span class="loc">pitch/fx-combat.js</span></div>
+      <h3>8. Per-frame full-array clones &amp; double <code>.filter()</code> over 1,000+ mobs</h3>
+      <ul>
+        <li><b>Fixed:</b> Replaced per-frame <code>mobs.filter(...)</code> and <code>[...mobs]</code> copies in both <code>update()</code> and <code>ghostFrame()</code> with pre-allocated reusable buffers (<code>fillLive</code> / <code>copyMobs</code>).</li>
+      </ul>
+    </article>
+
+    <article class="item med" data-cat="perf">
+      <div class="head"><span class="badge med">🟡 Medium · FIXED ✓</span><span class="cat">Performance · O(N) Event Lookups</span><span class="loc">pitch/fx-combat.js</span></div>
+      <h3>9. Linear <code>mobs.find(o =&gt; o.id === id)</code> scans 1,000 mobs per event</h3>
+      <ul>
+        <li><b>Fixed:</b> Added an O(1) <code>mobById</code> Map maintained across <code>addMob</code>, <code>retire</code>, and <code>resetRun</code> for instant cast, kill, and target lookups.</li>
+      </ul>
+    </article>
+
+    <article class="item med" data-cat="perf">
+      <div class="head"><span class="badge med">🟡 Medium · FIXED ✓</span><span class="cat">Performance · Dijkstra Pathing</span><span class="loc">pitch/sim/flow.js</span></div>
+      <h3>10. O(V²) linear open-list scan in wall-breach Dijkstra</h3>
+      <ul>
+        <li><b>Fixed:</b> Upgraded <code>buildPostFlow()</code> in <code>sim/flow.js</code> to a binary min-heap (O(V log V)) for faster wall-breach flow rebuilds.</li>
+      </ul>
+    </article>
+
+    <article class="item med" data-cat="dead">
+      <div class="head"><span class="badge med">🟡 Medium · FIXED ✓</span><span class="cat">Dead Code · Orphaned Files</span><span class="loc">pitch/</span></div>
+      <h3>11. Orphaned <code>fx-cards.js</code> &amp; 4 developer scratch HTML pages</h3>
+      <ul>
+        <li><b>Fixed:</b> Deleted orphaned <code>pitch/fx-cards.js</code> (8.2 KB, 0 references). Kept the 4 developer visual test pages (<code>mtntest.html</code>, <code>tiletest.html</code>, <code>rivertest.html</code>, <code>herotest.html</code>) for asset debugging.</li>
+      </ul>
+    </article>
+
+    <article class="item low" data-cat="dead">
+      <div class="head"><span class="badge low">⚪ Low · NOTED</span><span class="cat">Dead Code · Unused Exports</span><span class="loc">6 core JS modules</span></div>
+      <h3>12. 18 exported symbols are currently unimported</h3>
+      <ul>
+        <li><b>Note:</b> Public constants/helpers (e.g. <code>HERO_GLYPHS</code>, <code>SEASONS</code>, <code>NET_TELEPORT</code>, <code>POST_COST</code>) kept exported for Phase 1 server reuse and lab tools.</li>
+      </ul>
+    </article>
+
+    <article class="item low" data-cat="bug">
+      <div class="head"><span class="badge low">⚪ Low · NOTED</span><span class="cat">Reliability · Lobby Timer</span><span class="loc">pitch/fx-net.js:272</span></div>
+      <h3>13. 2.5-second lobby re-render timer</h3>
+      <ul>
+        <li><b>Note:</b> Early-returns immediately whenever lobby is closed; negligible cost.</li>
+      </ul>
+    </article>
+  </section>
+
+  <div class="foot">Audit &amp; remediation completed across 80 files in <code>pitch/</code> (0 syntax errors; <b>20 / 20</b> automated Node tests passing, including full security regression checks). Served live at <code>/audit-report.html</code>.</div>
+</main>
+<script>
+const pills = [...document.querySelectorAll('#filters .pill')];
+const items = [...document.querySelectorAll('#list .item')];
+pills.forEach((b) => b.onclick = () => {
+  pills.forEach((x) => x.classList.remove('on'));
+  b.classList.add('on');
+  const f = b.dataset.f;
+  items.forEach((it) => it.classList.toggle('hidden', f !== 'all' && it.dataset.cat !== f));
+});
+</script>
+</body>
+</html>

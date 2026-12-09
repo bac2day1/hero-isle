@@ -52,10 +52,31 @@ export const buildPostFlow = (W, structs, tileAt, postFlow, force = false) => {
   const sat = new Map();
   for (const s of structs) { const st = tileAt(s.x, s.z); if (st) sat.set(st.q + ',' + st.r, s); }
   postFlow.structAt = sat;
-  const d = new Map([[pt.q + ',' + pt.r, 0]]), open = [[0, pt]];
-  while (open.length) {
-    let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
-    const [cd, c] = open.splice(bi, 1)[0];
+  const d = new Map([[pt.q + ',' + pt.r, 0]]), heap = [[0, pt]];
+  const push = (item) => {
+    heap.push(item);
+    for (let i = heap.length - 1; i > 0;) {
+      const p = (i - 1) >> 1;
+      if (heap[p][0] <= heap[i][0]) break;
+      const t = heap[p]; heap[p] = heap[i]; heap[i] = t; i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0], last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      for (let i = 0;;) {
+        let l = (i << 1) + 1, r = l + 1, s = i;
+        if (l < heap.length && heap[l][0] < heap[s][0]) s = l;
+        if (r < heap.length && heap[r][0] < heap[s][0]) s = r;
+        if (s === i) break;
+        const t = heap[s]; heap[s] = heap[i]; heap[i] = t; i = s;
+      }
+    }
+    return top;
+  };
+  while (heap.length) {
+    const [cd, c] = pop();
     if (cd > (d.get(c.q + ',' + c.r) ?? 1e9)) continue;
     for (let kk = 0; kk < 6; kk++) {
       const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1]));
@@ -63,7 +84,7 @@ export const buildPostFlow = (W, structs, tileAt, postFlow, force = false) => {
       const nk = n.q + ',' + n.r;
       const step = sat.has(nk) ? 3.2 : 1;
       const nd = cd + step;
-      if (nd < (d.get(nk) ?? 1e9)) { d.set(nk, nd); open.push([nd, n]); }
+      if (nd < (d.get(nk) ?? 1e9)) { d.set(nk, nd); push([nd, n]); }
     }
   }
   postFlow.d = d;
