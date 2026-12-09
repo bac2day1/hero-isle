@@ -304,7 +304,7 @@ wss.on('connection', (ws, req) => {
     if (o.t === 'w') {
       if (typeof o.k !== 'string') return;
       const isAsk = o.k.startsWith('ask:');
-      if (isAsk) { if (isHost) return; o.from = me.id; const h = r.members.get(r.host); if (open(h)) send(h.ws, o); return; }
+      if (isAsk) { if (isHost || !o.d || typeof o.d !== 'object' || Array.isArray(o.d)) return; o.from = me.id; const h = r.members.get(r.host); if (open(h)) send(h.ws, o); return; }
       if (!isHost) return;
       o.from = me.id;
       if (to === 'all') announce(r, me, o);

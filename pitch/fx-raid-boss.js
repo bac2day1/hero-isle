@@ -30,7 +30,8 @@ export const initRaidBoss = (cx) => {
     crystals: [],  // [{ x, z, hp, max, obj, dead }]
     cataclysm: null, // { t, dur }
     soak: null,      // { x, z, r, t, dur }
-    fissure: null,   // { ang, dur, tickAcc }
+    fissure: null,   // { ang, dur, tickAcc, group }
+    cleavePending: null, // frame-tracked { x, z, left } — zero orphan setTimeout leaks!
     cleaveCd: 9,
     pillarCd: 14,
     cataCd: 12,
@@ -81,10 +82,35 @@ export const initRaidBoss = (cx) => {
     if (S.shieldMesh) { g.remove(S.shieldMesh); S.shieldMesh = null; }
   };
 
+  const clearFissure = () => {
+    if (S.fissure?.group) { g.remove(S.fissure.group); S.fissure.group = null; }
+    S.fissure = null;
+  };
+
+  const makeFissureMeshes = (boss) => {
+    const grp = new THREE.Group();
+    const ribGeo = new THREE.BoxGeometry(10.8, 0.24, 0.72);
+    const ribMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.78, toneMapped: false });
+    const coreGeo = new THREE.BoxGeometry(10.6, 0.30, 0.24);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.92, toneMapped: false });
+    for (let i = 0; i < 3; i++) {
+      const arm = new THREE.Group();
+      const rib = new THREE.Mesh(ribGeo, ribMat); rib.position.x = 6.2;
+      const core = new THREE.Mesh(coreGeo, coreMat); core.position.x = 6.2;
+      arm.add(rib, core);
+      arm.rotation.y = -(i * ((Math.PI * 2) / 3));
+      grp.add(arm);
+    }
+    grp.position.set(boss.x, gy(boss.x, boss.z) + 0.14, boss.z);
+    g.add(grp);
+    return grp;
+  };
+
   const reset = () => {
     clearPillars(false);
     clearCrystals();
-    S.boss = null; S.cataclysm = null; S.soak = null; S.fissure = null;
+    clearFissure();
+    S.boss = null; S.cataclysm = null; S.soak = null; S.cleavePending = null;
     S.cleaveCd = 9; S.pillarCd = 14; S.cataCd = 12; S.soakCd = 15;
     S.shieldDone = false; S.vulnerableT = 0;
     hideMech();
@@ -248,7 +274,8 @@ export const initRaidBoss = (cx) => {
       if (runState?.milestones) runState.milestones.bossP4 = Math.round(runState.t);
       banner('PHASE 4 · MOLTEN OVERDRIVE', '#ff4a4a', 'Rotating Lava Fissures! Weave between spokes and finish the Colossus!');
       sfx.gong?.(); shake(0.65);
-      S.fissure = { ang: 0, dur: 999, tickAcc: 0 };
+      clearFissure();
+      S.fissure = { ang: 0, dur: 999, tickAcc: 0, group: makeFissureMeshes(boss) };
       spawnAtBoss?.(boss, ['warrior', 'rogue', 'mage']);
     }
 
@@ -332,10 +359,14 @@ export const initRaidBoss = (cx) => {
       }
     }
 
-    // ---- Phase 4 Rotating Magma Fissure Lanes ----
+    // ---- Phase 4 Rotating Magma Fissure Lanes (with physical 3D glowing magma ribs!) ----
     if (S.fissure && boss.phase >= 4) {
       S.fissure.ang += dt * 0.36;
       S.fissure.tickAcc += dt;
+      if (S.fissure.group) {
+        S.fissure.group.position.set(boss.x, gy(boss.x, boss.z) + 0.14, boss.z);
+        S.fissure.group.rotation.y = -S.fissure.ang;
+      }
       if (Math.random() < dt * 24) {
         const spoke = Math.floor(Math.random() * 3);
         const a = S.fissure.ang + spoke * ((Math.PI * 2) / 3);
@@ -375,23 +406,30 @@ export const initRaidBoss = (cx) => {
       }
     }
 
-    // 2. Seismic Frontal Cleave (all phases — tanks turn boss away from ranged!)
+    // 2. Seismic Frontal Cleave (frame-tracked timer — zero orphan setTimeout leaks on boss death/reset!)
+    if (S.cleavePending) {
+      S.cleavePending.left -= dt;
+      if (S.cleavePending.left <= 0) {
+        const { x: cx0, z: cz0 } = S.cleavePending;
+        S.cleavePending = null;
+        const cy = gy(cx0, cz0);
+        setSchool('earth');
+        spike(g, V(cx0, cy, cz0), { h: 2.6, w: 1.4, hold: 0.45 });
+        sfx.boom?.(0.55); shake(0.35);
+        for (const h of livingInArena(boss)) {
+          if (dist(h.x, h.z, cx0, cz0) <= 3.8) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.34), boss, 'cleave');
+        }
+      }
+    }
     S.cleaveCd -= dt;
-    if (S.cleaveCd <= 0) {
+    if (S.cleaveCd <= 0 && !S.cleavePending) {
       S.cleaveCd = boss.phase >= 4 ? 8.5 : 12.5;
       const fwdX = Math.sin(boss.ry || 0), fwdZ = Math.cos(boss.ry || 0);
       const cx0 = boss.x + fwdX * 4.0, cz0 = boss.z + fwdZ * 4.0;
       const cy = gy(cx0, cz0);
       setSchool('earth');
       tremble(g, () => { const p = blob(V(cx0, cy, cz0), 3.4)(); p.y = cy; return p; }, { n: 22, dur: 1.7, lift: 0.65 });
-      setTimeout(() => {
-        if (!S.boss || S.boss.state === 'dead') return;
-        spike(g, V(cx0, cy, cz0), { h: 2.6, w: 1.4, hold: 0.45 });
-        sfx.boom?.(0.55); shake(0.35);
-        for (const h of livingInArena(S.boss)) {
-          if (dist(h.x, h.z, cx0, cz0) <= 3.8) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.34), S.boss, 'cleave');
-        }
-      }, 1700);
+      S.cleavePending = { x: cx0, z: cz0, left: 1.7 };
     }
 
     // 3. Phase 2+ Line-of-Sight Cataclysm

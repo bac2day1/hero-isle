@@ -754,19 +754,82 @@ export const initCombat = (cx) => {
         });
       },
     },
+    earthLeap: {
+      name: 'Earthshaker Leap', key: 'R', icon: 'axe', color: '#ff7a3a', cd: 14, range: 6.5, desc: 'Leaps onto your target and slams the ground with jagged earth spikes, stunning all foes in 4u.', auto: true,
+      smart: (tg) => tg && (mobsNear(tg.x, tg.z, 4.0).length >= 2 || tg.d.elite),
+      cast: (tg) => {
+        const l = L(), tx = tg ? tg.x : l.x + Math.sin(l.ry) * 4, tz = tg ? tg.z : l.z + Math.cos(l.ry) * 4;
+        faceTo(tx, tz, 0.6); lockAnim('Jump_Full_Short', 0.55); H.inv = Math.max(H.inv, 0.5);
+        after(0.26, () => {
+          if (roomAt(tx, tz, l.x, l.z)) { l.x = tx; l.z = tz; }
+          const y = gY(tileAt(l.x, l.z), l.x, l.z);
+          setSchool('earth'); spike(g, V(l.x, y, l.z), { h: 2.3, w: 1.15, hold: 0.4 }); scorch(V(l.x, y, l.z), 3.4, 12);
+          hitArea(l.x, l.z, 4.0, 58 * H.dmg, { kb: 1.8, stun: 1.3 });
+          sparks(V(l.x, y + 0.5, l.z), { n: 22, speed: 7, color: 0xff9a4a, mult: 6 }); shake(0.32); sfx.boom(0.5);
+        });
+      },
+    },
+    shadowStep: {
+      name: 'Shadowstep', key: 'E', icon: 'ghost', color: '#b48bff', cd: 6, range: 7.5, desc: 'Vanishes in dark smoke and blinks right behind your target for a guaranteed ambush crit.', auto: true,
+      smart: (tg) => tg && (tg.d.ranged || tg.d.elite || dist(L().x, L().z, tg.x, tg.z) > 3.5),
+      cast: (tg) => {
+        const l = L(); if (!tg) return;
+        puff(pos3(l.x, l.z, 0.6), { size: 1.0, grow: 1.8, life: 0.55, color: 0x3a2d5a, mult: 1.6, rise: 0.3, a0: 0.55 });
+        const dx = tg.x - l.x, dz = tg.z - l.z, dl = Math.hypot(dx, dz) || 1;
+        const bx = tg.x + (dx / dl) * 1.1, bz = tg.z + (dz / dl) * 1.1;
+        if (roomAt(bx, bz, l.x, l.z)) { l.x = bx; l.z = bz; }
+        faceTo(tg.x, tg.z, 0.4); H.inv = Math.max(H.inv, 0.35); lockAnim('Melee_1H_Attack_Stab', 0.35);
+        puff(pos3(l.x, l.z, 0.6), { size: 0.9, grow: 1.6, life: 0.5, color: 0x7a52ff, mult: 2.2, rise: 0.3, a0: 0.45 });
+        hurt(tg, 42 * H.dmg, { noCrit: false }); sfx.whoosh();
+      },
+    },
+    soulHarvest: {
+      name: 'Soul Harvest', key: 'R', icon: 'skull', color: '#7dff8a', cd: 15, desc: 'Rips emerald soul-fire from every foe within 7.5u, banking +2 Souls per enemy and healing you.', auto: true, free: true,
+      smart: () => mobsNear(L().x, L().z, 7.5).length >= 3 || (H.hp < H.max * 0.65 && mobsNear(L().x, L().z, 7.5).length >= 1),
+      cast: () => {
+        const l = L(); lockAnim('Ranged_Magic_Spellcasting_Long', 0.65);
+        after(0.22, () => {
+          const near = mobsNear(l.x, l.z, 7.5); let heal = 0;
+          for (const m of near) {
+            lightning(V(m.x, mobY(m) + 0.8, m.z), V(l.x, g0y(l) + 1.0, l.z), { color: 0x7dff8a, thick: 0.08, segs: 5 });
+            hurt(m, 34 * H.dmg); H.souls = Math.min(80, (H.souls || 0) + 2); heal += 6;
+          }
+          if (heal > 0 && !H.dead) { H.hp = Math.min(H.max, H.hp + heal); floater(l.x, g0y(l) + 1.4, l.z, '+' + heal, '#7dff8a', 1.2); }
+          ring(pos3(l.x, l.z), { r: 7.5, color: 0x7dff8a, life: 0.7, mult: 3 }); sfx.zap();
+        });
+      },
+    },
+    starTempest: {
+      name: 'Starfall Tempest', key: 'R', icon: 'star', color: '#ff8ad8', cd: 15, range: 9.0, desc: 'Calls 5 rapid cascading star-lightning strikes onto enemies around your target.', auto: true,
+      smart: (tg) => tg && (mobsNear(tg.x, tg.z, 5.2).length >= 2 || tg.d.elite),
+      cast: (tg) => {
+        const cx0 = tg ? tg.x : L().x, cz0 = tg ? tg.z : L().z;
+        faceTo(cx0, cz0, 0.6); lockAnim('Ranged_Magic_Spellcasting_Long', 0.7); sfx.charm();
+        for (let k = 0; k < 5; k++) {
+          after(0.15 + k * 0.22, () => {
+            if (H.dead || R.over) return;
+            const sx = cx0 + rand(-2.8, 2.8), sz = cz0 + rand(-2.8, 2.8), sy = gY(tileAt(sx, sz), sx, sz);
+            lightning(V(sx + rand(-1, 1), sy + 9, sz + rand(-1, 1)), V(sx, sy + 0.2, sz), { color: 0xff8ad8, thick: 0.14, branches: 1 });
+            ring(V(sx, sy + 0.1, sz), { r: 2.3, color: 0xff8ad8, life: 0.4, mult: 3 });
+            sparks(V(sx, sy + 0.4, sz), { n: 12, speed: 5, color: 0xffc0ee, mult: 6, life: 0.4 });
+            hitArea(sx, sz, 2.3, 30 * H.dmg); sfx.zap();
+          });
+        }
+      },
+    },
   };
   const VAR = {
     'Knight.glb': { taken: 0.8, kill: 'steel', curve: { d0: 1.05, grow: 1.095, hpLvl: 24 } },
     'Paladin.glb': { killHeal: 0.03, kill: 'holy', ab: { 2: SIG_AB.holyBeacon }, curve: { d0: 1.08, grow: 1.095, hpLvl: 22 }, basic: hammerBasic() },
-    'Barbarian.glb': { hp: 0.88, lust: true, abCd: [1, 0.82, 1], kill: 'blood', curve: { d0: 1.18, grow: 1.088, hpLvl: 20 }, basic: swing({ name: 'Cleave', icon: 'axe', range: 1.95, arc: 2.6, dmg: 16.5, cd: 1.08, kb: 0.5, color: 0xff8a6a, anims: ['Melee_2H_Attack_Chop', 'Melee_2H_Attack_Slice'], desc: 'A huge wide axe swing that shoves enemies back, all by itself.' }) },
+    'Barbarian.glb': { hp: 0.88, lust: true, abCd: [1, 0.82, 1], ab: { 2: SIG_AB.earthLeap }, kill: 'blood', curve: { d0: 1.18, grow: 1.088, hpLvl: 20 }, basic: swing({ name: 'Cleave', icon: 'axe', range: 1.95, arc: 2.6, dmg: 16.5, cd: 1.08, kb: 0.5, color: 0xff8a6a, anims: ['Melee_2H_Attack_Chop', 'Melee_2H_Attack_Slice'], desc: 'A huge wide axe swing that shoves enemies back, all by itself.' }) },
     'Ranger.glb': { spd: 1.15, abCd: [0.82, 1, 1], harvestMul: 0.8, kill: 'leaf', curve: { d0: 1.12, grow: 1.098, mid: 0.22 } },
     'Marksman.glb': { hp: 0.92, crit: 0.16, vsElite: 1.2, kill: 'flash', curve: { d0: 0.74, grow: 1.138 }, basic: shootBasic({ name: 'Heavy Bolt', icon: 'xbow', range: 11.5, cd: 1.5, dmg: 23.5, speed: 38, life: 0.4, pierce: true, scale: 1.25, anim: 'Ranged_2H_Shoot', desc: 'A heavy crossbow bolt that punches through a whole line of enemies.' }) },
-    'Rogue_Hooded.glb': { abCd: [1, 0.5, 1], smoke: true, kill: 'smoke', curve: { d0: 0.90, grow: 1.112, mid: 0.42 }, basic: shootBasic({ name: 'Throwing Knives', icon: 'knife', range: 7, cd: 0.48, dmg: 8.2, n: 2, spread: 0.12, speed: 24, life: 0.4, pool: 'knife', spin: 26, anim: 'Ranged_1H_Shoot', desc: 'Flicks two knives at the nearest enemy, very fast.' }) },
+    'Rogue_Hooded.glb': { abCd: [1, 0.5, 1], ab: { 1: SIG_AB.shadowStep }, smoke: true, kill: 'smoke', curve: { d0: 0.90, grow: 1.112, mid: 0.42 }, basic: shootBasic({ name: 'Throwing Knives', icon: 'knife', range: 7, cd: 0.48, dmg: 8.2, n: 2, spread: 0.12, speed: 24, life: 0.4, pool: 'knife', spin: 26, anim: 'Ranged_1H_Shoot', desc: 'Flicks two knives at the nearest enemy, very fast.' }) },
     'Ninja.glb': { dodge: 0.15, spd: 1.10, kill: 'ink', curve: { d0: 0.90, grow: 1.11, mid: 0.42 }, basic: shootBasic({ name: 'Kunai Fan', icon: 'knife', range: 6.5, cd: 0.85, dmg: 10.5, n: 3, spread: 0.14, speed: 26, life: 0.35, pool: 'knife', spin: 0, scale: 0.9, anim: 'Ranged_1H_Shoot', desc: 'Throws a fan of three kunai, great against crowds.' }) },
     'Mage.glb': { abCd: [0.85, 0.85, 0.85], kill: 'arcane', curve: { d0: 0.78, grow: 1.14 } },
     'Witch.glb': { hp: 0.95, vsSlow: 1.25, ab: { 0: SIG_AB.hexNova }, kill: 'bubble', curve: { d0: 0.88, grow: 1.112, mid: 0.32 }, basic: boltBasic({ name: 'Hex Bolt', icon: 'hex', cd: 0.85, dmg: 14, color: 0xd070ff, tipY: 0.5, slow: 0.4, desc: 'A hex that slows the enemy for 2 seconds.' }) },
-    'Necromancer.glb': { hp: 1.1, souls: true, kill: 'soul', curve: { d0: 0.70, grow: 1.132 }, basic: boltBasic({ name: 'Soul Bolt', icon: 'skull', cd: 0.92, dmg: 16, color: 0x8dff6a, tipY: 0.9, desc: 'A bolt of green soul-fire at the nearest enemy.' }) },
-    'MagicalGirl.glb': { hp: 0.88, crit: 0.12, kill: 'star', curve: { d0: 0.74, grow: 1.142 }, basic: boltBasic({ name: 'Star Chain', icon: 'star', cd: 0.68, dmg: 11.5, color: 0xff8ad8, tipY: 0.5, chain: true, thick: 0.09, desc: 'A quick star bolt that leaps to a second enemy.' }) },
+    'Necromancer.glb': { hp: 1.1, souls: true, ab: { 2: SIG_AB.soulHarvest }, kill: 'soul', curve: { d0: 0.70, grow: 1.132 }, basic: boltBasic({ name: 'Soul Bolt', icon: 'skull', cd: 0.92, dmg: 16, color: 0x8dff6a, tipY: 0.9, desc: 'A bolt of green soul-fire at the nearest enemy.' }) },
+    'MagicalGirl.glb': { hp: 0.88, crit: 0.12, ab: { 2: SIG_AB.starTempest }, kill: 'star', curve: { d0: 0.74, grow: 1.142 }, basic: boltBasic({ name: 'Star Chain', icon: 'star', cd: 0.68, dmg: 11.5, color: 0xff8ad8, tipY: 0.5, chain: true, thick: 0.09, desc: 'A quick star bolt that leaps to a second enemy.' }) },
     'Druid.glb': { hp: 1.25, regen: 0.015, ab: { 2: SIG_AB.wildBloom }, kill: 'leaf', curve: { d0: 0.86, grow: 1.115, hpLvl: 22 }, basic: boltBasic({ name: 'Thorn Shot', icon: 'leaf', cd: 0.90, dmg: 11.5, color: 0x9bd05a, tipY: 0.9, dot: 8, dotT: 4, desc: 'A thorn that poisons the enemy for 8 damage a second.' }) },
     'Vampire.glb': { hp: 1.2, steal: 0.16, ab: { 0: SIG_AB.bloodNova }, kill: 'mist', curve: { d0: 0.82, grow: 1.118, mid: 0.30, hpLvl: 20 }, basic: boltBasic({ name: 'Blood Bolt', icon: 'drop', cd: 0.84, dmg: 15.5, color: 0xff3050, tipY: 0.3, desc: 'A blood bolt that heals you for part of the damage.' }) },
   };
@@ -845,8 +908,25 @@ export const initCombat = (cx) => {
     const dmg = m.d.dmg * dmgMul(m) * (sqChk.short ? 1.35 : 1);
     if (m.tS) { const S = m.tS; if (S.hp > 0) { S.hit(dmg * 0.75); sparks(pos3(S.x, S.z, 1.0), { n: 5, speed: 3, color: 0xffb060, mult: 5, life: 0.25 }); sfx.thud(); } return; }
     if (m.d.ranged) {
-      const a = ang(l.x - m.x, l.z - m.z), sp = 9.5, y = mobY(m) + 0.9, o = boltMesh();
-      o.position.set(m.x, y, m.z); shots.push({ o, x: m.x, y, z: m.z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, t: 0, life: 1.6, dmg, mine: false, hit: new Set() }); sfx.zap(); netEv('mshot', { x: +m.x.toFixed(2), y: +y.toFixed(2), z: +m.z.toFixed(2), a: +a.toFixed(3) }); return;
+      // Skeleton Mage fires an Arcane 3-Bolt Fan Barrage every 3rd shot (dodgeable by strafing or Blink/Roll!)
+      m.shots = (m.shots || 0) + 1;
+      const fan = (m.shots % 3 === 0) ? [-0.24, 0, 0.24] : [0];
+      const baseA = ang(l.x - m.x, l.z - m.z), sp = 9.5, y = mobY(m) + 0.9;
+      for (const off of fan) {
+        const a = baseA + off, o = boltMesh();
+        o.position.set(m.x, y, m.z);
+        shots.push({ o, x: m.x, y, z: m.z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, t: 0, life: 1.6, dmg: fan.length > 1 ? dmg * 0.72 : dmg, mine: false, hit: new Set() });
+        netEv('mshot', { x: +m.x.toFixed(2), y: +y.toFixed(2), z: +m.z.toFixed(2), a: +a.toFixed(3) });
+      }
+      sfx.zap(); return;
+    }
+    // Siege Warlord 50% HP War Cry Rally: hastens nearby skeletons so players prioritize focus-firing Warlords!
+    if (m.type === 'warlord' && !m.warCried && m.hp <= m.max * 0.5) {
+      m.warCried = true;
+      ring(pos3(m.x, m.z, 0.15), { r: 6.5, color: 0xffa030, life: 0.7, mult: 3 });
+      sfx.horn?.();
+      for (const o of mobsNear(m.x, m.z, 6.5)) { o.hasteT = 5.0; }
+      floater(m.x, mobY(m) + 2.2, m.z, 'WAR CRY!', '#ffb83a', 1.25);
     }
     if (d <= m.d.rng + 0.3) { hurtHero(dmg, m); sparks(V(l.x, g0y(l) + 0.8, l.z), { n: 5, speed: 3, color: 0xff6a5a, mult: 5, life: 0.25 }); }
   };
@@ -887,7 +967,16 @@ export const initCombat = (cx) => {
     if (m.slowT > 0) { m.slowT -= dt; if (m.slowT <= 0) m.slow = 0; }
     if (m.hexT > 0) m.hexT = Math.max(0, m.hexT - dt);
     if (m.dot && m.state !== 'dead') { m.dot.t -= dt; m.dotAcc += dt; if (m.dotAcc >= 0.5) { m.dotAcc -= 0.5; hurt(m, m.dot.dps * 0.5, { quiet: true, noCrit: true }); sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 2, speed: 1, color: 0x8be04a, mult: 5, life: 0.4 }); } if (m.dot && m.dot.t <= 0) m.dot = null; if (m.state === 'dead') return; }
-    const sp = d.sp * (m.slow ? m.slow : 1);
+    if (m.hasteT > 0) m.hasteT = Math.max(0, m.hasteT - dt);
+    const sp = d.sp * (m.slow ? m.slow : 1) * (m.hasteT > 0 ? 1.26 : 1);
+    // Skeleton Rogue Shadow Lunge: rapid closing dash across 3.8u when stalking isolated heroes
+    if (m.type === 'rogue' && m.state === 'chase' && !m.lair && dh > 2.4 && dh < 4.8 && (!m.lungeCd || m.lungeCd <= 0)) {
+      m.lungeCd = 6.5;
+      const a = ang(l.x - m.x, l.z - m.z);
+      m.kx += Math.sin(a) * 5.2; m.kz += Math.cos(a) * 5.2;
+      puff(V(m.x, mobY(m) + 0.4, m.z), { size: 0.65, grow: 1.4, life: 0.4, color: 0x3a2f4a, a0: 0.4 });
+    }
+    if (m.lungeCd > 0) m.lungeCd -= dt;
     if (m.state !== 'return') m.rbest = undefined;
     if (m.kx || m.kz) { const k = Math.hypot(m.kx, m.kz); if (k > 0.05) { moveMob(m, m.kx, m.kz, k, dt); m.kx *= Math.exp(-7 * dt); m.kz *= Math.exp(-7 * dt); } else m.kx = m.kz = 0; }
     switch (m.state) {

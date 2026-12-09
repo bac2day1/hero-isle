@@ -125,3 +125,23 @@ test('Command Post rule after extraction: post loss before beam ends run, after 
   assert.equal(simB.R.over, true, 'run ends once everyone left behind has fallen');
 });
 
+test('Audit Pass 3 security & runtime fixes: spectator block, base perk cap & real portal seal proximity', () => {
+  const sim = createServerSim({ seed: 3001, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  const portal = sim.W.tiles.find((t) => t.portal);
+  assert.ok(portal, 'island has at least one portal');
+
+  // 1. Non-playing spectator (nid 999) cannot seal portals or claim perks
+  sim.onAsk('ask:seal', { q: portal.q, r: portal.r }, 999);
+  assert.equal(sim.R.hunt.portals, 0, 'spectator cannot remotely seal portals');
+
+  // 2. Base perk spam at Level 1 is capped strictly by player level budget (cannot multiply towerDmg to Infinity)
+  for (let i = 0; i < 20; i++) sim.onAsk('ask:pick', { id: 'tdmg' }, 1);
+  assert.ok(sim.players[0].perks.tdmg <= 1, 'base perk claims obey per-level pick budget');
+
+  // 3. Real player standing beside a portal CAN seal it (P.x / P.z proximity check)
+  sim.players[0].x = portal.x;
+  sim.players[0].z = portal.z;
+  sim.onAsk('ask:seal', { q: portal.q, r: portal.r }, 1);
+  assert.equal(sim.R.hunt.portals, 1, 'living player standing beside portal seals it cleanly');
+});
+

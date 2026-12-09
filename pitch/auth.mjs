@@ -109,7 +109,7 @@ export function createAuthStore(dataDir) {
       avatar: '',
       favHero: 'Knight.glb',
       prefs: { theme: 'light', gfx: 'high', len: 180, team: 4, netMode: 'lan' },
-      stats: { runs: 0, wins: 0, kills: 0, towerKills: 0, lords: 0, portals: 0, bosses: 0, bestTime: 0 },
+      stats: { runs: 0, wins: 0, kills: 0, towerKills: 0, lords: 0, portals: 0, bosses: 0, bestTime: 0, bestDmRound: 0, fastestWin: 0 },
       achievements: [],
       history: [],
       passkeys: [], // [{ id, pubKey, createdAt }]
@@ -126,6 +126,7 @@ export function createAuthStore(dataDir) {
     favHero: u.favHero, prefs: u.prefs, stats: u.stats,
     achievements: u.achievements, history: u.history,
     passkeyCount: (u.passkeys || []).length,
+    passkeys: (u.passkeys || []).map((p, idx) => ({ idx, tag: String(p.id || '').slice(0, 10), createdAt: p.createdAt || 0 })),
     hasGoogle: !!u.googleSub,
   });
 
@@ -177,6 +178,41 @@ export function createAuthStore(dataDir) {
 
     if (pathname === '/api/auth/config' && method === 'GET') {
       sendJson(res, 200, { googleClientId, passkeyReady: true, achievements: ACHIEVEMENTS });
+      return true;
+    }
+
+    if (pathname === '/api/leaderboard' && method === 'GET') {
+      // Public sanitized server leaderboard for Wins, Total Slays, Fastest Clear & Death March High Scores
+      const rows = Object.values(db.users)
+        .filter((u) => (u.stats?.runs || 0) > 0)
+        .map((u) => ({
+          name: u.name,
+          favHero: u.favHero,
+          runs: u.stats.runs || 0,
+          wins: u.stats.wins || 0,
+          kills: u.stats.kills || 0,
+          bosses: u.stats.bosses || 0,
+          bestDmRound: u.stats.bestDmRound || 0,
+          fastestWin: u.stats.fastestWin || 0,
+          achCount: (u.achievements || []).length,
+        }))
+        .sort((a, b) => (b.wins - a.wins) || (b.bestDmRound - a.bestDmRound) || (b.kills - a.kills))
+        .slice(0, 15);
+      sendJson(res, 200, { leaderboard: rows });
+      return true;
+    }
+
+    if (pathname === '/api/auth/passkey' && method === 'DELETE') {
+      let body = {}; try { body = await readJsonBody(req); } catch { sendJson(res, 400, { error: 'bad json' }); return true; }
+      const { user } = getOrCreate(req);
+      const idx = Number(body.idx);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= (user.passkeys || []).length) {
+        sendJson(res, 400, { error: 'invalid passkey index' }); return true;
+      }
+      user.passkeys.splice(idx, 1);
+      if (!user.passkeys.length && !user.googleSub) user.kind = 'guest';
+      save();
+      sendJson(res, 200, { user: publicUser(user) });
       return true;
     }
 
@@ -252,6 +288,10 @@ export function createAuthStore(dataDir) {
       user.stats.portals += entry.portals;
       user.stats.bosses += entry.minis + entry.bosses;
       user.stats.bestTime = Math.max(user.stats.bestTime || 0, entry.time);
+      user.stats.bestDmRound = Math.max(user.stats.bestDmRound || 0, entry.dmRound || 0);
+      if (entry.win && entry.time > 0) {
+        user.stats.fastestWin = user.stats.fastestWin ? Math.min(user.stats.fastestWin, entry.time) : entry.time;
+      }
       user.history.unshift(entry);
       if (user.history.length > 40) user.history.length = 40;
       const unlocked = evalAchievements(user, entry);

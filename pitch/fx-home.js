@@ -18,7 +18,7 @@ const bufToB64u = (buf) => {
 };
 
 export const initHome = ({ stage, combat, net, toast }) => {
-  let user = null, achievements = [], googleClientId = '', openRooms = [], activeTab = '', dark = false;
+  let user = null, achievements = [], googleClientId = '', openRooms = [], leaderboard = [], histFilter = 'all', achSubTab = 'ach', activeTab = '', dark = false;
 
   const style = document.createElement('style');
   style.textContent = `
@@ -234,18 +234,20 @@ export const initHome = ({ stage, combat, net, toast }) => {
       card.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => { close(); net()?.open?.(b.dataset.join); }));
     } else if (activeTab === 'profile') {
       const st = user?.stats || {}, hist = user?.history || [];
+      const filtered = hist.filter((h) => histFilter === 'all' ? true : histFilter === 'wins' ? h.win : histFilter === 'dm' ? (h.dmRound || 0) > 0 : !!h.online);
       const acctLabel = user?.kind === 'google' ? `Google Account (${esc(user.email)})` : user?.kind === 'passkey' ? `Passkey Account (${user.passkeyCount} key${user.passkeyCount === 1 ? '' : 's'})` : 'Guest Account (saved via secure cookie)';
-      const histRows = hist.length
-        ? hist.slice(0, 12).map((h) => `<tr><td>${h.win ? '🏆 Win' : '💀 Loss'}</td><td>${esc(h.hero)}</td><td>${esc(h.mode)}</td><td>${fmt(h.time)}</td><td>${h.kills}</td><td>Lv ${h.level}</td></tr>`).join('')
-        : '<tr><td colspan="6" style="opacity:.65">No runs recorded yet — jump into a match to start your history!</td></tr>';
+      const pkRows = (user?.passkeys || []).map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:5px;padding:4px 8px;border-radius:8px;background:rgba(120,140,180,.12)"><span>🔑 Key #${p.idx + 1} (${esc(p.tag)}…)</span><button class="hm-btn alt" style="padding:2px 8px;font-size:11px" data-delpk="${p.idx}">Remove</button></div>`).join('');
+      const histRows = filtered.length
+        ? filtered.slice(0, 15).map((h) => `<tr><td>${h.win ? '🏆 Win' : '💀 Loss'}${h.dmRound ? ` · DM Rd ${h.dmRound}` : ''}</td><td>${esc(h.hero)}</td><td>${esc(h.mode)}</td><td>${fmt(h.time)}</td><td>${h.kills}${h.towerKills ? ` <small style="opacity:.65">(${h.towerKills} tw)</small>` : ''}</td><td>Lv ${h.level}</td></tr>`).join('')
+        : '<tr><td colspan="6" style="opacity:.65">No matching runs yet — jump into an expedition to build your history!</td></tr>';
       card.innerHTML = `<div class="hm-top"><h2>👤 Profile &amp; Account</h2><button class="hm-close" id="hm-x">Close</button></div>
         <div class="hm-kpi">
           <div class="hm-stat"><b>${st.runs || 0}</b><span>Runs Played</span></div>
           <div class="hm-stat"><b>${st.wins || 0}</b><span>Victories</span></div>
           <div class="hm-stat"><b>${st.kills || 0}</b><span>Lifetime Kills</span></div>
-          <div class="hm-stat"><b>${st.lords || 0}</b><span>Warlords Slain</span></div>
           <div class="hm-stat"><b>${st.bosses || 0}</b><span>Bosses Felled</span></div>
-          <div class="hm-stat"><b>${fmt(st.bestTime || 0)}</b><span>Longest Run</span></div>
+          <div class="hm-stat"><b>${st.bestDmRound ? 'Rd ' + st.bestDmRound : '—'}</b><span>Best Death March</span></div>
+          <div class="hm-stat"><b>${st.fastestWin ? fmt(st.fastestWin) : fmt(st.bestTime || 0)}</b><span>${st.fastestWin ? 'Fastest Extract' : 'Longest Run'}</span></div>
         </div>
         <div class="hm-grid">
           <div class="hm-box">
@@ -259,7 +261,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
             <div class="hm-msg"></div>
           </div>
           <div class="hm-box">
-            <h3>Upgrade or Switch Account</h3>
+            <h3>Passkey &amp; Google Account</h3>
             <p style="margin:4px 0 8px;font-size:12.5px;opacity:.75">Guest history &amp; achievements carry over automatically when you add a Passkey or Google account.</p>
             <div class="hm-row">
               <button class="hm-btn" id="hm-pk-reg">🔑 Add Passkey</button>
@@ -267,12 +269,25 @@ export const initHome = ({ stage, combat, net, toast }) => {
               <button class="hm-btn alt" id="hm-g-in">${googleClientId ? 'G Sign in w/ Google' : 'G Google (set GOOGLE_CLIENT_ID)'}</button>
               ${user?.kind !== 'guest' ? '<button class="hm-btn alt" id="hm-out">Sign out</button>' : ''}
             </div>
+            ${pkRows}
           </div>
         </div>
         <div class="hm-box" style="margin-top:12px">
-          <h3>Recent Match History</h3>
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            <h3 style="margin:0">Match History (${filtered.length})</h3>
+            <div class="hm-row" style="gap:4px">
+              ${[['all','All'],['wins','🏆 Wins'],['dm','☠ Death March'],['online','🌐 LAN/Online']].map(([k,l]) => `<button class="hm-btn ${histFilter === k ? 'ok' : 'alt'}" style="padding:3px 9px;font-size:11px" data-hf="${k}">${l}</button>`).join('')}
+            </div>
+          </div>
           <table class="hm-tab"><tr><th>Result</th><th>Hero</th><th>Mode</th><th>Time</th><th>Kills</th><th>Level</th></tr>${histRows}</table>
         </div>`;
+      card.querySelectorAll('[data-hf]').forEach((b) => { b.onclick = () => { histFilter = b.dataset.hf; renderTab(); }; });
+      card.querySelectorAll('[data-delpk]').forEach((b) => {
+        b.onclick = async () => {
+          const r = await apiFetch('/api/auth/passkey', { method: 'DELETE', body: JSON.stringify({ idx: Number(b.dataset.delpk) }) });
+          if (r.ok) { user = r.data.user; toast?.('Passkey removed from account', '#ffd34d'); renderTab(); }
+        };
+      });
       card.querySelector('#hm-save').onclick = async () => {
         const name = card.querySelector('#hm-nm').value.trim(), favHero = card.querySelector('#hm-fav').value;
         const r = await apiFetch('/api/profile', { method: 'PATCH', body: JSON.stringify({ name, favHero }) });
@@ -305,8 +320,30 @@ export const initHome = ({ stage, combat, net, toast }) => {
       });
     } else if (activeTab === 'ach') {
       const got = new Set(user?.achievements || []);
-      card.innerHTML = `<div class="hm-top"><h2>🏆 Achievements (${got.size} / ${achievements.length})</h2><button class="hm-close" id="hm-x">Close</button></div>
-        <div class="hm-ach">${achievements.map((a) => `<div class="hm-ac${got.has(a.id) ? ' got' : ''}"><i>${a.ico}</i><div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>`;
+      const lbRows = leaderboard.length
+        ? leaderboard.map((r, i) => `<tr><td><b>#${i + 1}</b></td><td>${esc(r.name)}</td><td>${r.wins} / ${r.runs}</td><td>${r.kills.toLocaleString()}</td><td>${r.bestDmRound ? '☠ Rd ' + r.bestDmRound : '—'}</td><td>${r.fastestWin ? fmt(r.fastestWin) : '—'}</td></tr>`).join('')
+        : '<tr><td colspan="6" style="opacity:.65">No completed runs on this server yet — finish an expedition to claim #1!</td></tr>';
+      card.innerHTML = `<div class="hm-top">
+          <h2>${achSubTab === 'ach' ? `🏆 Achievements (${got.size} / ${achievements.length})` : '🏅 Server Leaderboard'}</h2>
+          <div class="hm-row" style="gap:6px">
+            <button class="hm-btn ${achSubTab === 'ach' ? 'ok' : 'alt'}" data-asub="ach">🏆 Achievements</button>
+            <button class="hm-btn ${achSubTab === 'lb' ? 'ok' : 'alt'}" data-asub="lb">🏅 Leaderboard</button>
+          </div>
+          <button class="hm-close" id="hm-x">Close</button>
+        </div>
+        ${achSubTab === 'ach'
+          ? `<div class="hm-ach">${achievements.map((a) => `<div class="hm-ac${got.has(a.id) ? ' got' : ''}"><i>${a.ico}</i><div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>`
+          : `<div class="hm-box"><table class="hm-tab"><tr><th>Rank</th><th>Player</th><th>Wins / Runs</th><th>Total Slays</th><th>Death March Best</th><th>Fastest Clear</th></tr>${lbRows}</table></div>`}`;
+      card.querySelectorAll('[data-asub]').forEach((b) => {
+        b.onclick = async () => {
+          achSubTab = b.dataset.asub;
+          if (achSubTab === 'lb') {
+            const r = await apiFetch('/api/leaderboard');
+            if (r.ok && Array.isArray(r.data.leaderboard)) leaderboard = r.data.leaderboard;
+          }
+          renderTab();
+        };
+      });
     } else if (activeTab === 'settings') {
       const curGfx = getQuality();
       card.innerHTML = `<div class="hm-top"><h2>⚙ Host &amp; Player Settings</h2><button class="hm-close" id="hm-x">Close</button></div>

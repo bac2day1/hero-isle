@@ -153,6 +153,21 @@ test('passkey registration upgrades guest account preserving history & allows pa
   });
   assert.equal(upRes.status, 401, 'missing UP flag must be rejected');
 
+  // Remove passkey safely via DELETE /api/auth/passkey and check /api/leaderboard
+  const lbR = await fetch(`${base}/api/leaderboard`);
+  assert.equal(lbR.status, 200);
+  const lbD = await lbR.json();
+  assert.ok(Array.isArray(lbD.leaderboard) && lbD.leaderboard.length >= 1, 'leaderboard lists players with completed runs');
+  assert.equal(lbD.leaderboard[0].email, undefined, 'leaderboard must not expose private emails');
+
+  const delR = await fetch(`${base}/api/auth/passkey`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', Cookie: logCookie },
+    body: JSON.stringify({ idx: 0 }),
+  });
+  assert.equal(delR.status, 200);
+  assert.equal((await delR.json()).user.passkeyCount, 0);
+
   // Logout must revoke previous session cookie server-side
   const outR = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { Cookie: logCookie } });
   assert.equal(outR.status, 200);

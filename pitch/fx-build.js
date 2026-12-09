@@ -493,13 +493,15 @@ export const initBuild = (cx) => {
   bus.on('ask:b:upost', () => upgradePost('remote'));
   bus.on('ask:b:rpost', () => { if (unlocked()) repairAny(postRef(), 'remote'); });
   bus.on('b', ({ type, d }) => {
+    if (!d || typeof d !== 'object') return;
     const S = d.id != null ? byId(d.id) : null;
     if (type === 'site') { const t = tileQR(d); if (t && !S) mkSite(t, d.type, d.id); }
+    else if (type === 'place') { const t = tileQR(d); if (t && !S && TYPES[d.type]) placeInstant(t, d.type, d.id); }
     else if (type === 'built') { if (S && !S.built) { if (S.ready) finish(S); else S.fin = true; } }
-    else if (type === 'dead') { if (S && !S.dead) { if (d.salvage) goneFx(S, d.full); else destroy(S); } }
+    else if (type === 'dead' || type === 'destroy' || type === 'salvage') { if (S && !S.dead) { if (d.salvage || type === 'salvage') goneFx(S, !!d.full); else destroy(S); } }
     else if (type === 'repair') { if (d.post) { if (post()) postRepairFx(); } else if (S) repairFx(S); }
-    else if (type === 'upgrade') { if (S) while (S.level < d.level) lvlUp(S); }
-    else if (type === 'postlvl') { while (lvlPost.v < d.v) { lvlPost.v++; postLvlFx(); } }
+    else if (type === 'upgrade') { const tgtLvl = d.level ?? d.lvl ?? 1; if (S) while (S.level < tgtLvl) lvlUp(S); }
+    else if (type === 'postlvl') { while (lvlPost.v < d.v) { lvlPost.v++; EC().upgradePost(POST_UP[lvlPost.v - 1]?.hpBonus || 0, lvlPost.v); postLvlFx(); } }
   });
   // hp and construction progress ride in the host's snapshot
   bus.reg('bd', () => (B.list.length ? B.list.map((S) => [S.id, Math.round(S.prog * 100), Math.round(S.hp)]) : undefined), (arr) => {

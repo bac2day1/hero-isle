@@ -178,7 +178,12 @@ export const initUpgrades = (cx) => {
     if (guest()) { if (!apply(o[i].id, c.my)) return; bus.ask('pick', { id: o[i].id }); } else if (!choose(o[i].id, c.my)) return;
     U.pending--; nextOffer();
   };
-  bus.on('ask:pick', (d, from) => { if (PERKS.some((p) => p.id === d.id)) choose(d.id, from); });
+  bus.on('ask:pick', (d, from) => {
+    if (!d || typeof d !== 'object' || typeof d.id !== 'string') return;
+    const st = C()?.perkHero?.(from);
+    if (!st || owed(st, U.level) <= 0) return;
+    if (PERKS.some((p) => p.id === d.id)) choose(d.id, from);
+  });
   bus.on('perk', (d) => { if (guest() && d.n === C()?.my && !bus.replay) return; apply(d.id, d.n, bus.replay); });
   // every hero that has fewer picks than levels gained catches up (also covers late joiners and a new host's AI heroes)
   const owed = (st, lvl) => Math.max(0, lvl - 1 - Object.values(st.perks).reduce((s, v) => s + v, 0));
@@ -268,7 +273,7 @@ export const initUpgrades = (cx) => {
       U.fx.push(fx);
     },
   };
-  const have = (id) => U.inv[id] || 0;
+  const have = (id) => (typeof id === 'string' && Object.hasOwn(U.inv, id) ? U.inv[id] : 0);
   const unlocked = () => !!EC()?.post?.built && !EC().post.dead;
   const costHtml = (c) => Object.keys(c).map((k) => `<span class="${EC().canPay({ [k]: c[k] }) ? '' : 'lack'}">${iconSvg(k, RES[k].color, 12)}${c[k]}</span>`).join('');
   const craft = (id, src) => {
@@ -278,20 +283,20 @@ export const initUpgrades = (cx) => {
     EC().pay(d.cost); U.inv[id] = have(id) + 1; sfx.chime?.(); toast(`${d.icon} <b>${d.name}</b> crafted · press ${KEYNAME[CRAFTS.indexOf(d)]} to use it`, d.color); emit('craft', { id }); syncInv(); renderHot(); renderShop(true); return true;
   };
   const use = (id, src) => {
-    const c = C(); if (!c?.on || c.run.over || !have(id)) return false;
+    const c = C(); if (!c?.on || c.run.over || typeof id !== 'string' || !Object.hasOwn(EFX, id) || !have(id)) return false;
     if (!src && c.dead) return false;
     const l = getLeader(), at = src || { x: l.x, z: l.z };
     if (guest()) { bus.ask('use', { id, x: at.x, z: at.z }); return true; }
     U.inv[id]--; EFX[id](at.x, at.z); emit('use', { id, x: at.x, z: at.z }); bus.tell('fx', { id, x: at.x, z: at.z }, false); syncInv(); renderHot(); return true;
   };
-  bus.on('ask:craft', (d) => craft(d.id));
-  bus.on('ask:use', (d) => { if (Number.isFinite(d.x) && Number.isFinite(d.z)) use(d.id, { x: d.x, z: d.z }); });
+  bus.on('ask:craft', (d) => { if (d && typeof d.id === 'string') craft(d.id); });
+  bus.on('ask:use', (d) => { if (d && typeof d.id === 'string' && Object.hasOwn(EFX, d.id) && Number.isFinite(d.x) && Number.isFinite(d.z)) use(d.id, { x: d.x, z: d.z }); });
   bus.on('inv', (d) => {
     const clean = {};
     if (d && typeof d === 'object') for (const c of CRAFTS) { const n = Math.max(0, Math.min(9, Number(d[c.id]) | 0)); if (n > 0) clean[c.id] = n; }
     U.inv = clean; renderHot.k = ''; renderHot(); if (U.shopOpen) renderShop(true);
   });
-  bus.on('fx', (d) => EFX[d.id]?.(d.x, d.z));
+  bus.on('fx', (d) => { if (d && typeof d.id === 'string' && Object.hasOwn(EFX, d.id)) EFX[d.id](d.x, d.z); });
   const renderHot = () => {
     const key = CRAFTS.map((d) => have(d.id)).join(',') + unlocked(); if (renderHot.k === key) return; renderHot.k = key;
     hotEl.innerHTML = CRAFTS.map((d, i) => `<div class="up-slot ${have(d.id) ? 'has' : ''}" data-id="${d.id}" style="--c:${d.color}" title="${d.name}: ${d.desc}"><kbd>${KEYNAME[i]}</kbd>${d.icon}${have(d.id) ? `<em>${have(d.id)}</em>` : ''}</div>`).join('');

@@ -345,7 +345,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       s.hp = 0; s.dead = true;
       const t = tileQR(s.q, s.r); if (t) t.solid = false;
       rebuildStructs(); buildPostFlow(W, structs, tileAt, postFlow, true);
-      emitWorld('b', { type: 'destroy', d: { id: s.id } }, true, 'bdel:' + s.id);
+      emitWorld('b', { type: 'dead', d: { id: s.id, salvage: false } }, true, 'bdel:' + s.id);
     }
   };
 
@@ -797,22 +797,37 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const validCost = (c) => c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).every((k) => STOCK_KEYS.includes(k) && Number.isFinite(c[k]) && c[k] >= 0 && c[k] <= 500);
   const canPay = (c) => validCost(c) && Object.keys(c).every((k) => (stock[k] || 0) >= c[k]);
   const pay = (c, sign = -1) => { for (const k of Object.keys(c)) if (STOCK_KEYS.includes(k)) stock[k] = Math.max(0, Math.round(stock[k] + sign * c[k])); emitWorld('stock', { ...stock }, true, 'stock'); };
+  const basePerks = Object.create(null);
+  const PERK_MAX_STACK = 5;
   const onAsk = (k, d = {}, from = 0) => {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return;
+    // Block non-playing spectators from mutating authoritative simulation state
+    const actor = byNid(from);
+    if (!actor) return;
     switch (k) {
-      case 'ask:dep':
-        if (typeof d.k === 'string' && STOCK_KEYS.includes(d.k)) { stock[d.k] += Math.max(0, Math.min(40, Number(d.n) | 0)); emitWorld('stock', { ...stock }, true, 'stock'); }
+      case 'ask:dep': {
+        const n = Number(d.n);
+        if (typeof d.k === 'string' && STOCK_KEYS.includes(d.k) && Number.isFinite(n) && n > 0) {
+          stock[d.k] += Math.min(40, Math.round(n));
+          emitWorld('stock', { ...stock }, true, 'stock');
+        }
         break;
+      }
       case 'ask:pay':
         if (validCost(d.c) && canPay(d.c)) pay(d.c, -1);
         break;
       case 'ask:node': {
-        const nd = nodes.get(`${d.q},${d.r}`); if (!nd) break;
-        nd.amount = Math.max(0, nd.amount - Math.max(0, Math.min(20, Number(d.n) | 0)));
+        const nd = nodes.get(`${d.q},${d.r}`), n = Number(d.n);
+        if (!nd || !Number.isFinite(n) || n <= 0) break;
+        nd.amount = Math.max(0, nd.amount - Math.min(20, Math.round(n)));
         emitWorld('node', { q: nd.q, r: nd.r, a: nd.amount }, true, `node:${nd.q},${nd.r}`);
         break;
       }
-      case 'ask:xp': gainXp(Math.max(0, Math.min(40, Number(d.n) | 0))); break;
+      case 'ask:xp': {
+        const n = Number(d.n);
+        if (Number.isFinite(n) && n > 0) gainXp(Math.min(40, Math.round(n)));
+        break;
+      }
       case 'ask:post': {
         const t = tileQR(d.q, d.r); if (!t || post || !isWalkable(t)) break;
         const postHp = R.len >= 600 ? 1800 : 1200;
@@ -868,7 +883,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           if (!canPay(upCost)) break;
           pay(upCost, -1);
           b.lvl++; b.max = Math.round(b.def.hp * LVL_HP[b.lvl - 1]); b.hp = b.max;
-          emitWorld('b', { type: 'upgrade', d: { id: b.id, lvl: b.lvl } }, true, 'upgrade:' + b.id);
+          emitWorld('b', { type: 'upgrade', d: { id: b.id, level: b.lvl, lvl: b.lvl } }, true, 'upgrade:' + b.id);
         }
         break;
       }
@@ -877,26 +892,33 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         if (b && !b.dead) {
           b.dead = true; const t = tileQR(b.q, b.r); if (t) t.solid = false;
           rebuildStructs(); buildPostFlow(W, structs, tileAt, postFlow, true);
-          emitWorld('b', { type: 'salvage', d: { id: b.id } }, true, 'b:' + b.id);
+          emitWorld('b', { type: 'dead', d: { id: b.id, salvage: true, full: false } }, true, 'b:' + b.id);
         }
         break;
       }
       case 'ask:pick': {
-        const P = byNid(from); if (!P || typeof d.id !== 'string') break;
+        if (typeof d.id !== 'string') break;
         const isHeroPerk = Object.hasOwn(PERK_FX, d.id);
         const isBasePerk = Object.hasOwn(BASE_PERK_FX, d.id);
         if (!isHeroPerk && !isBasePerk) break;
-        const totalTaken = Object.values(P.perks).reduce((a, b) => a + b, 0);
-        if (isHeroPerk && totalTaken >= Math.max(1, P.H.lvl)) break;
-        if (isHeroPerk) { P.perks[d.id] = (P.perks[d.id] || 0) + 1; PERK_FX[d.id](P.pm); applyHeroLevel(P); }
-        else { BASE_PERK_FX[d.id](mods); }
+        const totalTaken = Object.values(actor.perks).reduce((a, b) => a + b, 0);
+        if (totalTaken >= Math.max(1, actor.H.lvl)) break;
+        if (isHeroPerk) {
+          if ((actor.perks[d.id] || 0) >= PERK_MAX_STACK) break;
+          actor.perks[d.id] = (actor.perks[d.id] || 0) + 1;
+          PERK_FX[d.id](actor.pm); applyHeroLevel(actor);
+        } else {
+          if ((basePerks[d.id] || 0) >= PERK_MAX_STACK) break;
+          basePerks[d.id] = (basePerks[d.id] || 0) + 1;
+          actor.perks[d.id] = (actor.perks[d.id] || 0) + 1;
+          BASE_PERK_FX[d.id](mods);
+        }
         emitWorld('perk', { id: d.id, n: from }, true);
         break;
       }
       case 'ask:seal': {
-        const P = byNid(from);
         const p = portals.find((q) => !q.closed && q.t.q === d.q && q.t.r === d.r);
-        if (p && (!P || Math.hypot(P.H.x - p.t.x, P.H.z - p.t.z) <= 6)) {
+        if (p && !actor.H.dead && Math.hypot(actor.x - p.t.x, actor.z - p.t.z) <= 6) {
           p.closed = true; R.hunt.portals++; emitWorld('seal', { q: d.q, r: d.r, loot: [] }, true, `seal:${d.q},${d.r}`);
         }
         break;

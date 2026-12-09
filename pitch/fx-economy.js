@@ -84,10 +84,17 @@ export const initEconomy = (cx) => {
   const syncStock = () => { if (!bus.online || !bus.host) return; const sig = KEYS.map((k) => stock[k]).join(','); if (sig !== lastSig) { lastSig = sig; bus.tell('stock', { ...stock }, true, 'stock'); } };
   bus.on('stock', (d) => { for (const k of KEYS) { stock[k] = d[k] || 0; if (stock[k] > 0) seen.add(k); } refreshStock(); checkSite(); });
   bus.on('node', (d) => { const e = nodeAt(d.q, d.r); if (!e) return; e.node.amount = d.a; if (d.a <= 0 && !e.node.spent) spendVis(e); });
-  bus.on('ask:node', (d) => { const e = nodeAt(d.q, d.r); if (!e) return; const n = Math.min(d.n, e.node.amount); e.node.amount -= n; if (e.node.amount <= 0 && !e.node.spent) spendVis(e); syncNode(e); });
-  bus.on('ask:xp', (d) => C()?.addXp?.(Math.min(40, d.n)));
-  bus.on('ask:dep', (d) => { if (!KEYS.includes(d.k)) return; stock[d.k] += Math.max(0, Math.min(40, d.n | 0)); refreshStock(d.k); checkSite(); });
-  bus.on('ask:pay', (d) => { const c = d.c || {}; const s = d.sign < 0 ? -1 : 1; if (s < 0 && !Object.keys(c).every((k) => stock[k] >= c[k])) return; for (const k of Object.keys(c)) if (KEYS.includes(k)) stock[k] = Math.max(0, stock[k] + s * c[k]); refreshStock(); checkSite(); });
+  bus.on('ask:node', (d) => { if (!d || typeof d !== 'object') return; const e = nodeAt(d.q, d.r); if (!e) return; const rawN = Number(d.n); if (!Number.isFinite(rawN) || rawN <= 0) return; const n = Math.min(Math.min(20, rawN), e.node.amount); e.node.amount -= n; if (e.node.amount <= 0 && !e.node.spent) spendVis(e); syncNode(e); });
+  bus.on('ask:xp', (d) => { const n = Number(d?.n); if (Number.isFinite(n) && n > 0) C()?.addXp?.(Math.min(40, Math.round(n))); });
+  bus.on('ask:dep', (d) => { if (!d || typeof d !== 'object' || !KEYS.includes(d.k)) return; const n = Number(d.n); if (!Number.isFinite(n) || n <= 0) return; stock[d.k] += Math.min(40, Math.round(n)); refreshStock(d.k); checkSite(); });
+  bus.on('ask:pay', (d) => {
+    if (!d || typeof d !== 'object' || !d.c || typeof d.c !== 'object' || Array.isArray(d.c)) return;
+    const c = d.c;
+    // Guests may only spend (never mint positive resources via ask:pay) and every cost must be a positive finite number
+    if (!Object.keys(c).every((k) => KEYS.includes(k) && Number.isFinite(c[k]) && c[k] >= 0 && c[k] <= 500 && stock[k] >= c[k])) return;
+    for (const k of Object.keys(c)) stock[k] = Math.max(0, Math.round(stock[k] - c[k]));
+    refreshStock(); checkSite();
+  });
   bus.on('ask:post', (d) => { const t = tileQR(d.q, d.r); if (t && !E.post && !placeWhy(t)) placePost(t, 'remote'); });
   bus.on('post', (d) => { const t = tileQR(d.q, d.r); if (t && !E.post) placePost(t, 'ev'); });
   bus.on('ask:buildpost', () => { buildPost('remote'); });
@@ -402,27 +409,40 @@ export const initEconomy = (cx) => {
     canPay: (c) => Object.keys(c).every((k) => stock[k] >= c[k]),
     pay: (c, sign = -1) => { if (guest()) { bus.ask('pay', { c, sign }); return; } for (const k of Object.keys(c)) { stock[k] = Math.max(0, stock[k] + sign * c[k]); seen.add(k); } refreshStock(); checkSite(); },
     animate: (name, sec) => { if (E.work || E.carry) return; const l = L(); if (E.anim <= 0) { l.c.play(name, { fade: 0.1 }); } E.anim = sec; },
-    upgradePost: (hp, tier = 2) => {
+    upgradePost: (hp, tier = null) => {
       postMax += hp;
       if (E.post) {
         E.post.hp = postMax;
-        E.post.tier = tier;
-        const file = tier >= 3 ? 'building_castle_yellow.gltf' : 'building_castle_blue.gltf';
-        (async () => {
-          try {
-            const next = await inst(file);
-            if (!E.post || E.post.dead) return;
-            patchObj(next);
-            const t = E.post.t;
-            next.position.set(t.x, -POST_SINK, t.z);
-            next.scale.setScalar(tier >= 3 ? 1.12 : 1.05);
-            if (E.post.obj) things.remove(E.post.obj);
-            things.add(next);
-            E.post.obj = next;
-            ring(V(t.x, t.y + 0.15, t.z), { r: tier >= 3 ? 8.5 : 6.5, color: tier >= 3 ? 0xffd34d : 0x7fd8ff, life: 1.0, mult: 3.5 });
-            sparks(V(t.x, t.y + 2.6, t.z), { n: tier >= 3 ? 65 : 40, speed: 8, color: tier >= 3 ? 0xffe48a : 0x9fd8ff, mult: 7, life: 1.1 });
-          } catch {}
-        })();
+        // Only evolve the 3D Castle visual when an explicit higher Command Post Tier (2 Keep / 3 Citadel) is granted
+        if (tier != null && tier > (E.post.tier || 1)) {
+          E.post.tier = tier;
+          const file = tier >= 3 ? 'building_castle_yellow.gltf' : 'building_castle_blue.gltf';
+          (async () => {
+            try {
+              const next = await inst(file);
+              if (!E.post || E.post.dead) return;
+              cx.patchObj(next);
+              const t = E.post.t;
+              next.position.set(t.x, -POST_SINK, t.z);
+              next.scale.setScalar(tier >= 3 ? 1.12 : 1.05);
+              if (E.post.obj) things.remove(E.post.obj);
+              things.add(next);
+              E.post.obj = next;
+              // Tier 3 Grand Citadel gets an unmistakable hovering golden arcane crown crystal!
+              if (tier >= 3) {
+                const crown = new THREE.Mesh(
+                  new THREE.OctahedronGeometry(0.45, 0),
+                  new THREE.MeshStandardMaterial({ color: 0xffd34d, emissive: 0xffb830, emissiveIntensity: 0.9, flatShading: true })
+                );
+                crown.position.set(0, 4.9, 0);
+                next.add(crown);
+                E.post.crown = crown;
+              }
+              ring(V(t.x, t.y + 0.15, t.z), { r: tier >= 3 ? 8.5 : 6.5, color: tier >= 3 ? 0xffd34d : 0x7fd8ff, life: 1.0, mult: 3.5 });
+              sparks(V(t.x, t.y + 2.6, t.z), { n: tier >= 3 ? 65 : 40, speed: 8, color: tier >= 3 ? 0xffe48a : 0x9fd8ff, mult: 7, life: 1.1 });
+            } catch {}
+          })();
+        }
       }
     },
     get postMax() { return postMax; },
