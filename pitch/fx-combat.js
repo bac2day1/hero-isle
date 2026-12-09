@@ -2221,10 +2221,10 @@ export const initCombat = (cx) => {
     resync: () => { NET.key = 0; },
     get host() { return NET.host; }, get my() { return NET.my; },
     pack, apply: (m) => { if (!R.on || !R.ghost) return; if (m.s) applySnap(m.s); for (const e of m.ev || []) applyEv(e); },
-    applyBin: (buf, isHost, hostId = 0) => {
+    applyBin: (buf, isHost, hostId) => {
       if (!buf || buf.byteLength < 3) return;
       const dv = new DataView(buf), op = dv.getUint8(0), from = dv.getUint8(2);
-      if (op === OP_MOBS && !isHost) { if (hostId && from !== (hostId & 255)) return; applyBinMobs(buf); }
+      if (op === OP_MOBS && !isHost) { if (hostId !== undefined && from !== (hostId & 255)) return; applyBinMobs(buf); }
       else if (op === OP_POS && isHost) { const p = binCodec.decodePos(buf); api.net.input(p.from, p); }
       else if (op === OP_CAST && isHost) { const c = binCodec.decodeCast(buf); api.net.cast(c.from, c.i); }
     },

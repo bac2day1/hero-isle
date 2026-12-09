@@ -1,0 +1,86 @@
+// Phase 1 headless dedicated-server simulation tests & 1,000-mob / 200-tower benchmark.
+// Run: node --test server-sim.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServerSim, NET_MODES } from './sim/server-sim.js';
+import { createNetCodec } from './fx-net-bin.js';
+import { MOB } from './sim/combat-rules.js';
+import { MT } from './sim/server-sim.js';
+
+test('server-sim runs a full LAN 120 Hz match tick, spawns waves, handles cover/uncover and economy asks', () => {
+  const worldEvents = [];
+  const sim = createServerSim({
+    seed: 1337, len: 180, netMode: 'lan',
+    humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }, { nid: 2, name: 'Ben', file: 'Ranger.glb' }],
+    onWorldEvent: (ev) => worldEvents.push(ev),
+  });
+  assert.equal(sim.cfg.tickHz, 120);
+  assert.equal(sim.players.length, 4, 'auto-fills 2 humans + 2 AI to a 4-hero squad');
+
+  // Move human 1 and cast an ability
+  const [sx, sz] = sim.posOf(1);
+  sim.onPos(1, sx + 1, sz, 0.5, 0);
+  assert.equal(sim.posOf(1)[0], sx + 1);
+
+  // Drop & cover human 2, then uncover (epoch increments)
+  sim.cover(2);
+  assert.equal(sim.players.find((p) => p.nid === 2).ai, true);
+  sim.uncover(2);
+  const p2 = sim.players.find((p) => p.nid === 2);
+  assert.equal(p2.ai, false);
+  assert.equal(p2.ep, 1);
+
+  // Economy & Command Post ask
+  sim.onAsk('ask:dep', { k: 'wood', n: 15 }, 1);
+  sim.onAsk('ask:dep', { k: 'stone', n: 15 }, 1);
+  assert.equal(sim.stock.wood, 15);
+  assert.ok(worldEvents.some((e) => e.k === 'stock'));
+
+  // Step forward past Wave 1 and confirm mobs spawn & encode cleanly into binary OP_MOBS
+  for (let i = 0; i < 120; i++) sim.step(0.25);
+  assert.ok(sim.mobs.length > 0, 'waves & trickle spawned mobs');
+  const { json, bin, key } = sim.packSnapshot();
+  assert.equal(json.t, 's');
+  assert.equal(json.from, 0);
+  assert.equal(key, true);
+  assert.equal(bin[2], 0, 'binary OP_MOBS sender byte is 0 (server)');
+  const dec = createNetCodec(MOB, MT).decodeMobs(bin);
+  assert.equal(dec.full, true);
+  assert.ok(dec.list.length > 0);
+});
+
+test('Internet mode applies camera interest filtering while Pure LAN sends the full island', () => {
+  const lan = createServerSim({ seed: 2025, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  const net = createServerSim({ seed: 2025, netMode: 'internet', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  lan.spawnStress(300, 0);
+  net.spawnStress(300, 0);
+  const codec = createNetCodec(MOB, MT);
+  const lanCount = codec.decodeMobs(lan.packSnapshot().bin).list.length;
+  const netCount = codec.decodeMobs(net.packSnapshot().bin).list.length;
+  assert.equal(lanCount, 300, 'Pure LAN sends all 300 mobs');
+  assert.ok(netCount <= lanCount, `Internet mode (${netCount}) filters distant mobs compared to LAN (${lanCount})`);
+  assert.equal(NET_MODES.internet.tickHz, 30);
+});
+
+test('Phase 1 benchmark: 1,000 live mobs + 200 active firing towers tick under 10 ms in headless Node', () => {
+  const sim = createServerSim({
+    seed: 7777, len: 1200, netMode: 'lan',
+    humans: [{ nid: 1, name: 'Host', file: 'Mage.glb' }, { nid: 2, name: 'P2', file: 'Knight.glb' }],
+  });
+  const spawned = sim.spawnStress(1000, 200);
+  assert.equal(spawned.mobs, 1000);
+  assert.equal(spawned.towers, 200);
+
+  // Warmup 5 ticks, then measure 40 real simulation ticks
+  for (let i = 0; i < 5; i++) sim.step(1 / 60);
+  const t0 = performance.now();
+  const N = 40;
+  for (let i = 0; i < N; i++) sim.step(1 / 60);
+  const avgMs = (performance.now() - t0) / N;
+  const packT0 = performance.now();
+  const { bin } = sim.packSnapshot();
+  const packMs = performance.now() - packT0;
+  console.log(`  [BENCH] 1,000 mobs + 200 towers: avg ${avgMs.toFixed(2)} ms/tick, full snapshot pack ${packMs.toFixed(2)} ms (${bin.byteLength} B), kills=${sim.R.kills}`);
+  assert.ok(sim.R.kills > 0, '200 towers actively engaged and killed mobs');
+  assert.ok(avgMs < 10, `expected <10 ms/tick for 1,000 mobs + 200 towers, got ${avgMs.toFixed(2)} ms`);
+});

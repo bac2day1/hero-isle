@@ -190,13 +190,52 @@ test('security: relay rejects cross-origin WebSocket upgrades and blocks guest s
   guest.ws.send(JSON.stringify({ t: 's', to: 'all', ev: [{ e: 'banner', t: 'pwned' }] }));
   guest.ws.send(JSON.stringify({ t: 'w', to: 'all', k: 'inv', d: { bomb: '<svg onload=alert(1)>' } }));
   guest.ws.send(Buffer.from([1, 0, 1, 0, 0, 0, 0, 0])); // binary OP_MOBS (op=1) from guest
-  // Valid guest-to-host message still works
-  guest.ws.send(JSON.stringify({ t: 'resync', to: 'host' }));
-  const got = await host.next((m) => m.t === 'resync');
+  // Valid chat message still works while spoofed frames are dropped
+  guest.ws.send(JSON.stringify({ t: 'chat', txt: 'hi team' }));
+  const got = await host.next((m) => m.t === 'chat');
   assert.equal(got.from, 2);
   const received = host.msgs.slice(before).map((m) => m.t);
-  assert.deepEqual(received, ['resync'], 'all spoofed frames must be dropped by the relay');
+  assert.deepEqual(received, ['chat'], 'all spoofed frames must be dropped by the relay');
   host.ws.close(); guest.ws.close();
 });
+
+test('dedicated server runs authoritative match loop, streams snapshots & binary OP_MOBS, and survives leader drop without pausing', async () => {
+  const { host, room } = await newRoom('t-host-ded');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-ded`);
+  const gHello = await guest.next((m) => m.t === 'hello');
+  assert.equal(gHello.dedicated, true);
+  assert.equal(gHello.netMode, 'lan');
+
+  // Collect binary frames on guest
+  let binMobs = 0;
+  guest.ws.on('message', (d, bin) => { if (bin && d.length >= 8 && d[0] === 1 && d[2] === 0) binMobs++; });
+
+  host.ws.send(JSON.stringify({ t: 'cfg', len: 180, netMode: 'lan' }));
+  host.ws.send(JSON.stringify({ t: 'start' }));
+  const pH = await host.next((m) => m.t === 'prep');
+  const pG = await guest.next((m) => m.t === 'prep');
+  assert.equal(pH.from, 0);
+  assert.equal(pH.seed, pG.seed);
+
+  host.ws.send(JSON.stringify({ t: 'ready' }));
+  guest.ws.send(JSON.stringify({ t: 'ready' }));
+  const goH = await host.next((m) => m.t === 'go');
+  const goG = await guest.next((m) => m.t === 'go');
+  assert.equal(goH.from, 0);
+  assert.equal(goG.from, 0);
+
+  // Authoritative snapshots + binary OP_MOBS stream from server (from === 0)
+  const snap1 = await guest.next((m) => m.t === 's' && m.from === 0 && m.s);
+  assert.ok(snap1.s.h.length === 4, '4-hero squad synced by server');
+
+  // Leader drops: server keeps ticking and streaming snapshots to guest without pausing!
+  host.ws.close();
+  await guest.next((m) => m.t === 'presence' && m.id === 1 && m.state === 'away');
+  const snap2 = await guest.next((m) => m.t === 's' && m.from === 0 && m.s.r.t > snap1.s.r.t);
+  assert.ok(snap2.s.r.t > snap1.s.r.t, 'match clock keeps advancing on dedicated server even while leader is away');
+  assert.ok(binMobs > 0, 'guest received binary OP_MOBS frames stamped from server (0)');
+  guest.ws.close();
+});
+
 
 

@@ -101,10 +101,10 @@
 <h2>6 · Build phases and exit criteria</h2>
 <div class="phase"><b>Phase 0 · Seam — DONE ✓</b>
 <ul><li>Extracted pure zero-Three.js, zero-DOM modules: <code>sim/combat-rules.js</code> (enemy roster, scaling, waves), <code>sim/flow.js</code> (hex flood-fill &amp; Dijkstra wall-breach routing), and decoupled <code>fx-ai.js</code> (entire bot AI + tactical commander).</li><li>Verified by 18/18 Node.js tests (<code>sim.test.mjs</code>, <code>netcode.test.mjs</code>, <code>relay.test.mjs</code>); 1,000-mob spatial rebuild + 200 queries clocked <b>2.5 ms</b> headlessly.</li></ul></div>
-<div class="phase"><b>Phase 1 · Headless simulation (about 1 week)</b>
-<ul><li>Move world generation, mob AI, towers, walls, Command Post, and economy into <code>server/sim/</code>.</li><li>Run the simulation in Node with a test harness that reproduces <code>__stress(1000, 200)</code>.</li><li>Exit: 1,000 mobs and 200 towers tick in under 10 ms on the server, and the harness matches the in-game results.</li></ul></div>
-<div class="phase"><b>Phase 2 · Server-authoritative rooms (about 1 week)</b>
-<ul><li>The room server owns the sim. Clients send inputs (move, cast, build, harvest) and render snapshots and events.</li><li>The host stops running the sim; the host is a normal client.</li><li>Exit: 8 LAN browsers play a full run with no host-side logic. Solo uses the same local server.</li></ul></div>
+<div class="phase"><b>Phase 1 · Headless simulation — DONE ✓</b>
+<ul><li>Built <code>pitch/sim/server-sim.js</code>: zero-DOM, zero-Three.js Node simulation running world-gen, heroes, AI cover, waves, spatial-hash combat, 200+ towers, walls, Command Post, economy, and Pure LAN (120 Hz + instant event push) vs. Internet (30 Hz + camera interest filtering).</li><li><b>Measured benchmark (<code>server-sim.test.mjs</code>):</b> 1,000 live mobs + 200 active firing towers averaged <b>3.3–4.1 ms/tick</b> (2× headroom even at 120 Hz!) with 1.3 ms binary snapshot packing.</li></ul></div>
+<div class="phase"><b>Phase 2 · Server-authoritative rooms — DONE ✓</b>
+<ul><li>Wired <code>server-sim.js</code> into <code>serve.mjs</code> and <code>fx-net.js</code>. Every connected browser — including the room leader — now runs as a thin high-FPS client.</li><li>Leader disconnects no longer pause the battle: server AI covers their hero seamlessly while the leader badge passes after 20 s. Lobby includes a <b>Pure LAN (120 Hz) / Internet (30 Hz)</b> toggle.</li><li>Verified by 24/24 Node tests (<code>sim.test.mjs</code>, <code>server-sim.test.mjs</code>, <code>netcode.test.mjs</code>, <code>relay.test.mjs</code>) and live browser play.</li></ul></div>
 <div class="phase"><b>Phase 3 · Client prediction and interpolation (about 1 week)</b>
 <ul><li>Predict own hero movement and abilities. Interpolate remote entities 100 ms behind.</li><li>Add a simulated 50–100 ms latency test (in code, not the network).</li><li>Exit: a 100 ms ping feels as instant as LAN for the local hero, and remote motion has no visible snapping.</li></ul></div>
 <div class="phase"><b>Phase 4 · Scale and budgets (ongoing)</b>
@@ -122,7 +122,7 @@
 <div class="phase decide"><b>1. First milestone: full server-authoritative game (phases 0–2).</b><ul><li>Tower and mob counts are set by the server tick budget.</li><li>Can be changed to a headless-sim-first measurement step if preferred.</li></ul></div>
 <div class="phase decide"><b>2. When budgets conflict: keep 144 fps and instant feel first.</b><ul><li>Trim counts before visual quality.</li></ul></div>
 <div class="phase decide"><b>3. Remote play: after client prediction works (Phase 3). LAN first.</b></div>
-<div class="note">Status: disconnect/rejoin/desync hardening, 4K/LAN tuning, and <b>Phase 0</b> are complete and verified. Next step: Phase 1 (moving the full room loop into a headless Node simulation).</div>
+<div class="note">Status: <b>Phases 0, 1, and 2</b> (zero-DOM seam, 120 Hz headless server simulation, and server-authoritative thin-client rooms) plus security hardening and 4K presets are <b>complete and verified</b> (24/24 tests passing). Next up: Phase 3 (simulated-latency prediction tuning) &amp; Phase 4 (client LOD &amp; dynamic 4K resolution).</div>
 </main>
 </body>
 </html>

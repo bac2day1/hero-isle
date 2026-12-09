@@ -5,6 +5,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import { createServerSim, NET_MODES, HERO_META, MT } from './sim/server-sim.js';
+import { createNetCodec } from './fx-net-bin.js';
+import { MOB } from './sim/combat-rules.js';
+
+const DEDICATED = process.env.DEDICATED !== '0';
+const DEFAULT_NET_MODE = NET_MODES[process.env.NET_MODE] ? process.env.NET_MODE : 'lan';
+const srvCodec = createNetCodec(MOB, MT);
 
 const root = path.resolve(import.meta.dirname);
 const port = Number(process.env.PORT) || 8095;
@@ -88,14 +95,59 @@ const open = (m) => !!m && !!m.ws && m.ws.readyState === 1;
 const roster = (r) => [...r.members.values()].map((m) => ({ id: m.id, name: m.name, host: m.id === r.host, away: !open(m) }));
 const live = (r) => [...r.members.values()].filter(open);
 const announce = (r, except, o) => { for (const m of r.members.values()) if (m !== except && open(m)) send(m.ws, o); };
+const broadcastBin = (r, buf) => { for (const m of r.members.values()) if (open(m)) m.ws.send(buf, { binary: true }); };
+const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, running: r.running, netMode: r.netMode });
+const stopSim = (r) => {
+  if (r.loop) { clearInterval(r.loop); r.loop = null; }
+  if (r.prepTimer) { clearTimeout(r.prepTimer); r.prepTimer = null; }
+  r.sim = null; r.running = false; r.ready.clear();
+};
+const launchSim = (r) => {
+  if (!r.dedicated || r.sim || !r.running) return;
+  if (r.prepTimer) { clearTimeout(r.prepTimer); r.prepTimer = null; }
+  const readyMembers = live(r).filter((m) => r.ready.has(m.id));
+  if (!readyMembers.length) { r.running = false; bcastLob(r); return; }
+  const humans = readyMembers.map((m) => ({ nid: m.id, name: m.name, file: r.picks[m.id] || 'Knight.glb' }));
+  const sim = createServerSim({
+    seed: r.seed, len: r.len, netMode: r.netMode, humans,
+    onWorldEvent: (ev) => announce(r, null, { ...ev, from: 0 }),
+  });
+  r.sim = sim;
+  const spots = sim.spots(), inRun = new Set(readyMembers.map((m) => m.id));
+  for (const m of readyMembers) send(m.ws, { t: 'go', from: 0, spots, picks: r.picks });
+  for (const m of live(r)) if (!inRun.has(m.id)) send(m.ws, { t: 'skip', from: 0 });
+  bcastLob(r);
+  const tickHz = Math.min(120, Math.max(30, Number(process.env.TICK_HZ) || sim.cfg.tickHz));
+  const stepSec = 1 / tickHz, snapEvery = 1 / sim.cfg.snapHz;
+  let last = performance.now(), acc = 0, snapAcc = 0;
+  r.loop = setInterval(() => {
+    if (!r.sim || !r.members.size) { stopSim(r); return; }
+    const now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now; acc += dt; snapAcc += dt;
+    let steps = 0;
+    while (acc >= stepSec && steps < 4) { sim.step(stepSec); acc -= stepSec; steps++; }
+    if (snapAcc >= snapEvery) {
+      snapAcc = 0;
+      const { json, bin } = sim.packSnapshot();
+      announce(r, null, json);
+      broadcastBin(r, bin);
+    } else if (sim.hasUrgent) {
+      const urg = sim.flushUrgent();
+      if (urg) announce(r, null, urg);
+    }
+  }, Math.max(4, Math.floor(1000 / tickHz)));
+};
 // a guest's grace ran out: their seat is released
 const dropSeat = (r, m) => {
   if (r.members.get(m.id) !== m || open(m)) return;
   const wasHost = r.host === m.id;
   r.members.delete(m.id);
-  if (!r.members.size) { rooms.delete(r.code); return; }
+  delete r.picks[m.id];
+  if (r.sim) r.sim.dropHuman(m.id);
+  if (!r.members.size) { stopSim(r); rooms.delete(r.code); return; }
   if (wasHost) r.host = (live(r)[0] ?? [...r.members.values()][0]).id;
   announce(r, null, { t: 'leave', id: m.id, players: roster(r), host: r.host, wasHost: wasHost ? m.id : 0 });
+  if (r.dedicated) bcastLob(r);
 };
 // the host's grace ran out: the longest-connected player takes the room; the old host can still come back as a player
 const passHost = (r, m) => {
@@ -111,7 +163,9 @@ wss.on('connection', (ws, req) => {
   let room = (q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), r = rooms.get(room), me;
   if (q.get('create')) {
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', msg: 'Server room limit reached. Try again shortly.' }); ws.close(); return; }
-    room = code(); r = { code: room, host: null, next: 1, members: new Map() }; rooms.set(room, r);
+    room = code();
+    r = { code: room, host: null, next: 1, members: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, len: 180, picks: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
+    rooms.set(room, r);
   }
   if (!r) {
     const now = Date.now(), rec = joinMisses.get(ip) || { n: 0, ts: now };
@@ -128,19 +182,75 @@ wss.on('connection', (ws, req) => {
     const wasAway = !open(seat);
     if (open(seat)) seat.ws.close();
     seat.ws = ws; me = seat;
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true });
+    if (r.sim) r.sim.uncover(me.id);
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, picks: r.picks, len: r.len, running: r.running });
     if (wasAway) announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
   } else {
     if (r.members.size >= MAX) { send(ws, { t: 'error', msg: 'That room is full (8 players).' }); ws.close(); return; }
     me = { id: r.next++, name, token, ws, timer: null, hostTimer: null, n: 0, ts: Date.now() };
     r.members.set(me.id, me); r.host ??= me.id;
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r) });
+    r.picks[me.id] ??= 'Knight.glb';
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), dedicated: r.dedicated, netMode: r.netMode, picks: r.picks, len: r.len, running: r.running });
     announce(r, me, { t: 'join', id: me.id, name, players: roster(r) });
+    if (r.dedicated) bcastLob(r);
   }
   ws.on('message', (raw, isBinary) => {
     if (me.ws !== ws) return;
     const now = Date.now(); if (now - me.ts > 1000) { me.ts = now; me.n = 0; } if (++me.n > 360) return;
     const isHost = me.id === r.host;
+    // Dedicated-server authoritative path: server owns simulation; every browser (including room leader) is a thin client
+    if (r.dedicated) {
+      if (isBinary && raw.length >= 3) {
+        if (!r.sim) return;
+        const op = raw[0], ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+        if (op === 2) { const p = srvCodec.decodePos(ab); r.sim.onPos(me.id, p.x, p.z, p.ry, p.ep); }
+        else if (op === 3) {
+          const c = srvCodec.decodeCast(ab); r.sim.onCast(me.id, c.i);
+          if (r.sim.hasUrgent) { const urg = r.sim.flushUrgent(); if (urg) announce(r, null, urg); }
+        }
+        return;
+      }
+      let o; try { o = JSON.parse(raw); } catch { return; }
+      if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.t !== 'string') return;
+      if (o.t === 'ping') { send(ws, { t: 'pong', ts: Number(o.ts) || 0 }); return; }
+      switch (o.t) {
+        case 'chat': announce(r, me, { t: 'chat', from: me.id, txt: String(o.txt ?? '').slice(0, 120) }); break;
+        case 'pick': if (HERO_META[o.f]) { r.picks[me.id] = o.f; bcastLob(r); } break;
+        case 'cfg':
+          if (!isHost || r.running) break;
+          if ([180, 1200].includes(Number(o.len))) r.len = Number(o.len);
+          if (NET_MODES[o.netMode]) r.netMode = o.netMode;
+          bcastLob(r); break;
+        case 'start':
+          if (!isHost || r.running) break;
+          r.running = true; r.seed = crypto.randomInt(1000, 9999); r.ready.clear();
+          announce(r, null, { t: 'prep', from: 0, seed: r.seed, len: r.len });
+          r.prepTimer = setTimeout(() => launchSim(r), 25000);
+          break;
+        case 'ready':
+          if (!r.running || r.sim) break;
+          r.ready.add(me.id);
+          if (live(r).every((m) => r.ready.has(m.id))) launchSim(r);
+          break;
+        case 'want': {
+          if (!r.sim) break;
+          const f = HERO_META[o.f] ? o.f : (r.picks[me.id] || 'Knight.glb');
+          r.picks[me.id] = f;
+          r.sim.addHuman({ nid: me.id, name: me.name, file: f });
+          send(ws, { t: 'late', from: 0, seed: r.seed, len: r.len, spot: r.sim.posOf(me.id), picks: r.picks, log: r.sim.worldLog, time: r.sim.R.t });
+          bcastLob(r); break;
+        }
+        case 'resync': r.sim?.requestResync(); break;
+        case 'pos': r.sim?.onPos(me.id, o.x, o.z, o.ry, o.ep); break;
+        case 'cast': r.sim?.onCast(me.id, o.i); break;
+        case 'tg': r.sim?.onTarget(me.id, o.id); break;
+        case 'rs': r.sim?.onRespawn(me.id); break;
+        case 'w': if (typeof o.k === 'string' && o.k.startsWith('ask:')) r.sim?.onAsk(o.k, o.d, me.id); break;
+        case 'back': if (isHost) { stopSim(r); announce(r, null, { t: 'back', from: 0 }); bcastLob(r); } break;
+      }
+      return;
+    }
+    // Legacy host-browser relay path (DEDICATED=0)
     // Zero-copy raw binary relay for high-frequency LAN gameplay frames: [op, target(0=all, 1=host, >1=id), from]
     if (isBinary && raw.length >= 3) {
       const op = raw[0], target = raw[1];
@@ -195,6 +305,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     if (me.ws !== ws) return; // a newer connection already holds this seat
     me.ws = null;
+    if (r.sim) r.sim.cover(me.id);
     announce(r, me, { t: 'presence', id: me.id, state: 'away', name: me.name });
     me.timer = setTimeout(() => dropSeat(r, me), GUEST_GRACE_MS);
     if (r.host === me.id) me.hostTimer = setTimeout(() => passHost(r, me), HOST_GRACE_MS);
