@@ -35,22 +35,24 @@ export const mkH = () => ({ name: '', kit: null, hp: 1, max: 1, lvl: 1, xp: 0, n
 export const baseMods = () => ({ towerDmg: 1, towerRate: 1, towerRange: 0, build: 1, surge: 0, drive: 0, stack: {} });
 export const hm = () => ({ dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, magnet: 1, kh: 0, respawn: 1, elite: 1, taken: 1, rez: 1, ab: [1, 1, 1], up: [0, 0, 0] });
 
-// Team XP curve: a 20-minute run ends around level 13, each level a little further apart than the last.
-export const needFor = (lvl) => Math.round(16 + 9 * (lvl - 1) + 1.2 * (lvl - 1) * (lvl - 1));
+// Team XP curve: scales slightly with squad pressure so 2x, 4x, 6x & 8x all hit ~Lv 13-16 over a 20-min run.
+export const needFor = (lvl, teamScale = 1) => Math.round((16 + 11 * (lvl - 1) + 2.2 * (lvl - 1) * (lvl - 1)) * Math.max(0.85, Math.pow(teamScale, 0.55)));
 export const abRankFor = (pm, i) => 1 + 0.18 * (pm.ab[i] - 1);
 
 // Balanced 1-8 player pressure curve (fair for solo/duo novices, intense for 6-8 player pro squads).
 export const calcPressure = (players) => calcTeamScale(players);
 
 export const calcHpMul = ({ prog, lvl, pressure, extractCharging = false, dmOn = false, dmRound = 0 }) => {
-  const base = (1 + 2.8 * prog + 2.2 * prog * prog + 0.22 * Math.max(0, lvl - 1)) * (1 + 0.18 * (pressure - 1));
+  const earlyRamp = 0.68 + 0.32 * clamp(prog / 0.22);
+  const base = (1 + 3.2 * prog + 3.1 * prog * prog + 0.24 * Math.max(0, lvl - 1)) * earlyRamp * (1 + 0.24 * Math.max(0, pressure - 0.8));
   const ext = extractCharging ? 1.25 : 1;
   const dm = dmOn ? Math.pow(1.32, dmRound) : 1;
   return base * ext * dm;
 };
 
 export const calcDmgMul = (m, { prog, extractCharging = false, dmOn = false, dmRound = 0 }) => {
-  const base = (m?.d?.boss ? 1 : (1 + 0.85 * Math.min(prog, 1.5))) * (m?.tierMul || 1);
+  const earlyRamp = 0.72 + 0.28 * clamp(prog / 0.22);
+  const base = (m?.d?.boss ? 1 : (1 + 1.05 * Math.min(prog, 1.5)) * earlyRamp) * (m?.tierMul || 1);
   const ext = extractCharging ? 1.22 : 1;
   const dm = dmOn ? Math.pow(1.25, dmRound) : 1;
   return base * ext * dm;
@@ -83,6 +85,6 @@ export const pickMobType = (prog, rng = Math.random) => {
 };
 
 export const waveGapFor = (len) => (len <= 300 ? 24 : 46);
-export const waveMobCount = (waveN, pressure) => Math.round((8 + 4.5 * waveN) * Math.min(pressure, 3.6));
-export const waveCrowdCap = (prog, pressure) => Math.round((48 + 38 * Math.min(prog, 1)) * Math.min(pressure, 2.8));
-export const trickleRate = (prog, pressure) => (0.34 + 0.78 * Math.min(prog, 1.6)) * pressure;
+export const waveMobCount = (waveN, pressure) => Math.max(5, Math.round((7 + 4.8 * waveN) * Math.min(pressure, 3.4)));
+export const waveCrowdCap = (prog, pressure) => Math.round((36 + 46 * Math.min(prog, 1)) * Math.min(pressure, 3.0));
+export const trickleRate = (prog, pressure) => (0.24 + 0.82 * Math.min(prog, 1.6)) * pressure;

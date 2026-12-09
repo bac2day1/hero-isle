@@ -519,7 +519,7 @@ export const initCombat = (cx) => {
     const amt = Math.max(1, Math.round(v * df.xp * evXp * mutXp));
     const T = P0.H; T.xp += amt; R.gems += amt;
     while (T.xp >= T.need) {
-      T.xp -= T.need; T.lvl++; T.need = needFor(T.lvl);
+      T.xp -= T.need; T.lvl++; T.need = needFor(T.lvl, pressure());
       for (const P of players) as(P, () => { H.lvl = T.lvl; H.need = T.need; applyLevel(); H.hp = H.max; if (P.ent) P.ent.lv = H.lvl; });
       levelFx(T.lvl); wemit('level', { lvl: T.lvl }); netEv('level', { lvl: T.lvl });
     }

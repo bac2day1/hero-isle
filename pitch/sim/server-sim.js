@@ -97,6 +97,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || 180) <= 300 ? 52 : 125, adapt: 1,
   };
   const mods = baseMods();
+  if (R.team === 1) { mods.towerRate *= 1.18; mods.towerDmg *= 1.12; }
   const teamXp = { xp: 0, need: needFor(1), lvl: 1 };
   const stock = { wood: 0, stone: 0, copper: 0, iron: 0, silver: 0, gold: 0 };
   const nodes = new Map(); // "q,r" -> { q, r, kind, amount }
@@ -244,9 +245,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
 
   const gainXp = (v) => {
-    teamXp.xp += v; R.gems += v;
+    const amt = Math.max(1, Math.round(v * diffCfg.xp * (R.event?.xpMul || 1) * (R.mut?.xp || 1)));
+    teamXp.xp += amt; R.gems += amt;
     while (teamXp.xp >= teamXp.need) {
-      teamXp.xp -= teamXp.need; teamXp.lvl++; teamXp.need = needFor(teamXp.lvl);
+      teamXp.xp -= teamXp.need; teamXp.lvl++; teamXp.need = needFor(teamXp.lvl, pressure());
       for (const P of players) { P.H.lvl = teamXp.lvl; P.H.need = teamXp.need; applyHeroLevel(P); P.H.hp = P.H.max; }
       pushEv('level', { lvl: teamXp.lvl }, true);
     }
@@ -315,6 +317,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (!s || s.dead) return;
     s.hp -= dmg;
     if (s === post) {
+      s.calmT = 0;
       if (s.hp <= 0) {
         s.hp = 0; s.dead = true; rebuildStructs();
         if (R.beamed) {
@@ -365,7 +368,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * diffCfg.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGapFor(R.len);
     let lord = false;
     if (n % 2 === 0 && n >= 2 && WV.lanes[0]) {
-      lord = !!spawnAtPortal(WV.lanes[0], 'warlord', { hp: MOB.warlord.hp + 120 * R.lords });
+      const lordHp = Math.round((MOB.warlord.hp + 120 * R.lords) * Math.max(0.55, Math.min(1.6, pressure())));
+      lord = !!spawnAtPortal(WV.lanes[0], 'warlord', { hp: lordHp });
     }
     const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + ');
     const q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
@@ -425,11 +429,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const bestTargetFor = (P, range) => {
     const want = P.targetId ? mobById.get(P.targetId) : null;
     if (want && want.state !== 'dead' && want.state !== 'spawn' && dist(P.x, P.z, want.x, want.z) <= range + want.rad + 1.5) return want;
-    let best = null, bd = (range + 1.5) ** 2;
+    let best = null, bestSc = -1e9;
     mobGrid.query(P.x, P.z, range + 1.5, (m) => {
       if (m.state === 'dead' || m.state === 'spawn') return;
-      const d2 = (m.x - P.x) ** 2 + (m.z - P.z) ** 2;
-      if (d2 < bd) { bd = d2; best = m; }
+      const d = dist(m.x, m.z, P.x, P.z);
+      if (d > range + m.rad + 1.5) return;
+      // Always peel enemies threatening the Command Post or Warlords first (just like a human defender)
+      const nearPost = post && !post.dead && dist(m.x, m.z, post.x, post.z) < 6.5;
+      const sc = (nearPost ? 25 : 0) + (m.d.elite ? 10 : 0) - d;
+      if (sc > bestSc) { bestSc = sc; best = m; }
     });
     return best;
   };
@@ -681,6 +689,11 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     buildPostFlow(W, structs, tileAt, postFlow, false);
     for (let i = 0; i < players.length; i++) stepHero(players[i], dt);
     stepTowers(dt);
+    // Calm Command Post slowly repairs itself between assaults so isolated early leaks never snowball unfairly
+    if (post && post.built && !post.dead && post.hp < post.max) {
+      post.calmT = (post.calmT || 0) + dt;
+      if (post.calmT > 5) post.hp = Math.min(post.max, post.hp + 10 * dt);
+    }
     if (!R.over || R.endless) direct(dt);
     iterMobs.length = mobs.length;
     for (let i = 0; i < mobs.length; i++) iterMobs[i] = mobs[i];
@@ -775,7 +788,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       case 'ask:xp': gainXp(Math.max(0, Math.min(40, Number(d.n) | 0))); break;
       case 'ask:post': {
         const t = tileQR(d.q, d.r); if (!t || post || !isWalkable(t)) break;
-        post = { q: t.q, r: t.r, x: t.x, z: t.z, hp: 1000, max: 1000, rad: 1.4, built: false, dead: false, lvl: 1 };
+        const postHp = R.len >= 600 ? 1800 : 1200;
+        post = { q: t.q, r: t.r, x: t.x, z: t.z, hp: postHp, max: postHp, rad: 1.4, built: false, dead: false, lvl: 1, calmT: 0 };
         t.solid = true;
         emitWorld('post', { q: t.q, r: t.r }, true, 'post');
         break;

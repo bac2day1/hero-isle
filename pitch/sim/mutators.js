@@ -63,11 +63,10 @@ export const calcAdaptiveMul = ({ avgHeroHpRatio = 1, postHpRatio = 1, recentDea
   return Math.max(0.76, Math.min(1.24, +mul.toFixed(3)));
 };
 
-// Smooth 1-8 player scaling curve: balanced for Solo (1), Duo (2), 4x, 6x, and 8x (humans or AI bots)
+// Smooth 1-8 player scaling curve: fair 20-min survival for Solo (1) & Duo (2), escalating fiercely for 6x-8x squads
 export const calcTeamScale = (players) => {
-  const eff = players.reduce((s, P) => s + (P.ai ? 0.86 : 1.0), 0);
-  // Sub-linear growth past 4 players prevents 8-player runs from becoming unreadable while keeping 1-2 player runs fair
-  if (eff <= 1.05) return 0.72;
-  if (eff <= 2.1) return 0.92 + (eff - 1) * 0.28;
-  return +(1.2 + Math.pow(eff - 2, 0.84) * 0.42).toFixed(3);
+  const eff = players.reduce((s, P) => s + (P.ai ? 0.88 : 1.0), 0);
+  if (eff <= 1.05) return 0.36;
+  if (eff <= 2.1) return +(0.36 + (eff - 1) * 0.24).toFixed(3);
+  return +(0.60 + Math.pow(eff - 2, 0.96) * 0.36).toFixed(3);
 };

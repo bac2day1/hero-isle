@@ -21,7 +21,7 @@ test('combat rules: enemy roster, scaling curves, and wave director run headless
   assert.equal(needFor(1), 16);
   assert.ok(needFor(10) > needFor(5));
   const p4 = calcPressure([{ ai: false }, { ai: true }, { ai: true }, { ai: true }]);
-  assert.ok(p4 > 1.5 && p4 < 2.8);
+  assert.ok(p4 > 1.0 && p4 < 2.2);
   assert.ok(calcHpMul({ prog: 1, lvl: 10, pressure: p4, dmOn: true, dmRound: 2 }) > calcHpMul({ prog: 0, lvl: 1, pressure: 1 }));
   assert.equal(calcDmgMul({ d: { boss: true } }, { prog: 1.5 }), 1);
   const lv1 = calcHeroStats({ baseHp: 120, pm: hm(), lvl: 1 });
