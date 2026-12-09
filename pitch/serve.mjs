@@ -2,6 +2,7 @@
 // Run: node serve.mjs  ->  http://localhost:8095     (friends on your network: HOST=0.0.0.0 node serve.mjs)
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
@@ -39,6 +40,12 @@ const server = http.createServer(async (req, res) => {
   try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
   catch { res.writeHead(400).end('bad request'); return; }
   if (rel === '/__ping') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': 2, 'Cache-Control': 'no-store' }).end('ok'); return; }
+  if (rel === '/api/lan') {
+    const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
+    const body = JSON.stringify({ ips, port });
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
+    return;
+  }
   if (rel === '/api/rooms') {
     const list = [...rooms.values()].map((r) => ({
       code: r.code, hostName: r.members.get(r.host)?.name || 'Leader',

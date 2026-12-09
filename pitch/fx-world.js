@@ -1118,9 +1118,30 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   .wx-ph.now span{padding-right:100px}.wx-plan{left:50%;top:50%;transform:translate(-50%,-50%);width:min(94%,1040px);border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.55);pointer-events:auto}#stage .wx-plan canvas{position:relative;inset:auto;display:block;width:100%;height:auto;aspect-ratio:1040/600}
   .wx-plan-b{position:absolute;right:14px;top:14px;border:1px solid rgba(128,128,128,.4);border-radius:8px;padding:5px 11px;font:600 12px system-ui,sans-serif;cursor:pointer}`;
 
+  // Live atmospheric event mood transitions (Blood Moon crimson, Blizzard Squall icy frost, Rift Surge violet, Relic gold)
+  const EVENT_MOODS = {
+    default:        { bg: new THREE.Color(0x141b2b), sun: new THREE.Color(0xfff0dc), sunI: 1.25 },
+    blood_moon:     { bg: new THREE.Color(0x300a14), sun: new THREE.Color(0xff6b78), sunI: 1.45 },
+    frost_squall:   { bg: new THREE.Color(0x88adc8), sun: new THREE.Color(0xc8ecff), sunI: 1.15 },
+    rift_surge:     { bg: new THREE.Color(0x1e1036), sun: new THREE.Color(0xc49aff), sunI: 1.35 },
+    golden_tide:    { bg: new THREE.Color(0x282012), sun: new THREE.Color(0xffe08a), sunI: 1.50 },
+    relic_blessing: { bg: new THREE.Color(0x1f2230), sun: new THREE.Color(0xffe69a), sunI: 1.45 },
+    titan_march:    { bg: new THREE.Color(0x281410), sun: new THREE.Color(0xffa46a), sunI: 1.40 },
+  };
+  let targetMood = EVENT_MOODS.default;
+  const setEventMood = (id) => { targetMood = EVENT_MOODS[id] || EVENT_MOODS.default; };
+  onTick((dt) => {
+    if (!g.visible) return;
+    const k = Math.min(1, dt * 1.4);
+    scene.background.lerp(targetMood.bg, k);
+    scene.fog.color.lerp(targetMood.bg, k);
+    sun.color.lerp(targetMood.sun, k);
+    sun.intensity = lerp(sun.intensity, targetMood.sunI, k);
+  });
+
   // ------------------------------------------------------------------ combat (fx-combat.js): mobs, auto-battle, abilities, targets, gems
   combat = initCombat({
-    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2, deepFog, fogUni: uni, applyFog, fogAll: cloudCtl.fogAll, revealFog: cloudCtl.reveal, releaseFog: cloudCtl.release, toast, cancelWalk,
+    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2, setEventMood, deepFog, fogUni: uni, applyFog, fogAll: cloudCtl.fogAll, revealFog: cloudCtl.reveal, releaseFog: cloudCtl.release, toast, cancelWalk,
     active: () => g.visible && !!W, shown: (x, z) => !fogOn || revealAll || seenAt(x, z) > 0.35, isMoving: () => path.length > 0 || keys.size > 0,
     walkToXZ: (x, z) => { const t = tileAt(x, z); if (t && isWalkable(t)) walkTo(t); },
     setLook, LOOKS, setSpd: (f) => { heroSpd = f; }, carrying: () => !!econ?.carrying(), working: () => !!econ?.working(), econ: () => econ, commander: () => commander, things, patchObj, onDeath: (x, z) => econ?.dropOnDeath(x, z), ecoReset: () => { econ?.reset(); build?.reset(); }, structures: () => [...(econ?.structures() || []), ...(build?.structures() || [])],

@@ -7,7 +7,10 @@ import { heroIconSvg } from './fx-heroes.js';
 export const initNet = (cx) => {
   const { ui, css, toast } = cx;
   const C = () => cx.combat(), N = () => C().net;
-  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false, dedicated: false, netMode: 'lan', simPing: 0 };
+  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, diff: 'standard', phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false, dedicated: false, netMode: 'lan', simPing: 0, lanUrl: '' };
+  fetch('/api/lan', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (d?.ips?.length) S.lanUrl = `http://${d.ips[0]}:${d.port}`;
+  }).catch(() => {});
   const simHost = () => S.host && !S.dedicated;
   const authId = () => (S.dedicated ? 0 : S.hostId);
   const saved = () => { try { return localStorage.getItem('oz-name') || ''; } catch { return ''; } };
@@ -193,7 +196,7 @@ export const initNet = (cx) => {
       case 'closed': case 'error': if ('from' in m) break; S.msg = m.msg; { const w = S.ws; S.ws = null; w?.close(); } teardown(); break;
       case 'pong': if ('from' in m) break; S.ping = Math.round(performance.now() - m.ts); N().setPing?.(S.ping); break;
       case 'pick': if (simHost() && heroOf(m.f)) { S.picks[m.from] = m.f; bcastLobby(); render(); } break;
-      case 'lob': if (isFromHost) { S.picks = m.picks || {}; S.len = Number(m.len) || 180; S.running = !!m.running; if (m.netMode) S.netMode = m.netMode; render(); } break;
+      case 'lob': if (isFromHost) { S.picks = m.picks || {}; S.len = Number(m.len) || 180; S.running = !!m.running; if (m.netMode) S.netMode = m.netMode; if (m.diff) S.diff = m.diff; render(); } break;
       case 'skip':
         if (isFromHost && S.phase === 'loading') {
           if (prepping) prepSkip = true;
@@ -298,18 +301,21 @@ export const initNet = (cx) => {
       el.querySelector('#nt-back').onclick = () => { closeLobby(); };
       return;
     }
-    const link = `${location.origin}${location.pathname}?join=${S.room}`, slots = Array.from({ length: 8 }, (_, i) => S.players[i]);
+    const baseOrigin = S.lanUrl || location.origin;
+    const link = `${baseOrigin}${location.pathname}?join=${S.room}`, slots = Array.from({ length: 8 }, (_, i) => S.players[i]);
     const status = S.phase === 'loading' ? 'Building the island…' : S.running ? 'A run is in progress.' : '';
-    const srvTag = S.dedicated ? (S.netMode === 'lan' ? '⚡ Dedicated Server · Pure LAN (120 Hz)' : '🌐 Dedicated Server · Internet (30 Hz)') : (S.host ? 'You are the host' : 'Host: ' + esc(nameOf(S.hostId)));
-    el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${esc(S.room)}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy invite link</button></div><div style="margin-left:auto;text-align:right;opacity:.85">${srvTag}<br>ping ${S.ping || '…'} ms</div></div>
-      <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>open slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? (S.dedicated ? 'LEADER · ' : 'HOST · ') : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
+    const srvTag = S.dedicated ? (S.netMode === 'lan' ? '⚡ Dedicated · Pure LAN (120 Hz)' : '🌐 Dedicated · Internet (30 Hz)') : (S.host ? 'Host' : 'Host: ' + esc(nameOf(S.hostId)));
+    const DIFFS = [['casual', '🌱 Casual'], ['standard', '⚔️ Standard'], ['heroic', '🔥 Heroic'], ['nightmare', '💀 Nightmare']];
+    el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${esc(S.room)}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy LAN invite</button> <small style="opacity:.68;margin-left:4px">${esc(link)}</small></div><div style="margin-left:auto;text-align:right;opacity:.85">${srvTag}<br>ping ${S.ping || '…'} ms</div></div>
+      <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>AI fills slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? '👑 ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
       <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
-      <div class="nt-row" style="margin-top:14px">${S.host ? `<span style="opacity:.75">Run length</span>${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}${S.dedicated ? `<span style="opacity:.75;margin-left:8px">Network</span>${[['lan', '⚡ Pure LAN · 120 Hz'], ['internet', '🌐 Internet · 30 Hz']].map(([k, l]) => `<button class="nt-btn ${S.netMode === k ? '' : 'alt'}" data-mode="${k}">${l}</button>`).join('')}` : ''}` : `<span style="opacity:.75">Run length: ${S.len >= 600 ? 'Full · 20 min' : 'Quick · 3 min'}</span>`}
-        <span style="margin-left:auto"></span>${S.host && !S.running ? `<button class="nt-btn" id="nt-start" ${S.phase !== 'lobby' ? 'disabled' : ''}>Start the run</button>` : S.running ? `<button class="nt-btn" id="nt-late" ${S.phase !== 'lobby' ? 'disabled' : ''}>Join the fight</button>` : '<span style="opacity:.75">Waiting for the leader to start…</span>'}<button class="nt-btn alt" id="nt-leave">Leave</button></div>
+      <div class="nt-row" style="margin-top:12px">${S.host ? `<span style="opacity:.75">Length</span>${[[180, '3 min'], [1200, '20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span style="opacity:.75;margin-left:6px">Difficulty</span>${DIFFS.map(([k, l]) => `<button class="nt-btn ${S.diff === k ? '' : 'alt'}" data-diff="${k}">${l}</button>`).join('')}${S.dedicated ? `<span style="opacity:.75;margin-left:6px">Net</span>${[['lan', '⚡ LAN 120Hz'], ['internet', '🌐 Net 30Hz']].map(([k, l]) => `<button class="nt-btn ${S.netMode === k ? '' : 'alt'}" data-mode="${k}">${l}</button>`).join('')}` : ''}` : `<span style="opacity:.75">${S.len >= 600 ? '20 min' : '3 min'} · ${esc(S.diff)}</span>`}
+        <span style="margin-left:auto"></span>${S.host && !S.running ? `<button class="nt-btn" id="nt-start" ${S.phase !== 'lobby' ? 'disabled' : ''}>Start the run</button>` : S.running ? `<button class="nt-btn" id="nt-late" ${S.phase !== 'lobby' ? 'disabled' : ''}>Join the fight</button>` : '<span style="opacity:.75">Waiting for leader…</span>'}<button class="nt-btn alt" id="nt-leave">Leave</button></div>
       <div class="nt-err" style="color:#ffd34d">${status}</div></div>`;
     el.querySelectorAll('.nt-h').forEach((t) => (t.onclick = () => { S.pick = t.dataset.f; if (simHost()) { S.picks[S.id] = S.pick; bcastLobby(); } else send({ t: 'pick', f: S.pick, to: 'host' }); render(); }));
-    el.querySelectorAll('[data-len]').forEach((b) => (b.onclick = () => { S.len = +b.dataset.len; C().run.len = S.len; if (S.dedicated) send({ t: 'cfg', len: S.len, netMode: S.netMode }); else bcastLobby(); render(); }));
-    el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { S.netMode = b.dataset.mode; send({ t: 'cfg', len: S.len, netMode: S.netMode }); render(); }));
+    el.querySelectorAll('[data-len]').forEach((b) => (b.onclick = () => { S.len = +b.dataset.len; C().run.len = S.len; if (S.dedicated) send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff }); else bcastLobby(); render(); }));
+    el.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => { S.diff = b.dataset.diff; C().run.diff = S.diff; if (S.dedicated) send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff }); else bcastLobby(); render(); }));
+    el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { S.netMode = b.dataset.mode; send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff }); render(); }));
     el.querySelector('#nt-start')?.addEventListener('click', hostStart);
     el.querySelector('#nt-late')?.addEventListener('click', () => { send({ t: 'want', f: S.pick, to: 'host' }); S.phase = 'loading'; render(); });
     el.querySelector('#nt-leave').onclick = leave;

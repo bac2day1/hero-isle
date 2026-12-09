@@ -24,7 +24,7 @@ const ICON = {
   volley: '<path d="M12 22 3 6.5M12 22 7.5 4M12 22 12 2.6M12 22 16.5 4M12 22 21 6.5" fill="none" stroke-width="1.8"/><circle cx="3" cy="6.5" r="1.5"/><circle cx="7.5" cy="4" r="1.5"/><circle cx="12" cy="2.6" r="1.5"/><circle cx="16.5" cy="4" r="1.5"/><circle cx="21" cy="6.5" r="1.5"/>',
   roll: '<path d="M5 12a7 7 0 1 0 3-5.7M5 4v4h4" fill="none"/>',
   storm: '<path d="M6.2 10.4a3.8 3.8 0 0 1 3.4-3.9 4.9 4.9 0 0 1 9.2 1.6 3.2 3.2 0 0 1 .4 6.3H7.4a2.6 2.6 0 0 1-1.2-4z"/><path d="M8 14.6 10.6 21.4M13 14.6 15.6 21.4M18 14.6 20.6 21.4" fill="none" stroke-width="1.8"/>',
-  slash: '<path d="M4 20L16 8M14 4h6v6M7 17l-3 3" fill="none"/>',
+  slash: '<path d="M19 3l2 2-12 12-3 1 1-3z"/><path d="M5 15l4 4M3 21l3-3" fill="none"/>',
   bash: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
   whirl: '<path d="M12 3.5a8.5 8.5 0 1 1-7.4 4.3M4.6 3.6v4.4H9" fill="none" stroke-width="2.2"/><path d="M12 7.5a4.5 4.5 0 1 1-3.9 2.3" fill="none" stroke-width="1.8"/>',
   rally: '<path d="M12 2.4 14.4 8.2 20.6 8.8 15.8 12.8 17.4 19 12 15.6 6.6 19 8.2 12.8 3.4 8.8 9.6 8.2Z"/>',
@@ -40,14 +40,17 @@ const ICON = {
   skull: '<path d="M12 3c-5 0-8 3-8 7 0 3 1.500 4.500 3 5.500V20h10v-4.500c1.500-1 3-2.500 3-5.500 0-4-3-7-8-7z"/><path d="M9 11h.1M15 11h.1M10 20v-3M14 20v-3" fill="none"/>',
   leaf: '<path d="M5 19C4 9 10 4 20 4c0 10-5 16-15 15zM5 19l9-9" />',
   drop: '<path d="M12 3s7 7.500 7 12a7 7 0 0 1-14 0c0-4.500 7-12 7-12z"/>',
-  hex: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z" fill="none"/><path d="M12 8v5M12 16h0" fill="none"/>',
+  hex: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z" fill="none"/><path d="M12 8v5" fill="none"/><circle cx="12" cy="16.5" r="1.3"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none"/><circle cx="12" cy="12" r="3"/>',
   sun: '<circle cx="12" cy="12" r="4.500"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" fill="none"/>',
   wind: '<path d="M3 8h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 18h7" fill="none"/>',
   cloud: '<path d="M7 18a4 4 0 0 1-.5-8 5.500 5.500 0 0 1 10.500 1A3.500 3.500 0 0 1 17 18z"/>',
   book: '<path d="M4 5c4-1 6 0 8 2 2-2 4-3 8-2v13c-4-1-6 0-8 2-2-2-4-3-8-2z"/><path d="M12 7v13" fill="none"/>',
+  ghost: '<path d="M14 4a7 7 0 0 1 7 7v9l-2.3-1.6L16.4 20l-2.4-1.6L11.6 20V11a7 7 0 0 1 2.4-7z"/><path d="M8 7a7 7 0 0 0-5 6.5V20M5.5 9.5v9" fill="none" opacity=".55"/>',
+  rune: '<circle cx="12" cy="12" r="9" fill="none"/><path d="M12 5l5 12H7z" fill="none"/><circle cx="12" cy="13" r="2"/>',
+  fang: '<path d="M4 4h16l-3 6-2-2-3 12-3-12-2 2z"/>',
 };
-const svg = (k, c) => `<svg viewBox="0 0 24 24" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="${c}" fill-opacity=".28">${ICON[k]}</svg>`;
+const svg = (k, c) => `<svg viewBox="0 0 24 24" stroke="${c}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="${c}" fill-opacity=".44">${ICON[k] || ICON.star}</svg>`;
 
 export const initCombat = (cx) => {
   const { g, ui, css, HERO, getLeader, setLeader, getW, getEnts, tileAt, roomAt, walkAt, gY, seenAt, shown, toast, teleport, cancelWalk, walkToXZ, setKeys, stage, isMoving } = cx;
@@ -173,6 +176,7 @@ export const initCombat = (cx) => {
       netEv('kill', { id: m.id, by: fromTower ? 0 : CUR.nid });
     }
     debris(V(m.x, 0.6, m.z), { n: m.d.elite ? 16 : 7, speed: 4, colors: [0xe8e2d0, 0xcfc8b4], size: 0.1, life: 2.2 });
+    if (m.d.boss) { hitstop(95); shake(0.65); }
     killFx(m);
     const v = H.v;
     if (!gh && !fromTower) {
@@ -275,12 +279,12 @@ export const initCombat = (cx) => {
       // Mini-boss and Boss Golem multi-phase escalations (mirroring FX Lab fx-boss.js)
       if (!R.ghost && m.d.boss && m.phase < 2 && m.hp <= m.max * 0.66) {
         m.phase = 2; m.phaseCol = 0xff7a2a; m.phaseGlow = 0.28; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
-        banner('BOSS · PHASE 2', '#ff9a4a', 'The Golem roars and calls warriors from the earth!');
+        banner('BOSS · PHASE 2', '#ff9a4a', 'Warriors rise!');
         slamFx(m.x, m.z, 5.2, true);
         for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283; addMob('warrior', m.x + Math.cos(a) * 2.6, m.z + Math.sin(a) * 2.6); }
       } else if (!R.ghost && m.d.boss && m.phase < 3 && m.hp <= m.max * 0.33) {
         m.phase = 3; m.phaseCol = 0xff2a2a; m.phaseGlow = 0.45; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
-        banner('BOSS · ENRAGED', '#ff4a3a', 'Final phase! Warlord and raiders join the Golem!');
+        banner('BOSS · ENRAGED', '#ff4a3a', 'Warlord + raiders!');
         slamFx(m.x, m.z, 6.2, true);
         addMob('warlord', m.x + 2.8, m.z);
         for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283 + 0.5; addMob(k % 2 ? 'rogue' : 'mage', m.x + Math.cos(a) * 3.0, m.z + Math.sin(a) * 3.0); }
@@ -512,7 +516,7 @@ export const initCombat = (cx) => {
   };
   const levelFx = (lvl) => {
     for (const P of players) { const l = P.host ? getLeader() : P.ent; if (l && l.c.wrap.visible) { ring(V(l.x, 0.1, l.z), { r: 3, color: 0x7dffa0, life: 0.8, mult: 3 }); sparks(V(l.x, 0.8, l.z), { n: 30, speed: 6, color: 0x7dffa0, mult: 6 }); } }
-    banner('LEVEL ' + lvl, '#7dffa0', 'Team level up · more damage, more health, faster cooldowns'); sfx.chime();
+    banner('LEVEL ' + lvl, '#7dffa0', '⚔ +DMG · ♥ +HP · ⏱ Faster CDs'); sfx.chime();
   };
   const gainXp = (v) => {
     const df = getDifficulty(R.diff), evXp = R.event?.xpMul || 1, mutXp = R.mut?.xp || 1;
@@ -964,7 +968,7 @@ export const initCombat = (cx) => {
     if (R.over || R.extract?.charging || R.dm?.on) return;
     if (R.event) {
       R.event.left -= dt;
-      if (R.event.left <= 0) R.event = null;
+      if (R.event.left <= 0) { R.event = null; cx.setEventMood?.(null); }
       return;
     }
     if (R.t < R.nextEvAt) return;
@@ -972,11 +976,14 @@ export const initCombat = (cx) => {
     R.lastEv = ev.id;
     R.nextEvAt = R.t + (R.len <= 300 ? 58 : 155 + Math.random() * 55);
     R.event = { ...ev, left: ev.dur };
+    cx.setEventMood?.(ev.id);
     let sub = ev.sub;
     if (ev.grantsRelic) {
       const rel = RELIC_BLESSINGS[Math.floor(Math.random() * RELIC_BLESSINGS.length)];
       rel.apply(mods); reapply();
-      sub = `${rel.ico} ${rel.name} — ${rel.desc}`;
+      sub = `${rel.ico} ${rel.name} \u2014 ${rel.desc}`;
+      const hl = getLeader();
+      if (hl) { ring(pos3(hl.x, hl.z, 0.2), { r: 4.0, color: 0xffd34d, life: 0.9, mult: 3.5 }); sparks(pos3(hl.x, hl.z, 1.0), { n: 26, speed: 6, color: 0xffe48a, mult: 6 }); }
     }
     if (ev.windfall && cx.econ?.()) cx.econ().pay(ev.windfall, 1);
     if (ev.spawnTitan && P.length) {
@@ -1226,6 +1233,15 @@ export const initCombat = (cx) => {
   .cb-dock .cb-slot{width:72px;height:72px}.cb-dock .cb-slot.basic{width:60px;height:60px}
   .cb-tgt{left:50%;bottom:128px;transform:translateX(-50%);width:300px;background:rgba(12,18,30,.88);border:1px solid #ffb83a;border-radius:12px;padding:6px 10px;display:none}
   .cb-tgt .n{display:flex;justify-content:space-between;align-items:center;font:800 13px system-ui,sans-serif}.cb-tgt em{font:800 9px system-ui,sans-serif;letter-spacing:.08em;background:#ffb83a;color:#111;padding:1px 7px;border-radius:99px;font-style:normal}
+  .cb-boss{left:50%;top:14px;transform:translateX(-50%);width:min(480px,84vw);background:rgba(12,16,28,.9);border:1.5px solid rgba(255,120,74,.65);border-radius:14px;padding:7px 12px 9px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:6}
+  .cb-boss .bh{display:flex;justify-content:space-between;align-items:center;font:900 12.5px system-ui,sans-serif;letter-spacing:.05em;margin-bottom:5px}
+  .cb-boss .bh em{font:800 10px system-ui,sans-serif;font-style:normal;padding:1px 8px;border-radius:999px;background:#ff5a3a;color:#fff}
+  .cb-boss .bt{height:13px;border-radius:7px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
+  .cb-boss .bt i{position:absolute;left:0;top:0;bottom:0;background:rgba(255,215,90,.65);transition:width .45s ease-out}
+  .cb-boss .bt u{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#ff3b30,#ff8a3a);transition:width .12s}
+  .cb-boss .bt b{position:absolute;top:0;bottom:0;width:2px;background:rgba(10,14,24,.75);z-index:2}
+  .cb-boss .bt span{position:absolute;inset:0;text-align:center;font:800 10px/13px system-ui,sans-serif;text-shadow:0 1px 2px #000;z-index:3}
+  body.attract .cb-boss{top:78px}
   .cb-run{right:10px;top:8px;width:196px;text-align:center;font:800 13px system-ui,sans-serif;background:rgba(12,18,30,.82);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:4px 0}.cb-run small{display:block;font:600 10px system-ui,sans-serif;opacity:.7}.cb-run small.wv{color:#ffb98a;opacity:1;font-weight:700}
   .cb-vig{inset:0;background:radial-gradient(ellipse at center,transparent 50%,rgba(255,30,30,.55));opacity:0;transition:opacity .25s}
   .cb-banner{left:50%;top:22%;transform:translateX(-50%);text-align:center;animation:cbban 2.6s ease-out forwards;text-shadow:0 3px 10px #000}.cb-banner b{display:block;font:900 46px system-ui,sans-serif;letter-spacing:.06em}.cb-banner span{font:600 14px system-ui,sans-serif}
@@ -1303,13 +1319,14 @@ export const initCombat = (cx) => {
 .rc-tab{width:100%;border-collapse:collapse;font:700 12px system-ui,sans-serif}.rc-tab td,.rc-tab th{padding:5px 6px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08)}.rc-tab th{opacity:.6}.rc-tab td:nth-child(2){width:28%}
 .rc-who{display:flex;gap:7px;align-items:center}.rc-who img,.rc-who i,.rc-aw i{display:inline-block;width:30px;height:30px;border-radius:7px;object-fit:cover;background:#0b1120}.rc-who img{width:30px;height:30px}.rc-aw img{width:46px;height:46px}.rc-who i,.rc-aw i{display:grid;place-items:center;background:var(--c);color:#0b1120;font:900 16px system-ui,sans-serif;border-radius:8px}.rc-aw i{width:46px;height:46px;flex:none}`;
   const mk = (cls, html = '', style = '') => { const e = document.createElement('div'); e.className = 'cb ' + cls; if (style) e.style.cssText = style; e.innerHTML = html; ui.appendChild(e); return e; };
-  const vig = mk('cb-vig'), barEl = mk('cb-bar'), hintEl = mk('cb-hint'), tgtEl = mk('cb-tgt'), runEl = mk('cb-run'), cardEl = mk('cb-card'); cardEl.style.display = 'none';
+  const vig = mk('cb-vig'), barEl = mk('cb-bar'), hintEl = mk('cb-hint'), tgtEl = mk('cb-tgt'), bossEl = mk('cb-boss'), runEl = mk('cb-run'), cardEl = mk('cb-card'); cardEl.style.display = 'none';
+  let bossTrail = 100;
   const rezEl = mk('cb-rez'); let rezSec = -1;
   const xpEl = mk('cb-xp', '<u></u><span></span>');
   // hero card and abilities live in one bottom dock so everything about your character is in one place
   const dockEl = mk('cb-dock'); dockEl.append(barEl);
   const passEl = mk('cb-pass'); dockEl.append(passEl);
-  const hideAll = (on) => { for (const e of [dockEl, xpEl]) e.style.display = on ? '' : 'none'; runEl.style.display = on ? '' : 'none'; ui.classList.toggle('cb-xpon', !!on); if (!on) { tgtEl.style.display = 'none'; hintEl.style.opacity = 0; } };
+  const hideAll = (on) => { for (const e of [dockEl, xpEl]) e.style.display = on ? '' : 'none'; runEl.style.display = on ? '' : 'none'; ui.classList.toggle('cb-xpon', !!on); if (!on) { tgtEl.style.display = 'none'; bossEl.style.display = 'none'; hintEl.style.opacity = 0; cx.setEventMood?.(null); } };
   const ctaEl = mk('cb-cta', '<b>⚔ Start a run</b><span>Pick a hero and start your epic journey.</span>'); ctaEl.addEventListener('click', () => { if (ATT.on) { window.__attract?.stop(); api.reset(); } showPicker(); });
   let slotEls = [], pickCard = null;
   hideAll(false);
@@ -1356,6 +1373,14 @@ export const initCombat = (cx) => {
     const left = R.endless ? null : Math.max(0, R.len - R.t), alive = R.ghost ? (Number(NET.alive) | 0) : live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length;
     runEl.innerHTML = `${R.endless ? '∞ ' + fmt(R.t) : '⏱ ' + fmt(left)}<small>${Number(R.kills) | 0} defeated · ${alive} coming</small><small class="wv">${escHtml(waveHud())}</small>`;
     const t = H.target; if (t && t.state !== 'dead') { tgtEl.style.display = 'block'; tgtEl.innerHTML = `<div class="n"><span>${escHtml(t.name)}</span>${t.tag ? `<em>${escHtml(t.tag)}</em>` : ''}</div><div class="cb-track" style="height:12px"><u style="width:${clamp(t.hp / t.max) * 100}%;background:${t.d.elite ? '#ffb83a' : '#ff5a4a'}"></u><span>${Math.max(0, Math.ceil(t.hp))} / ${t.max}</span></div>`; } else tgtEl.style.display = 'none';
+    // Full-width cinematic Boss Health Bar whenever a Boss Golem or Mini-Boss is actively engaged & visible
+    const boss = live.find((m) => (m.d.boss || m.kind === 'mini') && m.state !== 'idle' && m.vis);
+    if (boss) {
+      const pct = clamp(boss.hp / Math.max(1, boss.max)) * 100;
+      bossTrail = pct > bossTrail ? pct : lerp(bossTrail, pct, 0.25);
+      bossEl.style.display = 'block';
+      bossEl.innerHTML = `<div class="bh"><span>${escHtml(boss.name)}</span><em>${escHtml(boss.tag || 'BOSS')} · P${boss.phase || 1}</em></div><div class="bt"><i style="width:${bossTrail.toFixed(1)}%"></i><u style="width:${pct.toFixed(1)}%"></u>${boss.d.boss ? '<b style="left:33.3%"></b><b style="left:66.6%"></b>' : '<b style="left:50%"></b>'}<span>${Math.max(0, Math.ceil(boss.hp)).toLocaleString()} / ${boss.max.toLocaleString()}</span></div>`;
+    } else { bossEl.style.display = 'none'; bossTrail = 100; }
   };
   const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${safeCol(color)}">${escHtml(title)}</b><span>${escHtml(sub)}</span>`); setTimeout(() => b.remove(), 2700); };
 

@@ -27,12 +27,12 @@ export const initHome = ({ stage, combat, net, toast }) => {
     font:700 12.5px system-ui,sans-serif;backdrop-filter:blur(10px);box-shadow:0 12px 34px rgba(8,14,28,.36);pointer-events:auto;max-width:96vw}
   body.attract .hm-nav{display:flex}
   body.attract .cb-cta{display:none !important}
-  .hm-nav.dark{background:rgba(12,18,32,.92);border-color:rgba(159,216,255,.28);color:#eaf2ff}
+  .hm-nav.dark{background:rgba(12,18,32,.94);border-color:rgba(159,216,255,.45);color:#eaf2ff}
   .hm-nav button{border:1px solid transparent;border-radius:999px;background:rgba(20,34,64,.07);color:inherit;font:700 12px system-ui,sans-serif;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
   .hm-nav.dark button{background:rgba(255,255,255,.08)}
   .hm-nav button:hover{border-color:#2678ff}
-  .hm-nav button.on{background:#182644;color:#fff}
-  .hm-nav.dark button.on{background:#7dffa0;color:#081610}
+  .hm-nav button.on{background:rgba(20,34,64,.16);border-color:rgba(20,34,64,.35)}
+  .hm-nav.dark button.on{background:rgba(159,216,255,.18);border-color:rgba(159,216,255,.55);color:#fff}
   .hm-nav .hm-play{background:linear-gradient(180deg,#ffe066,#ffc832);color:#221600;font-weight:900;padding:8px 18px;font-size:13.5px;box-shadow:0 4px 14px rgba(255,200,50,.35)}
   .hm-nav .hm-play:hover{filter:brightness(1.06)}
   .hm-nav .hm-user{background:rgba(38,120,255,.12);border-color:rgba(38,120,255,.28)}
@@ -40,7 +40,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
 
   .hm-modal{position:absolute;inset:0;z-index:26;display:none;place-items:center;background:rgba(8,14,26,.55);backdrop-filter:blur(6px);pointer-events:auto;font-family:system-ui,sans-serif}
   .hm-modal.on{display:grid}
-  .hm-card{width:min(920px,95vw);max-height:86vh;overflow-y:auto;border-radius:20px;padding:20px 24px;background:#f7f9fe;color:#142038;border:1.5px solid #d5dff2;box-shadow:0 24px 70px rgba(0,0,0,.45)}
+  .hm-card{width:min(920px,95vw);max-height:86vh;overflow-y:auto;border-radius:20px;padding:clamp(14px,3vw,24px);background:#f7f9fe;color:#142038;border:1.5px solid #d5dff2;box-shadow:0 24px 70px rgba(0,0,0,.45)}
   .hm-card.dark{background:#111a2e;color:#eaf2ff;border-color:#263658}
   .hm-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
   .hm-top h2{margin:0;font-size:21px}
