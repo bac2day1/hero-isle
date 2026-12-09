@@ -416,7 +416,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   let building = Promise.resolve();
   const newWorld = (s) => {
     const my = ++gen; window.__building = (window.__building || 0) + 1; window.fxBusy?.('Building the island…');
-    building = building.then(() => buildWorld(s, my)).catch((e) => console.error(e)).finally(() => { if (!--window.__building) window.fxBusy?.(null); });
+    building = building.then(() => buildWorld(s, my)).catch((e) => console.error(e)).finally(() => { if (!--window.__building && !window.__bootHolding) window.fxBusy?.(null); });
     return building;
   };
   const buildWorld = async (s, my) => {

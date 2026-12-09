@@ -1280,7 +1280,7 @@ $('#slow').onclick = () => { S.slow = S.slow === 1 ? 0.25 : 1; $('#slow').textCo
 setJuice(true);
 const start = PLAY ? 'world' : location.hash.slice(1);
 show(scenes[start] ? start : 'tower');
-if (!window.__building) window.fxBusy?.(null);
-if (PLAY) { const t0 = performance.now(), iv = setInterval(() => { if (window.__combat?.leader && !window.__building && performance.now() - t0 > 500) { clearInterval(iv); window.__playReady?.(); } }, 200); }
+if (!PLAY && !window.__building) window.fxBusy?.(null);
+if (PLAY) { const iv = setInterval(() => { if (window.__combat?.leader && !window.__building) { clearInterval(iv); window.__playReady?.(); } }, 60); }
 window.fxlab = { S, scenes, show, step: stepScene, enemies, clips: Object.keys(clips), bloom, sun, renderer, scene, camera, controls, freezeEnemy };
 document.documentElement.dataset.ready = '1';

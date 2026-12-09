@@ -223,6 +223,11 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     keys.clear();
     document.body.classList.add('attract');
     applySpectateCam(true);
+    // Lock the high tactical camera BEFORE clouds & heroes spawn so the viewport never jerks from the close angle
+    camera.position.set(12, 44, 36);
+    controls.target.set(0, 0.5, 0);
+    controls.update();
+    window.fxBusy?.('Blanketing Hero Isle in clouds…');
     const c = C();
     c.attract.on(true);
     c.attract.prep(8, 1200);
@@ -241,13 +246,15 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     c.run.look.Knight = leadHero.file;
     await c.startRun('Knight', { allBots: true });
     if (!on || id !== run) return;
-    // Start high up overlooking the battlefield, then hand full free-roam control to the viewer
     const l = Wd.leader?.();
     const cx = l?.x || 0, cz = l?.z || 0;
     camera.position.set(cx + 12, 44, cz + 36);
     controls.target.set(cx, 0.5, cz);
     controls.update();
     paintHud();
+    // Release the boot veil ONLY now that clouds are full and the high camera is locked — smooth fade straight into the drop beams!
+    window.__bootHolding = false;
+    window.fxBusy?.(null);
   };
 
   const stop = () => {

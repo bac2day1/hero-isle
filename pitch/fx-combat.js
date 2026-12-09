@@ -25,14 +25,14 @@ const ICON = {
   storm: '<path d="M6.2 10.4a3.8 3.8 0 0 1 3.4-3.9 4.9 4.9 0 0 1 9.2 1.6 3.2 3.2 0 0 1 .4 6.3H7.4a2.6 2.6 0 0 1-1.2-4z"/><path d="M8 14.6 10.6 21.4M13 14.6 15.6 21.4M18 14.6 20.6 21.4" fill="none" stroke-width="1.8"/>',
   slash: '<path d="M4 20L16 8M14 4h6v6M7 17l-3 3" fill="none"/>',
   bash: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
-  whirl: '<path d="M12 5a7 7 0 1 1-7 7M5 12l-2-3M5 12l3-1M12 8a4 4 0 1 1-4 4" fill="none"/>',
-  rally: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 5.5-7 10-7 10z"/>',
-  bolt: '<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>',
-  nova: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5" fill="none"/>',
-  blink: '<path d="M3 12h10M9 7l5 5-5 5M19 5v14" fill="none"/>',
-  meteor: '<circle cx="16" cy="8" r="4.2"/><path d="M13.2 11.4 3 21.4 7.8 21.8 14.4 12.2Z" opacity=".55"/>',
-  axe: '<path d="M12 5.2C14 3 19.8 3.6 19.8 8 19.8 11.4 15.4 12.6 12 10.4 8.6 12.6 4.2 11.4 4.2 8 4.2 3.6 10 3 12 5.2Z"/><path d="M12 10.4V21.4" fill="none" stroke-width="2.2" stroke-linecap="round"/>',
-  hammer: '<rect x="10.4" y="2.2" width="11" height="6.6" rx="1.2" transform="rotate(40 15.9 5.5)"/><path d="M12.6 9.6 4.6 20.6" fill="none" stroke-width="2.4" stroke-linecap="round"/>',
+  whirl: '<path d="M12 3.5a8.5 8.5 0 1 1-7.4 4.3M4.6 3.6v4.4H9" fill="none" stroke-width="2.2"/><path d="M12 7.5a4.5 4.5 0 1 1-3.9 2.3" fill="none" stroke-width="1.8"/>',
+  rally: '<path d="M12 2.4 14.4 8.2 20.6 8.8 15.8 12.8 17.4 19 12 15.6 6.6 19 8.2 12.8 3.4 8.8 9.6 8.2Z"/>',
+  bolt: '<path d="M13.5 2 4.5 13.5h6l-1.5 8.5 10.5-13h-6.2Z"/>',
+  nova: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.6 4.4 12 2l2.4 2.4M9.6 19.6 12 22l2.4-2.4" fill="none" stroke-width="2"/><circle cx="12" cy="12" r="2.4"/>',
+  blink: '<path d="M3 12h11M9.5 6.8 14.8 12l-5.3 5.2" fill="none" stroke-width="2.3"/><path d="M18.5 4.2v15.6" fill="none" stroke-width="2.4" stroke-dasharray="2.5 2.5"/>',
+  meteor: '<circle cx="16.2" cy="7.8" r="4.4"/><path d="M12.6 11.4 2.6 21.4 8.2 21.6 14.4 13.2Z" opacity=".65"/><path d="M10.4 7.2 5.4 12.2M17.2 14.2 12.2 19.2" fill="none" stroke-width="1.6"/>',
+  axe: '<path d="M12 4.6C14.8 2.4 19.6 2.8 21.2 6.8 21.8 9.8 18.8 12.6 14 11.4L12 10.6 10 11.4C5.2 12.6 2.2 9.8 2.8 6.8 4.4 2.8 9.2 2.4 12 4.6Z"/><path d="M12 2.4V21.8" fill="none" stroke-width="2.4" stroke-linecap="round"/>',
+  hammer: '<path d="M8.4 3.4h7.2a1.4 1.4 0 0 1 1.4 1.4v3.4a1.4 1.4 0 0 1-1.4 1.4H8.4A1.4 1.4 0 0 1 7 8.2V4.8a1.4 1.4 0 0 1 1.4-1.4Z"/><path d="M12 9.6V21.4" fill="none" stroke-width="2.4" stroke-linecap="round"/>',
   xbow: '<path d="M2.4 8.6C7.2 5 16.8 5 21.6 8.6M12 6.6V21.2M9 21.2h6M7.4 13.2H18.6" fill="none" stroke-width="1.8"/><path d="M22 13.2 18.2 11.2V15.2Z"/>',
   knife: '<path d="M5 19L17 5l2 2-11 14zM4 20l3-1" />',
   star: '<path d="M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.2 1.3-6.6L2.5 9l6.6-.8z"/>',
@@ -148,20 +148,27 @@ export const initCombat = (cx) => {
     if (m.state !== 'idle') return;
     for (const o of mobs) if (o.state === 'idle' && (o === m || (m.lair && o.lair === m.lair))) { o.state = 'chase'; o.t = 0; play(o, 'Running_A'); }
   };
-  const kill = (m) => {
+  const kill = (m, fromTower = false) => {
     if (m.state === 'dead') return;
     const gh = R.ghost;
-    m.state = 'dead'; m.t = 0; if (!gh) { R.kills++; stOf(CUR).kills++; R.kinds[m.name] = (R.kinds[m.name] || 0) + 1; } if (H.target === m) H.target = null;
+    m.state = 'dead'; m.t = 0;
+    if (!gh) {
+      R.kills++;
+      if (fromTower) R.towerKills = (R.towerKills || 0) + 1;
+      else stOf(CUR).kills++;
+      R.kinds[m.name] = (R.kinds[m.name] || 0) + 1;
+    }
+    if (H.target === m) H.target = null;
     play(m, 'Death_A', true); hitSound();
     if (!gh) {
       const n = m.d.gems || 1, big = n >= 8, each = big ? 3 : 1, pieces = Math.ceil(n / each);
       for (let i = 0; i < pieces; i++) dropGem(m.x, m.z, Math.min(each, n - i * each));
-      netEv('kill', { id: m.id, by: CUR.nid });
+      netEv('kill', { id: m.id, by: fromTower ? 0 : CUR.nid });
     }
     debris(V(m.x, 0.6, m.z), { n: m.d.elite ? 16 : 7, speed: 4, colors: [0xe8e2d0, 0xcfc8b4], size: 0.1, life: 2.2 });
     killFx(m);
     const v = H.v;
-    if (!gh) {
+    if (!gh && !fromTower) {
       if (CUR.pm.kh && !H.dead) H.hp = Math.min(H.max, H.hp + CUR.pm.kh);
       if (v.killHeal && !H.dead) { const h = Math.round(H.max * v.killHeal); H.hp = Math.min(H.max, H.hp + h); floater(L().x, g0y(L()) + 1.4, L().z, '+' + h, '#ffd27a', 0.9); }
       if (v.souls && !H.dead) { H.souls = Math.min(30, H.souls + 1); H.hp = Math.min(H.max, H.hp + 2); }
@@ -235,7 +242,12 @@ export const initCombat = (cx) => {
     const v = H.v, vm = (v.vsSlow && m.slow ? v.vsSlow : 1) * (v.souls ? 1 + 0.015 * H.souls : 1);
     const crit = !o.raw && !o.noCrit && Math.random() < 0.1 + (v.crit || 0) + CUR.pm.crit, hexMul = m.hexT > 0 ? 1.25 : 1;
     const d = o.raw ? Math.max(1, Math.round(amt * hexMul)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite * (v.vsElite || 1) : 1) * (H.buff > 0 ? 1.3 : 1) * (mods.surge > 0 ? 1.35 : 1) * hexMul * (crit ? 1.8 : 1)));
-    m.hp -= d; m.hitT = 0.12; H.calm = 0; const stc = stOf(CUR); stc.dmg += d; stc.hitAt = R.t;
+    m.hp -= d; m.hitT = 0.12;
+    if (o.tower) {
+      R.towerDmg = (R.towerDmg || 0) + d;
+    } else {
+      H.calm = 0; const stc = stOf(CUR); stc.dmg += d; stc.hitAt = R.t;
+    }
     floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(d), crit ? '#ffd34d' : m.hexT > 0 ? '#7dffc8' : '#fff', crit ? 1.3 : 1);
     if (o.kb) { const a = ang(m.x - L().x, m.z - L().z), k = m.d.elite ? o.kb * 0.35 : o.kb; m.kx += Math.sin(a) * k * 3; m.kz += Math.cos(a) * k * 3; }
     if (o.stun && !m.d.boss) m.stun = Math.max(m.stun, m.d.elite ? o.stun * 0.4 : o.stun);
@@ -250,7 +262,7 @@ export const initCombat = (cx) => {
       }
       hitSound();
     }
-    if (m.hp <= 0) kill(m);
+    if (m.hp <= 0) kill(m, !!o.tower);
     else {
       if (m.state === 'idle') aggro(m);
       // Mini-boss and Boss Golem multi-phase escalations (mirroring FX Lab fx-boss.js)
@@ -1706,7 +1718,7 @@ export const initCombat = (cx) => {
     closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
     setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
-    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.t = 0; dir.next = 1.5; dir.lord = R.len * 0.55; dir.n = 0; R.over = false; R.endless = false; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
+    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.t = 0; R.towerDmg = 0; R.towerKills = 0; dir.next = 1.5; dir.lord = R.len * 0.55; dir.n = 0; R.over = false; R.endless = false; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
     cx.commander?.()?.reset();
     adoptLairs(); buildBar(); hideAll(true); refreshFlow(true);
     if (!R.ghost) { for (const r of o.remotes || []) await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); await fillTeam(); }
@@ -1842,8 +1854,9 @@ export const initCombat = (cx) => {
       const txt = val ? val() : Math.round(v) + ' ' + ({ kills: 'defeated', dmg: 'damage', taken: 'damage taken', rev: 'revives', deaths: 'falls' })[key];
       return `<div class="rc-aw" style="--c:${heroInfo(p).color}">${heroPic(p)}<div><b>${escHtml(title)}</b><span>${escHtml(heroLabel(p))}</span><em>${escHtml(txt)}</em></div></div>`;
     }).join('');
-    const maxD = Math.max(1, ...ps.map((p) => st(p).dmg));
-    const rows = ps.map((p) => `<tr><td><div class="rc-who">${heroPic(p)}<span>${escHtml(heroLabel(p))}</span></div></td><td><div class="rc-track"><u style="width:${(st(p).dmg / maxD * 100).toFixed(1)}%"></u></div></td><td>${Math.round(st(p).dmg)}</td><td>${st(p).kills}</td><td>${Math.round(st(p).taken)}</td><td>${st(p).rev}</td><td>${st(p).deaths}</td></tr>`).join('');
+    const maxD = Math.max(1, R.towerDmg || 0, ...ps.map((p) => st(p).dmg));
+    const towerRow = (R.towerDmg || 0) > 0 ? `<tr><td><div class="rc-who"><span style="font-size:18px">🗼</span><span>Castle Towers</span></div></td><td><div class="rc-track"><u style="width:${((R.towerDmg || 0) / maxD * 100).toFixed(1)}%;background:#ffd34d"></u></div></td><td>${Math.round(R.towerDmg || 0)}</td><td>${R.towerKills || 0}</td><td>—</td><td>—</td><td>—</td></tr>` : '';
+    const rows = ps.map((p) => `<tr><td><div class="rc-who">${heroPic(p)}<span>${escHtml(heroLabel(p))}</span></div></td><td><div class="rc-track"><u style="width:${(st(p).dmg / maxD * 100).toFixed(1)}%"></u></div></td><td>${Math.round(st(p).dmg)}</td><td>${st(p).kills}</td><td>${Math.round(st(p).taken)}</td><td>${st(p).rev}</td><td>${st(p).deaths}</td></tr>`).join('') + towerRow;
     const chip = (v, l) => `<div><b>${v}</b><span>${l}</span></div>`;
     return `<div class="rc-chips">${chip(fmt(R.t), 'time survived')}${chip(R.kills, 'enemies defeated')}${chip('Lv ' + H.lvl, 'team level')}${chip(R.gems, 'team XP gems')}${chip(R.lords, 'warlords felled')}${chip(R.deaths, 'times fallen')}${chip(R.hunt.portals, 'portals sealed')}${chip(R.hunt.camps, 'camps cleared')}</div>
       <div class="rc-sec">The fight over time</div>${svg}
@@ -2120,7 +2133,7 @@ export const initCombat = (cx) => {
   const api = {
     get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); }, mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r), busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),
-    addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0 })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
+    addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0, tower: true })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
     setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },
     faceLocked: () => !!(L().face && L().face.t > 0),
     showPicker, startRun, endRun: () => (R.on ? stop() : 0), pick, reset: () => { if (R.on) stop(); else resetRun(); },

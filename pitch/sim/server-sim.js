@@ -25,7 +25,7 @@ export const HERO_META = {
   'Barbarian.glb':    { cls: 'Knight', label: 'Barbarian',    hp: 132, rng: 1.95, basicDmg: 16.5, basicCd: 1.08, lust: true,  abCd: [1, 0.82, 1], curve: { d0: 1.18, grow: 1.088, hpLvl: 20 } },
   'Ranger.glb':       { cls: 'Ranger', label: 'Ranger',       hp: 90,  rng: 9.5,  basicDmg: 16,   basicCd: 0.70, spd: 1.15,   abCd: [0.82, 1, 1], curve: { d0: 1.12, grow: 1.098, mid: 0.22 } },
   'Marksman.glb':     { cls: 'Ranger', label: 'Marksman',     hp: 83,  rng: 11.5, basicDmg: 23.5, basicCd: 1.50, crit: 0.16,  vsElite: 1.2, curve: { d0: 0.74, grow: 1.138 } },
-  'Rogue_Hooded.glb': { cls: 'Ranger', label: 'Hooded Rogue', hp: 90,  rng: 7.0,  basicDmg: 16.4, basicCd: 0.48, abCd: [1, 0.5, 1], curve: { d0: 0.90, grow: 1.112, mid: 0.42 } },
+  'Rogue_Hooded.glb': { cls: 'Ranger', label: 'Rogue',        hp: 90,  rng: 7.0,  basicDmg: 16.4, basicCd: 0.48, abCd: [1, 0.5, 1], curve: { d0: 0.90, grow: 1.112, mid: 0.42 } },
   'Ninja.glb':        { cls: 'Ranger', label: 'Ninja',        hp: 90,  rng: 6.5,  basicDmg: 22,   basicCd: 0.85, dodge: 0.15, spd: 1.1, curve: { d0: 0.90, grow: 1.11, mid: 0.42 } },
   'Mage.glb':         { cls: 'Mage',   label: 'Mage',         hp: 80,  rng: 8.5,  basicDmg: 19,   basicCd: 0.84, abCd: [0.85, 0.85, 0.85], curve: { d0: 0.78, grow: 1.14 } },
   'Witch.glb':        { cls: 'Mage',   label: 'Witch',        hp: 76,  rng: 8.5,  basicDmg: 14,   basicCd: 0.85, vsSlow: 1.25, curve: { d0: 0.88, grow: 1.112, mid: 0.32 } },
