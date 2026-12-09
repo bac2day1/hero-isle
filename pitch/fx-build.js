@@ -205,7 +205,7 @@ export const initBuild = (cx) => {
   const unSolid = (S) => { byTile.delete(S.t); S.t.solid = false; B.list.splice(B.list.indexOf(S), 1); };
   const destroy = (S) => {
     S.dead = true; const { t } = S, v = V(t.x, t.y + 1, t.z);
-    explosion(v, S.type === 'wall' ? 0.7 : 1.1, { color: 0xff9a3a, dirt: false }); debris(v, { n: S.type === 'wall' ? 14 : 24, speed: 7, size: 0.2, colors: [0x8a8f98, 0x6d7683, 0x6b4a2a] }); shake(S.type === 'wall' ? 0.2 : 0.45); sfx.boom?.(0.45);
+    explosion(v, S.type === 'wall' ? 0.7 : 1.1, { color: 0xff9a3a, dirt: false }); debris(v, { n: S.type === 'wall' ? 14 : 24, speed: 7, size: 0.2, colors: [0x8a8f98, 0x6d7683, 0x6b4a2a] }); shake(S.type === 'wall' ? 0.2 : 0.45); (sfx.ruin || sfx.boom)?.(0.55);
     for (let i = 0; i < 3; i++) puff(v.clone().add(V(rand(-0.6, 0.6), rand(0, 0.8), rand(-0.6, 0.6))), { size: 1, grow: 2, life: 1.3, color: 0x4a4038, rise: 0.8, a0: 0.5 });
     removeVisual(S); unSolid(S); C()?.refreshFlow?.(); emit('dead', { id: S.id });
     prep('building_destroyed.gltf').then((r) => { if (t.solid || rubble.has(t)) return; r.position.set(t.x, t.y, t.z); r.rotation.y = rand(0, 6.28); r.scale.setScalar(S.type === 'wall' ? 0.6 : 0.9); things.add(r); rubble.set(t, r); setTimeout(() => { if (rubble.get(t) === r) clearRubble(t); }, 30000); });

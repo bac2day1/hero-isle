@@ -62,7 +62,7 @@ export const initUpgrades = (cx) => {
   .up-card .ic{font-size:30px;line-height:1}.up-card b{font-size:14px;color:var(--c)}.up-card u{text-decoration:none;font:700 10px system-ui,sans-serif;opacity:.65;letter-spacing:.06em}
   .up-card kbd{position:absolute;right:8px;top:8px;background:#ffd34d;color:#241a00;border-radius:5px;padding:0 6px;font:800 11px system-ui,sans-serif}
   .up-t{display:block;width:200px;height:4px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden}.up-t i{display:block;height:100%;background:#7dffa0;width:var(--p,100%)}
-  .up-pktab{left:10px;top:50%;transform:translateY(-50%);background:rgba(12,18,30,.88);border:1px solid #ff9a6a;border-radius:10px;padding:8px 12px;font:800 13px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:3;color:#ffb48a}
+  .up-pktab{left:10px;bottom:14px;background:rgba(12,18,30,.88);border:1px solid #ff9a6a;border-radius:999px;padding:6px 13px;font:800 12px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:5;color:#ffb48a;backdrop-filter:blur(6px)}
   .up-pktab.new{animation:uppk 1s ease-in-out infinite}@keyframes uppk{50%{box-shadow:0 0 14px #ff9a6a}}
   .up-team{left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,92%);max-height:86%;overflow:auto;background:rgba(12,18,30,.96);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:12px 14px;display:none;flex-direction:column;gap:6px;pointer-events:auto;z-index:6;box-shadow:0 14px 44px rgba(0,0,0,.6);font:600 12px system-ui,sans-serif;color:#e8eefc}
   .up-team h4{margin:0 0 2px;font:800 13px system-ui,sans-serif;letter-spacing:.08em;color:#ffb48a;display:flex;justify-content:space-between;align-items:center}.up-team h4 span{opacity:.6;font-weight:600;cursor:pointer}
@@ -74,7 +74,7 @@ export const initUpgrades = (cx) => {
   .up-slot.has{opacity:1;box-shadow:0 0 10px var(--c)}.up-slot.has:hover{transform:translateY(-3px)}
   .up-slot kbd{position:absolute;left:-3px;top:-7px;background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px;font:800 9px system-ui,sans-serif}
   .up-slot em{position:absolute;right:-4px;bottom:-6px;font:800 10px system-ui,sans-serif;background:var(--c);color:#10141f;border-radius:7px;padding:0 5px;font-style:normal}
-  .up-tab{left:10px;top:calc(50% + 34px);background:rgba(12,18,30,.88);border:1px solid #b080ff;border-radius:10px;padding:8px 12px;font:800 13px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:3;color:#c9a8ff}
+  .up-tab{left:10px;bottom:52px;background:rgba(12,18,30,.88);border:1px solid #b080ff;border-radius:999px;padding:6px 13px;font:800 12px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:5;color:#c9a8ff;backdrop-filter:blur(6px)}
   .up-shop{left:10px;bottom:40px;width:262px;background:rgba(12,18,30,.92);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:3}
   .up-shop h4{margin:0 2px 2px;font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#c9a8ff;display:flex;justify-content:space-between}.up-shop h4 span{opacity:.6;font-weight:600}
   .up-craft{display:grid;grid-template-columns:30px 1fr auto;gap:1px 8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.06);border:2px solid transparent;font:600 11px/1.3 system-ui,sans-serif;color:#dfe6f6}
@@ -308,7 +308,9 @@ export const initUpgrades = (cx) => {
   onTick((dt) => {
     const c = C(); if (!c) return; const live = !!c.on && active();
     const showHud = live && unlocked(); tabEl.style.display = showHud && !U.shopOpen && !BD()?.open ? 'block' : 'none'; hotEl.style.display = showHud ? 'flex' : 'none';
-    pkTab.style.display = live ? 'block' : 'none'; pkTab.classList.toggle('new', U.fresh > 0 && !U.teamOpen); draftEl.style.visibility = live ? 'visible' : 'hidden';
+    const mine = me(), taken = mine ? Object.values(mine.perks).reduce((s, v) => s + v, 0) : 0;
+    pkTab.textContent = `⭐ Perks · N${taken ? ' (' + taken + ')' : ''}`;
+    pkTab.style.display = live && (taken > 0 || U.fresh > 0) ? 'block' : 'none'; pkTab.classList.toggle('new', U.fresh > 0 && !U.teamOpen); draftEl.style.visibility = live ? 'visible' : 'hidden';
     if (!live) { if (U.teamOpen) setTeam(false); return; }
     if ((U.tt = (U.tt || 0) - dt) <= 0) { U.tt = 0.4; renderTeam(false); }
     if (U.shopOpen) { if (!unlocked()) setShop(false); else if (BD()?.open) setShop(false); else renderShop(false); }

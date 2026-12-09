@@ -1040,9 +1040,10 @@ export const createCommander = (cx) => {
       }
     }
 
-    // 3e. Strike pair to clear camps/mini-bosses or seal quiet portals
+    // 3e. Strike force (>= 50% of living squad!) to clear camps/mini-bosses or seal quiet portals — requires towers defending home!
     const avail = free.filter((P) => !used.has(P));
-    if (autonomy.hunt && towers >= 2 && avail.length >= 2) {
+    const minStrike = Math.max(2, Math.ceil(alive.length * 0.5));
+    if (autonomy.hunt && towers >= 3 && avail.length >= minStrike) {
       const quietPortal = openPortals
         .filter((e) => !e.assault)
         .sort((a, b) => (a.quiet ? -15 : 0) - (b.quiet ? -15 : 0) + dist(a.t.x, a.t.z, p.t.x, p.t.z) - dist(b.t.x, b.t.z, p.t.x, p.t.z))[0];
@@ -1050,18 +1051,18 @@ export const createCommander = (cx) => {
         .filter((e) => {
           if (e.cleared) return false;
           if (e.kind === 'camp') return (e.t.camp?.tier || 2) <= (c.hero.lvl >= 5 ? 3 : 2);
-          if (e.kind === 'mini') return c.hero.lvl >= 6;
+          if (e.kind === 'mini') return c.hero.lvl >= 7 && towers >= 4;
           return false;
         })
         .sort((a, b) => dist(a.t.x, a.t.z, p.t.x, p.t.z) - dist(b.t.x, b.t.z, p.t.x, p.t.z))[0];
 
-      const strikeTarget = (towers >= 3 && quietPortal) ? { type: 'portal', e: quietPortal }
+      const strikeTarget = (towers >= 4 && quietPortal) ? { type: 'portal', e: quietPortal }
         : camp ? { type: 'camp', e: camp }
         : quietPortal ? { type: 'portal', e: quietPortal } : null;
 
       if (strikeTarget) {
         if (totalDefenders === 0) state.phase = strikeTarget.type === 'portal' ? 'Sealing portal' : 'Clearing guard camp';
-        const team = avail.slice(0, Math.min(3, avail.length));
+        const team = avail.slice(0, Math.max(minStrike, Math.min(avail.length, minStrike + 1)));
         team.forEach((P, idx) => {
           used.add(P);
           if (strikeTarget.type === 'portal') {

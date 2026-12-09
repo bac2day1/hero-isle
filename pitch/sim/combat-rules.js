@@ -17,8 +17,22 @@ export const MOB = {
   mage: { name: 'Skeleton mage', file: 'Skeleton_Mage.glb', h: 1.0, gear: [], hp: 28, sp: 2.2, dmg: 9, rng: 6.5, cd: 2.15, rad: 0.35, gems: 3, ranged: true, anim: 'Ranged_Magic_Shoot' },
   warlord: { name: 'Warlord', file: 'Skeleton_Warrior.glb', h: 1.0, sc: 1.75, gear: [['Skeleton_Axe.gltf', 'r']], hp: 520, sp: 2.45, dmg: 22, rng: 1.55, cd: 1.5, rad: 0.7, gems: 16, elite: true, tag: 'WARLORD', slam: { r: 2.8, dmg: 34, wind: 1.0, cd: 5.5 }, anim: 'Melee_1H_Attack_Chop', tint: 0xffb83a },
   guard: { name: 'Camp guard', file: 'Skeleton_Warrior.glb', gear: [['Skeleton_Blade.gltf', 'r'], ['Skeleton_Shield_Small_A.gltf', 'l']], hp: 55, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 3, aggro: 7.5, leash: 15, anim: 'Melee_1H_Attack_Chop' },
-  mini: { name: 'Mini-boss', hp: 2600, sp: 2.55, dmg: 26, rng: 1.75, cd: 1.5, rad: 0.8, gems: 28, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.2, dmg: 46, wind: 1.05, cd: 5.2 }, anim: 'Melee_1H_Attack_Chop' },
-  golem: { name: 'Boss golem', hp: 24000, sp: 2.15, dmg: 68, rng: 2.35, cd: 2.0, rad: 1.3, gems: 150, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.2, dmg: 85, wind: 1.2, cd: 4.2 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
+  mini: { name: 'Mini-boss', hp: 3400, sp: 2.55, dmg: 32, rng: 1.75, cd: 1.45, rad: 0.8, gems: 32, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.3, dmg: 54, wind: 1.05, cd: 5.0 }, anim: 'Melee_1H_Attack_Chop' },
+  golem: { name: 'Boss golem', hp: 32000, sp: 2.15, dmg: 78, rng: 2.35, cd: 1.95, rad: 1.3, gems: 180, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.3, dmg: 96, wind: 1.2, cd: 4.0 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
+};
+
+// Squad-commitment check: Mini-Bosses & Boss Golem demand >= 50% of the squad rallied together (solo 1x stays 1).
+export const bossSquadCheck = (m, players, posOf) => {
+  const isSquadBoss = !!(m && (m.d?.boss || m.kind === 'mini'));
+  if (!isSquadBoss || !players || players.length <= 1) return { need: 1, engaged: 1, short: false };
+  const need = Math.max(2, Math.ceil(players.length * 0.5));
+  let engaged = 0;
+  for (const P of players) {
+    if (P.H?.dead || P.extracted) continue;
+    const p = posOf ? posOf(P) : P;
+    if (p && dist(m.x, m.z, p.x, p.z) <= 14.5) engaged++;
+  }
+  return { need, engaged, short: engaged < need };
 };
 
 export const MINI_ARCHETYPES = [
@@ -42,19 +56,20 @@ export const abRankFor = (pm, i) => 1 + 0.18 * (pm.ab[i] - 1);
 // Balanced 1-8 player pressure curve (fair for solo/duo novices, intense for 6-8 player pro squads).
 export const calcPressure = (players) => calcTeamScale(players);
 
+// Carnage over bullet sponges: keep regular mobs crisp and shatterable while scaling swarm counts high!
 export const calcHpMul = ({ prog, lvl, pressure, extractCharging = false, dmOn = false, dmRound = 0 }) => {
   const earlyRamp = 0.68 + 0.32 * clamp(prog / 0.22);
-  const base = (1 + 3.2 * prog + 3.1 * prog * prog + 0.24 * Math.max(0, lvl - 1)) * earlyRamp * (1 + 0.24 * Math.max(0, pressure - 0.8));
-  const ext = extractCharging ? 1.25 : 1;
-  const dm = dmOn ? Math.pow(1.32, dmRound) : 1;
+  const base = (1 + 2.0 * prog + 1.65 * prog * prog + 0.16 * Math.max(0, lvl - 1)) * earlyRamp * (1 + 0.12 * Math.max(0, pressure - 0.8));
+  const ext = extractCharging ? 1.18 : 1;
+  const dm = dmOn ? Math.pow(1.24, dmRound) : 1;
   return base * ext * dm;
 };
 
 export const calcDmgMul = (m, { prog, extractCharging = false, dmOn = false, dmRound = 0 }) => {
-  const earlyRamp = 0.72 + 0.28 * clamp(prog / 0.22);
-  const base = (m?.d?.boss ? 1 : (1 + 1.05 * Math.min(prog, 1.5)) * earlyRamp) * (m?.tierMul || 1);
-  const ext = extractCharging ? 1.22 : 1;
-  const dm = dmOn ? Math.pow(1.25, dmRound) : 1;
+  const earlyRamp = 0.78 + 0.22 * clamp(prog / 0.20);
+  const base = (m?.d?.boss ? 1 : (1 + 1.35 * Math.min(prog, 1.6)) * earlyRamp) * (m?.tierMul || 1);
+  const ext = extractCharging ? 1.24 : 1;
+  const dm = dmOn ? Math.pow(1.26, dmRound) : 1;
   return base * ext * dm;
 };
 
@@ -85,6 +100,6 @@ export const pickMobType = (prog, rng = Math.random) => {
 };
 
 export const waveGapFor = (len) => (len <= 300 ? 24 : 46);
-export const waveMobCount = (waveN, pressure) => Math.max(5, Math.round((7 + 4.8 * waveN) * Math.min(pressure, 3.4)));
-export const waveCrowdCap = (prog, pressure) => Math.round((36 + 46 * Math.min(prog, 1)) * Math.min(pressure, 3.0));
-export const trickleRate = (prog, pressure) => (0.24 + 0.82 * Math.min(prog, 1.6)) * pressure;
+export const waveMobCount = (waveN, pressure) => Math.max(6, Math.round((10 + 7.2 * waveN) * Math.min(pressure, 3.8)));
+export const waveCrowdCap = (prog, pressure) => Math.round((62 + 88 * Math.min(prog, 1)) * Math.min(pressure, 3.6));
+export const trickleRate = (prog, pressure) => (0.34 + 1.28 * Math.min(prog, 1.6)) * pressure;

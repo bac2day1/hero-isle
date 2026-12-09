@@ -179,10 +179,13 @@ const defs = {
     T({ f0: 110, f1: 880, dur: 1.5, type: 'sawtooth', g: 0.07, att: 1.2, lp: [300, 3000], verb: 0.4 });
     T({ f0: 60, f1: 240, dur: 1.5, g: 0.25, att: 1.2 });
   },
+  seal: () => defs.boom(0.85),
+  ruin: () => defs.boom(0.75),
+  chest: () => defs.chime(),
 };
 
 // weights: how much each sound pushes the "battle intensity" used by the auto music
-const W = { boom: 1, shot: 0.6, thud: 0.4, zap: 0.5, crack: 0.4, bolt: 0.5, twang: 0.3, shatter: 0.7, fire: 0.4, hammer: 0.15, clank: 0.3, ice: 0.3, whiz: 0.1, swish: 0.25, rumble: 0.3, gong: 0.3, horn: 0.6 };
+const W = { boom: 1, shot: 0.6, thud: 0.4, zap: 0.5, crack: 0.4, bolt: 0.5, twang: 0.3, shatter: 0.7, fire: 0.4, hammer: 0.15, clank: 0.3, ice: 0.3, whiz: 0.1, swish: 0.25, rumble: 0.3, gong: 0.3, horn: 0.6, seal: 0.7, ruin: 0.6, rise: 0.8 };
 let energy = 0;
 // voice governor: many simultaneous hits used to stack into static, so cap how many sounds start per instant
 const recent = [], last = {}, COOL = { boom: 0.12, shot: 0.06, crack: 0.05, thud: 0.05, zap: 0.06, bolt: 0.06, twang: 0.05, whiz: 0.08, swish: 0.07, shatter: 0.06, fire: 0.1, ping: 0.05, coin: 0.04, clank: 0.06, hammer: 0.07 };
@@ -191,16 +194,17 @@ const allow = (k) => {
   if (recent.length >= 7 || now - (last[k] ?? -9) < (COOL[k] ?? 0.03)) return false;
   last[k] = now; recent.push(now); return true;
 };
-// Real mastered ElevenLabs medieval-fantasy SFX bank (assets/audio/sfx/*.mp3), played through sfxBus with
+// Real mastered ElevenLabs medieval-fantasy SFX bank (24 studio MP3s in assets/audio/sfx/*.mp3), played through sfxBus with
 // subtle pitch/pan randomization so dense waves sound physical and rich; falls back seamlessly to synth while loading.
-const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong']);
-const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.85, gong: 0.85, chime: 0.78, charm: 0.76, whoosh: 0.76, shatter: 0.68, thud: 0.72, shot: 0.56, hammer: 0.58, swish: 0.56, twang: 0.6, clank: 0.62, crack: 0.64, zap: 0.58, ice: 0.7, coin: 0.52, ping: 0.55 };
+const SAMPLE_FILE = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open' };
+const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'seal', 'ruin', 'chest']);
+const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.85, gong: 0.85, rise: 0.86, seal: 0.88, ruin: 0.82, chest: 0.78, chime: 0.78, charm: 0.76, whoosh: 0.76, shatter: 0.68, thud: 0.72, shot: 0.56, hammer: 0.58, swish: 0.56, twang: 0.6, clank: 0.62, crack: 0.64, zap: 0.58, ice: 0.7, coin: 0.52, ping: 0.55 };
 const buffers = new Map(), loadingBuf = new Set();
 const warmSample = (k) => {
   if (!SAMPLE_KEYS.has(k) || buffers.has(k) || loadingBuf.has(k)) return;
   loadingBuf.add(k);
   const a = init();
-  fetch(`assets/audio/sfx/${k}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => (ab ? a.ac.decodeAudioData(ab) : null)).then((buf) => { if (buf) buffers.set(k, buf); }).catch(() => {});
+  fetch(`assets/audio/sfx/${SAMPLE_FILE[k] || k}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => (ab ? a.ac.decodeAudioData(ab) : null)).then((buf) => { if (buf) buffers.set(k, buf); }).catch(() => {});
 };
 const playSample = (k, arg) => {
   const buf = buffers.get(k);

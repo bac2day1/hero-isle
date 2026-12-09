@@ -15,7 +15,7 @@ import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
-import { MOB, MINI_ARCHETYPES, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate } from './sim/combat-rules.js';
+import { MOB, MINI_ARCHETYPES, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate, bossSquadCheck } from './sim/combat-rules.js';
 import { DIFFICULTIES, DIFF_LIST, getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './sim/mutators.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile } from './sim/flow.js';
 
@@ -252,7 +252,14 @@ export const initCombat = (cx) => {
     }
     const v = H.v, vm = (v.vsSlow && m.slow ? v.vsSlow : 1) * (v.souls ? 1 + 0.015 * H.souls : 1);
     const crit = !o.raw && !o.noCrit && Math.random() < 0.1 + (v.crit || 0) + CUR.pm.crit, hexMul = m.hexT > 0 ? 1.25 : 1;
-    const d = o.raw ? Math.max(1, Math.round(amt * hexMul)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite * (v.vsElite || 1) : 1) * (H.buff > 0 ? 1.3 : 1) * (mods.surge > 0 ? 1.35 : 1) * hexMul * (crit ? 1.8 : 1)));
+    // Squad-commitment check: Mini-Bosses & Boss Golem harden against solo/under-staffed (<50% squad) cheese!
+    const sqChk = !o.tower ? bossSquadCheck(m, players, posOf) : { short: false };
+    const wardMul = sqChk.short ? 0.42 : 1;
+    if (sqChk.short && (!m.wardWarnT || R.t > m.wardWarnT)) {
+      m.wardWarnT = R.t + 3.2;
+      floater(m.x, mobY(m) + m.sc * 1.45, m.z, `WARD · Need ${sqChk.need}+ heroes!`, '#ffb83a', 1.15);
+    }
+    const d = o.raw ? Math.max(1, Math.round(amt * hexMul * wardMul)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite * (v.vsElite || 1) : 1) * (H.buff > 0 ? 1.3 : 1) * (mods.surge > 0 ? 1.35 : 1) * hexMul * wardMul * (crit ? 1.8 : 1)));
     m.hp -= d; m.hitT = 0.12;
     if (o.tower) {
       R.towerDmg = (R.towerDmg || 0) + d;
@@ -446,7 +453,7 @@ export const initCombat = (cx) => {
       const q = P.H, T = q.tomb;
       if (!q.dead || !T || q.tombT < 1.3 || T.state === 'sinking') { if (q.dead) q.rezBy = null; continue; }
       let best = null, bd = REZ_R, n = 0;
-      for (const Q of players) { if (Q === P || Q.H.dead || Q.H.dash) continue; const e = posOf(Q), d = dist(e.x, e.z, T.pos.x, T.pos.z); if (d < REZ_R) { n++; if (d < bd) { bd = d; best = Q; } } }
+      for (const Q of players) { if (Q === P || Q.H.dead || Q.H.dash) continue; const e = posOf(Q); if (!e) continue; const d = dist(e.x, e.z, T.pos.x, T.pos.z); if (d < REZ_R) { n++; if (d < bd) { bd = d; best = Q; } } }
       q.rezBy = best; q.rk = best ? Math.min(1, q.rk + dt / REZ_TIME * best.pm.rez * (1 + 0.5 * (n - 1))) : Math.max(0, q.rk - dt * 0.4);
       if (q.rk >= 1 && q.rezBy) stOf(q.rezBy).rev++; if (q.rk >= 1) as(P, () => { H.dead = false; H.hp = Math.max(1, Math.round(H.max * 0.45)); H.inv = 2.5; H.lock = 1.1; H.rt = 0; H.rezBy = null; if (CUR === P0 && !P0.ai) banner('BACK IN THE FIGHT', '#7dffa0', 'A teammate revived you.'); });
     }
@@ -554,7 +561,7 @@ export const initCombat = (cx) => {
     netEv('gem', { id, x: +x.toFixed(2), z: +z.toFixed(2), v: val, a: +a.toFixed(2), s: +s.toFixed(2), vy: +vy.toFixed(2) });
   };
   let pickT = 0, pickN = 0;
-  const nearHero = (x, z, alive = true) => { let b = null, bd = 1e9; for (const P of players) { if (alive && P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = dist(x, z, e.x, e.z); if (d < bd) { bd = d; b = P; } } return b && { P: b, e: b.host ? getLeader() : b.ent, d: bd }; };
+  const nearHero = (x, z, alive = true) => { let b = null, bd = 1e9; for (const P of players) { if (alive && P.H.dead) continue; const e = P.host ? getLeader() : P.ent; if (!e) continue; const d = dist(x, z, e.x, e.z); if (d < bd) { bd = d; b = P; } } return b && { P: b, e: b.host ? getLeader() : b.ent, d: bd }; };
   const updateGems = (dt) => {
     for (let i = gems.length - 1; i >= 0; i--) {
       const p = gems[i]; p.t += dt;
@@ -803,8 +810,10 @@ export const initCombat = (cx) => {
 
   // ------------------------------------------------------------------ mob behaviour
   const mobHits = (m) => {
-    const l = L(), d = dist(m.x, m.z, l.x, l.z), dmg = m.d.dmg * dmgMul(m);
-    if (m.tS) { const S = m.tS; if (S.hp > 0) { S.hit(dmg * 0.65); sparks(pos3(S.x, S.z, 1.0), { n: 5, speed: 3, color: 0xffb060, mult: 5, life: 0.25 }); sfx.thud(); } return; }
+    const l = L(), d = dist(m.x, m.z, l.x, l.z);
+    const sqChk = bossSquadCheck(m, players, posOf);
+    const dmg = m.d.dmg * dmgMul(m) * (sqChk.short ? 1.35 : 1);
+    if (m.tS) { const S = m.tS; if (S.hp > 0) { S.hit(dmg * 0.75); sparks(pos3(S.x, S.z, 1.0), { n: 5, speed: 3, color: 0xffb060, mult: 5, life: 0.25 }); sfx.thud(); } return; }
     if (m.d.ranged) {
       const a = ang(l.x - m.x, l.z - m.z), sp = 9.5, y = mobY(m) + 0.9, o = boltMesh();
       o.position.set(m.x, y, m.z); shots.push({ o, x: m.x, y, z: m.z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, t: 0, life: 1.6, dmg, mine: false, hit: new Set() }); sfx.zap(); netEv('mshot', { x: +m.x.toFixed(2), y: +y.toFixed(2), z: +m.z.toFixed(2), a: +a.toFixed(3) }); return;
@@ -871,15 +880,20 @@ export const initCombat = (cx) => {
       case 'chase': {
         if (m.stun > 0) { m.stun -= dt; break; }
         if (H.dead && m.lair) { m.state = 'return'; break; }
-        // Wave mobs follow the shortest path to the Command Post and attack any building blocking that path (unless a hero intercepts them up close)
-        const S = nearestSCached(m, dt), post = structs[0]; let tS = null, breachTile = null;
+        // True TD maze pathing: wave mobs path around towers & walls toward nearby heroes and then the Command Post,
+        // ONLY attacking a wall/tower if the Command Post is sealed off with no open path!
+        const post = structs[0]; let tS = null, breachTile = null;
         if (!m.lair && post && (H.dead || dh > 6.5)) {
-          const br = nextBreachStep(m);
-          if (br?.blocker) tS = br.blocker;
-          else if (br?.tile) breachTile = br.tile;
+          const pd = dist(m.x, m.z, post.x, post.z) - post.rad;
+          if (pd <= d.rng + 0.25) {
+            tS = post;
+          } else {
+            const br = nextBreachStep(m);
+            if (br?.blocker) tS = br.blocker;
+            else if (br?.tile) breachTile = br.tile;
+          }
         }
-        if (!tS && S) { const sd = dist(m.x, m.z, S.x, S.z) - S.rad; if (H.dead || (sd <= d.rng + 0.2 && dh > d.rng + 0.25)) tS = S; }
-        if (H.dead && !tS && !breachTile) { play(m, 'Idle_A'); break; }
+        if (H.dead && !tS && !breachTile) { if (post) tS = post; else { play(m, 'Idle_A'); break; } }
         if (m.lair && dist(m.x, m.z, m.home.x, m.home.z) > (d.leash || 14)) { m.state = 'return'; for (const o of mobs) if (o.lair === m.lair && o.state === 'chase') o.state = 'return'; break; }
         const tx = tS ? tS.x : breachTile ? breachTile.x : l.x, tz = tS ? tS.z : breachTile ? breachTile.z : l.z;
         const th = tS ? dist(m.x, m.z, tx, tz) - tS.rad : dh;
@@ -957,7 +971,10 @@ export const initCombat = (cx) => {
     WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * df.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGap();
     const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + '), q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
     let lord = false;
-    if (n % 2 === 0 && n >= 2) { const p = WV.lanes[0], m = spawnAt(p, 'warlord', { hp: MOB.warlord.hp + 120 * R.lords }); lord = !!m; }
+    if (n % 2 === 0 && n >= 2) {
+      const p = WV.lanes[0], m = spawnAt(p, 'warlord', { hp: MOB.warlord.hp + 140 * R.lords }); lord = !!m;
+      if (n >= 10 && WV.lanes.length > 1) spawnAt(WV.lanes[1], 'warlord', { hp: MOB.warlord.hp + 140 * R.lords });
+    }
     const mTag = R.mut ? `${R.mut.ico} ${R.mut.label} · ` : '';
     const sub = `${mTag}${lord ? 'Warlord inbound! ' : ''}${from}${q ? ` · ${q} quiet` : ''}`;
     const col = lord ? '#ffb83a' : (R.mut?.col || '#ff8a5a');
@@ -1227,8 +1244,8 @@ export const initCombat = (cx) => {
   .cb-xp{left:0;right:0;bottom:0;height:17px;background:rgba(8,12,20,.9);border-top:1px solid rgba(255,255,255,.18);overflow:hidden}
   .cb-xp u{position:absolute;left:0;top:0;bottom:0;display:block;width:0;background:linear-gradient(90deg,#2a9bd8,#56d6ff);transition:width .35s ease-out}
   .cb-xp span{position:absolute;inset:0;text-align:center;font:800 10px/17px system-ui,sans-serif;letter-spacing:.1em;text-shadow:0 1px 2px #000}
-  .cb-xpon .wx-keys{bottom:30px}.cb-xpon .cb-hint{bottom:190px}
-  .cb-dock{left:50%;bottom:60px;transform:translateX(-50%);display:flex;align-items:center;gap:20px;padding:26px 20px 14px;max-width:96%;background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.2);border-radius:18px;box-shadow:0 10px 34px rgba(0,0,0,.5);pointer-events:auto}
+  .cb-xpon .wx-keys{bottom:158px}.cb-xpon .cb-hint{bottom:188px}
+  .cb-dock{left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:20px;padding:26px 20px 14px;max-width:96%;background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.2);border-radius:18px;box-shadow:0 10px 34px rgba(0,0,0,.5);pointer-events:auto}
   .cb-dock .cb-bar{position:static;transform:none;left:auto;bottom:auto}
   .cb-dock .cb-slot{width:72px;height:72px}.cb-dock .cb-slot.basic{width:60px;height:60px}
   .cb-tgt{left:50%;bottom:128px;transform:translateX(-50%);width:300px;background:rgba(12,18,30,.88);border:1px solid #ffb83a;border-radius:12px;padding:6px 10px;display:none}
@@ -1326,7 +1343,13 @@ export const initCombat = (cx) => {
   // hero card and abilities live in one bottom dock so everything about your character is in one place
   const dockEl = mk('cb-dock'); dockEl.append(barEl);
   const passEl = mk('cb-pass'); dockEl.append(passEl);
-  const hideAll = (on) => { for (const e of [dockEl, xpEl]) e.style.display = on ? '' : 'none'; runEl.style.display = on ? '' : 'none'; ui.classList.toggle('cb-xpon', !!on); if (!on) { tgtEl.style.display = 'none'; bossEl.style.display = 'none'; hintEl.style.opacity = 0; cx.setEventMood?.(null); } };
+  const hideAll = (on) => {
+    document.body.classList.toggle('in-run', !!on && !ATT.on);
+    for (const e of [dockEl, xpEl]) e.style.display = on ? '' : 'none';
+    runEl.style.display = on ? '' : 'none';
+    ui.classList.toggle('cb-xpon', !!on);
+    if (!on) { tgtEl.style.display = 'none'; bossEl.style.display = 'none'; hintEl.style.opacity = 0; cx.setEventMood?.(null); }
+  };
   const ctaEl = mk('cb-cta', '<b>⚔ Start a run</b><span>Pick a hero and start your epic journey.</span>'); ctaEl.addEventListener('click', () => { if (ATT.on) { window.__attract?.stop(); api.reset(); } showPicker(); });
   let slotEls = [], pickCard = null;
   hideAll(false);
@@ -1395,8 +1418,8 @@ export const initCombat = (cx) => {
     const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
     const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 40)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
     const autoPreset = autonomy.build && autonomy.hunt ? 'full' : autonomy.build ? 'guard' : autonomy.harvest && !autonomy.build ? 'harvest' : 'follow';
-    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3m'], [1200, 'Full · 20m']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span class="pk-tm">Mode</span>${DIFF_LIST.map((d) => `<button class="cb-btn ${R.diff === d.id ? '' : 'alt'}" data-diff="${d.id}" title="${d.tip}">${d.ico} ${d.label}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:8px">🌐 LAN</button>' : ''}</div></div>
-      ${window.__PLAY && R.team > 1 ? `<div class="pk-sub"><span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}</div>` : ''}
+    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3m'], [1200, 'Full · 20m']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span class="pk-tm">Mode</span>${DIFF_LIST.map((d) => `<button class="cb-btn ${R.diff === d.id ? '' : 'alt'}" data-diff="${d.id}" title="${d.tip}">${d.ico} ${d.label}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') : ''}</div></div>
+      ${window.__PLAY ? `<div class="pk-sub">${R.team > 1 ? `<span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}` : ''}<button class="cb-btn" id="pk-online" style="margin-left:auto">🌐 Host / Join LAN</button></div>` : ''}
       <div class="pk-main"><div class="pk-roster">${CLASSES.map((c) => `<div class="pk-cls" style="--c:${KITS[c].color}"><h4>${c}<em>${KITS[c].role}</em></h4><div class="pk-tiles">${ROSTER.filter((r) => r.cls === c).map(tile).join('')}</div></div>`).join('')}</div>
       <div class="pk-detail"><div class="pk-left"><div class="pk-view"></div><div class="pk-reel"><div class="rl-cv"></div><div class="rl-cap"></div><div class="rl-live"><i></i>ABILITY REEL</div></div></div><div class="pk-info"></div></div></div>
       <div class="pk-bot"><button class="cb-btn alt" id="pk-no">Not yet</button><button class="cb-btn go" id="pk-go"></button></div>`;
@@ -1810,7 +1833,8 @@ export const initCombat = (cx) => {
     else if (foe && !B.carry) l.ry = ang(foe.x - l.x, foe.z - l.z);
   };
   const animAlly = (P, dt) => {
-    const l = posOf(P), w = l.c.wrap, B = P.brain; if (!l) return;
+    const l = posOf(P), B = P.brain; if (!l) return;
+    const w = l.c.wrap;
     if (!H.dead && !w.userData.tomb) { if (!w.visible) w.visible = true; if (l.c.mixer.sleep) l.c.mixer.sleep = false; }
     w.position.set(l.x, w.userData.tomb ? w.position.y : lerp(w.position.y, gY(tileAt(l.x, l.z), l.x, l.z), 0.3), l.z);
     const da = adiff(l.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 12);
@@ -1884,7 +1908,7 @@ export const initCombat = (cx) => {
       }
     } else {
       cx.releaseFog?.();
-      setKeys('WASD / click: move · your hero fights by itself · Q E R: abilities · click an enemy or Tab: focus it · T: auto-cast · F: harvest · B: Command Post · G: drop load');
+      setKeys('WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map');
       summonIn();
     }
   };
@@ -1923,7 +1947,10 @@ export const initCombat = (cx) => {
     for (const e of getEnts()) { if (!e.adopted) continue; for (const c of e.adopted) { const m = mobs.find((o) => o.c === c || o.rig === c); if (m && m.state !== 'dead') { c.wrap.visible = true; c.mixer.sleep = false; e.chars.push(c); e.live.push(c.wrap); c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z); c.resetPose?.(); c.play('Idle_A', { fade: 0 }); } } e.adopted = null; }
   };
   const resetRun = () => {
-    introOff(); fall.on = false; fall.focus = null; Object.assign(mods, baseMods()); P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
+    introOff(); fall.on = false; fall.focus = null; Object.assign(mods, baseMods());
+    if (R.team === 1) { mods.towerRate *= 1.52; mods.towerDmg *= 1.50; }
+    else if (R.team === 2) { mods.towerRate *= 1.22; mods.towerDmg *= 1.22; }
+    P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
     R.extract = null; R.dm = null; R.beamed = false;
     for (const P of players) { P.extracted = false; P.lifting = false; }
     for (const m of [...mobs]) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
@@ -2268,7 +2295,14 @@ export const initCombat = (cx) => {
   onTick((dt) => { if (cx.active()) update(Math.min(dt, 0.05)); });
 
   const api = {
-    get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); }, mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r), busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
+    get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); },     mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r),
+    spawnPortalGuards: (e) => {
+      if (!e || e.closed || R.ghost) return;
+      const n = Math.max(2, Math.ceil(players.length * 0.5) + 1);
+      for (let i = 0; i < n; i++) spawnAt(e, i % 3 === 0 ? 'mage' : 'warrior');
+      toast(`<b>Portal Counter-Surge!</b> · ${n} guardians rush out — hold the line!`, '#c98bff');
+    },
+    busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),
     addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0, tower: true })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
     setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },

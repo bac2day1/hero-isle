@@ -287,26 +287,30 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ UI
   const css = document.createElement('style');
+  const wxHudHide = `body.in-run .wx-hud,body.in-run .cb-run,body.in-run .cb-xp{display:none !important}
+  body.in-run .st-gear{top:4px;right:6px;width:32px;height:32px;font-size:16px}
+  body.in-run .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}`;
   css.textContent = `.wx{position:absolute;pointer-events:none;font:600 11px/1.2 system-ui,sans-serif;color:#fff}
+  ${wxHudHide}
   .wx-hud{left:10px;top:10px;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 10px;min-width:150px;backdrop-filter:blur(3px)}
   .wx-hud b{display:block;font-size:13px;margin-bottom:2px}.wx-hud small{opacity:.7;display:block;margin-bottom:5px}
   .wx-row{display:flex;justify-content:space-between;gap:10px;opacity:.45;margin-top:2px}.wx-row.on{opacity:1}.wx-row i{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-  .wx-toasts{left:50%;top:190px;transform:translateX(-50%);display:flex;flex-direction:column;gap:6px;align-items:center}
-  .wx-toast{background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.25);border-left:4px solid var(--c);border-radius:8px;padding:6px 12px;font-size:13px;animation:wxin .35s ease-out, wxout .5s 3.4s forwards}
+  .wx-toasts{right:10px;top:330px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:5}
+  .wx-toast{background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.22);border-left:4px solid var(--c);border-radius:8px;padding:5px 10px;font-size:12px;animation:wxin .35s ease-out, wxout .5s 3.2s forwards;backdrop-filter:blur(4px)}
   @keyframes wxin{from{transform:translateY(-14px);opacity:0}}@keyframes wxout{to{opacity:0;transform:translateY(-8px)}}
   .wx-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.8);border:1px solid var(--c);border-radius:6px;padding:1px 5px;font-size:10px;white-space:nowrap}
   .wx-name{transform:translate(-50%,-100%);background:rgba(12,18,30,.78);border-radius:5px;padding:1px 6px;font-size:10px;border:1px solid rgba(255,255,255,.25);white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.wx-lv{margin-left:4px;padding:0 5px;border-radius:4px;background:#ffd34d;color:#241a00;font-weight:800}
   .wx-mini{right:10px;top:64px;width:var(--mw,156px);height:var(--mh,135px);background:rgba(12,18,30,.32);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px;pointer-events:auto;opacity:.82}
   .wx-mini canvas{display:block;border-radius:6px;width:var(--mw,156px);height:var(--mh,135px)}
-  .wx-keys{left:10px;bottom:10px;max-width:min(250px,30%);background:rgba(12,18,30,.82);border-radius:8px;padding:6px 10px;font-weight:500;opacity:0;transition:opacity .6s;pointer-events:none}.wx-keys.on{opacity:.9}`;
+  .wx-keys{left:50%;bottom:158px;transform:translateX(-50%);background:rgba(10,16,28,.82);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:5px 14px;font:600 11px/1 system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .6s;pointer-events:none;z-index:5}.wx-keys.on{opacity:.92}`;
   document.head.appendChild(css);
   const ui = document.createElement('div'); ui.className = 'wx'; ui.style.cssText = 'inset:0;overflow:hidden;display:none'; stage.appendChild(ui);
   const hudEl = document.createElement('div'); hudEl.className = 'wx wx-hud'; ui.appendChild(hudEl);
   const toasts = document.createElement('div'); toasts.className = 'wx wx-toasts'; ui.appendChild(toasts);
-  const keysEl = document.createElement('div'); keysEl.className = 'wx wx-keys'; const KEYS0 = 'WASD / arrows: walk · click: go there / harvest a deposit · F: harvest · B: Command Post · G: drop load · drag: turn · wheel: zoom · M: map · P: goals'; keysEl.textContent = KEYS0; ui.appendChild(keysEl);
-  // the controls tip is a short reminder, not a permanent fixture: it fades after a few seconds
-  let keysT = 0; const showKeys = (t, sec = 12) => { keysEl.textContent = t || KEYS0; keysEl.classList.add('on'); clearTimeout(keysT); keysT = setTimeout(() => keysEl.classList.remove('on'), sec * 1000); };
-  showKeys(KEYS0, 14);
+  const keysEl = document.createElement('div'); keysEl.className = 'wx wx-keys'; const KEYS0 = 'WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map'; keysEl.textContent = KEYS0; ui.appendChild(keysEl);
+  // short one-line reminder that fades out cleanly after 6 seconds
+  let keysT = 0; const showKeys = (t, sec = 6) => { keysEl.textContent = t || KEYS0; keysEl.classList.add('on'); clearTimeout(keysT); keysT = setTimeout(() => keysEl.classList.remove('on'), sec * 1000); };
+  showKeys(KEYS0, 6);
   const miniEl = document.createElement('div'); miniEl.className = 'wx wx-mini'; const mini = document.createElement('canvas'); mini.width = 520; mini.height = 450; mini.style.cssText = ''; miniEl.appendChild(mini); ui.appendChild(miniEl);
   // the minimap grows with the screen (about a fifth of the width, never taller than a third of the height)
   const fitMini = () => { const w = stage.clientWidth, h = stage.clientHeight; let mw = Math.max(156, Math.min(440, w * 0.21)); if (mw * 135 / 156 > h * 0.34) mw = Math.max(156, h * 0.34 * 156 / 135); miniEl.style.setProperty('--mw', Math.round(mw) + 'px'); miniEl.style.setProperty('--mh', Math.round(mw * 135 / 156) + 'px'); };
@@ -769,7 +773,9 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const w = stage.clientWidth, h = stage.clientHeight, far = camera.position.distanceTo(controls.target) > 30;
     for (const c of chips) {
       const hero = c.el._h; let p = c.pos;
-      if (hero) { const H = hero; pv.set(H.x, 1.5, H.z); p = pv; const k = (H.file || '') + '|' + (H.disp || H.name) + '|' + (H.lv || 0); if (c.el.dataset.k !== k) { c.el.dataset.k = k; c.el.innerHTML = H.lv ? `<b class="wx-lv">Lv ${H.lv}</b>` : ''; } } else p = c.pos;
+      // Team level is shared across all heroes and shown in the top bar — no redundant Lv chip floating above each hero's head
+      if (hero) { c.el.style.display = 'none'; continue; }
+      p = c.pos;
       const show = g.visible && c.vis() && (hero ? !far : true); c.el.style.display = show ? (hero ? 'inline-flex' : 'block') : 'none'; if (!show) continue;
       pv.copy(p).project(camera); if (!hero) { pv.copy(c.pos); pv.project(camera); }
       c.el.style.left = ((pv.x * 0.5 + 0.5) * w) + 'px'; c.el.style.top = ((-pv.y * 0.5 + 0.5) * h) + 'px';
@@ -1203,7 +1209,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   });
   window.__commander = commander;
   window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage });
-  window.__squad = initSquadBar({ stage, combat: () => combat, toast });
+  window.__squad = initSquadBar({ stage, combat: () => combat, econ, build, bots, world: window.__world, toast });
   window.__home = initHome({ stage, combat: () => combat, net: () => net, toast });
   initCoords({ stage, world: window.__world });
   initSettings({ stage, leave: () => { combat.reset(); window.__attract.start(); } });

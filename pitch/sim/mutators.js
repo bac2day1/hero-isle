@@ -2,10 +2,10 @@
 // Zero Three.js, zero DOM — shared identically by browser Solo/Co-op and the dedicated 120 Hz Node server.
 
 export const DIFFICULTIES = {
-  casual:    { id: 'casual',    ico: '🌱', label: 'Casual',    hp: 0.78, dmg: 0.72, count: 0.85, xp: 1.15, tip: 'Forgiving pace for new squads' },
-  standard:  { id: 'standard',  ico: '⚔️', label: 'Standard',  hp: 1.00, dmg: 1.00, count: 1.00, xp: 1.00, tip: 'Balanced 20-min survival thrill' },
-  heroic:    { id: 'heroic',    ico: '🔥', label: 'Heroic',    hp: 1.24, dmg: 1.18, count: 1.16, xp: 1.08, tip: 'Tactical siege for sharp teams' },
-  nightmare: { id: 'nightmare', ico: '💀', label: 'Nightmare', hp: 1.48, dmg: 1.35, count: 1.28, xp: 1.15, tip: 'Relentless pro-squad gauntlet' },
+  casual:    { id: 'casual',    ico: '🌱', label: 'Casual',    hp: 0.80, dmg: 0.72, count: 0.90, xp: 1.15, tip: 'Forgiving pace for new squads' },
+  standard:  { id: 'standard',  ico: '⚔️', label: 'Standard',  hp: 0.96, dmg: 1.00, count: 1.18, xp: 0.96, tip: 'Crisp hordes & 20-min thrills' },
+  heroic:    { id: 'heroic',    ico: '🔥', label: 'Heroic',    hp: 1.10, dmg: 1.16, count: 1.42, xp: 0.96, tip: 'Massive waves for sharp teams' },
+  nightmare: { id: 'nightmare', ico: '💀', label: 'Nightmare', hp: 1.22, dmg: 1.32, count: 1.72, xp: 0.95, tip: 'Screen-filling pro carnage!' },
 };
 export const DIFF_LIST = Object.values(DIFFICULTIES);
 
@@ -63,10 +63,10 @@ export const calcAdaptiveMul = ({ avgHeroHpRatio = 1, postHpRatio = 1, recentDea
   return Math.max(0.76, Math.min(1.24, +mul.toFixed(3)));
 };
 
-// Smooth 1-8 player scaling curve: fair 20-min survival for Solo (1) & Duo (2), escalating fiercely for 6x-8x squads
+// Smooth 1-8 player scaling curve: fair 20-min survival for Solo (1) & Duo (2), escalating fiercely for 4x-8x squads
 export const calcTeamScale = (players) => {
   const eff = players.reduce((s, P) => s + (P.ai ? 0.88 : 1.0), 0);
-  if (eff <= 1.05) return 0.36;
-  if (eff <= 2.1) return +(0.36 + (eff - 1) * 0.24).toFixed(3);
-  return +(0.60 + Math.pow(eff - 2, 0.96) * 0.36).toFixed(3);
+  if (eff <= 1.05) return 0.28;
+  if (eff <= 2.1) return +(0.28 + (eff - 1) * 0.20).toFixed(3);
+  return +(0.48 + Math.pow(eff - 2, 1.09) * 0.45).toFixed(3);
 };

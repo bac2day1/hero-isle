@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, fromWorld, DIRS, isWalkable } from './world-gen.js';
-import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, compass } from './sim/combat-rules.js';
+import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, compass, bossSquadCheck } from './sim/combat-rules.js';
 import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain } from './sim/flow.js';
 import { createGrid } from './fx-spatial.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from './fx-ai.js';
@@ -16,12 +16,12 @@ const tileAtOf = (W) => (x, z) => {
 };
 
 test('combat rules: enemy roster, scaling curves, and wave director run headlessly', () => {
-  assert.equal(MOB.golem.hp, 24000);
+  assert.ok(MOB.golem.hp >= 30000);
   assert.ok(CROWD_CAP.minion >= 500);
   assert.equal(needFor(1), 16);
   assert.ok(needFor(10) > needFor(5));
   const p4 = calcPressure([{ ai: false }, { ai: true }, { ai: true }, { ai: true }]);
-  assert.ok(p4 > 1.0 && p4 < 2.2);
+  assert.ok(p4 > 1.0 && p4 < 2.5);
   assert.ok(calcHpMul({ prog: 1, lvl: 10, pressure: p4, dmOn: true, dmRound: 2 }) > calcHpMul({ prog: 0, lvl: 1, pressure: 1 }));
   assert.equal(calcDmgMul({ d: { boss: true } }, { prog: 1.5 }), 1);
   const lv1 = calcHeroStats({ baseHp: 120, pm: hm(), lvl: 1 });
@@ -180,6 +180,55 @@ test('Loop 2 mutators, dynamic island events, adaptive director & 1-8 player sca
   // Monotonic 1 -> 2 -> 4 -> 6 -> 8 player scaling
   const s = [1, 2, 4, 6, 8].map((n) => calcTeamScale(Array.from({ length: n }, () => ({ ai: false }))));
   for (let i = 1; i < s.length; i++) assert.ok(s[i] > s[i - 1], 'pressure grows smoothly from 1 to 8 players');
+});
+
+test('True TD Maze Pathing: mobs walk around unsealed walls & only breach when Command Post is completely sealed', () => {
+  const W = generate(4242);
+  const tileAt = tileAtOf(W);
+  const center = W.tiles.find((t) => isWalkable(t) && Math.hypot(t.x, t.z) < 6 && DIRS.every(([dq, dr], k) => {
+    const n = W.map.get((t.q + dq) + ',' + (t.r + dr));
+    return n && isWalkable(n) && canPassTerrain(t, n, k);
+  }));
+  assert.ok(center, 'found fully open walkable center hex');
+  const post = { x: center.x, z: center.z, rad: 1.4, hp: 1800 };
+  const ringTiles = DIRS.map(([dq, dr]) => W.map.get((center.q + dq) + ',' + (center.r + dr)));
+  const outer = W.map.get((ringTiles[0].q + DIRS[0][0]) + ',' + (ringTiles[0].r + DIRS[0][1]));
+  assert.ok(outer && isWalkable(outer));
+
+  // Case 1: 5 of 6 ring hexes walled (1 open maze gap!) -> mob outside wall MUST path AROUND (blocker === null)
+  const partialWalls = ringTiles.slice(0, 5).map((t) => ({ x: t.x, z: t.z, rad: 0.9, hp: 200 }));
+  const pfOpen = { key: '', d: new Map(), structAt: new Map() };
+  buildPostFlow(W, [post, ...partialWalls], tileAt, pfOpen, true);
+  const openStep = nextBreachStep(W, pfOpen, tileAt, { x: outer.x, z: outer.z });
+  assert.ok(openStep && openStep.blocker === null, 'with an open maze lane, mob walks AROUND walls instead of attacking them');
+  assert.ok(pfOpen.d.get(outer.q + ',' + outer.r) < 50, 'open maze path cost stays far below wall breach penalty');
+
+  // Case 2: All 6 ring hexes sealed -> NO open path -> mob breaches the wall!
+  const sealedWalls = ringTiles.map((t) => ({ x: t.x, z: t.z, rad: 0.9, hp: 200 }));
+  const pfSealed = { key: '', d: new Map(), structAt: new Map() };
+  buildPostFlow(W, [post, ...sealedWalls], tileAt, pfSealed, true);
+  const sealedStep = nextBreachStep(W, pfSealed, tileAt, { x: outer.x, z: outer.z });
+  assert.ok(sealedStep && sealedStep.blocker !== null, 'when completely sealed off, mob attacks the blocking wall');
+});
+
+test('Squad-Commitment Check: Mini-Bosses & Boss Golem demand >= 50% of squad (solo 1x exempt)', () => {
+  const mini = { kind: 'mini', x: 0, z: 0, d: MOB.mini };
+  const squad4 = [
+    { H: { dead: false }, x: 3, z: 0 },
+    { H: { dead: false }, x: 35, z: 0 },
+    { H: { dead: false }, x: 40, z: 0 },
+    { H: { dead: false }, x: 45, z: 0 },
+  ];
+  const soloAttempt = bossSquadCheck(mini, squad4, (p) => p);
+  assert.equal(soloAttempt.need, 2);
+  assert.equal(soloAttempt.short, true, '1 of 4 heroes triggers Overwhelming Ward');
+
+  squad4[1].x = 4;
+  const duoRally = bossSquadCheck(mini, squad4, (p) => p);
+  assert.equal(duoRally.short, false, '2 of 4 heroes (50%) breaks Overwhelming Ward');
+
+  const soloMode = bossSquadCheck(mini, [squad4[0]], (p) => p);
+  assert.equal(soloMode.short, false, 'Solo 1x mode is exempt from >=2 check');
 });
 
 

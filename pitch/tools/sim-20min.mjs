@@ -26,14 +26,14 @@ function simulate20Min({ teamSize, skill, diff, seed = 4040 }) {
   sim.onAsk('ask:buildpost', {}, 1);
 
   // Skill profile determines build tempo, perk synergy, and tower count scaling
-  const buildEvery = skill === 'pro' ? 32 : 75;
-  const maxTowers = skill === 'pro' ? Math.min(48, 12 + teamSize * 4) : Math.min(20, 6 + teamSize * 2);
-  const perkList = skill === 'pro' ? ['dmg', 'tdmg', 'trate', 'hp', 'cd', 'crit', 'slayer', 'ab0', 'ab2'] : ['hp', 'dmg', 'stone', 'tdmg', 'spd'];
+  const buildEvery = skill === 'pro' ? 32 : skill === 'novice' ? 75 : skill === 'sloppy' ? 180 : 9999;
+  const maxTowers = skill === 'no_towers' ? 0 : skill === 'sloppy' ? 3 : skill === 'pro' ? Math.min(48, 12 + teamSize * 4) : Math.min(20, 6 + teamSize * 2);
+  const perkList = skill === 'pro' ? ['dmg', 'tdmg', 'trate', 'hp', 'cd', 'crit', 'slayer', 'ab0', 'ab2'] : skill === 'sloppy' ? [] : ['hp', 'dmg', 'stone', 'tdmg', 'spd'];
 
   let nextBuild = 45, builtTowers = 0, lastLvl = 1, peakMobs = 0, eventsSeen = 0, lastEv = '';
   const dt = 0.25;
   for (let t = 0; t < 1200 && !sim.R.over; t += dt) {
-    // Realistic income + tower building matching Novice vs Pro play
+    // Realistic income + tower building matching Novice vs Pro vs Negligent play
     if (t >= nextBuild && builtTowers < maxTowers && builtTowers + 2 < walk.length) {
       nextBuild = t + buildEvery;
       sim.onAsk('ask:dep', { k: 'wood', n: 10 }, 1);
@@ -49,8 +49,10 @@ function simulate20Min({ teamSize, skill, diff, seed = 4040 }) {
     const curLvl = sim.players[0]?.H.lvl || 1;
     while (lastLvl < curLvl) {
       lastLvl++;
-      const pk = perkList[lastLvl % perkList.length];
-      for (const P of sim.players) sim.onAsk('ask:pick', { id: pk }, P.nid);
+      if (perkList.length) {
+        const pk = perkList[lastLvl % perkList.length];
+        for (const P of sim.players) sim.onAsk('ask:pick', { id: pk }, P.nid);
+      }
     }
     sim.step(dt);
     if (sim.mobs.length > peakMobs) peakMobs = sim.mobs.length;
@@ -89,6 +91,9 @@ const MATRIX = [
   { teamSize: 8, skill: 'pro', diff: 'nightmare' },
   { teamSize: 4, skill: 'pro', diff: 'nightmare' },
   { teamSize: 2, skill: 'pro', diff: 'nightmare' },
+  // Strife checks: skipping towers or neglecting upgrades/expansion MUST lose winnable games!
+  { teamSize: 4, skill: 'no_towers', diff: 'standard' },
+  { teamSize: 4, skill: 'sloppy', diff: 'standard' },
 ];
 
 const results = MATRIX.map((c, i) => simulate20Min({ ...c, seed: 4040 + i * 17 }));

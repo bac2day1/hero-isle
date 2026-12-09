@@ -97,7 +97,9 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || 180) <= 300 ? 52 : 125, adapt: 1,
   };
   const mods = baseMods();
-  if (R.team === 1) { mods.towerRate *= 1.18; mods.towerDmg *= 1.12; }
+  // Small-squad Garrison Bonus: Solo & Duo players rely heavily on castle towers to cover multiple bridge approaches
+  if (R.team === 1) { mods.towerRate *= 1.52; mods.towerDmg *= 1.50; }
+  else if (R.team === 2) { mods.towerRate *= 1.22; mods.towerDmg *= 1.22; }
   const teamXp = { xp: 0, need: needFor(1), lvl: 1 };
   const stock = { wood: 0, stone: 0, copper: 0, iron: 0, silver: 0, gold: 0 };
   const nodes = new Map(); // "q,r" -> { q, r, kind, amount }
@@ -620,22 +622,21 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (((tickNo + m.id) % 3) !== 0) return;
       dt *= 3;
     }
-    // Chase: breach flow to Command Post or intercept nearby hero
-    m.sT -= dt;
-    if (m.sT <= 0 || m.sN !== structs.length || (m.sC && m.sC.dead)) {
-      m.sC = nearestStruct(structs, m.x, m.z); m.sN = structs.length; m.sT = rand(0.2, 0.3);
-    }
+    // Chase: true TD maze pathing to nearby heroes or Command Post — ONLY attack a wall/tower if the Command Post is sealed off!
     let tS = null, breachTile = null;
     if (post && post.built && !post.dead && (!targetP || targetP.H.dead || dh > 6.5)) {
-      const br = nextBreachStep(W, postFlow, tileAt, m);
-      if (br?.blocker) tS = br.blocker;
-      else if (br?.tile) breachTile = br.tile;
+      const pd = dist(m.x, m.z, post.x, post.z) - post.rad;
+      if (pd <= d.rng + 0.25) {
+        tS = post;
+      } else {
+        const br = nextBreachStep(W, postFlow, tileAt, m);
+        if (br?.blocker) tS = br.blocker;
+        else if (br?.tile) breachTile = br.tile;
+      }
     }
-    if (!tS && m.sC) {
-      const sd = dist(m.x, m.z, m.sC.x, m.sC.z) - m.sC.rad;
-      if (!targetP || targetP.H.dead || (sd <= d.rng + 0.2 && dh > d.rng + 0.25)) tS = m.sC;
+    if (!tS && !breachTile && (!targetP || targetP.H.dead)) {
+      if (post && post.built && !post.dead) tS = post; else return;
     }
-    if (!tS && !breachTile && (!targetP || targetP.H.dead)) return;
     const tx = tS ? tS.x : breachTile ? breachTile.x : targetP.x;
     const tz = tS ? tS.z : breachTile ? breachTile.z : targetP.z;
     const th = tS ? dist(m.x, m.z, tx, tz) - tS.rad : dh;
@@ -690,9 +691,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     for (let i = 0; i < players.length; i++) stepHero(players[i], dt);
     stepTowers(dt);
     // Calm Command Post slowly repairs itself between assaults so isolated early leaks never snowball unfairly
+    // Command Post damage STAYS scary — only a tiny brace trickle after 16s of total calm (repairs & towers must hold!)
     if (post && post.built && !post.dead && post.hp < post.max) {
       post.calmT = (post.calmT || 0) + dt;
-      if (post.calmT > 5) post.hp = Math.min(post.max, post.hp + 10 * dt);
+      if (post.calmT > 16) post.hp = Math.min(post.max, post.hp + 1.5 * dt);
     }
     if (!R.over || R.endless) direct(dt);
     iterMobs.length = mobs.length;
@@ -769,15 +771,17 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const requestResync = () => { keyCount = 0; };
 
   // World-bus `ask:*` handler (economy, Command Post, buildings, perks, portals)
-  const canPay = (c) => Object.keys(c).every((k) => (stock[k] || 0) >= c[k]);
-  const pay = (c, sign = -1) => { for (const k of Object.keys(c)) if (STOCK_KEYS.includes(k)) stock[k] = Math.max(0, stock[k] + sign * c[k]); emitWorld('stock', { ...stock }, true, 'stock'); };
+  const validCost = (c) => c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).every((k) => STOCK_KEYS.includes(k) && Number.isFinite(c[k]) && c[k] >= 0 && c[k] <= 500);
+  const canPay = (c) => validCost(c) && Object.keys(c).every((k) => (stock[k] || 0) >= c[k]);
+  const pay = (c, sign = -1) => { for (const k of Object.keys(c)) if (STOCK_KEYS.includes(k)) stock[k] = Math.max(0, Math.round(stock[k] + sign * c[k])); emitWorld('stock', { ...stock }, true, 'stock'); };
   const onAsk = (k, d = {}, from = 0) => {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return;
     switch (k) {
       case 'ask:dep':
-        if (STOCK_KEYS.includes(d.k)) { stock[d.k] += Math.max(0, Math.min(40, Number(d.n) | 0)); emitWorld('stock', { ...stock }, true, 'stock'); }
+        if (typeof d.k === 'string' && STOCK_KEYS.includes(d.k)) { stock[d.k] += Math.max(0, Math.min(40, Number(d.n) | 0)); emitWorld('stock', { ...stock }, true, 'stock'); }
         break;
       case 'ask:pay':
-        if (d.c && (d.sign >= 0 || canPay(d.c))) pay(d.c, d.sign < 0 ? -1 : 1);
+        if (validCost(d.c) && canPay(d.c)) pay(d.c, -1);
         break;
       case 'ask:node': {
         const nd = nodes.get(`${d.q},${d.r}`); if (!nd) break;
@@ -801,6 +805,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         }
         break;
       case 'ask:b:place': {
+        if (typeof d.type !== 'string' || !Object.hasOwn(BUILD_TYPES, d.type)) break;
         const def = BUILD_TYPES[d.type], t = tileQR(d.q, d.r);
         if (!def || !t || !isWalkable(t) || !post?.built || !canPay(def.cost)) break;
         pay(def.cost, -1);
@@ -812,12 +817,21 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       }
       case 'ask:b:repair': {
         const b = builds.find((s) => s.id === d.id);
-        if (b && !b.dead) { b.hp = b.max; emitWorld('b', { type: 'repair', d: { id: b.id } }, false); }
+        if (b && !b.dead && b.hp < b.max) {
+          const repCost = { wood: Math.min(4, Math.ceil((1 - b.hp / Math.max(1, b.max)) * 4)) };
+          if (!canPay(repCost)) break;
+          pay(repCost, -1);
+          b.hp = b.max; emitWorld('b', { type: 'repair', d: { id: b.id } }, false);
+        }
         break;
       }
       case 'ask:b:upgrade': {
         const b = builds.find((s) => s.id === d.id);
         if (b && !b.dead && b.lvl < 3) {
+          const upCost = {};
+          for (const [rk, rv] of Object.entries(b.def.cost || {})) upCost[rk] = Math.max(1, Math.ceil(rv * (0.6 * b.lvl)));
+          if (!canPay(upCost)) break;
+          pay(upCost, -1);
           b.lvl++; b.max = Math.round(b.def.hp * LVL_HP[b.lvl - 1]); b.hp = b.max;
           emitWorld('b', { type: 'upgrade', d: { id: b.id, lvl: b.lvl } }, true, 'upgrade:' + b.id);
         }
@@ -833,15 +847,23 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         break;
       }
       case 'ask:pick': {
-        const P = byNid(from); if (!P) break;
-        if (PERK_FX[d.id]) { P.perks[d.id] = (P.perks[d.id] || 0) + 1; PERK_FX[d.id](P.pm); applyHeroLevel(P); }
-        else if (BASE_PERK_FX[d.id]) { BASE_PERK_FX[d.id](mods); }
+        const P = byNid(from); if (!P || typeof d.id !== 'string') break;
+        const isHeroPerk = Object.hasOwn(PERK_FX, d.id);
+        const isBasePerk = Object.hasOwn(BASE_PERK_FX, d.id);
+        if (!isHeroPerk && !isBasePerk) break;
+        const totalTaken = Object.values(P.perks).reduce((a, b) => a + b, 0);
+        if (isHeroPerk && totalTaken >= Math.max(1, P.H.lvl)) break;
+        if (isHeroPerk) { P.perks[d.id] = (P.perks[d.id] || 0) + 1; PERK_FX[d.id](P.pm); applyHeroLevel(P); }
+        else { BASE_PERK_FX[d.id](mods); }
         emitWorld('perk', { id: d.id, n: from }, true);
         break;
       }
       case 'ask:seal': {
+        const P = byNid(from);
         const p = portals.find((q) => !q.closed && q.t.q === d.q && q.t.r === d.r);
-        if (p) { p.closed = true; R.hunt.portals++; emitWorld('seal', { q: d.q, r: d.r, loot: [] }, true, `seal:${d.q},${d.r}`); }
+        if (p && (!P || Math.hypot(P.H.x - p.t.x, P.H.z - p.t.z) <= 6)) {
+          p.closed = true; R.hunt.portals++; emitWorld('seal', { q: d.q, r: d.r, loot: [] }, true, `seal:${d.q},${d.r}`);
+        }
         break;
       }
       default:

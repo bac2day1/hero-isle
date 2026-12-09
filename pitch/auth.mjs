@@ -60,34 +60,49 @@ export function createAuthStore(dataDir) {
     fs.renameSync(tmp, dbPath);
   };
 
-  const signToken = (uid) => {
-    const sig = crypto.createHmac('sha256', secret).update(uid).digest('base64url');
-    return `${uid}.${sig}`;
+  const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+  const signToken = (u) => {
+    const uid = typeof u === 'string' ? u : u.id;
+    const rec = typeof u === 'string' ? db.users[u] : u;
+    const ver = rec?.sessionVersion || 1;
+    const exp = Date.now() + SESSION_TTL_MS;
+    const payload = `${uid}.${ver}.${exp}`;
+    const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
   };
   const verifyToken = (tok) => {
     if (!tok || typeof tok !== 'string') return null;
-    const i = tok.lastIndexOf('.');
-    if (i <= 0) return null;
-    const uid = tok.slice(0, i), sig = tok.slice(i + 1);
-    const want = crypto.createHmac('sha256', secret).update(uid).digest('base64url');
-    if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
-    return db.users[uid] ? uid : null;
+    const parts = tok.split('.');
+    if (parts.length !== 4) return null;
+    const [uid, verStr, expStr, sig] = parts;
+    const ver = Number(verStr), exp = Number(expStr);
+    if (!uid || !Number.isInteger(ver) || !Number.isFinite(exp) || exp < Date.now()) return null;
+    const payload = `${uid}.${verStr}.${expStr}`;
+    const want = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    const a = Buffer.from(sig, 'utf8'), b = Buffer.from(want, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const rec = db.users[uid];
+    if (!rec || (rec.sessionVersion || 1) !== ver) return null;
+    return uid;
   };
   const parseCookies = (req) => {
     const out = {};
     for (const part of String(req.headers.cookie || '').split(';')) {
       const i = part.indexOf('=');
-      if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+      if (i > 0) {
+        try { out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim()); } catch {}
+      }
     }
     return out;
   };
-  const setCookieHeader = (uid) => `${COOKIE_NAME}=${encodeURIComponent(signToken(uid))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`;
+  const setCookieHeader = (u) => `${COOKIE_NAME}=${encodeURIComponent(signToken(u))}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${Math.floor(SESSION_TTL_MS / 1000)}`;
   const clearCookieHeader = () => `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
   const mkUser = (name = '') => {
     const id = 'u_' + crypto.randomBytes(8).toString('hex');
     const u = {
       id,
+      sessionVersion: 1,
       kind: 'guest', // 'guest' | 'passkey' | 'google'
       name: cleanStr(name, 16) || 'Hero' + crypto.randomInt(100, 999),
       email: '',
@@ -181,8 +196,14 @@ export function createAuthStore(dataDir) {
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
+      const cookies = parseCookies(req);
+      const prevUid = verifyToken(cookies[COOKIE_NAME]);
+      if (prevUid && db.users[prevUid]) {
+        db.users[prevUid].sessionVersion = (db.users[prevUid].sessionVersion || 1) + 1;
+        save();
+      }
       const guest = mkUser();
-      sendJson(res, 200, { user: publicUser(guest) }, { 'Set-Cookie': setCookieHeader(guest.id) });
+      sendJson(res, 200, { user: publicUser(guest) }, { 'Set-Cookie': setCookieHeader(guest) });
       return true;
     }
 
@@ -240,10 +261,22 @@ export function createAuthStore(dataDir) {
     }
 
     // ---- WebAuthn Passkey registration & sign-in ----
+    const validRpOrigin = (origin, rpId) => {
+      try {
+        const u = new URL(origin);
+        if (u.hostname !== rpId) return false;
+        return u.protocol === 'https:' || (u.protocol === 'http:' && (rpId === 'localhost' || rpId === '127.0.0.1' || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(rpId)));
+      } catch { return false; }
+    };
+    const parseHostRpId = (req) => {
+      const h = String(req.headers.host || 'localhost').split(':')[0].trim().toLowerCase();
+      return /^[a-z0-9.-]+$/.test(h) ? h : 'localhost';
+    };
+
     if (pathname === '/api/auth/passkey/register/options' && method === 'POST') {
       pruneChallenges();
       const { user, fresh } = getOrCreate(req);
-      const rpId = String(req.headers.host || 'localhost').split(':')[0];
+      const rpId = parseHostRpId(req);
       const challenge = b64u(crypto.randomBytes(32));
       challenges.set(challenge, { uid: user.id, kind: 'reg', ts: Date.now(), rpId });
       sendJson(res, 200, {
@@ -251,9 +284,9 @@ export function createAuthStore(dataDir) {
         rp: { name: 'Hero Isle', id: rpId },
         user: { id: b64u(user.id), name: user.name, displayName: user.name },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-        authenticatorSelection: { residentKey: 'preferred', userVerification: 'preferred' },
+        authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'preferred' },
         timeout: 60000,
-      }, fresh ? { 'Set-Cookie': setCookieHeader(user.id) } : {});
+      }, fresh ? { 'Set-Cookie': setCookieHeader(user) } : {});
       return true;
     }
 
@@ -263,33 +296,46 @@ export function createAuthStore(dataDir) {
       let cd;
       try { cd = JSON.parse(unb64u(body.clientDataJSON).toString('utf8')); } catch { sendJson(res, 400, { error: 'invalid clientDataJSON' }); return true; }
       const ch = challenges.get(cd.challenge);
-      if (!ch || ch.kind !== 'reg' || ch.uid !== user.id || cd.type !== 'webauthn.create') {
+      if (!ch || ch.kind !== 'reg' || ch.uid !== user.id || cd.type !== 'webauthn.create' || Date.now() - ch.ts > 300000) {
+        if (ch) challenges.delete(cd.challenge);
         sendJson(res, 400, { error: 'invalid or expired passkey challenge' }); return true;
+      }
+      if (!validRpOrigin(cd.origin, ch.rpId)) {
+        challenges.delete(cd.challenge);
+        sendJson(res, 403, { error: 'passkey origin mismatch' }); return true;
       }
       challenges.delete(cd.challenge);
       const credId = String(body.id || '').slice(0, 256);
-      if (!credId) { sendJson(res, 400, { error: 'missing credential id' }); return true; }
+      const pubKey = String(body.publicKey || '').slice(0, 1024);
+      if (!credId || !pubKey) { sendJson(res, 400, { error: 'missing credential id or public key' }); return true; }
+      try {
+        crypto.createPublicKey({ key: unb64u(pubKey), format: 'der', type: 'spki' });
+      } catch {
+        sendJson(res, 400, { error: 'invalid SPKI public key' }); return true;
+      }
+      // Enforce global credential uniqueness across all users
+      const owner = Object.values(db.users).find((u) => (u.passkeys || []).some((p) => p.id === credId));
+      if (owner && owner.id !== user.id) {
+        sendJson(res, 409, { error: 'passkey already registered to another account' }); return true;
+      }
       user.passkeys ||= [];
       if (!user.passkeys.some((p) => p.id === credId)) {
-        user.passkeys.push({ id: credId, pubKey: String(body.publicKey || '').slice(0, 1024), createdAt: Date.now() });
+        user.passkeys.push({ id: credId, pubKey, createdAt: Date.now() });
       }
       if (user.kind === 'guest') user.kind = 'passkey';
       if (body.name) user.name = cleanStr(body.name, 16) || user.name;
       save();
-      sendJson(res, 200, { user: publicUser(user) }, { 'Set-Cookie': setCookieHeader(user.id) });
+      sendJson(res, 200, { user: publicUser(user) }, { 'Set-Cookie': setCookieHeader(user) });
       return true;
     }
 
     if (pathname === '/api/auth/passkey/login/options' && method === 'POST') {
       pruneChallenges();
-      const rpId = String(req.headers.host || 'localhost').split(':')[0];
+      const rpId = parseHostRpId(req);
       const challenge = b64u(crypto.randomBytes(32));
       challenges.set(challenge, { uid: null, kind: 'auth', ts: Date.now(), rpId });
-      const allowCredentials = [];
-      for (const u of Object.values(db.users)) {
-        for (const p of u.passkeys || []) allowCredentials.push({ type: 'public-key', id: p.id });
-      }
-      sendJson(res, 200, { challenge, rpId, allowCredentials, timeout: 60000, userVerification: 'preferred' });
+      // Use discoverable credentials (empty allowCredentials) to avoid enumerating other users' credential IDs
+      sendJson(res, 200, { challenge, rpId, allowCredentials: [], timeout: 60000, userVerification: 'preferred' });
       return true;
     }
 
@@ -299,13 +345,12 @@ export function createAuthStore(dataDir) {
       const cdRaw = unb64u(body.clientDataJSON);
       try { cd = JSON.parse(cdRaw.toString('utf8')); } catch { sendJson(res, 400, { error: 'invalid clientDataJSON' }); return true; }
       const ch = challenges.get(cd.challenge);
-      if (!ch || ch.kind !== 'auth' || cd.type !== 'webauthn.get') {
+      if (!ch || ch.kind !== 'auth' || cd.type !== 'webauthn.get' || Date.now() - ch.ts > 300000) {
+        if (ch) challenges.delete(cd.challenge);
         sendJson(res, 400, { error: 'invalid or expired passkey challenge' }); return true;
       }
-      // Verify WebAuthn origin host matches this server's RP ID
-      let originHost = '';
-      try { originHost = new URL(cd.origin).hostname; } catch { originHost = ''; }
-      if (!originHost || originHost !== ch.rpId) {
+      if (!validRpOrigin(cd.origin, ch.rpId)) {
+        challenges.delete(cd.challenge);
         sendJson(res, 403, { error: 'passkey origin mismatch' }); return true;
       }
       challenges.delete(cd.challenge);
@@ -313,20 +358,29 @@ export function createAuthStore(dataDir) {
       const found = Object.values(db.users).find((u) => (u.passkeys || []).some((p) => p.id === credId));
       if (!found) { sendJson(res, 401, { error: 'Passkey not recognized on this server.' }); return true; }
       const pkRec = found.passkeys.find((p) => p.id === credId);
-      // Verify real WebAuthn ECDSA/RSA signature over authenticatorData || SHA-256(clientDataJSON) whenever browser supplied an SPKI public key
-      if (pkRec?.pubKey && body.authenticatorData && body.signature) {
-        try {
-          const authData = unb64u(body.authenticatorData);
-          const clientHash = crypto.createHash('sha256').update(cdRaw).digest();
-          const signed = Buffer.concat([authData, clientHash]);
-          const keyObj = crypto.createPublicKey({ key: unb64u(pkRec.pubKey), format: 'der', type: 'spki' });
-          const ok = crypto.verify('sha256', signed, keyObj, unb64u(body.signature));
-          if (!ok) { sendJson(res, 401, { error: 'Invalid passkey cryptographic signature.' }); return true; }
-        } catch {
-          sendJson(res, 401, { error: 'Passkey signature verification failed.' }); return true;
-        }
+      // Fail closed: require stored SPKI public key, authenticatorData, and valid cryptographic signature
+      if (!pkRec?.pubKey || typeof body.authenticatorData !== 'string' || !body.authenticatorData || typeof body.signature !== 'string' || !body.signature) {
+        sendJson(res, 401, { error: 'Missing passkey cryptographic assertion.' }); return true;
       }
-      sendJson(res, 200, { user: publicUser(found) }, { 'Set-Cookie': setCookieHeader(found.id) });
+      try {
+        const authData = unb64u(body.authenticatorData);
+        if (authData.length < 37) { sendJson(res, 401, { error: 'Invalid authenticatorData length.' }); return true; }
+        const wantRpHash = crypto.createHash('sha256').update(ch.rpId).digest();
+        if (!crypto.timingSafeEqual(authData.subarray(0, 32), wantRpHash)) {
+          sendJson(res, 401, { error: 'Passkey RP ID hash mismatch.' }); return true;
+        }
+        if ((authData[32] & 0x01) === 0) {
+          sendJson(res, 401, { error: 'Passkey User Present flag missing.' }); return true;
+        }
+        const clientHash = crypto.createHash('sha256').update(cdRaw).digest();
+        const signed = Buffer.concat([authData, clientHash]);
+        const keyObj = crypto.createPublicKey({ key: unb64u(pkRec.pubKey), format: 'der', type: 'spki' });
+        const ok = crypto.verify('sha256', signed, keyObj, unb64u(body.signature));
+        if (!ok) { sendJson(res, 401, { error: 'Invalid passkey cryptographic signature.' }); return true; }
+      } catch {
+        sendJson(res, 401, { error: 'Passkey signature verification failed.' }); return true;
+      }
+      sendJson(res, 200, { user: publicUser(found) }, { 'Set-Cookie': setCookieHeader(found) });
       return true;
     }
 
@@ -347,14 +401,16 @@ export function createAuthStore(dataDir) {
       } catch {
         sendJson(res, 401, { error: 'Could not verify Google token.' }); return true;
       }
-      if (info.aud !== googleClientId || info.email_verified !== 'true' || !info.sub) {
-        sendJson(res, 401, { error: 'Google token audience or verification mismatch.' }); return true;
+      const issOk = info.iss === 'accounts.google.com' || info.iss === 'https://accounts.google.com';
+      const verified = info.email_verified === 'true' || info.email_verified === true;
+      if (info.aud !== googleClientId || !issOk || !verified || !info.sub) {
+        sendJson(res, 401, { error: 'Google token audience, issuer, or verification mismatch.' }); return true;
       }
       let account = Object.values(db.users).find((u) => u.googleSub === info.sub);
       if (!account) {
-        // Upgrade current guest account in-place so guest history & achievements are never lost!
+        // Only upgrade current session in-place if it is a pure guest account with no linked passkey/Google identity
         const { user } = getOrCreate(req);
-        account = user;
+        account = (user.kind === 'guest' && !user.googleSub && !(user.passkeys?.length)) ? user : mkUser();
         account.googleSub = info.sub;
         account.kind = 'google';
       }
@@ -362,7 +418,7 @@ export function createAuthStore(dataDir) {
       account.avatar = String(info.picture || '').slice(0, 240);
       if (info.given_name || info.name) account.name = cleanStr(info.given_name || info.name, 16) || account.name;
       save();
-      sendJson(res, 200, { user: publicUser(account) }, { 'Set-Cookie': setCookieHeader(account.id) });
+      sendJson(res, 200, { user: publicUser(account) }, { 'Set-Cookie': setCookieHeader(account) });
       return true;
     }
 

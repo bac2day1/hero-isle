@@ -41,7 +41,10 @@ export const floodFrom = (W, h) => {
   return d;
 };
 
-// Shortest-path breach flow to Command Post: open hex = cost 1, blocking wall/tower = cost 3.2.
+// Shortest-path maze & breach flow to Command Post:
+// Open hex = cost 1, blocking wall/tower = cost 250.
+// Result: if ANY open path exists around walls & towers, mobs follow the tower maze cleanly to heroes & Command Post.
+// ONLY when the Command Post is completely sealed off (no open path) do mobs target and breach the blocking wall/tower!
 export const buildPostFlow = (W, structs, tileAt, postFlow, force = false) => {
   const post = structs[0];
   if (!W || !post) { postFlow.key = ''; postFlow.d.clear(); postFlow.structAt.clear(); return false; }
@@ -50,7 +53,11 @@ export const buildPostFlow = (W, structs, tileAt, postFlow, force = false) => {
   if (!force && sig === postFlow.key) return false;
   postFlow.key = sig;
   const sat = new Map();
-  for (const s of structs) { const st = tileAt(s.x, s.z); if (st) sat.set(st.q + ',' + st.r, s); }
+  // Exclude structs[0] (the Command Post itself) so only player walls & towers carry the breach penalty
+  for (let i = 1; i < structs.length; i++) {
+    const s = structs[i], st = tileAt(s.x, s.z);
+    if (st) sat.set(st.q + ',' + st.r, s);
+  }
   postFlow.structAt = sat;
   const d = new Map([[pt.q + ',' + pt.r, 0]]), heap = [[0, pt]];
   const push = (item) => {
@@ -82,7 +89,7 @@ export const buildPostFlow = (W, structs, tileAt, postFlow, force = false) => {
       const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1]));
       if (!n || !canPassTerrain(n, c, (kk + 3) % 6)) continue;
       const nk = n.q + ',' + n.r;
-      const step = sat.has(nk) ? 3.2 : 1;
+      const step = sat.has(nk) ? 250 : 1;
       const nd = cd + step;
       if (nd < (d.get(nk) ?? 1e9)) { d.set(nk, nd); push([nd, n]); }
     }

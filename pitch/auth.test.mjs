@@ -103,10 +103,12 @@ test('passkey registration upgrades guest account preserving history & allows pa
   assert.equal(verD.user.kind, 'passkey');
   assert.equal(verD.user.history.length, 1, 'preserves guest match history');
 
-  // Sign in from a brand-new cookie-less session with a real ECDSA signature
+  // Sign in from a brand-new cookie-less session with a real ECDSA signature + valid WebAuthn authenticatorData (rpIdHash + UP flag)
   const logOpt = await (await fetch(`${base}/api/auth/passkey/login/options`, { method: 'POST' })).json();
+  assert.deepEqual(logOpt.allowCredentials, [], 'login options must not enumerate other users credential IDs');
   const loginCdBuf = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: logOpt.challenge, origin: base }));
-  const authData = crypto.randomBytes(37);
+  const rpHash = crypto.createHash('sha256').update(logOpt.rpId).digest();
+  const authData = Buffer.concat([rpHash, Buffer.from([0x01, 0, 0, 0, 0])]);
   const sig = crypto.sign('sha256', Buffer.concat([authData, crypto.createHash('sha256').update(loginCdBuf).digest()]), privateKey);
   const logVer = await fetch(`${base}/api/auth/passkey/login/verify`, {
     method: 'POST',
@@ -114,9 +116,20 @@ test('passkey registration upgrades guest account preserving history & allows pa
     body: JSON.stringify({ id: credId, clientDataJSON: loginCdBuf.toString('base64url'), authenticatorData: authData.toString('base64url'), signature: sig.toString('base64url') }),
   });
   assert.equal(logVer.status, 200);
+  const logCookie = cookieFrom(logVer);
   const logD = await logVer.json();
   assert.equal(logD.user.id, u0.id);
   assert.equal(logD.user.name, 'PasskeyHero');
+
+  // Omitted signature / authenticatorData MUST fail closed (401)
+  const omitOpt = await (await fetch(`${base}/api/auth/passkey/login/options`, { method: 'POST' })).json();
+  const omitCd = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: omitOpt.challenge, origin: base }));
+  const omitRes = await fetch(`${base}/api/auth/passkey/login/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: credId, clientDataJSON: omitCd.toString('base64url') }),
+  });
+  assert.equal(omitRes.status, 401, 'omitted passkey signature must be rejected');
 
   // A forged signature must be rejected (401)
   const badOpt = await (await fetch(`${base}/api/auth/passkey/login/options`, { method: 'POST' })).json();
@@ -127,10 +140,29 @@ test('passkey registration upgrades guest account preserving history & allows pa
     body: JSON.stringify({ id: credId, clientDataJSON: badCd.toString('base64url'), authenticatorData: authData.toString('base64url'), signature: Buffer.from('forged').toString('base64url') }),
   });
   assert.equal(badRes.status, 401, 'forged passkey signature must be rejected');
+
+  // Missing UP flag in authenticatorData must be rejected (401)
+  const upOpt = await (await fetch(`${base}/api/auth/passkey/login/options`, { method: 'POST' })).json();
+  const upCd = Buffer.from(JSON.stringify({ type: 'webauthn.get', challenge: upOpt.challenge, origin: base }));
+  const noUpData = Buffer.concat([rpHash, Buffer.from([0x00, 0, 0, 0, 0])]);
+  const noUpSig = crypto.sign('sha256', Buffer.concat([noUpData, crypto.createHash('sha256').update(upCd).digest()]), privateKey);
+  const upRes = await fetch(`${base}/api/auth/passkey/login/verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id: credId, clientDataJSON: upCd.toString('base64url'), authenticatorData: noUpData.toString('base64url'), signature: noUpSig.toString('base64url') }),
+  });
+  assert.equal(upRes.status, 401, 'missing UP flag must be rejected');
+
+  // Logout must revoke previous session cookie server-side
+  const outR = await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { Cookie: logCookie } });
+  assert.equal(outR.status, 200);
+  const replayR = await fetch(`${base}/api/auth/me`, { headers: { Cookie: logCookie } });
+  const replayD = await replayR.json();
+  assert.notEqual(replayD.user.id, u0.id, 'revoked session cookie must not authenticate as logged-out user');
 });
 
-test('security: accounts.json & secret.key under pitch/data/ are blocked (403) and /api/rooms responds cleanly', async () => {
-  for (const p of ['/data/accounts.json', '/data/secret.key', '/auth.mjs']) {
+test('security: accounts.json, mixed-case paths & secret.key are blocked (403) and /api/rooms responds cleanly', async () => {
+  for (const p of ['/data/accounts.json', '/Data/accounts.json', '/DATA/accounts.json', '/Package.json', '/data/secret.key', '/auth.mjs', '/Serve.mjs']) {
     const r = await fetch(base + p);
     assert.equal(r.status, 403, `expected 403 for ${p}, got ${r.status}`);
   }

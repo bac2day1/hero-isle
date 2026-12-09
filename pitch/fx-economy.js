@@ -30,7 +30,10 @@ export const initEconomy = (cx) => {
   const C = () => combat();
   const guest = () => bus.online && !bus.host;
   css.textContent += `
-  .ec-bar{left:50%;top:10px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;z-index:2}
+  .ec-bar{left:50%;top:50px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;z-index:5}
+  .ec-goal{background:rgba(10,16,28,.86);border:1.5px solid var(--c,#ffd34d);border-radius:999px;padding:5px 14px;font:700 12px/1.2 system-ui,sans-serif;color:#fff;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;backdrop-filter:blur(6px);box-shadow:0 6px 18px rgba(0,0,0,.38);pointer-events:auto}
+  .ec-goal b{color:var(--c,#ffd34d);font-weight:900}
+  .ec-goal u{display:none}
   .ec-row{display:flex;gap:6px;background:rgba(12,18,30,.8);border:1px solid rgba(255,255,255,.2);border-radius:12px;padding:5px 8px}
   .ec-res{display:flex;align-items:center;gap:4px;font:700 13px system-ui,sans-serif;min-width:44px;opacity:.5;transition:opacity .2s}.ec-res.on{opacity:1}.ec-res.pop{animation:ecpop .45s}
   @keyframes ecpop{40%{transform:scale(1.35);color:#9dffb8}}
@@ -39,7 +42,7 @@ export const initEconomy = (cx) => {
   @keyframes ecglow{50%{box-shadow:0 0 22px 3px var(--c,#9fd8ff),0 10px 30px rgba(0,0,0,.5)}}
   @keyframes ecflash{0%{transform:scale(1.25);filter:brightness(1.8)}40%{transform:scale(.97)}100%{transform:scale(1);filter:none}}
   .ec-goal b{color:var(--c,#9fd8ff);font-size:20px}.ec-goal u{display:block;text-decoration:none;opacity:.78;font-weight:500;font-size:14px;margin-top:3px}
-  .ec-btn{display:inline-block;margin-left:10px;border:0;border-radius:9px;background:#ffd34d;color:#241a00;font:800 15px system-ui,sans-serif;padding:5px 14px;cursor:pointer}
+  .ec-btn{display:inline-block;margin-left:4px;border:0;border-radius:999px;background:#ffd34d;color:#241a00;font:800 12px system-ui,sans-serif;padding:4px 12px;cursor:pointer}
   .ec-arrow{transform:translate(-50%,-100%);font:900 26px system-ui,sans-serif;color:var(--c);text-shadow:0 2px 8px #000;text-align:center;line-height:1;animation:ecbob .8s ease-in-out infinite}.ec-arrow small{display:block;font:800 12px system-ui,sans-serif;letter-spacing:.06em;background:rgba(12,18,30,.88);border:1px solid var(--c);border-radius:7px;padding:2px 7px;margin-bottom:2px}
   @keyframes ecbob{50%{margin-top:-9px}}
   .ec-prog{transform:translate(-50%,-100%);width:84px;background:rgba(8,12,20,.88);border:1px solid rgba(255,255,255,.3);border-radius:7px;padding:3px 5px 4px;font:700 10px system-ui,sans-serif;text-align:center}
@@ -300,8 +303,8 @@ export const initEconomy = (cx) => {
   const goal = () => {
     const c = C();
     if (E.carry) return ['#ffb83a', `<b>Carrying ${E.carry.n} ${RES[E.carry.kind].name}</b><u>You can't fight while carrying. ${E.post ? 'Walk it to the Command Post.' : 'Press B to choose a Command Post spot to carry it to.'}</u>`];
-    if (!E.post) return ['#ffd34d', `<b>Step 1 · Pick your Command Post spot</b> <button class="ec-btn" id="ec-b">Choose spot · B</button><u>Press B, then click flat ground. Everything you gather gets carried there. No post = no respawn: if you fall first, it's GG.</u>`];
-    if (siteReady()) return ['#ffd34d', `<b>Materials ready!</b> <button class="ec-btn" id="ec-build">Build it · F</button><u>Walk to the site and press F, or click it. It only builds when you say so.</u>`];
+    if (!E.post) return ['#ffd34d', `<b>🏰 Step 1 · Place Command Post</b> <button class="ec-btn" id="ec-b">Place · B</button>`];
+    if (siteReady()) return ['#ffd34d', `<b>🏰 Command Post ready!</b> <button class="ec-btn" id="ec-build">Build · F</button>`];
     if (!E.post.built) return ['#9fd8ff', `<b>Step 2 · Stock the site</b> ${siteHtml()}<u>Click a wood or stone deposit, harvest it (F), then carry it to the site.</u>`];
     return (cx.coach && cx.coach()) || ['#7dffa0', `<b>Command Post up</b><u>Keep stocking it: click a deposit or press F to harvest. Press <b>B</b> to build walls and towers.</u>`];
   };

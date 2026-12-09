@@ -87,7 +87,7 @@ export const initHunt = (cx) => {
       update(dt) {
         t += dt;
         if (!popped && t >= 0.2) {
-          popped = true; sq.k = 260; sq.to = 0; sq.x = 0.2; sq.v = -14; ls.to = -2.0; ls.k = 520; sfx.thud?.(); sfx.chime?.();
+          popped = true; sq.k = 260; sq.to = 0; sq.x = 0.2; sq.v = -14; ls.to = -2.0; ls.k = 520; (sfx.chest || sfx.chime)?.();
           const mouth = V(x, y0 + 0.9 * s, z); for (const e of extras) e.visible = false;
           flash(mouth, { color: 0xffe0a0, k: 10, life: 0.4, dist: 6 }); shake(0.25);
           sparks(mouth, { n: 34, speed: 4, color: 0xffd27a, mult: 6, grav: -1.5, life: 1.5, bounce: 0 });
@@ -313,7 +313,7 @@ export const initHunt = (cx) => {
     if (guest() && !src) { bus.ask('seal', { q: e.t.q, r: e.t.r }); sfx.ping?.(1); return; }
     e.closed = true; C().run.hunt.portals++; loot ||= { res: { [pickOf(METALS)]: 2 }, xp: 18 };
     bus.tell('seal', { q: e.t.q, r: e.t.r, loot }, true, 'seal:' + e.t.q + ',' + e.t.r);
-    const p = e.t, y = gY(p, p.x, p.z); explosion(V(p.x, y + 1.4, p.z), 1.6, { color: 0xb070ff }); shake(0.7); sfx.boom?.(0.8); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
+    const p = e.t, y = gY(p, p.x, p.z); explosion(V(p.x, y + 1.4, p.z), 1.6, { color: 0xb070ff }); shake(0.7); (sfx.seal || sfx.boom)?.(0.8); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
     ring(V(p.x, y + 0.1, p.z), { r: 4, color: 0xc070ff, life: 0.8, mult: 3 }); debris(V(p.x, y + 1, p.z), { n: 26, speed: 7, size: 0.16, colors: [0x6a5a8a, 0x3a2a5a] });
     for (let k = 0; k < 5; k++) puff(V(p.x + rand(-1, 1), y + rand(0.2, 1.6), p.z + rand(-1, 1)), { size: 1.2, grow: 2.2, life: 1.4, color: 0x4a3a6a, rise: 0.8, a0: 0.5 });
     const gate = e.gate, g0 = { y: gate.position.y, sy: gate.scale.y, stat: e.stat };
@@ -341,7 +341,17 @@ export const initHunt = (cx) => {
     if (EC().carrying()) { toast('<b>Your hands are full</b> · deliver or drop your load (G) first', '#ffb83a'); return true; }
     if (t.type === 'chest') { if (guest()) { bus.ask('chest', { x: t.c.x, z: t.c.z }); sfx.ping?.(1); } else openChest(t.c); return true; }
     if (C().mobsNear(t.x, t.z, CLEAR_R)) { sfx.thud?.(); toast('<b>Enemies are too close</b> · clear them away from the portal first', '#ff8a7a'); return true; }
-    const l = getLeader(); S.seal = { e: t.e, t: 0, x: l.x, z: l.z, hp: C().state.H.hp }; sfx.ping?.(1); toast('<b>Sealing the portal…</b> hold still, do not take a hit', '#c070ff'); return true;
+    // Portals require >= 50% of living heroes rallied together to withstand the counter-surge (solo 1x stays 1)
+    const ps = C().players || [];
+    const living = ps.filter((p) => !p.H?.dead && !p.extracted);
+    if (living.length >= 2) {
+      const need = Math.max(2, Math.ceil(living.length * 0.5));
+      const near = living.filter((p) => { const pe = p.host ? getLeader() : p.ent; return pe && Math.hypot(pe.x - t.x, pe.z - t.z) <= 13; }).length;
+      if (near < need) { sfx.thud?.(); toast(`<b>Rally your squad!</b> · Need ${need}+ heroes near the portal (${near}/${need}) · press F5`, '#ffb83a'); return true; }
+    }
+    const l = getLeader(); S.seal = { e: t.e, t: 0, x: l.x, z: l.z, hp: C().state.H.hp }; sfx.ping?.(1);
+    if (!t.e.guarded) { t.e.guarded = true; C().spawnPortalGuards?.(t.e); }
+    toast('<b>Sealing the portal…</b> squad defend the channeler!', '#c070ff'); return true;
   };
   window.addEventListener('keydown', (e) => {
     if (e.code !== 'KeyF' || e.repeat || !active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;

@@ -31,7 +31,7 @@ const isPublicFile = (relPath) => {
   if (!relPath || relPath.startsWith('..') || path.isAbsolute(relPath)) return false;
   const parts = relPath.split(path.sep);
   if (parts.some((seg) => !seg || seg.startsWith('.'))) return false;
-  if (BLOCKED_TOP.has(parts[0]) || relPath.endsWith('.test.mjs')) return false;
+  if (BLOCKED_TOP.has(parts[0].toLowerCase()) || relPath.toLowerCase().endsWith('.test.mjs')) return false;
   return Boolean(types[path.extname(relPath).toLowerCase()]);
 };
 
@@ -227,8 +227,8 @@ wss.on('connection', (ws, req) => {
       if (isBinary && raw.length >= 3) {
         if (!r.sim) return;
         const op = raw[0], ab = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
-        if (op === 2) { const p = srvCodec.decodePos(ab); r.sim.onPos(me.id, p.x, p.z, p.ry, p.ep); }
-        else if (op === 3) {
+        if (op === 2 && raw.length >= 10) { const p = srvCodec.decodePos(ab); r.sim.onPos(me.id, p.x, p.z, p.ry, p.ep); }
+        else if (op === 3 && raw.length >= 4) {
           const c = srvCodec.decodeCast(ab); r.sim.onCast(me.id, c.i);
           if (r.sim.hasUrgent) { const urg = r.sim.flushUrgent(); if (urg) announce(r, null, urg); }
         }
@@ -239,12 +239,12 @@ wss.on('connection', (ws, req) => {
       if (o.t === 'ping') { send(ws, { t: 'pong', ts: Number(o.ts) || 0 }); return; }
       switch (o.t) {
         case 'chat': announce(r, me, { t: 'chat', from: me.id, txt: String(o.txt ?? '').slice(0, 120) }); break;
-        case 'pick': if (HERO_META[o.f]) { r.picks[me.id] = o.f; bcastLob(r); } break;
+        case 'pick': if (typeof o.f === 'string' && Object.hasOwn(HERO_META, o.f)) { r.picks[me.id] = o.f; bcastLob(r); } break;
         case 'cfg':
           if (!isHost || r.running) break;
           if ([180, 1200].includes(Number(o.len))) r.len = Number(o.len);
-          if (NET_MODES[o.netMode]) r.netMode = o.netMode;
-          if (DIFFICULTIES[o.diff]) r.diff = o.diff;
+          if (typeof o.netMode === 'string' && Object.hasOwn(NET_MODES, o.netMode)) r.netMode = o.netMode;
+          if (typeof o.diff === 'string' && Object.hasOwn(DIFFICULTIES, o.diff)) r.diff = o.diff;
           bcastLob(r); break;
         case 'start':
           if (!isHost || r.running) break;
@@ -259,7 +259,7 @@ wss.on('connection', (ws, req) => {
           break;
         case 'want': {
           if (!r.sim) break;
-          const f = HERO_META[o.f] ? o.f : (r.picks[me.id] || 'Knight.glb');
+          const f = (typeof o.f === 'string' && Object.hasOwn(HERO_META, o.f)) ? o.f : (r.picks[me.id] || 'Knight.glb');
           r.picks[me.id] = f;
           r.sim.addHuman({ nid: me.id, name: me.name, file: f });
           send(ws, { t: 'late', from: 0, seed: r.seed, len: r.len, spot: r.sim.posOf(me.id), picks: r.picks, log: r.sim.worldLog, time: r.sim.R.t });
@@ -270,7 +270,7 @@ wss.on('connection', (ws, req) => {
         case 'cast': r.sim?.onCast(me.id, o.i); break;
         case 'tg': r.sim?.onTarget(me.id, o.id); break;
         case 'rs': r.sim?.onRespawn(me.id); break;
-        case 'w': if (typeof o.k === 'string' && o.k.startsWith('ask:')) r.sim?.onAsk(o.k, o.d, me.id); break;
+        case 'w': if (typeof o.k === 'string' && o.k.startsWith('ask:') && o.d && typeof o.d === 'object' && !Array.isArray(o.d)) r.sim?.onAsk(o.k, o.d, me.id); break;
         case 'back': if (isHost) { stopSim(r); announce(r, null, { t: 'back', from: 0 }); bcastLob(r); } break;
       }
       return;
