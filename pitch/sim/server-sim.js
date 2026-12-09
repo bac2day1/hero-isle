@@ -12,6 +12,7 @@ import {
 } from './combat-rules.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep, stepTowardTile } from './flow.js';
 import { getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './mutators.js';
+import { POST_TIERS, RAID_PACE_SEC, canBuildType, heroCapForPost, maxTowerLvlForPost } from './progression.js';
 
 export const MT = ['spawn', 'chase', 'idle', 'atk', 'slam', 'return', 'dead'];
 export const NET_MODES = {
@@ -54,14 +55,21 @@ const CLASS_AB = {
 };
 const AI_POOL = ['Knight.glb', 'Ranger.glb', 'Mage.glb', 'Paladin.glb', 'Barbarian.glb', 'Marksman.glb', 'Druid.glb', 'Vampire.glb'];
 const BUILD_TYPES = {
-  wall:   { cost: { wood: 1, stone: 2 },   hp: 500, rad: 1.0, range: 0,    dmg: 0,  rate: 0 },
-  arrow:  { cost: { wood: 6, stone: 4 },   hp: 380, rad: 1.0, range: 10,   dmg: 14, rate: 1.0 },
-  frost:  { cost: { stone: 8, copper: 2 }, hp: 380, rad: 1.0, range: 7.5,  dmg: 3,  rate: 0.7, slow: 0.45, slowT: 2.6, aoe: 3.0 },
-  cannon: { cost: { stone: 8, iron: 3 },   hp: 420, rad: 1.0, range: 11,   dmg: 38, rate: 0.42, aoe: 2.6 },
+  wall:      { cost: { wood: 1, stone: 2 },             hp: 520, rad: 1.0, range: 0,    dmg: 0,  rate: 0 },
+  arrow:     { cost: { wood: 6, stone: 4 },             hp: 380, rad: 1.0, range: 10.5, dmg: 14, rate: 1.0 },
+  frost:     { cost: { stone: 8, copper: 3 },           hp: 400, rad: 1.0, range: 8.0,  dmg: 4,  rate: 0.72, slow: 0.45, slowT: 2.6, aoe: 3.0 },
+  cannon:    { cost: { stone: 8, iron: 3 },             hp: 440, rad: 1.0, range: 11.5, dmg: 40, rate: 0.44, aoe: 2.6 },
+  spire:     { cost: { copper: 6, silver: 4, gold: 2 }, hp: 480, rad: 1.0, range: 13.0, dmg: 46, rate: 0.85, chain: 4 },
+  sanctuary: { cost: { stone: 12, silver: 4, gold: 2 }, hp: 560, rad: 1.0, range: 9.5,  dmg: 0,  rate: 0.5,  heal: true },
+  mortar:    { cost: { stone: 14, iron: 6, gold: 3 },   hp: 500, rad: 1.0, range: 17.0, dmg: 74, rate: 0.28, aoe: 3.6 },
 };
-const LVL_HP = [1, 1.6, 2.4], LVL_DMG = [1, 1.5, 2.2];
+const LVL_HP = [1, 1.65, 2.5], LVL_DMG = [1, 1.55, 2.35];
 const STOCK_KEYS = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
 const PERK_FX = {
+  exec: (m) => { m.dmg *= 1.15; m.elite *= 1.25; }, vamp: (m) => { m.kh += 5; m.hp *= 1.12; },
+  aegis: (m) => { m.taken *= 0.86; m.hp *= 1.20; }, hoard: (m) => { m.magnet *= 1.85; m.spd *= 1.10; },
+  ward: (m) => { m.rez *= 1.75; m.hp *= 1.15; }, titan: (m) => { m.elite *= 1.45; m.crit += 0.12; },
+  frenzy: (m) => { m.cd *= 0.78; m.spd *= 1.12; },
   dmg: (m) => { m.dmg *= 1.12; }, crit: (m) => { m.crit += 0.08; }, cd: (m) => { m.cd *= 0.92; },
   slayer: (m) => { m.elite *= 1.25; }, glass: (m) => { m.dmg *= 1.3; m.taken *= 1.15; },
   hp: (m) => { m.hp *= 1.18; }, stone: (m) => { m.taken *= 0.92; }, kh: (m) => { m.kh += 2; },
@@ -249,7 +257,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const gainXp = (v) => {
     const amt = Math.max(1, Math.round(v * diffCfg.xp * (R.event?.xpMul || 1) * (R.mut?.xp || 1)));
     teamXp.xp += amt; R.gems += amt;
-    while (teamXp.xp >= teamXp.need) {
+    const cap = heroCapForPost(post?.lvl || 1);
+    while (teamXp.xp >= teamXp.need && teamXp.lvl < cap) {
       teamXp.xp -= teamXp.need; teamXp.lvl++; teamXp.need = needFor(teamXp.lvl, pressure());
       for (const P of players) { P.H.lvl = teamXp.lvl; P.H.need = teamXp.need; applyHeroLevel(P); P.H.hp = P.H.max; }
       pushEv('level', { lvl: teamXp.lvl }, true);
@@ -543,6 +552,13 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       b.cd -= dt * mods.towerRate * b.def.rate;
       if (b.cd > 0) continue;
       const rng = b.def.range + mods.towerRange;
+      if (b.def.heal) {
+        b.cd = 1.0;
+        for (const P of players) if (!P.H.dead && dist(P.x, P.z, b.x, b.z) <= rng) P.H.hp = Math.min(P.H.max, P.H.hp + P.H.max * 0.06);
+        for (const O of builds) if (!O.dead && O.hp < O.max && dist(O.x, O.z, b.x, b.z) <= rng) O.hp = Math.min(O.max, O.hp + O.max * 0.04);
+        if (post?.built && !post.dead && post.hp < post.max && dist(post.x, post.z, b.x, b.z) <= rng) post.hp = Math.min(post.max, post.hp + post.max * 0.02);
+        continue;
+      }
       let best = null, bd = rng * rng;
       mobGrid.query(b.x, b.z, rng, (m) => {
         if (m.state === 'dead' || m.state === 'spawn') return;
@@ -552,7 +568,14 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (!best) { b.cd = 0.15; continue; }
       b.cd = 1.0;
       const dmg = b.def.dmg * LVL_DMG[(b.lvl || 1) - 1] * mods.towerDmg;
-      if (b.def.aoe) {
+      if (b.def.chain) {
+        let hits = 0;
+        mobGrid.query(best.x, best.z, 5.8, (m) => {
+          if (hits < b.def.chain && m.state !== 'dead') {
+            hurtMob(m, dmg * (m.d?.elite ? 1.35 : 1) * Math.pow(0.84, hits++), null, { raw: true, noCrit: true });
+          }
+        });
+      } else if (b.def.aoe) {
         mobGrid.query(best.x, best.z, b.def.aoe, (m) => {
           if (m.state !== 'dead' && dist(m.x, m.z, best.x, best.z) <= b.def.aoe + m.rad) {
             hurtMob(m, dmg, null, { raw: true, noCrit: true, slow: b.def.slow, slowT: b.def.slowT });
@@ -804,10 +827,22 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           emitWorld('postbuilt', {}, true, 'postbuilt');
         }
         break;
+      case 'ask:b:upost': {
+        if (!post?.built || post.dead) break;
+        const nx = POST_TIERS[(post.lvl || 1) + 1];
+        if (!nx || !canPay(nx.cost)) break;
+        pay(nx.cost, -1);
+        post.lvl = (post.lvl || 1) + 1;
+        post.max += nx.hpBonus || 1200;
+        post.hp = post.max;
+        emitWorld('b', { type: 'postlvl', d: { v: post.lvl } }, true, 'postlvl');
+        gainXp(0); // Release any XP banked at the previous Hero Power cap!
+        break;
+      }
       case 'ask:b:place': {
         if (typeof d.type !== 'string' || !Object.hasOwn(BUILD_TYPES, d.type)) break;
         const def = BUILD_TYPES[d.type], t = tileQR(d.q, d.r);
-        if (!def || !t || !isWalkable(t) || !post?.built || !canPay(def.cost)) break;
+        if (!def || !t || !isWalkable(t) || !post?.built || !canBuildType(d.type, post.lvl || 1) || !canPay(def.cost)) break;
         pay(def.cost, -1);
         t.solid = true;
         const b = { id: nextBuildId++, type: d.type, def, q: t.q, r: t.r, x: t.x, z: t.z, hp: def.hp, max: def.hp, rad: def.rad, lvl: 1, dead: false, cd: 0 };
@@ -827,7 +862,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       }
       case 'ask:b:upgrade': {
         const b = builds.find((s) => s.id === d.id);
-        if (b && !b.dead && b.lvl < 3) {
+        if (b && !b.dead && b.lvl < maxTowerLvlForPost(post?.lvl || 1)) {
           const upCost = {};
           for (const [rk, rv] of Object.entries(b.def.cost || {})) upCost[rk] = Math.max(1, Math.ceil(rv * (0.6 * b.lvl)));
           if (!canPay(upCost)) break;

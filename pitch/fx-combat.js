@@ -17,6 +17,10 @@ import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
 import { MOB, MINI_ARCHETYPES, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate, bossSquadCheck } from './sim/combat-rules.js';
 import { DIFFICULTIES, DIFF_LIST, getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './sim/mutators.js';
+import { RAID_PACE_SEC, heroCapForPost, postTierOf } from './sim/progression.js';
+import { initRaidBoss } from './fx-raid-boss.js';
+import { raidBossHpFor } from './sim/raid-math.js';
+import { renderDebriefHTML, DEBRIEF_CSS } from './fx-debrief.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile } from './sim/flow.js';
 
 const ICON = {
@@ -156,6 +160,12 @@ export const initCombat = (cx) => {
   };
   const aggro = (m) => {
     if (m.state !== 'idle') return;
+    // Dynamically calibrate the Raid Boss's HP on first engagement to guarantee an epic 3.5-4.5 min 4-phase encounter
+    if (m.d?.boss && !m.bossScaled && !R.ghost) {
+      m.bossScaled = true;
+      const targetHp = raidBossHpFor(players.length, P0.H.lvl || 16);
+      m.max = targetHp; m.hp = targetHp;
+    }
     for (const o of mobs) if (o.state === 'idle' && (o === m || (m.lair && o.lair === m.lair))) { o.state = 'chase'; o.t = 0; play(o, 'Running_A'); }
   };
   const kill = (m, fromTower = false) => {
@@ -254,11 +264,12 @@ export const initCombat = (cx) => {
     const crit = !o.raw && !o.noCrit && Math.random() < 0.1 + (v.crit || 0) + CUR.pm.crit, hexMul = m.hexT > 0 ? 1.25 : 1;
     // Squad-commitment check: Mini-Bosses & Boss Golem harden against solo/under-staffed (<50% squad) cheese!
     const sqChk = !o.tower ? bossSquadCheck(m, players, posOf) : { short: false };
-    const wardMul = sqChk.short ? 0.42 : 1;
+    const wardMul = (sqChk.short ? 0.42 : 1) * (m.d.boss && raidBoss ? raidBoss.dmgTakenMul() : 1);
     if (sqChk.short && (!m.wardWarnT || R.t > m.wardWarnT)) {
       m.wardWarnT = R.t + 3.2;
       floater(m.x, mobY(m) + m.sc * 1.45, m.z, `WARD · Need ${sqChk.need}+ heroes!`, '#ffb83a', 1.15);
     }
+    if (m.d.boss && raidBoss?.isShielded?.()) raidBoss.hitNearbyCrystal(m.x, m.z, 9.5, amt * (H.dmg || 1) * 0.45);
     const d = o.raw ? Math.max(1, Math.round(amt * hexMul * wardMul)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite * (v.vsElite || 1) : 1) * (H.buff > 0 ? 1.3 : 1) * (mods.surge > 0 ? 1.35 : 1) * hexMul * wardMul * (crit ? 1.8 : 1)));
     m.hp -= d; m.hitT = 0.12;
     if (o.tower) {
@@ -283,19 +294,8 @@ export const initCombat = (cx) => {
     if (m.hp <= 0) kill(m, !!o.tower);
     else {
       if (m.state === 'idle') aggro(m);
-      // Mini-boss and Boss Golem multi-phase escalations (mirroring FX Lab fx-boss.js)
-      if (!R.ghost && m.d.boss && m.phase < 2 && m.hp <= m.max * 0.66) {
-        m.phase = 2; m.phaseCol = 0xff7a2a; m.phaseGlow = 0.28; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
-        banner('BOSS · PHASE 2', '#ff9a4a', 'Warriors rise!');
-        slamFx(m.x, m.z, 5.2, true);
-        for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283; addMob('warrior', m.x + Math.cos(a) * 2.6, m.z + Math.sin(a) * 2.6); }
-      } else if (!R.ghost && m.d.boss && m.phase < 3 && m.hp <= m.max * 0.33) {
-        m.phase = 3; m.phaseCol = 0xff2a2a; m.phaseGlow = 0.45; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
-        banner('BOSS · ENRAGED', '#ff4a3a', 'Warlord + raiders!');
-        slamFx(m.x, m.z, 6.2, true);
-        addMob('warlord', m.x + 2.8, m.z);
-        for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283 + 0.5; addMob(k % 2 ? 'rogue' : 'mage', m.x + Math.cos(a) * 3.0, m.z + Math.sin(a) * 3.0); }
-      } else if (!R.ghost && m.kind === 'mini' && !m.p50 && m.hp <= m.max * 0.5) {
+      // Mini-boss 50% enrage (Boss Golem's full 4-phase WoW raid mechanics run inside raidBoss.tick!)
+      if (!R.ghost && m.kind === 'mini' && !m.p50 && m.hp <= m.max * 0.5) {
         m.p50 = true;
         const arch = m.arch || MINI_ARCHETYPES[0];
         m.phase = 2; m.phaseCol = arch.col; m.phaseGlow = arch.glow; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
@@ -529,7 +529,33 @@ export const initCombat = (cx) => {
     const df = getDifficulty(R.diff), evXp = R.event?.xpMul || 1, mutXp = R.mut?.xp || 1;
     const amt = Math.max(1, Math.round(v * df.xp * evXp * mutXp));
     const T = P0.H; T.xp += amt; R.gems += amt;
-    while (T.xp >= T.need) {
+    const postLvl = cx.build?.()?.level || 1;
+    const cap = heroCapForPost(postLvl);
+    while (T.xp >= T.need && T.lvl < cap) {
+      T.xp -= T.need; T.lvl++; T.need = needFor(T.lvl, pressure());
+      for (const P of players) as(P, () => { H.lvl = T.lvl; H.need = T.need; applyLevel(); H.hp = H.max; if (P.ent) P.ent.lv = H.lvl; });
+      levelFx(T.lvl); wemit('level', { lvl: T.lvl }); netEv('level', { lvl: T.lvl });
+    }
+    if (T.lvl >= cap && T.xp >= T.need && !R.capWarned?.[postLvl]) {
+      (R.capWarned ||= {})[postLvl] = true;
+      const nx = postTierOf(postLvl + 1);
+      banner(`HERO CAP · LV ${cap}`, '#ffd34d', `XP is banking! Upgrade Command Post → Tier ${postLvl + 1} ${nx.name} to unlock Lv ${cap + 1}–${nx.heroCap}!`);
+    }
+  };
+  const grantRelicBoon = (x, z) => {
+    const rel = RELIC_BLESSINGS[Math.floor(Math.random() * RELIC_BLESSINGS.length)];
+    rel.apply(mods); reapply();
+    toast(`<b>✨ RELIC BOON · ${rel.ico} ${rel.name}</b> · ${rel.desc}`, '#ffd34d');
+    ring(pos3(x, z, 0.2), { r: 4.5, color: 0xffd34d, life: 0.9, mult: 3.5 });
+    sparks(pos3(x, z, 1.0), { n: 28, speed: 6, color: 0xffe48a, mult: 6 });
+    return rel;
+  };
+  const onPostTierUp = (tier) => {
+    if (tier === 2 && !R.milestones.postTier2) R.milestones.postTier2 = Math.round(R.t);
+    if (tier === 3 && !R.milestones.postTier3) R.milestones.postTier3 = Math.round(R.t);
+    // Release any banked XP immediately into a thrilling level surge!
+    const T = P0.H, cap = heroCapForPost(tier);
+    while (T.xp >= T.need && T.lvl < cap) {
       T.xp -= T.need; T.lvl++; T.need = needFor(T.lvl, pressure());
       for (const P of players) as(P, () => { H.lvl = T.lvl; H.need = T.need; applyLevel(); H.hp = H.max; if (P.ent) P.ent.lv = H.lvl; });
       levelFx(T.lvl); wemit('level', { lvl: T.lvl }); netEv('level', { lvl: T.lvl });
@@ -575,9 +601,13 @@ export const initCombat = (cx) => {
           if (d < 0.55) { if (!R.ghost) { gainXp(p.val); netEv('gget', { id: p.id, n: nh.P.nid }); } pickN = pickT > 0 ? pickN + 1 : 0; pickT = 0.25; sfx.ping(1 + Math.min(pickN, 8) * 0.07); star2(p.x, p.y, p.z); p.o.release(); gems.splice(i, 1); continue; }
         }
       }
-      if (p.t > 45) { p.o.release(); gems.splice(i, 1); continue; }
+      if (p.t > 38) {
+        R.gemsMissed = (R.gemsMissed || 0) + (p.val || 1);
+        sparks(V(p.x, p.y, p.z), { n: 4, speed: 2.2, color: 0x6280a8, mult: 3, life: 0.35, size: 0.45 });
+        p.o.release(); gems.splice(i, 1); continue;
+      }
       p.ry += dt * 2.4;
-      const vis = p.t < 37 || Math.sin(p.t * 14) > -0.3;
+      const vis = p.t < 30 || Math.sin(p.t * 18) > -0.25;
       p.o.setVisible(vis);
       if (vis) p.o.setPosRot(p.x, p.y, p.z, 0.4, p.ry, 0.2, p.sc);
       if (p.st === 1 && Math.random() < dt * 1.6) sparks(V(p.x + rand(-0.3, 0.3), p.y + rand(0.2, 1.2), p.z + rand(-0.3, 0.3)), { n: 1, speed: 0.6, dir: V(0, 1, 0), cone: 0.4, color: 0xbff4ff, mult: 6, life: 0.7, grav: -0.3, size: 0.5 });
@@ -910,6 +940,7 @@ export const initCombat = (cx) => {
       case 'atk': m.t += dt; if (m.stun > 0) { m.stun -= dt; m.state = 'chase'; break; } { const S = m.tS, ax = S ? S.x : l.x, az = S ? S.z : l.z; m.ry = ang(ax - m.x, az - m.z); } if (!m.hit && m.t > (d.ranged ? 0.55 : 0.4)) { m.hit = true; mobHits(m); } if (m.t > 0.9) { m.state = 'chase'; m.cdT = d.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.15); m.anim = ''; m.tS = null; } break;
       case 'slam': m.t += dt; m.ry = ang(m.slamPos[0] - m.x, m.slamPos[1] - m.z); if (m.t > d.slam.wind + 0.5) { m.state = 'chase'; m.slamT = d.slam.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.2); m.cdT = 0.8; m.anim = ''; } break;
     }
+    if (m.d.boss && !R.ghost) raidBoss?.tick(m, dt, R);
     if (m.state !== 'dead') { m.vx *= 0.9; m.vz *= 0.9; }
     // separation: O(1) spatial hash lookup so 1,000+ mobs separate smoothly in <0.4ms
     if (m.state === 'chase' || m.state === 'idle') {
@@ -1335,6 +1366,7 @@ export const initCombat = (cx) => {
 .rc-bar{display:grid;grid-template-columns:150px 1fr 44px;gap:8px;align-items:center;font:700 12px system-ui,sans-serif;margin:4px 0}
 .rc-track{height:10px;background:rgba(255,255,255,.1);border-radius:6px;overflow:hidden}.rc-track u{display:block;height:100%;background:#58b4ff;border-radius:6px}
 .rc-tab{width:100%;border-collapse:collapse;font:700 12px system-ui,sans-serif}.rc-tab td,.rc-tab th{padding:5px 6px;text-align:left;border-bottom:1px solid rgba(255,255,255,.08)}.rc-tab th{opacity:.6}.rc-tab td:nth-child(2){width:28%}
+${DEBRIEF_CSS}
 .rc-who{display:flex;gap:7px;align-items:center}.rc-who img,.rc-who i,.rc-aw i{display:inline-block;width:30px;height:30px;border-radius:7px;object-fit:cover;background:#0b1120}.rc-who img{width:30px;height:30px}.rc-aw img{width:46px;height:46px}.rc-who i,.rc-aw i{display:grid;place-items:center;background:var(--c);color:#0b1120;font:900 16px system-ui,sans-serif;border-radius:8px}.rc-aw i{width:46px;height:46px;flex:none}`;
   const mk = (cls, html = '', style = '') => { const e = document.createElement('div'); e.className = 'cb ' + cls; if (style) e.style.cssText = style; e.innerHTML = html; ui.appendChild(e); return e; };
   const vig = mk('cb-vig'), barEl = mk('cb-bar'), hintEl = mk('cb-hint'), tgtEl = mk('cb-tgt'), bossEl = mk('cb-boss'), runEl = mk('cb-run'), cardEl = mk('cb-card'); cardEl.style.display = 'none';
@@ -1403,10 +1435,26 @@ export const initCombat = (cx) => {
       const pct = clamp(boss.hp / Math.max(1, boss.max)) * 100;
       bossTrail = pct > bossTrail ? pct : lerp(bossTrail, pct, 0.25);
       bossEl.style.display = 'block';
-      bossEl.innerHTML = `<div class="bh"><span>${escHtml(boss.name)}</span><em>${escHtml(boss.tag || 'BOSS')} · P${boss.phase || 1}</em></div><div class="bt"><i style="width:${bossTrail.toFixed(1)}%"></i><u style="width:${pct.toFixed(1)}%"></u>${boss.d.boss ? '<b style="left:33.3%"></b><b style="left:66.6%"></b>' : '<b style="left:50%"></b>'}<span>${Math.max(0, Math.ceil(boss.hp)).toLocaleString()} / ${boss.max.toLocaleString()}</span></div>`;
+      bossEl.innerHTML = `<div class="bh"><span>${escHtml(boss.name)}</span><em>${escHtml(boss.tag || 'BOSS')} · P${boss.phase || 1}${boss.d.boss ? '/4' : ''}</em></div><div class="bt"><i style="width:${bossTrail.toFixed(1)}%"></i><u style="width:${pct.toFixed(1)}%"></u>${boss.d.boss ? '<b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b>' : '<b style="left:50%"></b>'}<span>${Math.max(0, Math.ceil(boss.hp)).toLocaleString()} / ${boss.max.toLocaleString()}</span></div>`;
     } else { bossEl.style.display = 'none'; bossTrail = 100; }
   };
   const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${safeCol(color)}">${escHtml(title)}</b><span>${escHtml(sub)}</span>`); setTimeout(() => b.remove(), 2700); };
+  const raidBoss = initRaidBoss({
+    g, ui, css, tileAt, gY, walkAt, banner, toast, floater,
+    players: () => players,
+    posOf: (P) => posOf(P),
+    spawnAtBoss: (boss, types) => {
+      types.forEach((ty, idx) => {
+        const a = (idx / Math.max(1, types.length)) * 6.283;
+        addMob(ty, boss.x + Math.cos(a) * 3.2, boss.z + Math.sin(a) * 3.2);
+      });
+    },
+    hurtHeroByBoss: (Q, dmg, boss, cause) => {
+      if (!Q || Q.H.dead) return;
+      if (cause && R.bossDeaths) R.bossDeaths[cause] = (R.bossDeaths[cause] || 0) + 1;
+      as(Q, () => hurtHero(dmg, boss));
+    },
+  });
 
   // ------------------------------------------------------------------ choosing a class and starting / ending a run
   let studio = null, pickSel = null;
@@ -1419,7 +1467,7 @@ export const initCombat = (cx) => {
     const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
     const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 40)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
     const autoPreset = autonomy.build && autonomy.hunt ? 'full' : autonomy.build ? 'guard' : autonomy.harvest && !autonomy.build ? 'harvest' : 'follow';
-    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3m'], [1200, 'Full · 20m']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span class="pk-tm">Mode</span>${DIFF_LIST.map((d) => `<button class="cb-btn ${R.diff === d.id ? '' : 'alt'}" data-diff="${d.id}" title="${d.tip}">${d.ico} ${d.label}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') : ''}</div></div>
+    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len"><span class="pk-tm" style="color:#7dffa0">Open-Ended Expedition · Extract to Win</span><span class="pk-tm">Mode</span>${DIFF_LIST.map((d) => `<button class="cb-btn ${R.diff === d.id ? '' : 'alt'}" data-diff="${d.id}" title="${d.tip}">${d.ico} ${d.label}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') : ''}</div></div>
       ${window.__PLAY ? `<div class="pk-sub">${R.team > 1 ? `<span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}` : ''}<button class="cb-btn" id="pk-online" style="margin-left:auto">🌐 Host / Join LAN</button></div>` : ''}
       <div class="pk-main"><div class="pk-roster">${CLASSES.map((c) => `<div class="pk-cls" style="--c:${KITS[c].color}"><h4>${c}<em>${KITS[c].role}</em></h4><div class="pk-tiles">${ROSTER.filter((r) => r.cls === c).map(tile).join('')}</div></div>`).join('')}</div>
       <div class="pk-detail"><div class="pk-left"><div class="pk-view"></div><div class="pk-reel"><div class="rl-cv"></div><div class="rl-cap"></div><div class="rl-live"><i></i>ABILITY REEL</div></div></div><div class="pk-info"></div></div></div>
@@ -1499,7 +1547,7 @@ export const initCombat = (cx) => {
     l.c.play('Jump_Land', { once: true, fade: 0.04 }); H.lock = 0.5; l.was = 'act';
     popText(V(p.x, p.y + 2.5, p.z), H.name.toUpperCase(), { color: '#bfe6ff', size: 0.55 });
     let a = 0; spawn({ update(d2) { a += d2; if (intro.on) return false; col.k = Math.max(0, 1 - a / 0.9); return a < 0.9; } });
-    banner('SURVIVE', '#ffd34d', `Enemies pour out of the portals from every side. Hold out for ${fmt(R.len)}.`); sfx.chime();
+    banner('EXPEDITION LAUNCHED', '#ffd34d', 'Build your Outpost, evolve to Tier 3 Citadel, slay the Obsidian Colossus & Extract!'); sfx.chime();
   };
   // ------------------------------------------------------------------ teammates: AI heroes that fight beside you (and the same player records hold other people online)
   let pid = 0;
@@ -1608,7 +1656,18 @@ export const initCombat = (cx) => {
       dropBusy(P, ''); const [x, z] = spawnSpot(P.slot, lead); ring(pos3(l.x, l.z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); l.x = x; l.z = z; ring(pos3(x, z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); B.nav = null; B.vx = B.vz = 0; return;
     }
 
-    // ---- top survival check: red slam circles + skill-scaled smart escape & support abilities
+      // ---- top survival check: Raid Boss WoW mechanics (hide behind pillars / soak meteor / break crystals) + red slams
+      const raidDir = raidBoss?.aiDirective?.(P, l);
+      if (raidDir) {
+        B.mode = raidDir.label;
+        const rdx = raidDir.x - l.x, rdz = raidDir.z - l.z, rd = Math.hypot(rdx, rdz);
+        if (rd > 0.7) {
+          const sp = 4.9 * (H.v.spd || 1) * P.pm.spd, st = Math.min(rd, sp * dt);
+          const nx = l.x + (rdx / rd) * st, nz = l.z + (rdz / rd) * st;
+          if (roomAt(nx, nz, l.x, l.z)) { l.x = nx; l.z = nz; l.ry = ang(rdx, rdz); l.moving = true; }
+        }
+        return;
+      }
     const danger = Math.random() < skill.dodge ? findSlamDanger(l.x, l.z, live) : null;
     if (danger && (B.work || B.carry)) dropBusy(P, 'DODGE!');
     if (!B.work && !B.carry && H.lock <= 0 && Math.random() < skill.tactical) tryTacticalAbilities(P, l, H, live, base, roomAt, cast, danger, awakeM, players, structs);
@@ -1851,7 +1910,7 @@ export const initCombat = (cx) => {
     closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
     setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
-    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.t = 0; R.towerDmg = 0; R.towerKills = 0; R.mut = null; R.lastMut = ''; R.event = null; R.lastEv = ''; R.nextEvAt = R.len <= 300 ? 52 : 125; R.adapt = 1; dir.next = 1.5; dir.lord = R.len * 0.55; dir.n = 0; R.over = false; R.endless = false; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
+    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.len = RAID_PACE_SEC; R.t = 0; R.towerDmg = 0; R.towerKills = 0; R.mut = null; R.lastMut = ''; R.event = null; R.lastEv = ''; R.nextEvAt = 155; R.adapt = 1; R.gemsMissed = 0; R.capWarned = {}; R.milestones = { postBuilt: null, postTier2: null, postTier3: null, firstMini: null, bossEngage: null, bossP2: null, bossP3: null, bossP4: null, bossDead: null }; R.bossDeaths = {}; dir.next = 1.5; dir.lord = 480; dir.n = 0; R.over = false; R.endless = true; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
     cx.commander?.()?.reset();
     adoptLairs(); buildBar(); hideAll(true); refreshFlow(true);
     if (!R.ghost) { for (const r of o.remotes || []) await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); await fillTeam(); }
@@ -1919,7 +1978,7 @@ export const initCombat = (cx) => {
       if (!e.chars || !e.chars.length || !['camp', 'mini', 'boss'].includes(e.kind)) continue;
       e.adopted = []; e.chars.forEach((c) => {
         const p = c.wrap.position, home = { x: p.x, z: p.z };
-        let def = e.kind === 'boss' ? MOB.golem : e.kind === 'mini' ? MOB.mini : MOB.guard;
+        let def = e.kind === 'boss' ? { ...MOB.golem, name: 'Obsidian Colossus', tag: 'RAID BOSS', hp: raidBossHpFor(players.length) } : e.kind === 'mini' ? MOB.mini : MOB.guard;
         let arch = null;
         if (e.kind === 'mini') {
           arch = MINI_ARCHETYPES[miniIdx++ % MINI_ARCHETYPES.length];
@@ -1948,7 +2007,7 @@ export const initCombat = (cx) => {
     for (const e of getEnts()) { if (!e.adopted) continue; for (const c of e.adopted) { const m = mobs.find((o) => o.c === c || o.rig === c); if (m && m.state !== 'dead') { c.wrap.visible = true; c.mixer.sleep = false; e.chars.push(c); e.live.push(c.wrap); c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z); c.resetPose?.(); c.play('Idle_A', { fade: 0 }); } } e.adopted = null; }
   };
   const resetRun = () => {
-    introOff(); fall.on = false; fall.focus = null; Object.assign(mods, baseMods());
+    introOff(); fall.on = false; fall.focus = null; raidBoss?.reset(); Object.assign(mods, baseMods());
     if (R.team === 1) { mods.towerRate *= 1.52; mods.towerDmg *= 1.50; }
     else if (R.team === 2) { mods.towerRate *= 1.22; mods.towerDmg *= 1.22; }
     P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
@@ -2019,17 +2078,40 @@ export const initCombat = (cx) => {
     netEv('end', { win, gg, title, r: rsum() });
     R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
     cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(980px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflowY = 'auto'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
-    cardEl.innerHTML = `<h3>${escHtml(title || (gg ? 'GG' : win ? 'You held out!' : 'Run over'))}</h3>`;
-    cardEl.innerHTML += `<p>${escHtml(gg || (win ? 'Three minutes against everything the portals could send.' : ''))}</p>${recapHTML()}${gg ? '' : '<button class="cb-btn" id="cb-go">Keep going (endless)</button>'}<button class="cb-btn alt" id="cb-new">New run</button>`;
+    const bList = cx.build?.()?.list?.() || [];
+    const debriefHtml = renderDebriefHTML({
+      win: !!win,
+      timeSec: R.t,
+      postTier: cx.build?.()?.level || 1,
+      postBuilt: !!cx.econ?.()?.post?.built,
+      towers: bList.filter((s) => s.type !== 'wall' && !s.dead).length,
+      walls: bList.filter((s) => s.type === 'wall' && !s.dead).length,
+      lvl: H.lvl,
+      gemsCollected: R.gems || 0,
+      gemsMissed: R.gemsMissed || 0,
+      minis: R.hunt.minis || 0,
+      portals: R.hunt.portals || 0,
+      deaths: R.deaths || 0,
+      towerKills: R.towerKills || 0,
+      totalKills: R.kills || 0,
+      milestones: R.milestones || {},
+      bossDeaths: R.bossDeaths || {},
+      cause: gg || '',
+    });
+    cardEl.innerHTML = `<h3>${escHtml(title || (win ? 'ISLAND CONQUERED!' : 'EXPEDITION FAILED'))}</h3>`;
+    cardEl.innerHTML += `<p>${escHtml(gg || (win ? 'Your squad survived the siege, slew the Obsidian Colossus, and extracted!' : 'Review the Tactical Debrief with your squad and rematch this island!'))}</p>${debriefHtml}${recapHTML()}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="cb-btn" id="cb-rematch">⚔ Rematch Same Island</button>${win ? '<button class="cb-btn" id="cb-go" style="background:#ff6a5a;color:#fff">☠ Fight to the Death (High Score)</button>' : ''}<button class="cb-btn alt" id="cb-new">🎲 New Run / Heroes</button></div>`;
     if (!ATT.on && window.__home?.recordRun) {
       window.__home.recordRun({
         win: !!win, hero: heroLabel(P0), mode: window.__net?.active ? (window.__net.state.netMode === 'lan' ? 'LAN 120Hz' : 'Online') : 'Solo',
         online: !!window.__net?.active, kills: R.kills, towerKills: R.towerKills || 0, time: R.t, level: H.lvl,
-        lords: R.lords, portals: R.hunt.portals, minis: R.hunt.minis, bosses: R.kinds['Boss golem'] || 0,
+        lords: R.lords, portals: R.hunt.portals, minis: R.hunt.minis, bosses: R.kinds['Obsidian Colossus'] || R.kinds['Boss golem'] || 0,
         extracted: !!P0.extracted, dmRound: R.dm?.round || 0,
       });
     }
-    const go = cardEl.querySelector('#cb-go'); if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; WV.at = R.t + 20; netEv('cont', {}); };
+    const rematch = cardEl.querySelector('#cb-rematch');
+    if (rematch) rematch.onclick = () => { const cls = H.name || 'Knight'; stop(); startRun(cls); };
+    const go = cardEl.querySelector('#cb-go');
+    if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; startDeathMarch([]); netEv('cont', {}); };
     cardEl.querySelector('#cb-new').onclick = () => { stop(); showPicker(); }; NET.onEnd?.(cardEl); fillPics(cardEl);
   };
   const stop = () => { if (P0.brain?.work || P0.brain?.carry) dropBusy(P0, ''); R.on = false; R.over = false; R.allBots = false; P0.ai = false; resetRun(); hideAll(false); cardEl.style.display = 'none'; setKeys(); cx.party(); cx.setSpd?.(1); H.v = {}; const l = getLeader(); l.face = null; l.was = null; mark.visible = false; };
@@ -2289,7 +2371,7 @@ export const initCombat = (cx) => {
     crowd.tick(dt, getLeader()?.x, getLeader()?.z);
     updateShots(dt); updateGems(dt); updateDecals(dt);
     const t = H.target; if (t && t.state !== 'dead') { mark.visible = true; mark.position.set(t.x, t.y + 0.08, t.z); mark.scale.setScalar(t.rad + 0.55 + Math.sin(R.t * 8) * 0.05); mark.material.color.set(t.d.elite ? 0xffb83a : 0xffd34d); } else mark.visible = false;
-    if (!R.over && !R.endless && !fall.on && !R.extract && !R.dm?.on && R.t >= R.len) endRun(true);
+    // Open-ended survival-TD-RPG: NO artificial timer auto-win — victory comes strictly from defeating the Raid Boss & Extracting!
     updateHud(dt); drawOverlay(dt);
   };
   const overlayOnly = (dt) => { if (cv.width) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); };
@@ -2308,7 +2390,7 @@ export const initCombat = (cx) => {
     addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0, tower: true })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
     setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },
     faceLocked: () => !!(L().face && L().face.t > 0),
-    showPicker, startRun, endRun: () => (R.on ? stop() : 0), pick, reset: () => { if (R.on) stop(); else resetRun(); },
+    showPicker, startRun, endRun: () => (R.on ? stop() : 0), pick, onPostTierUp, grantRelicBoon, reset: () => { if (R.on) stop(); else resetRun(); },
     attract: {
       on: (v) => { ATT.on = v; }, prep: (team = 8, len = 1200) => { R.team = team; R.len = len; },
       onEnd: (fn) => { ATT.onEnd = fn; },

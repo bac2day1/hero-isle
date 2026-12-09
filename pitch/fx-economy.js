@@ -402,7 +402,29 @@ export const initEconomy = (cx) => {
     canPay: (c) => Object.keys(c).every((k) => stock[k] >= c[k]),
     pay: (c, sign = -1) => { if (guest()) { bus.ask('pay', { c, sign }); return; } for (const k of Object.keys(c)) { stock[k] = Math.max(0, stock[k] + sign * c[k]); seen.add(k); } refreshStock(); checkSite(); },
     animate: (name, sec) => { if (E.work || E.carry) return; const l = L(); if (E.anim <= 0) { l.c.play(name, { fade: 0.1 }); } E.anim = sec; },
-    upgradePost: (hp) => { postMax += hp; if (E.post) E.post.hp = postMax; },
+    upgradePost: (hp, tier = 2) => {
+      postMax += hp;
+      if (E.post) {
+        E.post.hp = postMax;
+        E.post.tier = tier;
+        const file = tier >= 3 ? 'building_castle_yellow.gltf' : 'building_castle_blue.gltf';
+        (async () => {
+          try {
+            const next = await inst(file);
+            if (!E.post || E.post.dead) return;
+            patchObj(next);
+            const t = E.post.t;
+            next.position.set(t.x, -POST_SINK, t.z);
+            next.scale.setScalar(tier >= 3 ? 1.12 : 1.05);
+            if (E.post.obj) things.remove(E.post.obj);
+            things.add(next);
+            E.post.obj = next;
+            ring(V(t.x, t.y + 0.15, t.z), { r: tier >= 3 ? 8.5 : 6.5, color: tier >= 3 ? 0xffd34d : 0x7fd8ff, life: 1.0, mult: 3.5 });
+            sparks(V(t.x, t.y + 2.6, t.z), { n: tier >= 3 ? 65 : 40, speed: 8, color: tier >= 3 ? 0xffe48a : 0x9fd8ff, mult: 7, life: 1.1 });
+          } catch {}
+        })();
+      }
+    },
     get postMax() { return postMax; },
     tileClick, reset, stock, dropOnDeath: (x, z) => { cancelWork(); dropLoad(x, z, true); },
     get post() { return E.post; }, structures, startPlacing, placePost, buildPost, placeWhy, siteReady, give: (n = 20) => { for (const k of KEYS) { stock[k] += n; seen.add(k); } refreshStock(); checkSite(); },

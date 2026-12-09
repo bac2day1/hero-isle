@@ -6,6 +6,7 @@ import { onTick, sfx } from './fx-core.js';
 import { heroIconSvg, ROSTER } from './fx-heroes.js';
 import { SQUAD_MODES, squadCmd, setSquadMode, getHeroRole, cycleHeroRole } from './fx-ai.js';
 import { getDifficulty } from './sim/mutators.js';
+import { postTierOf, heroCapForPost } from './sim/progression.js';
 
 const ROLE_BADGE = { auto: '', defend: '🛡', gather: '🪓', rally: '🧲' };
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -132,10 +133,12 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
     const evTxt = c.run.event ? `${c.run.event.ico} ${c.run.event.title} ${Math.ceil(c.run.event.left)}s` : (c.run.mut ? `${c.run.mut.ico} ${c.run.mut.label}` : '');
     evEl.textContent = evTxt; evEl.classList.toggle('on', !!evTxt);
     const H0 = c.hero || {};
-    f('lv').textContent = String(H0.lvl || 1);
+    const postTier = build?.level || 1;
+    const lvCap = heroCapForPost(postTier);
+    f('lv').textContent = H0.lvl >= lvCap && postTier < 3 ? `${H0.lvl}/${lvCap}🔒` : String(H0.lvl || 1);
     f('xp').style.width = `${Math.min(100, Math.round(((H0.xp || 0) / Math.max(1, H0.need || 16)) * 100))}%`;
     const p = econ?.post, st = econ?.stock || {};
-    f('post').textContent = p?.built ? `${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? '…' : '—';
+    f('post').textContent = p?.built ? `${postTierOf(postTier).badge} · ${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? '…' : '—';
     const bList = build?.list?.() || [];
     f('tw').textContent = String(bList.filter((s) => s.type !== 'wall' && !s.dead).length);
     f('wl').textContent = String(bList.filter((s) => s.type === 'wall' && !s.dead).length);
@@ -145,8 +148,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
     f('kills').textContent = String(c.run.kills || 0);
     f('alive').textContent = String(c.comingCount?.() ?? 0);
     f('wv').textContent = c.waveShort?.() || 'W1';
-    const left = c.run.endless ? c.run.t : Math.max(0, c.run.len - c.run.t);
-    f('time').textContent = (c.run.endless ? '∞ ' : '') + fmt(left);
+    f('time').textContent = fmt(c.run.t || 0);
 
     // Update Top-Left Squad Panel (shows when team > 1)
     const hasTeam = c.players.length > 1;

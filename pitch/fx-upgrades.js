@@ -7,28 +7,37 @@ import { RES } from './world-gen.js';
 import { bus } from './fx-bus.js';
 
 export const PERKS = [
-  { id: 'dmg', name: 'Sharpened Steel', icon: '⚔️', kind: 'hero', desc: 'You hit 20% harder.', max: 5, up: (m) => { m.dmg *= 1.20; } },
-  { id: 'hp', name: 'Thick Skin', icon: '🛡️', kind: 'hero', desc: 'You have 25% more health.', max: 5, up: (m) => { m.hp *= 1.25; } },
-  { id: 'cd', name: 'Quick Hands', icon: '⏱️', kind: 'hero', desc: 'Your abilities recharge 12% faster.', max: 4, up: (m) => { m.cd *= 0.88; } },
-  { id: 'crit', name: 'Lucky Strikes', icon: '🍀', kind: 'hero', desc: '+10% chance to land a critical hit.', max: 4, up: (m) => { m.crit += 0.10; } },
-  { id: 'spd', name: 'Light Feet', icon: '👟', kind: 'hero', desc: 'You run 8% faster.', max: 3, up: (m) => { m.spd *= 1.08; } },
-  { id: 'mag', name: 'Gem Magnet', icon: '🧲', kind: 'hero', desc: 'Gems fly to you from 45% farther away.', max: 3, up: (m) => { m.magnet *= 1.45; } },
-  { id: 'kh', name: 'Blood Rush', icon: '🩸', kind: 'hero', desc: 'You heal 2 health per kill.', max: 3, up: (m) => { m.kh += 2; } },
-  { id: 'res', name: 'Second Wind', icon: '💨', kind: 'hero', desc: 'You get back up 25% sooner after falling.', max: 2, up: (m) => { m.respawn *= 0.75; } },
-  { id: 'glass', name: 'Glass Cannon', icon: '💥', kind: 'hero', desc: 'You hit 30% harder, but take 15% more damage.', max: 2, up: (m) => { m.dmg *= 1.3; m.taken *= 1.15; } },
-  { id: 'slayer', name: 'Giant Slayer', icon: '🗡️', kind: 'hero', desc: 'Warlords, mini-bosses and bosses take 25% more damage from you.', max: 3, up: (m) => { m.elite *= 1.25; } },
-  { id: 'stone', name: 'Stoneskin', icon: '🪨', kind: 'hero', desc: 'You take 8% less damage from everything.', max: 3, up: (m) => { m.taken *= 0.92; } },
-  { id: 'rez', name: 'Steady Hands', icon: '✨', kind: 'hero', desc: 'You bring fallen allies back 40% faster.', max: 2, up: (m) => { m.rez *= 1.4; } },
+  { id: 'dmg',     name: 'Sharpened Steel',   icon: '⚔️', kind: 'hero', rarity: 'common',    desc: 'You hit 20% harder.', max: 5, up: (m) => { m.dmg *= 1.20; } },
+  { id: 'hp',      name: 'Thick Skin',        icon: '🛡️', kind: 'hero', rarity: 'common',    desc: 'You have 25% more health.', max: 5, up: (m) => { m.hp *= 1.25; } },
+  { id: 'cd',      name: 'Quick Hands',       icon: '⏱️', kind: 'hero', rarity: 'common',    desc: 'Your abilities recharge 12% faster.', max: 4, up: (m) => { m.cd *= 0.88; } },
+  { id: 'crit',    name: 'Lucky Strikes',     icon: '🍀', kind: 'hero', rarity: 'common',    desc: '+10% chance to land a critical hit.', max: 4, up: (m) => { m.crit += 0.10; } },
+  { id: 'spd',     name: 'Light Feet',        icon: '👟', kind: 'hero', rarity: 'common',    desc: 'You run 8% faster.', max: 3, up: (m) => { m.spd *= 1.08; } },
+  { id: 'mag',     name: 'Gem Magnet',        icon: '🧲', kind: 'hero', rarity: 'common',    desc: 'Gems fly to you from 45% farther away.', max: 3, up: (m) => { m.magnet *= 1.45; } },
+  { id: 'kh',      name: 'Blood Rush',        icon: '🩸', kind: 'hero', rarity: 'common',    desc: 'You heal 2 health per kill.', max: 3, up: (m) => { m.kh += 2; } },
+  { id: 'res',     name: 'Second Wind',       icon: '💨', kind: 'hero', rarity: 'common',    desc: 'You get back up 25% sooner after falling.', max: 2, up: (m) => { m.respawn *= 0.75; } },
+  { id: 'glass',   name: 'Glass Cannon',      icon: '💥', kind: 'hero', rarity: 'rare',      desc: 'You hit 30% harder, but take 15% more damage.', max: 2, up: (m) => { m.dmg *= 1.3; m.taken *= 1.15; } },
+  { id: 'slayer',  name: 'Giant Slayer',      icon: '🗡️', kind: 'hero', rarity: 'rare',      desc: 'Warlords, mini-bosses and bosses take 25% more damage from you.', max: 3, up: (m) => { m.elite *= 1.25; } },
+  { id: 'stone',   name: 'Stoneskin',         icon: '🪨', kind: 'hero', rarity: 'common',    desc: 'You take 8% less damage from everything.', max: 3, up: (m) => { m.taken *= 0.92; } },
+  { id: 'rez',     name: 'Steady Hands',      icon: '✨', kind: 'hero', rarity: 'common',    desc: 'You bring fallen allies back 40% faster.', max: 2, up: (m) => { m.rez *= 1.4; } },
+  // Specialized Rare & Legendary hero build paths (adds exciting luck, role specialization & replayability)
+  { id: 'exec',    name: 'Executioner',       icon: '🪓', kind: 'hero', rarity: 'rare',      desc: 'Rare · +15% all damage & +25% bonus damage to elites/bosses.', max: 2, up: (m) => { m.dmg *= 1.15; m.elite *= 1.25; } },
+  { id: 'vamp',    name: 'Vampiric Pact',     icon: '🦇', kind: 'hero', rarity: 'rare',      desc: 'Rare · Heal +5 HP per kill and gain +12% max health.', max: 2, up: (m) => { m.kh += 5; m.hp *= 1.12; } },
+  { id: 'aegis',   name: 'Aegis Guard',       icon: '🛡️', kind: 'hero', rarity: 'rare',      desc: 'Rare · Take 14% less damage from everything & gain +20% max HP.', max: 2, up: (m) => { m.taken *= 0.86; m.hp *= 1.20; } },
+  { id: 'hoard',   name: 'Gem Seeker',        icon: '💎', kind: 'hero', rarity: 'rare',      desc: 'Rare · +85% XP gem magnet range & +10% movement speed.', max: 2, up: (m) => { m.magnet *= 1.85; m.spd *= 1.10; } },
+  { id: 'ward',    name: 'Battle Medic',      icon: '💚', kind: 'hero', rarity: 'rare',      desc: 'Rare · Revive fallen teammates 75% faster & gain +15% max HP.', max: 2, up: (m) => { m.rez *= 1.75; m.hp *= 1.15; } },
+  { id: 'titan',   name: 'Titan Breaker',     icon: '👑', kind: 'hero', rarity: 'legendary', desc: 'Legendary · +45% Raid Boss & Mini-Boss damage + 12% crit chance!', max: 1, up: (m) => { m.elite *= 1.45; m.crit += 0.12; } },
+  { id: 'frenzy',  name: 'Arcane Haste',      icon: '⚡', kind: 'hero', rarity: 'legendary', desc: 'Legendary · Abilities recharge 22% faster & +12% move speed!', max: 1, up: (m) => { m.cd *= 0.78; m.spd *= 1.12; } },
   // Ability perks: every hero's Q, E and R climb 4 ranks (rank 5 is the cap), then a 5th pick Ascends the ability: each cast repeats once.
   ...[0, 1, 2].flatMap((slot) => [
     { id: 'ab' + slot, kind: 'ability', slot, max: 4, up: (m) => { m.ab[slot]++; } },
     { id: 'up' + slot, kind: 'ascend', slot, max: 1, up: (m) => { m.up[slot] = 1; } },
   ]),
-  { id: 'tdmg', name: 'Heavy Bolts', icon: '🔩', kind: 'base', desc: 'Towers hit 20% harder.', max: 5, up: (m) => { m.towerDmg *= 1.2; } },
-  { id: 'trate', name: 'Rapid Fire', icon: '🔥', kind: 'base', desc: 'Towers shoot 15% faster.', max: 4, up: (m) => { m.towerRate *= 1.15; } },
-  { id: 'trng', name: 'Long Sight', icon: '🔭', kind: 'base', desc: 'Towers reach about one hex farther.', max: 3, up: (m) => { m.towerRange += 1.2; } },
-  { id: 'bld', name: 'Busy Hands', icon: '🔨', kind: 'base', desc: 'Everything builds 30% faster.', max: 3, up: (m) => { m.build *= 1.3; } },
-  { id: 'post', name: 'Hardened Post', icon: '🏰', kind: 'base', desc: 'Command Post gains 400 health, fully repaired.', max: 3, post: 400, up: () => {} },
+  { id: 'tdmg',    name: 'Heavy Bolts',       icon: '🔩', kind: 'base', rarity: 'common',    desc: 'Towers hit 20% harder.', max: 5, up: (m) => { m.towerDmg *= 1.2; } },
+  { id: 'trate',   name: 'Rapid Fire',        icon: '🔥', kind: 'base', rarity: 'common',    desc: 'Towers shoot 15% faster.', max: 4, up: (m) => { m.towerRate *= 1.15; } },
+  { id: 'trng',    name: 'Long Sight',        icon: '🔭', kind: 'base', rarity: 'common',    desc: 'Towers reach about one hex farther.', max: 3, up: (m) => { m.towerRange += 1.2; } },
+  { id: 'bld',     name: 'Busy Hands',        icon: '🔨', kind: 'base', rarity: 'common',    desc: 'Everything builds 30% faster.', max: 3, up: (m) => { m.build *= 1.3; } },
+  { id: 'post',    name: 'Hardened Post',     icon: '🏰', kind: 'base', rarity: 'rare',      desc: 'Command Post gains 500 health, fully repaired.', max: 3, post: 500, up: () => {} },
+  { id: 'bastion', name: 'Citadel Architect', icon: '🏯', kind: 'base', rarity: 'legendary', desc: 'Legendary · All towers +25% damage, +15% fire rate & +35% build speed!', max: 2, up: (m) => { m.towerDmg *= 1.25; m.towerRate *= 1.15; m.build *= 1.35; } },
 ];
 
 export const CRAFTS = [
@@ -100,7 +109,11 @@ export const initUpgrades = (cx) => {
   const ASC = { Volley: 'Twin Volley', 'Roll Back': 'Double Roll', 'Arrow Storm': 'Twin Storm', 'Shield Bash': 'Shockwave Bash', Whirlwind: 'Double Whirl', 'Rally Cry': 'Rally Encore', 'Frost Nova': 'Twin Nova', Blink: 'Twin Blink', Meteor: 'Twin Meteor' };
   const rankOf = (perks, slot) => 1 + (perks['ab' + slot] || 0);
   const view = (p, st) => {
-    if (p.slot === undefined) return { name: p.name, icon: p.icon, desc: p.desc, color: kindColor(p.kind), tag: p.kind === 'hero' ? `YOUR HERO · LEVEL ${(st?.perks[p.id] || 0) + 1} OF ${p.max}` : `WHOLE TEAM · LEVEL ${(U.stacks[p.id] || 0) + 1} OF ${p.max}`, chip: p.icon + ((st?.perks[p.id] || U.stacks[p.id] || 0) > 1 ? ' ×' + (st?.perks[p.id] || U.stacks[p.id]) : '') };
+    if (p.slot === undefined) {
+      const rarCol = p.rarity === 'legendary' ? GOLD : p.rarity === 'rare' ? '#62d4ff' : kindColor(p.kind);
+      const rarTag = p.rarity === 'legendary' ? '👑 LEGENDARY · ' : p.rarity === 'rare' ? '★ RARE · ' : '';
+      return { name: p.name, icon: p.icon, desc: p.desc, color: rarCol, asc: p.rarity === 'legendary', tag: `${rarTag}${p.kind === 'hero' ? `HERO LV ${(st?.perks[p.id] || 0) + 1}/${p.max}` : `TEAM LV ${(U.stacks[p.id] || 0) + 1}/${p.max}`}`, chip: p.icon + ((st?.perks[p.id] || U.stacks[p.id] || 0) > 1 ? ' ×' + (st?.perks[p.id] || U.stacks[p.id]) : '') };
+    }
     const a = st?.abs?.[p.slot] || { name: 'Ability', key: 'QER'[p.slot], color: '#ff9a6a' }, r = rankOf(st?.perks || {}, p.slot);
     if (p.kind === 'ascend') return { name: '★ ' + (ASC[a.name] || 'Twin ' + a.name), icon: `<span class="kb">${a.key}</span>`, desc: `ASCENDED FORM of ${a.name}: every cast repeats 0.8 seconds later at 80% power.`, color: GOLD, tag: '★ ASCEND · FINAL FORM', chip: `★${a.key}`, asc: true, cur: '★ ' + (ASC[a.name] || 'Twin ' + a.name) };
     const nd = NODMG.includes(a.name), extra = a.name === 'Rally Cry' ? '+15% heal, +0.8s of bonus damage' : nd ? '' : '+18% damage';

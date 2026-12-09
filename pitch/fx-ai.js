@@ -593,8 +593,12 @@ export const createCommander = (cx) => {
     const arrows = list.filter((s) => s.type === 'arrow' && !s.dead).length;
     const frosts = list.filter((s) => s.type === 'frost' && !s.dead).length;
     const cannons = list.filter((s) => s.type === 'cannon' && !s.dead).length;
+    const spires = list.filter((s) => s.type === 'spire' && !s.dead).length;
+    const sancts = list.filter((s) => s.type === 'sanctuary' && !s.dead).length;
+    const mortars = list.filter((s) => s.type === 'mortar' && !s.dead).length;
     const walls = list.filter((s) => s.type === 'wall' && !s.dead).length;
-    const towers = arrows + frosts + cannons;
+    const towers = arrows + frosts + cannons + spires + sancts + mortars;
+    const postTier = bd.level || 1;
     const helpers = bt ? bt.bots().filter((b) => b.state !== 'dead').length : 0;
 
     // 1. Emergency & routine structure repairs (respects host build autonomy)
@@ -619,35 +623,37 @@ export const createCommander = (cx) => {
       bt.buy(null);
     }
 
-    // 3. Place new towers / walls & upgrades (respects host build autonomy)
+    // 3. Upgrade Command Post milestones & place Tier 1 -> Tier 2 -> Tier 3 Citadel buildings
     state.buildCd -= dt;
     if (autonomy.build && state.buildCd <= 0 && sites.length < 2) {
+      const pup = bd.postUp();
+      if (pup && towers >= (postTier === 1 ? 3 : 6) && ec.canPay(pup.cost)) {
+        bd.upgradePost('ai'); state.buildCd = 4;
+      }
+    }
+    if (autonomy.build && state.buildCd <= 0 && sites.length < 2) {
       let want = null;
-      if (arrows < 2) want = 'arrow';
+      if (arrows < 3) want = 'arrow';
       else if (walls < 5) want = 'wall';
-      else if (frosts < 1 && ec.canPay(bd.TYPES.frost.cost)) want = 'frost';
-      else if (cannons < 2 && ec.canPay(bd.TYPES.cannon.cost)) want = 'cannon';
+      else if (postTier >= 2 && frosts < 2 && ec.canPay(bd.TYPES.frost.cost)) want = 'frost';
+      else if (postTier >= 2 && cannons < 2 && ec.canPay(bd.TYPES.cannon.cost)) want = 'cannon';
+      else if (postTier >= 3 && sancts < 1 && ec.canPay(bd.TYPES.sanctuary.cost)) want = 'sanctuary';
+      else if (postTier >= 3 && spires < 2 && ec.canPay(bd.TYPES.spire.cost)) want = 'spire';
+      else if (postTier >= 3 && mortars < 2 && ec.canPay(bd.TYPES.mortar.cost)) want = 'mortar';
       else if (walls < 10) want = 'wall';
-      else if (frosts < 2 && ec.canPay(bd.TYPES.frost.cost)) want = 'frost';
-      else if (arrows < 4) want = 'arrow';
-      else if (cannons < 4 && ec.canPay(bd.TYPES.cannon.cost)) want = 'cannon';
+      else if (postTier >= 2 && cannons < 4 && ec.canPay(bd.TYPES.cannon.cost)) want = 'cannon';
       else if (arrows < 6) want = 'arrow';
 
       if (want && ec.canPay(bd.TYPES[want].cost)) {
         const t = pickBuildTile(want);
         if (t && bd.place(t, want, 'ai')) state.buildCd = 2.5;
       }
-      // 4. Upgrade Command Post or high-value towers when stocked up
-      if (state.buildCd <= 0) {
-        const pup = bd.postUp();
-        if (pup && towers >= 3 && ec.canPay(pup.cost)) {
-          bd.upgradePost('ai'); state.buildCd = 4;
-        } else if (towers >= 3) {
-          const upCand = built
-            .filter((s) => s.type !== 'wall' && s.level < 3 && ec.canPay(bd.upgCost(s)))
-            .sort((a, b) => a.level - b.level || (b.type === 'cannon' ? 2 : b.type === 'frost' ? 1 : 0) - (a.type === 'cannon' ? 2 : a.type === 'frost' ? 1 : 0));
-          if (upCand[0]) { bd.upgrade(upCand[0], 'ai'); state.buildCd = 3; }
-        }
+      // 4. Upgrade towers within current Command Post Tier cap
+      if (state.buildCd <= 0 && towers >= 3 && postTier >= 2) {
+        const upCand = built
+          .filter((s) => s.type !== 'wall' && s.level < postTier && ec.canPay(bd.upgCost(s)))
+          .sort((a, b) => a.level - b.level || (b.type === 'spire' || b.type === 'mortar' ? 3 : b.type === 'cannon' ? 2 : b.type === 'frost' ? 1 : 0) - (a.type === 'spire' || a.type === 'mortar' ? 3 : a.type === 'cannon' ? 2 : a.type === 'frost' ? 1 : 0));
+        if (upCand[0]) { bd.upgrade(upCand[0], 'ai'); state.buildCd = 3; }
       }
     }
 

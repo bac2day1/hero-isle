@@ -1,21 +1,25 @@
 // Stage B: walls and towers. A built Command Post unlocks the build palette (B). Placing a piece pays for it and drops a construction site;
 // it only rises while a builder (your hero, later bots) stands close. Finished pieces are structures mobs can attack, and towers fight on their own.
 // Every change to the shared world goes through emit() so the multiplayer layer can replay it on other machines.
-import { THREE, V, rand, inst, onTick, spawn, after, sparks, debris, puff, ring, popText, sfx, explosion, flash, shake, scorch, star, trail, coldMist, iceSpikes } from './fx-core.js';
+import { THREE, V, rand, inst, onTick, spawn, after, sparks, debris, puff, ring, popText, sfx, explosion, flash, shake, scorch, star, trail, coldMist, iceSpikes, lightning } from './fx-core.js';
 import { RES, hexDist, isWalkable, DIRS } from './world-gen.js';
 import { bus } from './fx-bus.js';
 import { createCastleBatcher } from './fx-castle-batch.js';
 import { createModelPool } from './fx-gpu-fx.js';
+import { POST_TIERS, TOWER_TIER, canBuildType, maxTowerLvlForPost, postTierOf } from './sim/progression.js';
 
 export const TYPES = {
-  wall: { name: 'Wall', icon: '🧱', cost: { wood: 1, stone: 2 }, hp: 500, need: 1.0, rad: 1.0, h: 1.5, tip: 'Blocks the way. Enemies have to chew through it.' },
-  arrow: { name: 'Arrow Tower', icon: '🏹', cost: { wood: 6, stone: 4 }, hp: 380, need: 4, rad: 1.0, h: 3.2, file: 'building_tower_A_blue.gltf', sc: 1.15, range: 10, dmg: 14, rate: 1.0, tip: 'Steady, fast shots at one enemy at a time.' },
-  frost: { name: 'Frost Tower', icon: '❄️', cost: { stone: 8, copper: 2 }, hp: 380, need: 4.5, rad: 1.0, h: 3.4, file: 'building_tower_B_blue.gltf', sc: 1.1, range: 7.5, dmg: 3, rate: 0.7, tip: 'Chills everyone near it to half speed.' },
-  cannon: { name: 'Cannon', icon: '💣', cost: { stone: 8, iron: 3 }, hp: 420, need: 5, rad: 1.0, h: 3.0, file: 'building_tower_cannon_blue.gltf', sc: 1.15, range: 11, dmg: 38, rate: 0.42, tip: 'Slow, heavy shells that hit a whole crowd.' },
+  wall:      { name: 'Wall',           icon: '🧱', tier: 1, cost: { wood: 1, stone: 2 },                  hp: 520, need: 1.0, rad: 1.0, h: 1.5, tip: 'Tier 1 · Maze wall. Mobs walk around open paths and only chew walls if sealed off.' },
+  arrow:     { name: 'Arrow Tower',    icon: '🏹', tier: 1, cost: { wood: 6, stone: 4 },                  hp: 380, need: 4.0, rad: 1.0, h: 3.2, file: 'building_tower_A_blue.gltf',        sc: 1.15, range: 10.5, dmg: 14, rate: 1.0,  tip: 'Tier 1 · Fast steady shots at incoming mobs.' },
+  frost:     { name: 'Frost Tower',    icon: '❄️', tier: 2, cost: { stone: 8, copper: 3 },                hp: 400, need: 4.5, rad: 1.0, h: 3.4, file: 'building_tower_B_blue.gltf',        sc: 1.1,  range: 8.0,  dmg: 4,  rate: 0.72, tip: 'Tier 2 Keep · Chills crowds to half speed so towers shred them.' },
+  cannon:    { name: 'Cannon',         icon: '💣', tier: 2, cost: { stone: 8, iron: 3 },                  hp: 440, need: 5.0, rad: 1.0, h: 3.0, file: 'building_tower_cannon_blue.gltf',   sc: 1.15, range: 11.5, dmg: 40, rate: 0.44, tip: 'Tier 2 Keep · Heavy splash shells that blast clustered waves.' },
+  spire:     { name: 'Arcane Spire',   icon: '⚡', tier: 3, cost: { copper: 6, silver: 4, gold: 2 },      hp: 480, need: 5.5, rad: 1.0, h: 3.6, file: 'building_tower_B_yellow.gltf',      sc: 1.18, range: 13.0, dmg: 46, rate: 0.85, tip: 'Tier 3 Citadel · 4-target Chain Lightning that melts armored elites.' },
+  sanctuary: { name: 'Sanctuary',      icon: '✨', tier: 3, cost: { stone: 12, silver: 4, gold: 2 },      hp: 560, need: 5.5, rad: 1.0, h: 2.8, file: 'building_shrine_yellow.gltf',       sc: 1.12, range: 9.5,  dmg: 0,  rate: 0.5,  tip: 'Tier 3 Citadel · Heals nearby heroes & repairs walls/towers within 9.5u.' },
+  mortar:    { name: 'Siege Catapult', icon: '☄️', tier: 3, cost: { stone: 14, iron: 6, gold: 3 },        hp: 500, need: 6.0, rad: 1.0, h: 3.2, file: 'building_tower_catapult_yellow.gltf', sc: 1.15, range: 17.0, dmg: 74, rate: 0.28, tip: 'Tier 3 Citadel · Extreme-range flaming cluster boulders for choke points.' },
 };
-const ORDER = ['wall', 'arrow', 'frost', 'cannon'];
-const POST_UP = [null, { cost: { wood: 20, stone: 20, copper: 5, iron: 5 }, hp: 800, r: 3 }, { cost: { stone: 40, iron: 10, gold: 4 }, hp: 1200, r: 3 }];
-const BUILD_R = 8, LVL_HP = [1, 1.6, 2.4], LVL_DMG = [1, 1.5, 2.2];
+const ORDER = ['wall', 'arrow', 'frost', 'cannon', 'spire', 'sanctuary', 'mortar'];
+const POST_UP = [null, POST_TIERS[2], POST_TIERS[3]];
+const BUILD_R = 8, LVL_HP = [1, 1.65, 2.5], LVL_DMG = [1, 1.55, 2.35];
 
 export const initBuild = (cx) => {
   const { things, toast, addChip, tileAt, groundHit, dom, getLeader, getW, setItem, evict, patchObj, gY, iconSvg, css, ui, combat, econ, active, keysDown } = cx;
@@ -61,12 +65,13 @@ export const initBuild = (cx) => {
   const cloneMats = (o) => o.traverse((x) => { if (x.material) x.material = Array.isArray(x.material) ? x.material.map((m) => m.clone()) : x.material.clone(); });
   const prep = async (file, own) => { const o = await inst(file); if (own) cloneMats(o); patchObj(o); return o; };
   const castleBatch = createCastleBatcher(things, cx.applyFog);
-  let arrowPool = null, ballPool = null, activeTrails = 0;
+  let arrowPool = null, ballPool = null, rockPool = null, activeTrails = 0;
   const turretNameOf = (type, def) => def.turret || (type === 'cannon' ? 'cannon_turret_blue' : null);
   const warm = (async () => {
-    const [arrT, ballT] = await Promise.all([inst('arrow_bow.gltf'), inst('projectile_cannonball.gltf')]);
+    const [arrT, ballT, rockT] = await Promise.all([inst('arrow_bow.gltf'), inst('projectile_cannonball.gltf'), inst('projectile_catapult.gltf')]);
     arrowPool = createModelPool(things, arrT, 420, { baseScale: 0.6, applyFog: cx.applyFog });
     ballPool = createModelPool(things, ballT, 200, { baseScale: 1.3, applyFog: cx.applyFog });
+    rockPool = createModelPool(things, rockT, 120, { baseScale: 1.45, applyFog: cx.applyFog });
     await Promise.all([
       castleBatch.ensure('wall_straight.gltf', { cap: 400 }),
       castleBatch.ensure('building_tower_base_blue.gltf', { cap: 260 }),
@@ -77,6 +82,10 @@ export const initBuild = (cx) => {
   // ---------------------------------------------------------------- can I build here?
   const why = (t, type) => {
     const p = post(); if (!unlocked()) return 'Build your Command Post first';
+    if (!canBuildType(type, lvlPost.v)) {
+      const req = TOWER_TIER[type] || 1;
+      return `Requires Command Post Tier ${req} (${postTierOf(req).name})`;
+    }
     if (!t) return 'Point at the ground';
     if (t.solid) return 'Something is built here';
     if (!isWalkable(t) || t.type === 'bridge') return 'Needs dry, flat ground';
@@ -259,6 +268,11 @@ export const initBuild = (cx) => {
   };
   const upgrade = (S, src) => {
     if (!S.built || S.dead || S.level >= 3) return;
+    const maxAllowed = maxTowerLvlForPost(lvlPost.v);
+    if (S.level >= maxAllowed) {
+      if (!src) { sfx.thud?.(); toast(`<b>Requires Command Post Tier ${S.level + 1}</b> (${postTierOf(S.level + 1).name}) to upgrade to Lv ${S.level + 1}`, '#ffb83a'); }
+      return;
+    }
     const c = upgCost(S); if (!EC().canPay(c)) { if (!src) { sfx.thud?.(); toast(`<b>Can't upgrade</b> · need ${lack(c)}`, '#ff8a7a'); } return; }
     if (guest() && !src) { bus.ask('b:upgrade', { id: S.id }); return; }
     EC().pay(c); lvlUp(S); S.fixCd = 0.5; emit('upgrade', { id: S.id, level: S.level });
@@ -274,15 +288,18 @@ export const initBuild = (cx) => {
     goneFx(S, full); emit('dead', { id: S.id, salvage: true, full });
   };
   const postLvlFx = () => {
-    const p = post(); sfx.chime?.(); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 6, color: 0xffd34d, life: 0.9, mult: 3 }); sparks(V(p.t.x, p.t.y + 2, p.t.z), { n: 40, speed: 7, color: 0xffe08a, mult: 6, life: 1 });
-    popText(V(p.t.x, p.t.y + 3.4, p.t.z), `COMMAND POST LEVEL ${lvlPost.v}`, { color: '#ffd34d', size: 0.45 });
-    toast(`<b>Command Post level ${lvlPost.v}</b> · tougher, and you can build ${buildR()} hexes out`, '#7dffa0'); renderPal(true);
+    const p = post(), tier = postTierOf(lvlPost.v);
+    sfx.chime?.(); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 6.5 + lvlPost.v * 1.5, color: 0xffd34d, life: 1.0, mult: 3.5 }); sparks(V(p.t.x, p.t.y + 2, p.t.z), { n: 55, speed: 8, color: 0xffe08a, mult: 6, life: 1.1 });
+    popText(V(p.t.x, p.t.y + 3.6, p.t.z), `TIER ${lvlPost.v} · ${tier.name.toUpperCase()}`, { color: '#ffd34d', size: 0.5 });
+    toast(`<b>🏰 Command Post → Tier ${lvlPost.v} ${tier.name}!</b> · ${tier.desc}`, '#7dffa0');
+    C()?.onPostTierUp?.(lvlPost.v);
+    renderPal(true);
   };
   const upgradePost = (src) => {
     const nx = POST_UP[lvlPost.v]; if (!nx || !unlocked()) return;
-    if (!EC().canPay(nx.cost)) { if (!src) { sfx.thud?.(); toast(`<b>Can't upgrade the Command Post</b> · need ${lack(nx.cost)}`, '#ff8a7a'); } return; }
+    if (!EC().canPay(nx.cost)) { if (!src) { sfx.thud?.(); toast(`<b>Need resources for Tier ${lvlPost.v + 1} ${nx.name}</b> · ${lack(nx.cost)}`, '#ff8a7a'); } return; }
     if (guest() && !src) { bus.ask('b:upost'); return; }
-    EC().pay(nx.cost); lvlPost.v++; EC().upgradePost(nx.hp); postLvlFx(); emit('postlvl', { v: lvlPost.v });
+    EC().pay(nx.cost); lvlPost.v++; EC().upgradePost(nx.hpBonus || 1000, lvlPost.v); postLvlFx(); emit('postlvl', { v: lvlPost.v });
   };
 
   // ---------------------------------------------------------------- the palette and the ghost
@@ -292,9 +309,13 @@ export const initBuild = (cx) => {
   const renderPal = (force) => {
     const sk = B.sel + '|' + lvlPost.v + '|' + Object.values(EC().stock).join(',');
     if (!force && sk === palKey) return; palKey = sk;
-    const up = POST_UP[lvlPost.v];
-    pal.innerHTML = `<h4>BUILD <span>B · Esc closes</span></h4>` + ORDER.map((k, i) => { const d = TYPES[k], ok = EC().canPay(d.cost); return `<div class="bd-card${B.sel === k ? ' sel' : ''}${ok ? '' : ' no'}" data-k="${k}"><div class="ic"><u>${i + 1}</u>${d.icon}</div><b>${d.name}</b><div class="bd-cost">${costHtml(d.cost)}</div></div>`; }).join('') +
-      (up ? `<div class="bd-card${EC().canPay(up.cost) ? '' : ' no'}" data-k="post"><div class="ic"><u>5</u>🏰</div><b>Post → Lv ${lvlPost.v + 1}</b><div class="bd-cost">${costHtml(up.cost)}</div></div>` : '') +
+    const up = POST_UP[lvlPost.v], curTier = postTierOf(lvlPost.v);
+    pal.innerHTML = `<h4>BUILD · ${curTier.badge} <span>B · Esc</span></h4>` + ORDER.map((k, i) => {
+      const d = TYPES[k], req = d.tier || 1, locked = lvlPost.v < req, ok = !locked && EC().canPay(d.cost);
+      const lockTag = locked ? `<span style="color:#ffb83a;font-size:10px;font-weight:800">🔒 Tier ${req} ${postTierOf(req).name}</span>` : costHtml(d.cost);
+      return `<div class="bd-card${B.sel === k ? ' sel' : ''}${ok ? '' : ' no'}" data-k="${k}"><div class="ic"><u>${i + 1}</u>${d.icon}</div><b>${d.name}</b><div class="bd-cost">${lockTag}</div></div>`;
+    }).join('') +
+      (up ? `<div class="bd-card${EC().canPay(up.cost) ? '' : ' no'}" data-k="post" style="border-color:rgba(255,211,77,.45)"><div class="ic"><u>U</u>🏰</div><b>Post → Tier ${lvlPost.v + 1} ${up.name}</b><div class="bd-cost">${costHtml(up.cost)}</div></div>` : '') +
       `<div class="bd-msg">${defaultMsg()}</div>`;
     for (const c of pal.querySelectorAll('.bd-card')) c.onclick = (e) => { e.stopPropagation(); choose(c.dataset.k); };
     if (B.open && ghost) updateGhost();
@@ -560,15 +581,128 @@ export const initBuild = (cx) => {
     sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 12, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.();
     for (const m of list) hitMob(m, S.def.dmg * LVL_DMG[S.level - 1], { slow: 0.5, slowT: 2.2, quiet: true });
   };
+  // Tier 3 Arcane Spire: 4-target Chain Lightning that melts armored elites!
+  const fireSpire = (S, list) => {
+    const top = V(S.x, S.t.y + S.def.h + 0.3, S.z);
+    // Prefer elites first, then closest
+    const first = list.find((m) => m.d?.elite) || list[0];
+    const chain = [first];
+    let cur = first;
+    for (let jump = 0; jump < 3; jump++) {
+      let nxt = null, bd = 5.6;
+      for (const m of list) {
+        if (chain.includes(m)) continue;
+        const dd = dist(cur.x, cur.z, m.x, m.z);
+        if (dd < bd) { bd = dd; nxt = m; }
+      }
+      if (!nxt) break;
+      chain.push(nxt); cur = nxt;
+    }
+    let prev = top;
+    const baseDmg = S.def.dmg * LVL_DMG[S.level - 1];
+    chain.forEach((m, idx) => {
+      const targetPos = V(m.x, gY(tileAt(m.x, m.z), m.x, m.z) + 0.8, m.z);
+      lightning(prev, targetPos, { color: 0xb68aff, thick: idx === 0 ? 0.14 : 0.09, branches: idx === 0 ? 1 : 0 });
+      const mul = (m.d?.elite ? 1.35 : 1) * Math.pow(0.84, idx);
+      hitMob(m, baseDmg * mul, { quiet: idx > 0 });
+      prev = targetPos;
+    });
+    sparks(top, { n: 8, speed: 4, color: 0xd0a6ff, mult: 6, life: 0.35 });
+    sfx.zap?.();
+  };
+
+  // Tier 3 Sanctuary Shrine: pulses a warm golden aura healing nearby heroes & repairing damaged walls/towers!
+  const fireSanctuary = (S) => {
+    const r = rangeOf(S);
+    const c = C();
+    let didWork = false;
+    if (c?.players) {
+      for (const P of c.players) {
+        if (P.H.dead || P.H.hp >= P.H.max) continue;
+        const pe = P.host ? getLeader() : P.ent;
+        if (pe && dist(pe.x, pe.z, S.x, S.z) <= r) {
+          P.H.hp = Math.min(P.H.max, P.H.hp + P.H.max * (0.05 + 0.015 * S.level));
+          didWork = true;
+        }
+      }
+    }
+    for (const O of B.list) {
+      if (!O.built || O.dead || O.hp >= O.max) continue;
+      if (dist(O.x, O.z, S.x, S.z) <= r) {
+        O.hp = Math.min(O.max, O.hp + O.max * (0.035 + 0.01 * S.level));
+        didWork = true;
+      }
+    }
+    const p = post();
+    if (p?.built && !p.dead && p.hp < EC().postMax && dist(p.t.x, p.t.z, S.x, S.z) <= r) {
+      p.hp = Math.min(EC().postMax, p.hp + EC().postMax * 0.02);
+      didWork = true;
+    }
+    if (didWork) {
+      ring(V(S.x, S.t.y + 0.2, S.z), { r, color: 0xffe07a, life: 0.85, mult: 3 });
+      sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 10, speed: 3.5, color: 0xfff0a0, mult: 6, life: 0.65 });
+      sfx.charm?.();
+    }
+  };
+
+  // Tier 3 Siege Catapult: extreme-range parabolic flaming cluster boulder scorching choke points!
+  const fireMortar = (S, tgt) => {
+    if (!rockPool) return;
+    const h = rockPool.alloc(); if (!h) return;
+    const from = V(S.x, S.t.y + S.def.h + 0.4, S.z);
+    const gx = tgt.x + (tgt.vx || 0) * 0.45, gz = tgt.z + (tgt.vz || 0) * 0.45;
+    const gy = gY(tileAt(gx, gz), gx, gz);
+    const T = Math.max(0.65, dist(from.x, from.z, gx, gz) / 14);
+    const tr = activeTrails < 28 ? (activeTrails++, trail({ color: 0xff6a2a, width: 0.28, life: 0.45, mult: 3.5 })) : null;
+    if (tr) tr.head.copy(from);
+    let t = 0; sfx.boom?.(0.35);
+    sparks(from, { n: 10, speed: 5, color: 0xff9a3a, mult: 6, life: 0.35 });
+    spawn({ update(dt) {
+      t += dt; const k = Math.min(1, t / T);
+      const px = from.x + (gx - from.x) * k, py = from.y + (gy - from.y) * k + Math.sin(k * Math.PI) * 6.5, pz = from.z + (gz - from.z) * k;
+      h.setPosRot(px, py, pz, t * 5, t * 4, 0, 1);
+      if (tr) tr.head.set(px, py, pz);
+      if (k < 1) return true;
+      h.release(); if (tr) { tr.stop(); activeTrails--; }
+      const dmg = S.def.dmg * LVL_DMG[S.level - 1];
+      // Primary impact + 2 cluster bursts
+      const spots = [[gx, gz, 3.2, 1.0], [gx + rand(-2, 2), gz + rand(-2, 2), 2.2, 0.55], [gx + rand(-2, 2), gz + rand(-2, 2), 2.2, 0.55]];
+      spots.forEach(([sx, sz, rad, dm], idx) => {
+        const sy = gY(tileAt(sx, sz), sx, sz);
+        explosion(V(sx, sy + 0.35, sz), idx === 0 ? 1.25 : 0.75, { color: 0xff6a2a, dirt: idx === 0 });
+        scorch(V(sx, sy - 0.1, sz), rad * 0.7, 14);
+        for (const e of mobsIn({ x: sx, z: sz }, rad)) {
+          const dd = dist(e.x, e.z, sx, sz);
+          hitMob(e, dmg * dm * (1 - Math.min(0.45, dd / (rad * 2))), { quiet: idx > 0 });
+        }
+      });
+      sfx.boom?.(0.6); shake(0.18);
+      return false;
+    } });
+  };
+
   const towerTick = (S, dt) => {
-    S.cd -= dt; if (S.cd > 0) return; const r = rangeOf(S), list = mobsIn(S, r); if (!list.length) { S.cd = 0.15; return; }
-    list.sort((a, b) => dist(a.x, a.z, S.x, S.z) - dist(b.x, b.z, S.x, S.z)); S.cd = 1 / (S.def.rate * (C()?.mods.towerRate || 1) * (C()?.mods.drive > 0 ? 2 : 1));
+    S.cd -= dt; if (S.cd > 0) return;
+    if (S.type === 'sanctuary') {
+      S.cd = 1 / (S.def.rate * (C()?.mods.towerRate || 1));
+      fireSanctuary(S);
+      return;
+    }
+    const r = rangeOf(S), list = mobsIn(S, r); if (!list.length) { S.cd = 0.15; return; }
+    list.sort((a, b) => dist(a.x, a.z, S.x, S.z) - dist(b.x, b.z, S.x, S.z));
+    S.cd = 1 / (S.def.rate * (C()?.mods.towerRate || 1) * (C()?.mods.drive > 0 ? 2 : 1));
     if (S.type === 'arrow') fireArrow(S, list[0]);
     else if (S.type === 'cannon') {
       const sample = list.slice(0, 12);
       const best = sample.reduce((b, m) => { const n = mobsIn(m, 2.6).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m;
       fireCannon(S, best);
     } else if (S.type === 'frost') firePulse(S, list);
+    else if (S.type === 'spire') fireSpire(S, list);
+    else if (S.type === 'mortar') {
+      const sample = list.slice(0, 14);
+      const best = sample.reduce((b, m) => { const n = mobsIn(m, 3.2).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m;
+      fireMortar(S, best);
+    }
   };
 
   // ---------------------------------------------------------------- every frame
@@ -619,6 +753,7 @@ export const initBuild = (cx) => {
     castleBatch.flush();
     arrowPool?.flush();
     ballPool?.flush();
+    rockPool?.flush();
     for (const S of B.list) if (S.orb) S.orb.rotation.y += dt * 2;
     // health and progress bars: sites in progress, and damaged pieces close to the hero (the piece you stand next to shows its health in its action pill)
     let n = 0; const nearS = liveRun && !c.dead ? near() : null;

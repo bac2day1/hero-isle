@@ -9,6 +9,9 @@ import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain
 import { createGrid } from './fx-spatial.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from './fx-ai.js';
 import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTeamScale } from './sim/mutators.js';
+import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActStatus } from './sim/progression.js';
+import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak } from './sim/raid-math.js';
+import { analyzeDebrief } from './fx-debrief.js';
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -229,6 +232,63 @@ test('Squad-Commitment Check: Mini-Bosses & Boss Golem demand >= 50% of squad (s
 
   const soloMode = bossSquadCheck(mini, [squad4[0]], (p) => p);
   assert.equal(soloMode.short, false, 'Solo 1x mode is exempt from >=2 check');
+});
+
+test('3-Tier Milestone Tech Tree gates Tier 2 Keep & Tier 3 Citadel buildings and Hero Level caps', () => {
+  assert.equal(POST_TIERS.length, 4);
+  // Tier 1 Outpost: only walls & arrow towers, Hero Lv cap 6, Tower Lv 1
+  assert.equal(canBuildType('wall', 1), true);
+  assert.equal(canBuildType('arrow', 1), true);
+  assert.equal(canBuildType('frost', 1), false);
+  assert.equal(canBuildType('spire', 1), false);
+  assert.equal(heroCapForPost(1), 6);
+  assert.equal(maxTowerLvlForPost(1), 1);
+
+  // Tier 2 Keep: unlocks frost & cannon, Hero Lv cap 12, Tower Lv 2
+  assert.equal(canBuildType('frost', 2), true);
+  assert.equal(canBuildType('cannon', 2), true);
+  assert.equal(canBuildType('sanctuary', 2), false);
+  assert.equal(heroCapForPost(2), 12);
+  assert.equal(maxTowerLvlForPost(2), 2);
+
+  // Tier 3 Grand Citadel: unlocks Arcane Spire, Sanctuary Shrine, Siege Catapult, Tower Lv 3 & Hero Mastery
+  assert.equal(canBuildType('spire', 3), true);
+  assert.equal(canBuildType('sanctuary', 3), true);
+  assert.equal(canBuildType('mortar', 3), true);
+  assert.equal(heroCapForPost(3), 20);
+  assert.equal(maxTowerLvlForPost(3), 3);
+  assert.equal(calcActStatus({ postBuilt: true, postLvl: 3, towers: 10, minis: 2 }).act, 3);
+});
+
+test('4-Phase Raid Boss geometry: Pillar LoS cover, Astral Meteor Soak & Rotating Lava Fissures', () => {
+  assert.ok(raidBossHpFor(4) >= 200000, '4x Raid Boss has multi-minute raid HP pool');
+  assert.ok(raidBossHpFor(8) > raidBossHpFor(4));
+
+  // Pillar Line-of-Sight cover check
+  const pillar = { x: 6, z: 0, r: 1.2, dead: false };
+  const safeSpot = hideSpotBehindPillar(0, 0, pillar);
+  assert.equal(isBehindPillar(0, 0, safeSpot.x, safeSpot.z, [pillar]), true, 'hideSpotBehindPillar is shielded from Cataclysm');
+  assert.equal(isBehindPillar(0, 0, 0, 8, [pillar]), false, 'exposed hero out in the open takes Cataclysm');
+
+  // Astral Meteor Soak check (>= 50% of living squad)
+  const failSoak = evalMeteorSoak(10, 0, 3.8, [{ x: 10, z: 0 }, { x: 25, z: 0 }, { x: 26, z: 0 }, { x: 27, z: 0 }]);
+  assert.equal(failSoak.passed, false, '1 of 4 heroes fails Meteor Soak');
+  const passSoak = evalMeteorSoak(10, 0, 3.8, [{ x: 10, z: 0 }, { x: 11, z: 1 }, { x: 26, z: 0 }, { x: 27, z: 0 }]);
+  assert.equal(passSoak.passed, true, '2 of 4 heroes (50%) passes Meteor Soak');
+
+  // Rotating Lava Fissure spokes check
+  assert.equal(inRotatingFissure(0, 0, 6, 0, 0, 3, 12, 1.05), true, 'hero on spoke 0 is hit');
+  assert.equal(inRotatingFissure(0, 0, 3, 5.2, 0, 3, 12, 1.05), false, 'hero safely between spokes is clear');
+});
+
+test('Team Tactical Debrief diagnoses root causes (Cataclysm, Unsoaked Meteor, No Towers, Missed Gems)', () => {
+  const cata = analyzeDebrief({ win: false, timeSec: 1950, postBuilt: true, postTier: 3, towers: 10, bossDeaths: { cataclysm: 3 } });
+  assert.ok(cata.headline.toLowerCase().includes('cataclysm'));
+  assert.equal(cata.tips.length, 3);
+
+  const noTw = analyzeDebrief({ win: false, timeSec: 420, postBuilt: true, postTier: 1, towers: 2, gemsCollected: 60, gemsMissed: 40 });
+  assert.ok(noTw.headline.toLowerCase().includes('overwhelmed'));
+  assert.equal(noTw.gemLossPct, 40);
 });
 
 

@@ -8,7 +8,10 @@
 
 ## ✨ Highlights
 
-- **1–8 Player Co-op + Smart AI Teammates:** Play Solo, Duo, 4x, 6x, or 8x with friends on LAN/Online or fill seats with fog-honest AI bots you command live (`F1–F5` group stances + 1-click per-hero role locks).
+- **Open-Ended 30–45 Min Expedition (No Auto-Win Timer):** Progress organically from **Tier 1 Outpost → Tier 2 Keep → Tier 3 Grand Citadel** — unlocking Frost & Cannon Towers, **Arcane Spire** (4-target chain lightning), **Sanctuary Shrine** (heals heroes & repairs walls/towers), **Siege Catapult** (17u fiery cluster boulders), and Hero Mastery Lv 1–20.
+- **4-Phase WoW-Style Raid Boss (*The Obsidian Colossus*):** A multi-minute, squad-wide encounter with physical 3D FX Lab telegraphs — Frontal Seismic Cleave & 3D Obsidian Pillars → Line-of-Sight Cataclysm & Adds → Runic Shield Crystals & ≥50% Squad Meteor Soak → Rotating Lava Fissures — followed by the Extraction Finale & optional **Fight to the Death** high-score mode.
+- **Team Tactical Debrief & Same-Seed Rematch:** Every wipe opens a Milestone Timeline, automatic Root-Cause Diagnosis, 3 Next-Run Strategy tips, missed XP gem tracker, and 1-click **Rematch Same Island Seed**.
+- **1–8 Player Co-op + Smart AI Teammates:** Play Solo, Duo, 4x, 6x, or 8x with friends on LAN/Online or fill seats with fog-honest AI bots that obey `F1–F5` commands and execute Raid Boss mechanics (hiding behind pillars, soaking meteors, breaking crystals).
 - **13 Distinct Heroes across 3 Classes:** Knight, Paladin, Barbarian, Ranger, Marksman, Rogue, Ninja, Mage, Witch, Necromancer, Spark Mage, Druid, and Vampire — each with a unique crest, passive, basic attack, and kill effect.
 - **True Tower-Defense Maze Pathing:** Mobs path around open walls & towers toward nearby heroes and the Command Post — only breaching walls if you completely seal the base off.
 - **≥ 50% Squad Checks on Elites & Portals:** Mini-Bosses (*Bone Ravager*, *Crypt Frostlord*, *Plague Necrolord*) and the Boss Golem activate **Overwhelming Ward** against solo cheese; sealing portals demands a squad rally against a guardian counter-surge.

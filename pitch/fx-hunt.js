@@ -44,22 +44,30 @@ export const initHunt = (cx) => {
   extHud.innerHTML = `<div class="rg"><b>60</b></div><div class="tx"><span>EXTRACTION CHARGING</span><small>0 / 0 heroes in zone</small></div>`;
   document.body.appendChild(extHud);
 
-  // ------------------------------------------------------------ loot
+  // ------------------------------------------------------------ loot & dual boons (Hero Advancement + Tech Resource Boons)
   const craftIds = () => UP()?.CRAFTS.map((c) => c.id) || [];
   const roll = (tier) => { // tier: 'chest' | 'camp' | 'mini'
-    const spec = { res: {}, item: null, xp: 0 }, r = Math.random();
+    const spec = { res: {}, item: null, xp: 0, relic: false }, r = Math.random();
     const add = (k, n) => { spec.res[k] = (spec.res[k] || 0) + n; };
     if (tier === 'chest') {
       const kinds = ['wood', 'stone', 'copper', 'iron'];
-      if (r < 0.5) { add(pickOf(kinds), int(3, 5)); add(pickOf(kinds), int(2, 4)); }
-      else if (r < 0.78) { spec.item = pickOf(craftIds()); add(pickOf(kinds), 2); }
-      else if (r < 0.93) spec.xp = 14;
-      else { add('gold', 2); add('silver', 2); }
+      if (r < 0.45) { add(pickOf(kinds), int(4, 6)); add(pickOf(kinds), int(3, 5)); }
+      else if (r < 0.78) { spec.item = pickOf(craftIds()); add(pickOf(kinds), 3); }
+      else if (r < 0.92) spec.xp = 20;
+      else { add('gold', 2); add('silver', 3); spec.xp = 12; }
+    } else if (tier === 'mini') {
+      // Mini-Boss Dual Boon: major Tech Resource cache (accelerating Tier 2 Keep / Tier 3 Citadel) + Hero Relic Blessing + big XP!
+      add('copper', int(4, 6)); add('iron', int(4, 6)); add('silver', int(3, 5)); add('gold', int(2, 4));
+      spec.xp = 45;
+      spec.item = pickOf(craftIds());
+      spec.relic = true;
     } else {
-      add(pickOf(['stone', 'copper', 'iron', 'silver', 'gold']), int(3, 5)); add(pickOf(METALS), 2); spec.xp = tier === 'mini' ? 24 : 10;
-      if (tier === 'mini' || Math.random() < 0.5) spec.item = pickOf(craftIds());
+      add(pickOf(['stone', 'copper', 'iron', 'silver']), int(4, 6)); add(pickOf(METALS), 3); spec.xp = 16;
+      if (Math.random() < 0.6) spec.item = pickOf(craftIds());
     }
-    if (!spec.item) delete spec.item; return spec;
+    if (!spec.item) delete spec.item;
+    if (!spec.relic) delete spec.relic;
+    return spec;
   };
   // online: the host owns the rewards; a guest only replays the popups
   const applyLoot = (spec, x, z) => {
@@ -67,6 +75,7 @@ export const initHunt = (cx) => {
     for (const k of Object.keys(spec.res || {})) { if (!g) EC().pay({ [k]: spec.res[k] }, 1); say(`+${spec.res[k]} ${RES[k].name}`, RES[k].color); }
     if (spec.item) { const d = UP().CRAFTS.find((c) => c.id === spec.item); if (d && (g || UP().grant(spec.item))) say(`${d.icon} ${d.name}`, d.color); }
     if (spec.xp) { if (!g) C().addXp(spec.xp); say(`+${spec.xp} team XP`, '#c9a6ff'); }
+    if (spec.relic && !g) { const rel = C().grantRelicBoon?.(x, z); if (rel) say(`${rel.ico} ${rel.name}`, '#ffd34d'); }
     emit('loot', { spec, x, z });
   };
   const burst = (x, z, color = 0xffd34d) => {
@@ -483,6 +492,9 @@ export const initHunt = (cx) => {
   C()?.onWorld?.((type, d) => {
     if (type === 'reset') reset();
     else if (type === 'lair') {
+      const rn = C()?.run;
+      if (d.kind === 'mini' && rn?.milestones && !rn.milestones.firstMini) rn.milestones.firstMini = Math.round(rn.t);
+      if (d.kind === 'boss' && rn?.milestones && !rn.milestones.bossDead) rn.milestones.bossDead = Math.round(rn.t);
       if (d.kind === 'camp' || d.kind === 'mini') spawnDrop(d.x, d.z, d.kind);
       else if (d.kind === 'boss') {
         const y = gY(tileAt(d.x, d.z), d.x, d.z); explosion(V(d.x, y + 2, d.z), 2.4, { color: 0xffb040 }); shake(1); sfx.boom?.(1);
