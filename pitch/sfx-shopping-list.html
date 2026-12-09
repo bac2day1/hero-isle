@@ -52,7 +52,7 @@
   <header>
     <div>
       <h1>🔊 Hero Isle · Categorized &amp; Prioritized SFX Shopping List</h1>
-      <p class="sub">30 production audio slots organized by priority (P1–P3), category, layering recipe, ElevenLabs credit estimate (40 cr/s), and playable synth previews. Registered in SFX Studio as <b>hero-isle</b>.</p>
+      <p class="sub">30 production audio slots organized by priority (P1–P3), category, layering recipe, and ElevenLabs credit estimates. <b>20 core P1/P2 studio MP3s are now live in-game</b> (164 billed credits total; click ▶ Preview to audition!).</p>
     </div>
     <div class="grp">
       <button id="themeBtn">🌙 Dark Mode</button>
@@ -159,8 +159,14 @@ const cats = ['ALL', ...new Set(SLOTS.map((s) => s.cat))];
 const prios = ['ALL', 'P1', 'P2', 'P3'];
 const cr = (s) => Math.round(s.dur * 40);
 
+const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong']);
+const mp3Cache = new Map();
 const playSlot = (s) => {
-  preview[s.key]?.();
+  if (REAL_MP3.has(s.key)) {
+    let a = mp3Cache.get(s.key);
+    if (!a) { a = new Audio(`assets/audio/sfx/${s.key}.mp3`); mp3Cache.set(s.key, a); }
+    a.currentTime = 0; a.play().catch(() => preview[s.key]?.());
+  } else preview[s.key]?.();
   const el = document.getElementById('slot-' + s.id);
   if (el) { el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 520); }
 };

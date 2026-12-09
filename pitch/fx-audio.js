@@ -191,7 +191,45 @@ const allow = (k) => {
   if (recent.length >= 7 || now - (last[k] ?? -9) < (COOL[k] ?? 0.03)) return false;
   last[k] = now; recent.push(now); return true;
 };
-for (const k of Object.keys(defs)) { const f = defs[k]; sfx[k] = (...a) => { energy += W[k] ?? 0.05; if (S.sound && allow(k)) f(...a); }; }
+// Real mastered ElevenLabs medieval-fantasy SFX bank (assets/audio/sfx/*.mp3), played through sfxBus with
+// subtle pitch/pan randomization so dense waves sound physical and rich; falls back seamlessly to synth while loading.
+const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong']);
+const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.85, gong: 0.85, chime: 0.78, charm: 0.76, whoosh: 0.76, shatter: 0.68, thud: 0.72, shot: 0.56, hammer: 0.58, swish: 0.56, twang: 0.6, clank: 0.62, crack: 0.64, zap: 0.58, ice: 0.7, coin: 0.52, ping: 0.55 };
+const buffers = new Map(), loadingBuf = new Set();
+const warmSample = (k) => {
+  if (!SAMPLE_KEYS.has(k) || buffers.has(k) || loadingBuf.has(k)) return;
+  loadingBuf.add(k);
+  const a = init();
+  fetch(`assets/audio/sfx/${k}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => (ab ? a.ac.decodeAudioData(ab) : null)).then((buf) => { if (buf) buffers.set(k, buf); }).catch(() => {});
+};
+const playSample = (k, arg) => {
+  const buf = buffers.get(k);
+  if (!buf) { warmSample(k); return false; }
+  const a = init(), ac = a.ac, src = ac.createBufferSource(), g = ac.createGain();
+  src.buffer = buf;
+  const baseRate = k === 'ping' && typeof arg === 'number' && arg > 0.4 && arg < 2.2 ? arg : 1;
+  src.playbackRate.value = baseRate * rnd(0.94, 1.06);
+  const vol = (SAMPLE_GAIN[k] ?? 0.65) * (k === 'boom' && typeof arg === 'number' && arg > 0.1 && arg < 1.2 ? Math.max(0.45, arg) : 1);
+  g.gain.value = vol;
+  route(a, g, { pan: rnd(-0.28, 0.28), verb: k === 'horn' || k === 'chime' || k === 'gong' ? 0.22 : 0.06 });
+  src.connect(g);
+  src.start(ac.currentTime);
+  return true;
+};
+// Pre-warm all 20 mastered MP3s once the user unlocks audio (tiny ~278 KB total!)
+const warmAllSamples = () => { for (const k of SAMPLE_KEYS) warmSample(k); };
+window.addEventListener('pointerdown', warmAllSamples, { once: true });
+window.addEventListener('keydown', warmAllSamples, { once: true });
+
+for (const k of Object.keys(defs)) {
+  const f = defs[k];
+  sfx[k] = (...a) => {
+    energy += W[k] ?? 0.05;
+    if (S.sound && allow(k)) {
+      if (!playSample(k, a[0])) f(...a);
+    }
+  };
+}
 
 // ---------------- adaptive music ----------------
 const BPM = 100, STEP = 60 / BPM / 4;
