@@ -15,6 +15,8 @@ import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, NET_DELAY } from './fx-netsync.js';
+import { MOB, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate } from './sim/combat-rules.js';
+import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile } from './sim/flow.js';
 
 const ICON = {
   bow: '<path d="M6 4c8 2 12 8 12 16M6 4v16c4-1 8-1 12 0" fill="none"/><path d="M5 12h13M15 9l3 3-3 3" fill="none"/>',
@@ -48,23 +50,9 @@ const svg = (k, c) => `<svg viewBox="0 0 24 24" stroke="${c}" stroke-width="2" s
 
 export const initCombat = (cx) => {
   const { g, ui, css, HERO, getLeader, setLeader, getW, getEnts, tileAt, roomAt, walkAt, gY, seenAt, shown, toast, teleport, cancelWalk, walkToXZ, setKeys, stage, isMoving } = cx;
-  const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
   const ang = (dx, dz) => Math.atan2(dx, dz);
-  const adiff = (a, b) => { const d = a - b; return Math.atan2(Math.sin(d), Math.cos(d)); };
-  const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
-  // ------------------------------------------------------------------ enemies
-  const MOB = {
-    minion: { name: 'Skeleton minion', file: 'Skeleton_Minion.glb', h: 0.8, gear: [], hp: 20, sp: 3.15, dmg: 5, rng: 0.85, cd: 1.15, rad: 0.32, gems: 1, anim: 'Melee_Unarmed_Attack_Punch_A' },
-    warrior: { name: 'Skeleton warrior', file: 'Skeleton_Warrior.glb', h: 1.0, gear: [['Skeleton_Blade.gltf', 'r'], ['Skeleton_Shield_Small_A.gltf', 'l']], hp: 48, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 2, anim: 'Melee_1H_Attack_Chop' },
-    rogue: { name: 'Skeleton rogue', file: 'Skeleton_Rogue.glb', h: 0.95, gear: [['Skeleton_Dagger.gltf', 'r']], hp: 30, sp: 4.1, dmg: 8, rng: 0.9, cd: 0.9, rad: 0.33, gems: 2, anim: 'Melee_1H_Attack_Stab' },
-    mage: { name: 'Skeleton mage', file: 'Skeleton_Mage.glb', h: 1.0, gear: [], hp: 28, sp: 2.2, dmg: 9, rng: 6.5, cd: 2.15, rad: 0.35, gems: 3, ranged: true, anim: 'Ranged_Magic_Shoot' },
-    warlord: { name: 'Warlord', file: 'Skeleton_Warrior.glb', h: 1.0, sc: 1.75, gear: [['Skeleton_Axe.gltf', 'r']], hp: 520, sp: 2.45, dmg: 22, rng: 1.55, cd: 1.5, rad: 0.7, gems: 16, elite: true, tag: 'WARLORD', slam: { r: 2.8, dmg: 34, wind: 1.0, cd: 5.5 }, anim: 'Melee_1H_Attack_Chop', tint: 0xffb83a },
-    guard: { name: 'Camp guard', file: 'Skeleton_Warrior.glb', gear: [['Skeleton_Blade.gltf', 'r'], ['Skeleton_Shield_Small_A.gltf', 'l']], hp: 55, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 3, aggro: 7.5, leash: 15, anim: 'Melee_1H_Attack_Chop' },
-    mini: { name: 'Mini-boss', hp: 2600, sp: 2.55, dmg: 26, rng: 1.75, cd: 1.5, rad: 0.8, gems: 28, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.2, dmg: 46, wind: 1.05, cd: 5.2 }, anim: 'Melee_1H_Attack_Chop' },
-    golem: { name: 'Boss golem', hp: 24000, sp: 2.15, dmg: 68, rng: 2.35, cd: 2.0, rad: 1.3, gems: 150, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.2, dmg: 85, wind: 1.2, cd: 4.2 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
-  };
-  const CROWD_CAP = { minion: 520, warrior: 360, rogue: 200, mage: 160, warlord: 48 };
+  // ------------------------------------------------------------------ enemies (data lives in sim/combat-rules.js)
   const crowd = createCrowdEngine(g, cx.fogUni);
   const mobGrid = createGrid(3.0);
   let warmed = false, warming = null;
@@ -85,15 +73,8 @@ export const initCombat = (cx) => {
     warmed = true;
   })();
 
-  // ------------------------------------------------------------------ state
-  const mkH = () => ({ name: '', kit: null, hp: 1, max: 1, lvl: 1, xp: 0, need: 16, dead: false, rt: 0, inv: 0, atkCd: 0, cds: [0, 0, 0], auto: [true, true, true], autoAll: true, target: null, lock: 0, dash: null, buff: 0, dmg: 1, cdMul: 1, calm: 0, hitT: 0, v: {}, souls: 0 });
-  // Team-wide perks (towers, building, the post) and crafted-item timers live here; perks that make a hero stronger belong to that hero (P.pm, see hm).
-  const baseMods = () => ({ towerDmg: 1, towerRate: 1, towerRange: 0, build: 1, surge: 0, drive: 0, stack: {} });
-  // ab = rank (1-5) of the Q / E / R abilities, up = Ascended form unlocked (see fx-upgrades.js)
-  const hm = () => ({ dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, magnet: 1, kh: 0, respawn: 1, elite: 1, taken: 1, rez: 1, ab: [1, 1, 1], up: [0, 0, 0] });
-  // Team XP curve: slow enough that a 20 minute run ends around level 13, each level a little further apart than the last.
-  const needFor = (lvl) => Math.round(16 + 9 * (lvl - 1) + 1.2 * (lvl - 1) * (lvl - 1));
-  const abRank = (i) => 1 + 0.18 * (CUR.pm.ab[i] - 1), ECHO_AT = 0.8, ECHO_POW = 0.85;
+  // ------------------------------------------------------------------ state (pure helpers live in sim/combat-rules.js)
+  const abRank = (i) => abRankFor(CUR.pm, i);
   const abInfo = (P) => (P.H.kit ? P.H.kit.ab.map((a) => ({ name: a.name, key: a.key, color: a.color, desc: a.desc })) : []);
   const mods = baseMods();
   // Every hero (you, AI teammates, other players) is a "player" with its own state H. The kit code reads the current hero through H and L();
@@ -116,7 +97,7 @@ export const initCombat = (cx) => {
   const dir = { next: 2, acc: 0, lord: 100, n: 0 };
   const L = () => CASTER || getLeader();
   // enemy pressure grows strongly with team size so waves demand 75-80% of the squad's focus
-  const pressure = () => 1 + 0.72 * (players.reduce((s, P) => s + (P.ai ? 0.9 : 1), 0) - 1);
+  const pressure = () => calcPressure(players);
 
   // ------------------------------------------------------------------ damage numbers, hit sounds
   let hitSfxT = 0;
@@ -130,18 +111,8 @@ export const initCombat = (cx) => {
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
   const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
   const TL = [], EV = []; let tlAcc = 0;
-  const hpMul = () => {
-    const base = (1 + 2.8 * prog() + 2.2 * prog() * prog() + 0.22 * Math.max(0, P0.H.lvl - 1)) * (1 + 0.18 * (pressure() - 1));
-    const ext = R.extract?.charging ? 1.25 : 1;
-    const dm = R.dm?.on ? Math.pow(1.32, R.dm.round) : 1;
-    return base * ext * dm;
-  };
-  const dmgMul = (m) => {
-    const base = (m?.d?.boss ? 1 : (1 + 0.85 * Math.min(prog(), 1.5))) * (m?.tierMul || 1);
-    const ext = R.extract?.charging ? 1.22 : 1;
-    const dm = R.dm?.on ? Math.pow(1.25, R.dm.round) : 1;
-    return base * ext * dm;
-  };
+  const hpMul = () => calcHpMul({ prog: prog(), lvl: P0.H.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 });
+  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 });
   const addMob = (type, x, z, o = {}) => {
     const d = o.def || MOB[type], c = o.c || crowd.spawn(d); if (!c) return null;
     const bossScale = d.boss ? (1 + 0.35 * (pressure() - 1)) : 1;
@@ -293,78 +264,19 @@ export const initCombat = (cx) => {
   };
   const mobsNear = (x, z, r) => mobGrid.inRadius(x, z, r);
 
-  // ------------------------------------------------------------------ flow fields: hero flow + shortest-path breach flow to Command Post
+  // ------------------------------------------------------------------ flow fields (pure hex pathing lives in sim/flow.js)
   let structs = [];
   const postFlow = { key: '', d: new Map(), structAt: new Map() };
-  const nearestS = (m) => { let b = null, bd = 1e9; for (const s of structs) { const d = dist(m.x, m.z, s.x, s.z) - s.rad; if (d < bd) { bd = d; b = s; } } return b; };
+  const nearestS = (m) => nearestStruct(structs, m.x, m.z);
   // a mob re-picks its nearest structure about four times a second (or at once when buildings are added or lost), not every frame
   const nearestSCached = (m, dt) => {
     m.sT = (m.sT ?? rand(0, 0.25)) - dt;
     if (m.sT <= 0 || m.sN !== structs.length || (m.sC && m.sC.hp !== undefined && m.sC.hp <= 0)) { m.sC = nearestS(m); m.sN = structs.length; m.sT = rand(0.2, 0.3); }
     return m.sC;
   };
-  // Terrain step check that ignores player-built `solid` structures so mobs can find the shortest path through blocking walls/towers
-  const canPassTerrain = (a, b, k) => {
-    if (!a || !b || a.type === 'water' || a.type === 'mountain' || b.type === 'water' || b.type === 'mountain') return false;
-    if (a.type === 'bridge' && k % 3 !== a.bdir) return false;
-    if (b.type === 'bridge' && k % 3 !== b.bdir) return false;
-    if (!a.ramp && !b.ramp) return a.lv === b.lv;
-    if (a.ramp && b.lv !== a.lv + (k === a.ramp.up ? 1 : 0)) return false;
-    if (b.ramp && a.lv !== b.lv + ((k + 3) % 6 === b.ramp.up ? 1 : 0)) return false;
-    return true;
-  };
-  const refreshPostFlow = (force) => {
-    const W = getW(), post = structs[0];
-    if (!W || !post) { postFlow.key = ''; postFlow.d.clear(); postFlow.structAt.clear(); return; }
-    const pt = tileAt(post.x, post.z); if (!pt) return;
-    const sig = pt.q + ',' + pt.r + '|' + structs.length + '|' + structs.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(';');
-    if (!force && sig === postFlow.key) return;
-    postFlow.key = sig;
-    const sat = new Map();
-    for (const s of structs) { const st = tileAt(s.x, s.z); if (st) sat.set(st.q + ',' + st.r, s); }
-    postFlow.structAt = sat;
-    const d = new Map([[pt.q + ',' + pt.r, 0]]), open = [[0, pt]];
-    // Lightweight bucket/min-scan Dijkstra: open hex = cost 1, blocking wall/tower = cost 3.2 (shortest path breaches blockers!)
-    while (open.length) {
-      let bi = 0; for (let i = 1; i < open.length; i++) if (open[i][0] < open[bi][0]) bi = i;
-      const [cd, c] = open.splice(bi, 1)[0];
-      if (cd > (d.get(c.q + ',' + c.r) ?? 1e9)) continue;
-      for (let kk = 0; kk < 6; kk++) {
-        const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1]));
-        if (!n || !canPassTerrain(n, c, (kk + 3) % 6)) continue;
-        const nk = n.q + ',' + n.r;
-        const step = sat.has(nk) ? 3.2 : 1;
-        const nd = cd + step;
-        if (nd < (d.get(nk) ?? 1e9)) { d.set(nk, nd); open.push([nd, n]); }
-      }
-    }
-    postFlow.d = d;
-  };
-  const nextBreachStep = (m) => {
-    const W = getW(), F = tileAt(m.x, m.z);
-    if (!W || !F || !postFlow.d.size) return null;
-    let best = null, bd = postFlow.d.get(F.q + ',' + F.r) ?? 1e9;
-    for (let k = 0; k < 6; k++) {
-      const n = W.map.get((F.q + DIRS[k][0]) + ',' + (F.r + DIRS[k][1]));
-      if (!n || !canPassTerrain(F, n, k)) continue;
-      const v = postFlow.d.get(n.q + ',' + n.r);
-      if (v !== undefined && v < bd) { bd = v; best = n; }
-    }
-    if (!best) return null;
-    return { tile: best, blocker: postFlow.structAt.get(best.q + ',' + best.r) || null };
-  };
+  const refreshPostFlow = (force) => buildPostFlow(getW(), structs, tileAt, postFlow, force);
+  const nextBreachStep = (m) => nextBreachFrom(getW(), postFlow, tileAt, m);
   const refreshFlow = (force) => { for (const P of players) refreshFlowFor(P, force); refreshPostFlow(force); };
-  // walking distance from a hex over the same step rules the mobs use (water, bridge ends and ramps included)
-  const floodFrom = (W, h) => {
-    // a building is a solid hex: the field starts from the open hexes around it
-    const seeds = isWalkable(h) ? [h] : DIRS.map(([a, b]) => W.map.get((h.q + a) + ',' + (h.r + b))).filter((n) => n && isWalkable(n));
-    const d = new Map(seeds.map((n) => [n.q + ',' + n.r, 0])), Q = [...seeds];
-    for (let i = 0; i < Q.length; i++) {
-      const c = Q[i], cd = d.get(c.q + ',' + c.r);
-      for (let kk = 0; kk < 6; kk++) { const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1])); if (!n) continue; const nk = n.q + ',' + n.r; if (d.has(nk) || !canStep(n, c, (kk + 3) % 6)) continue; d.set(nk, cd + 1); Q.push(n); }
-    }
-    return d;
-  };
   const refreshFlowFor = (P, force) => {
     const flow = P.flow, f = (P.H.dead && structs[0]) || (P.host ? getLeader() : P.ent), W = getW(), h = tileAt(f.x, f.z); if (!h || !W) return; const k = h.q + ',' + h.r;
     if (!force && k === flow.key && flow.t < 1) return; flow.key = k; flow.t = 0;
@@ -387,16 +299,7 @@ export const initCombat = (cx) => {
     }
     return true;
   };
-  const stepToward = (m, tx, tz, flow = CUR.flow) => {
-    const W = getW(), F = tileAt(m.x, m.z); let dx = tx - m.x, dz = tz - m.z;
-    const d = Math.hypot(dx, dz) || 1;
-    if (!(d < 7 && clearLine(m.x, m.z, tx, tz)) && F) {
-      let best = null, bd = flow.d.get(F.q + ',' + F.r) ?? 1e9;
-      for (let k = 0; k < 6; k++) { const n = W.map.get((F.q + DIRS[k][0]) + ',' + (F.r + DIRS[k][1])); if (!n || !canStep(F, n, k)) continue; const v = flow.d.get(n.q + ',' + n.r); if (v !== undefined && v < bd) { bd = v; best = n; } }
-      if (best) { dx = best.x - m.x; dz = best.z - m.z; }
-    }
-    return [dx, dz];
-  };
+  const stepToward = (m, tx, tz, flow = CUR.flow) => stepTowardTile(getW(), flow, tileAt, m, tx, tz, clearLine);
   const moveMob = (m, dx, dz, sp, dt, glide) => {
     const l = Math.hypot(dx, dz) || 1, st = sp * dt / l, nx = m.x + dx * st, nz = m.z + dz * st;
     if (glide) { const r = cx.slideMove(m.x, m.z, dx, dz, st * l, m); if (!r) return false; m.x = r[0]; m.z = r[1]; return true; }
@@ -571,15 +474,8 @@ export const initCombat = (cx) => {
     }
   };
   const applyLevel = () => {
-    const k = H.kit, pm = CUR.pm, cv = H.v.curve || {}, lv = H.lvl - 1;
-    const hpStep = cv.hpLvl ?? 18;
-    const d0 = cv.d0 ?? 1, grow = cv.grow ?? 1.115;
-    // Compounding level progression + optional mid-game surge so Lv 14 heroes feel 6x-10x stronger than Lv 1 rookies!
-    const mid = cv.mid ? cv.mid * Math.exp(-((lv - 6.5) ** 2) / 14) : 0;
-    const tierSpike = (H.lvl >= 5 ? 1.14 : 1) * (H.lvl >= 10 ? 1.18 : 1);
-    H.max = Math.round((k.hp + hpStep * lv + 0.9 * lv * lv) * pm.hp);
-    H.dmg = (d0 * Math.pow(grow, lv) + mid) * tierSpike * pm.dmg * (CUR.ai ? 0.85 : 1);
-    H.cdMul = Math.max(0.32, (1 - 0.04 * lv) * pm.cd * (mods.drive > 0 ? 0.7 : 1));
+    const st = calcHeroStats({ baseHp: H.kit.hp, pm: CUR.pm, curve: H.v.curve, lvl: H.lvl, ai: CUR.ai, driveOn: mods.drive > 0 });
+    H.max = st.max; H.dmg = st.dmg; H.cdMul = st.cdMul;
   };
   // Re-derive every hero's numbers after a perk changes; keeps the health ratio so a pick never kills or fully heals.
   const reapply = () => {
@@ -984,23 +880,19 @@ export const initCombat = (cx) => {
 
   // ------------------------------------------------------------------ the director: what comes out of the portals and when
   const portals = () => getEnts().filter((e) => e.kind === 'portal' && !e.closed);
-  const pickType = () => {
-    const p = prog(), w = [['minion', 1], ['warrior', clamp((p - 0.06) / 0.25) * 1.05], ['rogue', clamp((p - 0.16) / 0.28) * 0.75], ['mage', clamp((p - 0.26) / 0.28) * 0.65]], tot = w.reduce((s, x) => s + x[1], 0);
-    let r = Math.random() * tot; for (const [k, v] of w) { if ((r -= v) <= 0) return k; } return 'minion';
-  };
+  const pickType = () => pickMobType(prog());
   const spawnAt = (p, type, o = {}) => { const a = rand(0, 6.28), r = rand(0.3, 1.1); const m = addMob(type, p.t.x + Math.cos(a) * r, p.t.z + Math.sin(a) * r, o); if (m) { m.ry = ang(-p.t.x, -p.t.z); puff(pos3(p.t.x, p.t.z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); } return m; };
-  const compass = (x, z) => ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][(Math.round(Math.atan2(z, x) / (Math.PI / 4)) + 8) % 8];
   // Waves: frequent, escalating assaults that keep 75-80% of the squad defending while one quiet lane opens a brief scouting window.
   const WV = { n: 0, at: 24, lanes: [], quiet: null, left: 0, acc: 0, k: 0 };
   const wl = []; const wemit = (type, d) => { for (const f of wl) f(type, d); };
-  const waveGap = () => (R.len <= 300 ? 24 : 46);
+  const waveGap = () => waveGapFor(R.len);
   const waveReset = () => { WV.n = 0; WV.at = R.len <= 300 ? 22 : 42; WV.lanes = []; WV.quiet = null; WV.left = 0; WV.acc = 0; WV.k = 0; for (const p of portals()) { p.assault = false; p.quiet = false; } };
   const startWave = (P) => {
     const n = ++WV.n, ok = P.filter((p) => nearHero(p.t.x, p.t.z, false).d > 12), pool2 = (ok.length ? ok : P).slice().sort(() => Math.random() - 0.5);
     const k = Math.max(1, Math.min(pool2.length - (P.length > 1 ? 1 : 0), 1 + Math.floor((n - 1) / 2), 3));
     WV.lanes = pool2.slice(0, k); const rest = P.filter((p) => !WV.lanes.includes(p)); WV.quiet = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
     for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; }
-    WV.left = Math.round((8 + 4.5 * n) * Math.min(pressure(), 3.6)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGap();
+    WV.left = waveMobCount(n, pressure()); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGap();
     const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + '), q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
     let lord = false;
     if (n % 2 === 0 && n >= 2) { const p = WV.lanes[0], m = spawnAt(p, 'warlord', { hp: MOB.warlord.hp + 120 * R.lords }); lord = !!m; }
@@ -1067,13 +959,13 @@ export const initCombat = (cx) => {
     }
     const P = portals(); if (!P.length) return;
     if (R.t >= WV.at) startWave(P);
-    const cap = Math.round((48 + 38 * Math.min(prog(), 1)) * Math.min(pressure(), 2.8)), crowd = live.filter((m) => !m.d.elite).length;
+    const cap = waveCrowdCap(prog(), pressure()), crowd = live.filter((m) => !m.d.elite).length;
     // the assault itself: a quick stream out of the lanes
     if (WV.left > 0 && WV.lanes.length && crowd < cap) { WV.acc += dt * (3.8 + WV.n * 0.55); while (WV.acc >= 1 && WV.left > 0) { WV.acc--; WV.left--; spawnAt(WV.lanes[WV.k++ % WV.lanes.length], pickType()); } }
     // the trickle from every side except the quiet one
     dir.next -= dt;
     if (dir.next <= 0) {
-      const rate = (0.34 + 0.78 * Math.min(prog(), 1.6)) * pressure(), n = 2 + Math.floor(Math.random() * 3);
+      const rate = trickleRate(prog(), pressure()), n = 2 + Math.floor(Math.random() * 3);
       dir.next = n / rate * rand(0.82, 1.12);
       if (crowd < cap * 0.78) { const open = P.filter((p) => p !== WV.quiet), ok = open.filter((p) => nearHero(p.t.x, p.t.z, false).d > 12), pp = (ok.length ? ok : open.length ? open : P); const p = pp[dir.n++ % pp.length]; for (let i = 0; i < n; i++) spawnAt(p, pickType()); }
     }

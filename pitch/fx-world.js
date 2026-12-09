@@ -1151,7 +1151,11 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   window.__bots = bots;
   hunt = initHunt({ things, toast, css, addChip, combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, getLeader: () => leader, getEnts: () => ents, active: () => g.visible && !!W, tileAt, gY, patchObj, revealAll: () => revealAll });
   window.__hunt = hunt;
-  commander = createCommander({ combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, bots: () => bots, hunt: () => hunt, getW: () => W, getEnts: () => ents, getLeader: () => leader });
+  commander = createCommander({
+    combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, bots: () => bots, hunt: () => hunt, getW: () => W, getEnts: () => ents, getLeader: () => leader,
+    onSealTick: (e) => sparks(V(e.t.x + rand(-0.9, 0.9), 1.1 + rand(0, 1.5), e.t.z), { n: 3, speed: 2, color: 0xd9a6ff, mult: 5, life: 0.4 }),
+    onSealStart: (e) => { ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 }); popText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', { color: '#d9a6ff', size: 0.42 }); sfx.ping?.(1.1); },
+  });
   window.__commander = commander;
   window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage });
   initCoords({ stage, world: window.__world });

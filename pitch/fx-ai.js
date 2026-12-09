@@ -1,6 +1,5 @@
 // Smart Bot AI: tactical combat helpers (shared by all AI teammates) + Team Commander (macro strategy for bots-only games).
-// Every action the Commander takes goes through the real game APIs (economy, build, bots, upgrades, hunt) using the exact same rules and costs as a player.
-import { V, rand, sparks, ring, popText, sfx } from './fx-core.js';
+// Pure logic (zero Three.js, zero DOM) — optional visual callbacks (onSealTick, onSealStart) are passed by the client.
 import { DIRS, isWalkable, hexDist, findPath, RES } from './world-gen.js';
 
 const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
@@ -537,7 +536,7 @@ export const createCommander = (cx) => {
     }
     s.hp = Math.max(s.hp, P.H.hp);
     s.t += dt;
-    if (Math.random() < dt * 12) sparks(V(e.t.x + rand(-0.9, 0.9), 1.1 + rand(0, 1.5), e.t.z), { n: 3, speed: 2, color: 0xd9a6ff, mult: 5, life: 0.4 });
+    if (Math.random() < dt * 12) cx.onSealTick?.(e);
     if (s.t >= 5.0) {
       state.sealing = null;
       ht.sealPortal(e, 'ai');
@@ -842,9 +841,7 @@ export const createCommander = (cx) => {
             const clear = !c.mobsNear(e.t.x, e.t.z, 5.5);
             if (idx === 0 && clear && dist(l.x, l.z, e.t.x, e.t.z) < 3.2 && !state.sealing) {
               state.sealing = { P, e, t: 0, x: l.x, z: l.z, hp: P.H.hp };
-              ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 });
-              popText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', { color: '#d9a6ff', size: 0.42 });
-              sfx.ping?.(1.1);
+              cx.onSealStart?.(e);
             }
             const isSealer = state.sealing?.P === P;
             state.orders.set(P, {

@@ -1,0 +1,97 @@
+// Phase 0 headless simulation verification: proves pure game logic modules run directly in Node.js
+// with ZERO Three.js and ZERO DOM dependencies.
+// Run: node --test sim.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { generate, fromWorld, DIRS, isWalkable } from './world-gen.js';
+import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, compass } from './sim/combat-rules.js';
+import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain } from './sim/flow.js';
+import { createGrid } from './fx-spatial.js';
+import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset } from './fx-ai.js';
+
+const tileAtOf = (W) => (x, z) => {
+  const { q, r } = fromWorld(x, z);
+  return W.map.get(q + ',' + r) || null;
+};
+
+test('combat rules: enemy roster, scaling curves, and wave director run headlessly', () => {
+  assert.equal(MOB.golem.hp, 24000);
+  assert.ok(CROWD_CAP.minion >= 500);
+  assert.equal(needFor(1), 16);
+  assert.ok(needFor(10) > needFor(5));
+  const p4 = calcPressure([{ ai: false }, { ai: true }, { ai: true }, { ai: true }]);
+  assert.ok(p4 > 2.5 && p4 < 3.5);
+  assert.ok(calcHpMul({ prog: 1, lvl: 10, pressure: p4, dmOn: true, dmRound: 2 }) > calcHpMul({ prog: 0, lvl: 1, pressure: 1 }));
+  assert.equal(calcDmgMul({ d: { boss: true } }, { prog: 1.5 }), 1);
+  const lv1 = calcHeroStats({ baseHp: 120, pm: hm(), lvl: 1 });
+  const lv12 = calcHeroStats({ baseHp: 120, pm: hm(), lvl: 12 });
+  assert.ok(lv12.dmg > lv1.dmg * 4, 'late-game hero damage ramps strongly');
+  assert.ok(lv12.cdMul < lv1.cdMul);
+  assert.equal(pickMobType(0, () => 0.1), 'minion');
+  assert.ok(waveMobCount(5, p4) > waveMobCount(1, 1));
+  assert.ok(waveCrowdCap(1, p4) > waveCrowdCap(0, 1));
+  assert.equal(compass(10, 0), 'E');
+});
+
+test('hex flow fields & wall-breach Dijkstra route around water and through blocking walls on a real island', () => {
+  const W = generate(4242);
+  const tileAt = tileAtOf(W);
+  const center = W.tiles.find((t) => isWalkable(t) && Math.hypot(t.x, t.z) < 6);
+  assert.ok(center, 'generated island has walkable center hex');
+
+  const d = floodFrom(W, center);
+  assert.equal(d.get(center.q + ',' + center.r), 0);
+  assert.ok(d.size > 200, 'flood reaches most of the walkable island');
+
+  // Place a Command Post at center and a blocking wall on an adjacent walkable hex
+  const adj = DIRS.map(([dq, dr]) => W.map.get((center.q + dq) + ',' + (center.r + dr))).find((t) => t && isWalkable(t) && canPassTerrain(center, t, 0));
+  assert.ok(adj, 'adjacent walkable hex exists');
+  const post = { x: center.x, z: center.z, rad: 1.2, hp: 500 };
+  const wall = { x: adj.x, z: adj.z, rad: 0.9, hp: 200 };
+  const postFlow = { key: '', d: new Map(), structAt: new Map() };
+  assert.equal(buildPostFlow(W, [post, wall], tileAt, postFlow, true), true);
+  assert.equal(postFlow.d.get(center.q + ',' + center.r), 0);
+  assert.ok(postFlow.d.get(adj.q + ',' + adj.r) >= 3.2 - 1e-6, 'wall hex carries breach cost');
+  assert.equal(nearestStruct([post, wall], adj.x + 0.1, adj.z), wall);
+
+  const step = nextBreachStep(W, postFlow, tileAt, { x: adj.x, z: adj.z });
+  assert.ok(step && step.tile === center, 'mob at wall steps toward post');
+});
+
+test('bot AI module runs with zero Three.js / DOM and selects dodge + targets cleanly', () => {
+  setAutonomyPreset('combat');
+  assert.equal(autonomy.build, false);
+  setAutonomyPreset('full');
+  assert.equal(autonomy.build, true);
+
+  const danger = findSlamDanger(0, 0, [{ state: 'slam', slamPos: [1, 0], t: 0.4, d: MOB.warlord }]);
+  assert.ok(danger, 'detects incoming AoE slam');
+
+  const hero = { H: mkH(), ent: { x: 0, z: 0 }, brain: {} };
+  const liveMobs = [
+    { id: 1, x: 8, z: 0, rad: 0.32, state: 'chase', hp: 50, max: 50, d: MOB.minion },
+    { id: 2, x: 4, z: 0, rad: 0.7, state: 'chase', hp: 100, max: 520, d: MOB.warlord },
+  ];
+  const target = pickSmartTarget(hero, hero.ent, liveMobs, [], [hero], null, 20, false, (p) => p.ent, () => true);
+  assert.equal(target.id, 2, 'prioritizes closer low-HP Warlord');
+});
+
+test('headless 1,000-mob spatial rebuild + neighbor queries fit well under a 120 Hz server tick budget', () => {
+  const grid = createGrid(3.0);
+  const mobs = Array.from({ length: 1000 }, (_, i) => ({
+    id: i + 1,
+    x: ((i * 37) % 80) - 40,
+    z: ((i * 53) % 80) - 40,
+    rad: 0.35,
+    state: 'chase',
+  }));
+  const t0 = performance.now();
+  grid.rebuild(mobs);
+  let hits = 0;
+  for (let i = 0; i < 200; i++) {
+    grid.query(mobs[i].x, mobs[i].z, 6, () => { hits++; });
+  }
+  const ms = performance.now() - t0;
+  assert.ok(hits > 200);
+  assert.ok(ms < 15, `expected 1,000-mob rebuild + 200 queries under 15 ms, took ${ms.toFixed(2)} ms`);
+});

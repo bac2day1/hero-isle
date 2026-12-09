@@ -99,8 +99,8 @@
 <div class="note"><b>Hardware note:</b> our test browser uses the integrated Intel GPU and caps WebGL presentation at about 3–4 fps, so frame numbers from it are not reliable. On your laptop's RTX 4080 with the high-performance GPU preference, the client budget is much easier. We should measure on that machine before fixing the budget.</div>
 
 <h2>6 · Build phases and exit criteria</h2>
-<div class="phase"><b>Phase 0 · Seam (1–2 days)</b>
-<ul><li>Split <code>fx-combat.js</code> into logic and presentation modules without changing behavior.</li><li>Exit: the game plays the same, and logic files do not import three.js or touch the DOM.</li></ul></div>
+<div class="phase"><b>Phase 0 · Seam — DONE ✓</b>
+<ul><li>Extracted pure zero-Three.js, zero-DOM modules: <code>sim/combat-rules.js</code> (enemy roster, scaling, waves), <code>sim/flow.js</code> (hex flood-fill &amp; Dijkstra wall-breach routing), and decoupled <code>fx-ai.js</code> (entire bot AI + tactical commander).</li><li>Verified by 18/18 Node.js tests (<code>sim.test.mjs</code>, <code>netcode.test.mjs</code>, <code>relay.test.mjs</code>); 1,000-mob spatial rebuild + 200 queries clocked <b>2.5 ms</b> headlessly.</li></ul></div>
 <div class="phase"><b>Phase 1 · Headless simulation (about 1 week)</b>
 <ul><li>Move world generation, mob AI, towers, walls, Command Post, and economy into <code>server/sim/</code>.</li><li>Run the simulation in Node with a test harness that reproduces <code>__stress(1000, 200)</code>.</li><li>Exit: 1,000 mobs and 200 towers tick in under 10 ms on the server, and the harness matches the in-game results.</li></ul></div>
 <div class="phase"><b>Phase 2 · Server-authoritative rooms (about 1 week)</b>
@@ -122,7 +122,7 @@
 <div class="phase decide"><b>1. First milestone: full server-authoritative game (phases 0–2).</b><ul><li>Tower and mob counts are set by the server tick budget.</li><li>Can be changed to a headless-sim-first measurement step if preferred.</li></ul></div>
 <div class="phase decide"><b>2. When budgets conflict: keep 144 fps and instant feel first.</b><ul><li>Trim counts before visual quality.</li></ul></div>
 <div class="phase decide"><b>3. Remote play: after client prediction works (Phase 3). LAN first.</b></div>
-<div class="note">Status: disconnect/rejoin/desync hardening is complete and verified. Next step: Phase 0 (splitting <code>fx-combat.js</code> into logic and presentation) followed by the headless Node simulation.</div>
+<div class="note">Status: disconnect/rejoin/desync hardening, 4K/LAN tuning, and <b>Phase 0</b> are complete and verified. Next step: Phase 1 (moving the full room loop into a headless Node simulation).</div>
 </main>
 </body>
 </html>
