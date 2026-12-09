@@ -89,7 +89,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
 
   const R = {
     on: true, over: false, endless: false, t: 0, len: Number(len) || 180,
-    kills: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
+    kills: 0, towerKills: 0, towerDmg: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
     hunt: { portals: 0, camps: 0, chests: 0, minis: 0 },
     team: Math.max(4, Math.min(8, humans.length || 4)),
     extract: null, dm: null,
@@ -254,6 +254,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
     if (m.state === 'dead') return;
     m.state = 'dead'; m.hp = 0; m.t = 0;
     R.kills++;
+    if (!by) R.towerKills++;
     if (m.type === 'warlord') R.lords++;
     if (by && !by.H.dead) {
       if (by.pm.kh) by.H.hp = Math.min(by.H.max, by.H.hp + by.pm.kh);
@@ -284,6 +285,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
       m.kx += (dx / l) * o.kb * 5; m.kz += (dz / l) * o.kb * 5;
     }
     m.hp -= dmg;
+    if (!by) R.towerDmg += dmg;
     if (by && by.meta.steal && !o.raw) by.H.hp = Math.min(by.H.max, by.H.hp + dmg * by.meta.steal);
     if (m.hp <= 0) killMob(m, by);
     return dmg;

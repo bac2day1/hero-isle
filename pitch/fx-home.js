@@ -22,18 +22,19 @@ export const initHome = ({ stage, combat, net, toast }) => {
 
   const style = document.createElement('style');
   style.textContent = `
-  .hm-nav{position:absolute;bottom:86px;left:50%;transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;
-    padding:5px 7px;border-radius:999px;background:rgba(248,250,255,.92);border:1.5px solid rgba(20,34,64,.14);color:#142038;
-    font:700 12.5px system-ui,sans-serif;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(8,14,28,.28);pointer-events:auto;max-width:96vw}
+  .hm-nav{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:5px;flex-wrap:nowrap;justify-content:center;
+    padding:6px 8px;border-radius:999px;background:rgba(248,250,255,.94);border:1.5px solid rgba(20,34,64,.16);color:#142038;
+    font:700 12.5px system-ui,sans-serif;backdrop-filter:blur(10px);box-shadow:0 12px 34px rgba(8,14,28,.36);pointer-events:auto;max-width:96vw}
   body.attract .hm-nav{display:flex}
-  .hm-nav.dark{background:rgba(12,18,32,.9);border-color:rgba(159,216,255,.24);color:#eaf2ff}
-  .hm-nav button{border:1px solid transparent;border-radius:999px;background:rgba(20,34,64,.07);color:inherit;font:700 12px system-ui,sans-serif;padding:6px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+  body.attract .cb-cta{display:none !important}
+  .hm-nav.dark{background:rgba(12,18,32,.92);border-color:rgba(159,216,255,.28);color:#eaf2ff}
+  .hm-nav button{border:1px solid transparent;border-radius:999px;background:rgba(20,34,64,.07);color:inherit;font:700 12px system-ui,sans-serif;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
   .hm-nav.dark button{background:rgba(255,255,255,.08)}
   .hm-nav button:hover{border-color:#2678ff}
   .hm-nav button.on{background:#182644;color:#fff}
   .hm-nav.dark button.on{background:#7dffa0;color:#081610}
-  .hm-nav .hm-play{background:#ffd34d;color:#221600;font-weight:900}
-  .hm-nav .hm-play:hover{background:#ffe077}
+  .hm-nav .hm-play{background:linear-gradient(180deg,#ffe066,#ffc832);color:#221600;font-weight:900;padding:8px 18px;font-size:13.5px;box-shadow:0 4px 14px rgba(255,200,50,.35)}
+  .hm-nav .hm-play:hover{filter:brightness(1.06)}
   .hm-nav .hm-user{background:rgba(38,120,255,.12);border-color:rgba(38,120,255,.28)}
   .hm-nav.dark .hm-user{background:rgba(125,255,160,.14);border-color:rgba(125,255,160,.32)}
 
@@ -112,12 +113,12 @@ export const initHome = ({ stage, combat, net, toast }) => {
     const kindBadge = user?.kind === 'google' ? 'G' : user?.kind === 'passkey' ? '🔑' : '👤';
     const achN = user ? `${user.achievements.length}/${achievements.length || 12}` : '0/12';
     nav.innerHTML = `
-      <button class="hm-play" data-tab="play">⚔ Play</button>
+      <button class="hm-play" data-tab="play">⚔ Start a Run</button>
       <button data-tab="profile" class="hm-user">${kindBadge} ${esc(user?.name || 'Guest')}</button>
-      <button data-tab="ach">🏆 ${achN}</button>
-      <button data-tab="settings">⚙ Settings</button>
-      <button data-sfx="1">🔊 SFX List</button>
-      <button data-theme="1" title="Toggle light / dark menus">${dark ? '☀ Light' : '🌙 Dark'}</button>`;
+      <button data-tab="ach" title="Achievements">🏆 ${achN}</button>
+      <button data-tab="settings" title="Host &amp; Player Settings">⚙ Settings</button>
+      <button data-sfx="1" title="SFX Shopping List">🔊 SFX</button>
+      <button data-theme="1" title="Toggle light / dark menus">${dark ? '☀' : '🌙'}</button>`;
     nav.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('on', activeTab === b.dataset.tab);
       b.onclick = (e) => { e.stopPropagation(); openTab(b.dataset.tab); };
