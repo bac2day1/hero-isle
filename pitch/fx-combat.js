@@ -9,7 +9,7 @@ import { ROSTER, CLASSES, createStudio, heroIconImg, heroIconSvg } from './fx-he
 import { DIRS, canStep, isWalkable, hexDist, RES } from './world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
-import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy, setAutonomyPreset } from './fx-ai.js';
+import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy, setAutonomyPreset, squadCmd, getHeroRole } from './fx-ai.js';
 import { createGrid } from './fx-spatial.js';
 import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
@@ -325,11 +325,22 @@ export const initCombat = (cx) => {
   };
   const stepToward = (m, tx, tz, flow = CUR.flow) => stepTowardTile(getW(), flow, tileAt, m, tx, tz, clearLine);
   const moveMob = (m, dx, dz, sp, dt, glide) => {
+    const l0 = Math.hypot(dx, dz) || 1;
+    // Gently steer mobs on a bridge back toward the plank centerline so Mini-Bosses/Warlords never rub or snag on railings
+    const curT = tileAt(m.x, m.z);
+    if (curT?.type === 'bridge') {
+      const dv = DIRS[curT.bdir], vx = 2 * dv[0] + dv[1], vz = 1.7320508 * dv[1], vl = Math.hypot(vx, vz) || 1;
+      const px = -vz / vl, pz = vx / vl, off = (m.x - curT.x) * px + (m.z - curT.z) * pz;
+      if (Math.abs(off) > 0.1) { dx = dx / l0 - px * off * 1.4; dz = dz / l0 - pz * off * 1.4; }
+    }
     const l = Math.hypot(dx, dz) || 1, st = sp * dt / l, nx = m.x + dx * st, nz = m.z + dz * st;
     if (glide) { const r = cx.slideMove(m.x, m.z, dx, dz, st * l, m); if (!r) return false; m.x = r[0]; m.z = r[1]; return true; }
     if (roomAt(nx, nz, m.x, m.z)) { m.x = nx; m.z = nz; return true; }
     if (roomAt(nx, m.z, m.x, m.z)) { m.x = nx; return true; }
     if (roomAt(m.x, nz, m.x, m.z)) { m.z = nz; return true; }
+    // Diagonal slide fallback lets mobs glide onto 60-degree hex bridges and ramps instead of freezing on X/Z axes
+    const r = cx.slideMove?.(m.x, m.z, dx, dz, st * l, m);
+    if (r) { m.x = r[0]; m.z = r[1]; return true; }
     return false;
   };
 
@@ -1493,7 +1504,11 @@ export const initCombat = (cx) => {
     // ---- top survival check: red slam circles + smart escape abilities (Roll Back, Blink, Rally Cry, Shield Bash)
     const danger = findSlamDanger(l.x, l.z, live);
     if (danger && (B.work || B.carry)) dropBusy(P, 'DODGE!');
-    if (!B.work && !B.carry && H.lock <= 0) tryTacticalAbilities(P, l, H, live, base, roomAt, cast, danger, awakeM);
+    if (!B.work && !B.carry && H.lock <= 0) tryTacticalAbilities(P, l, H, live, base, roomAt, cast, danger, awakeM, players, structs);
+
+    // ---- player-issued squad command & per-hero role override (Auto / Focus / Defend / Gather / Rally)
+    const pRole = !R.allBots ? getHeroRole(P) : 'auto';
+    const sqMode = !R.allBots ? (pRole !== 'auto' ? pRole : squadCmd.mode) : 'auto';
 
     // ---- think: pick one job (revive > urgent base defense > Commander directive > co-op patrol/harvest)
     if ((B.t -= dt) <= 0) {
@@ -1563,20 +1578,29 @@ export const initCombat = (cx) => {
           B.st = { x: cmd.x + Math.sin(a) * spread, z: cmd.z + Math.cos(a) * spread };
         }
       } else {
-        B.call = null; B.mode = 'patrol';
+        B.call = null; B.mode = sqMode === 'defend' ? 'defend' : sqMode === 'rally' ? 'escort' : 'patrol';
         if (B.carry) B.task = 'deliver';
         else if (B.work) B.task = 'harvest';
-        else {
-          // co-op teammate mode (with human player): gather during calm moments only if host enabled harvest autonomy
+        else if (sqMode === 'rally' && lead) {
+          B.node = null; B.task = 'escort';
+          const a = P.slot * 1.9 + 0.5, r = melee ? 2.8 : 4.2;
+          B.st = { x: lead.x + Math.sin(a) * r, z: lead.z + Math.cos(a) * r };
+        } else if (sqMode === 'defend' && post) {
+          B.node = null; B.task = 'defend';
+          const a = P.slot * 1.8, r = melee ? post.rad + 2.4 : post.rad + 4.2;
+          B.st = { x: post.x + Math.sin(a) * r, z: post.z + Math.cos(a) * r };
+        } else {
+          // co-op teammate mode: gather when ordered ('gather') or during calm moments if host enabled harvest autonomy
           const ais = players.filter((p) => p.ai && !p.H.dead);
-          const calm = !live.some((m) => awakeM(m) && !m.lair && (dist(m.x, m.z, l.x, l.z) < 16 || (post && dist(m.x, m.z, post.x, post.z) < 16)));
+          const forceGather = sqMode === 'gather' && autonomy.harvest;
+          const calm = forceGather || !live.some((m) => awakeM(m) && !m.lair && (dist(m.x, m.z, l.x, l.z) < 16 || (post && dist(m.x, m.z, post.x, post.z) < 16)));
           B.node = null;
-          if (autonomy.harvest && postObj && !B.retreat && calm && H.hp > H.max * 0.6 && ais.indexOf(P) % 2 === 0) {
+          if (autonomy.harvest && postObj && !B.retreat && calm && H.hp > H.max * (forceGather ? 0.35 : 0.6) && (forceGather || ais.indexOf(P) % 2 === 0)) {
             let best = null, bs = 1e9; const stock = ec.stock || {};
             for (const e of ec.nodes()) {
               if (!postObj.built && e.node.kind !== 'wood' && e.node.kind !== 'stone') continue;
               if (B.bl.get(e) > R.t || players.some((q) => q !== P && q.ai && q.brain.node === e)) continue;
-              const pd = dist(e.t.x, e.t.z, postObj.t.x, postObj.t.z); if (pd > 36) continue;
+              const pd = dist(e.t.x, e.t.z, postObj.t.x, postObj.t.z); if (pd > (forceGather ? 48 : 36)) continue;
               const s = (stock[e.node.kind] || 0) + (METAL.includes(e.node.kind) ? 10 : 0) + pd / 4 + dist(e.t.x, e.t.z, l.x, l.z) / 6; if (s < bs) { bs = s; best = e; }
             }
             B.node = best;
@@ -1593,8 +1617,9 @@ export const initCombat = (cx) => {
     if (B.foe && (!awakeM(B.foe) || dist(B.foe.x, B.foe.z, l.x, l.z) - B.foe.rad > leash + 4)) B.foe = null;
     if ((B.ft -= dt) <= 0) {
       B.ft = B.foe ? 0.35 : 0.14;
-      const focusMob = R.allBots ? cx.commander?.()?.focusMob?.() : null;
-      B.foe = pickSmartTarget(P, l, live, structs, players, hub, leash, melee, posOf, awakeM, B.huntGoal ? 34 : 26, focusMob);
+      const leaderTarget = !R.allBots && P0.H.target && P0.H.target.state !== 'dead' ? P0.H.target : null;
+      const focusMob = R.allBots ? cx.commander?.()?.focusMob?.() : (sqMode === 'focus' ? (leaderTarget || live.find((m) => awakeM(m) && m.d.elite) || null) : leaderTarget);
+      B.foe = pickSmartTarget(P, l, live, structs, players, hub, sqMode === 'focus' ? 28 : leash, melee, posOf, awakeM, B.huntGoal || sqMode === 'focus' ? 38 : 26, focusMob);
       // if hunting a camp/mini/boss and right next to sleeping guards, wake them up (only if not too scary!)
       if (!B.foe && !scary && cmd?.kind === 'hunt' && cmd.target) {
         const sleeper = live.find((m) => m.state === 'idle' && m.lair === cmd.target && dist(m.x, m.z, l.x, l.z) < 9);

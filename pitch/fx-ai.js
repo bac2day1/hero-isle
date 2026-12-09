@@ -143,43 +143,76 @@ export const isTooScary = (P, l, live, players, posOf, awakeM) => {
   return null;
 };
 
-// Smart active ability triggers that human auto-cast leaves manual (Roll Back, Blink, clutch Rally Cry / Shield Bash)
-export const tryTacticalAbilities = (P, l, H, live, base, roomAt, cast, danger, awakeM) => {
+// Shared player-issued group bot controls (applies to AI teammates in human solo & co-op runs).
+// Modes: auto (smart adaptive), focus (pile onto leader's target/elites), defend (hold base), gather (harvest & build), rally (escort leader).
+export const SQUAD_MODES = [
+  { id: 'auto',   key: 'F1', ico: '⚔️', label: 'Auto',   tip: 'Smart balance of defense, building & harvesting' },
+  { id: 'focus',  key: 'F2', ico: '🎯', label: 'Focus',  tip: 'All AI heroes pile onto your target or nearest boss' },
+  { id: 'defend', key: 'F3', ico: '🛡️', label: 'Defend', tip: 'Fall back to guard the Command Post & walls' },
+  { id: 'gather', key: 'F4', ico: '🪓', label: 'Gather', tip: 'Harvest resources, build sites & stock the base' },
+  { id: 'rally',  key: 'F5', ico: '🧲', label: 'Rally',  tip: 'Escort your hero for camps, chests & portal seals' },
+];
+export const HERO_ROLES = ['auto', 'defend', 'gather', 'rally'];
+export const squadCmd = { mode: 'auto', roles: new WeakMap(), listeners: [] };
+export const setSquadMode = (mode) => {
+  if (!SQUAD_MODES.some((m) => m.id === mode)) return;
+  squadCmd.mode = mode;
+  for (const fn of squadCmd.listeners) fn(mode);
+};
+export const getHeroRole = (P) => squadCmd.roles.get(P) || 'auto';
+export const cycleHeroRole = (P) => {
+  const cur = getHeroRole(P), nxt = HERO_ROLES[(HERO_ROLES.indexOf(cur) + 1) % HERO_ROLES.length];
+  squadCmd.roles.set(P, nxt);
+  for (const fn of squadCmd.listeners) fn(squadCmd.mode, P, nxt);
+  return nxt;
+};
+
+// Smart active ability triggers that human auto-cast leaves manual (Roll Back, Blink, clutch Rally Cry / Shield Bash / Support Heals / Novas)
+export const tryTacticalAbilities = (P, l, H, live, base, roomAt, cast, danger, awakeM, players = [], structs = []) => {
   if (H.dead || H.dash || H.lock > 0 || !H.kit) return false;
   const cls = H.kit.name;
-  let closeMobs = 0, nearElites = 0, avgX = 0, avgZ = 0;
+  let closeMobs = 0, midMobs = 0, nearElites = 0, avgX = 0, avgZ = 0;
   for (const m of live) {
     if (!awakeM(m)) continue;
     const d = dist(m.x, m.z, l.x, l.z) - m.rad;
     if (d < 3.2) { closeMobs++; avgX += m.x; avgZ += m.z; }
-    if (d < 6.0 && m.d.elite) nearElites++;
+    if (d < 4.5) midMobs++;
+    if (d < 6.5 && m.d.elite) nearElites++;
   }
   const dx = closeMobs ? avgX / closeMobs : (danger ? danger.sx : l.x);
   const dz = closeMobs ? avgZ / closeMobs : (danger ? danger.sz : l.z);
+  const injuredAllies = players.reduce((n, q) => n + (!q.H.dead && q.H.hp < q.H.max * 0.72 ? 1 : 0), 0);
+  const hurtStruct = structs.some((s) => s.hp < s.max * 0.8);
 
   // Ranger: Roll Back (E, slot 1) to escape slams or melee rushes
   if (cls === 'Ranger' && H.cds[1] <= 0) {
     const needEscape = (danger && danger.d < danger.r * 0.9) || closeMobs >= 2 || (H.hp < H.max * 0.55 && closeMobs >= 1);
     if (needEscape) return cast(1, false);
   }
-  // Mage: Blink (E, slot 1) aimed toward the safest clear direction
-  if (cls === 'Mage' && H.cds[1] <= 0) {
-    const needEscape = (danger && danger.d < danger.r * 0.9) || closeMobs >= 2 || (H.hp < H.max * 0.5 && closeMobs >= 1);
-    if (needEscape) {
-      const esc = bestEscapeDir(l.x, l.z, dx, dz, live, base, roomAt, 5.2, awakeM);
-      if (esc && esc[2] >= 2.2) {
-        l.ry = ang(esc[0], esc[1]);
-        return cast(1, false);
+  // Mage: Blink (E, slot 1) to escape, Frost/Hex/Blood Nova (Q, slot 0) on packs, Wild Bloom (R, slot 2) for team heals
+  if (cls === 'Mage') {
+    if (H.cds[1] <= 0) {
+      const needEscape = (danger && danger.d < danger.r * 0.9) || closeMobs >= 2 || (H.hp < H.max * 0.5 && closeMobs >= 1);
+      if (needEscape) {
+        const esc = bestEscapeDir(l.x, l.z, dx, dz, live, base, roomAt, 5.2, awakeM);
+        if (esc && esc[2] >= 2.2) { l.ry = ang(esc[0], esc[1]); return cast(1, false); }
       }
     }
+    if (H.cds[0] <= 0 && (midMobs >= 2 || (nearElites > 0 && midMobs >= 1) || (H.hp < H.max * 0.7 && closeMobs >= 1))) {
+      return cast(0, false);
+    }
+    if (H.cds[2] <= 0 && (injuredAllies >= 2 || (H.v.regen && (injuredAllies >= 1 || midMobs >= 3)))) {
+      return cast(2, false);
+    }
   }
-  // Knight: Shield Bash (Q, slot 0) to stun slamming elites or close threats, Rally Cry (R, slot 2) for clutch heal + buff
+  // Knight: Shield Bash (Q, slot 0) to stun slamming elites/breachers, Whirlwind (E, slot 1) on packs, Rally Cry / Holy Beacon (R, slot 2) for clutch heals
   if (cls === 'Knight') {
     if (H.cds[0] <= 0 && closeMobs >= 1) {
       const threat = live.find((m) => awakeM(m) && dist(m.x, m.z, l.x, l.z) - m.rad < 2.5 && (m.state === 'slam' || m.d.elite || m.tS));
       if (threat) { H.target = threat; return cast(0, false); }
     }
-    if (H.cds[2] <= 0 && ((H.hp < H.max * 0.62 && closeMobs >= 1) || (nearElites > 0 && H.hp < H.max * 0.8))) {
+    if (H.cds[1] <= 0 && closeMobs >= 2) return cast(1, false);
+    if (H.cds[2] <= 0 && ((H.hp < H.max * 0.62 && closeMobs >= 1) || injuredAllies >= 2 || (H.v.killHeal && hurtStruct) || (nearElites > 0 && H.hp < H.max * 0.8))) {
       return cast(2, false);
     }
   }

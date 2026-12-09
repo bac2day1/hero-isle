@@ -17,6 +17,7 @@ import { initNet } from './fx-net.js';
 import { initTouch } from './fx-touch.js';
 import { initCoach } from './fx-coach.js';
 import { initSpectate } from './fx-spectate.js';
+import { initSquadBar } from './fx-squad-ui.js';
 import { createCommander } from './fx-ai.js';
 import { initCoords } from './fx-coords.js';
 import { initSettings } from './fx-settings.js';
@@ -549,17 +550,38 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // ------------------------------------------------------------------ hero movement along a hex path
   let path = [], pathRes = null, lastSel = null, tmpV = V();
   const SPEED = 3.6, keys = new Set(), keyV = V(), camFwd = V();
+  const bridgeSideDist = (t, x, z) => {
+    const dv = DIRS[t.bdir], vx = 2 * dv[0] + dv[1], vz = 1.7320508 * dv[1];
+    return Math.abs((x - t.x) * vz - (z - t.z) * vx) / 2;
+  };
   const walkAt = (x, z) => {
     const h = fromWorld(x, z), t = W.map.get(h.q + ',' + h.r); if (!isWalkable(t)) return false;
     if (t.type !== 'bridge') return true;
-    const dv = DIRS[t.bdir], vx = 2 * dv[0] + dv[1], vz = 1.7320508 * dv[1];
-    return Math.abs((x - t.x) * vz - (z - t.z) * vx) / 2 < 0.95;
+    return bridgeSideDist(t, x, z) < 0.92;
   };
   const tileAt = (x, z) => { const h = fromWorld(x, z); return W.map.get(h.q + ',' + h.r); };
   // the whole body must stand on ground, and leaving the tile it is on is only allowed where the terrain allows a step (bridges along the planks;
   // ramps are walked like a slope: you may step on or off anywhere the ground heights meet, so the low half of a ramp opens onto the flat beside it)
   const stepOk = (F, T, x, z) => (F.ramp || T.ramp) && F.type !== 'bridge' && T.type !== 'bridge' ? Math.abs(groundY(F, x, z) - groundY(T, x, z)) <= 0.2 : canStep(F, T);
-  const roomAt = (x, z, fx, fz) => { const F = tileAt(fx, fz); return [[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].every(([a, b]) => { if (!walkAt(x + a, z + b)) return false; const T = tileAt(x + a, z + b); return !F || T === F || (hexDist(F.q, F.r, T.q, T.r) === 1 && stepOk(F, T, x + a, z + b)); }); };
+  const roomAt = (x, z, fx, fz) => {
+    const F = tileAt(fx, fz), C = tileAt(x, z);
+    if (!walkAt(x, z)) return false;
+    if (F && C && C !== F && !(hexDist(F.q, F.r, C.q, C.r) === 1 && stepOk(F, C, x, z))) return false;
+    // On a bridge: never trap a unit whose side-probe clips a neighboring side-bank hex; always allow stepping back toward the plank centerline
+    if (C?.type === 'bridge' || F?.type === 'bridge') {
+      if (F?.type === 'bridge' && C === F && bridgeSideDist(F, x, z) < bridgeSideDist(F, fx, fz) + 0.01) return true;
+      return [[0.24, 0], [-0.24, 0], [0, 0.24], [0, -0.24]].every(([a, b]) => {
+        if (!walkAt(x + a, z + b)) return false;
+        const T = tileAt(x + a, z + b);
+        return !C || T === C || (hexDist(C.q, C.r, T.q, T.r) === 1 && stepOk(C, T, x + a, z + b));
+      });
+    }
+    return [[0.42, 0], [-0.42, 0], [0, 0.42], [0, -0.42]].every(([a, b]) => {
+      if (!walkAt(x + a, z + b)) return false;
+      const T = tileAt(x + a, z + b);
+      return !F || T === F || (hexDist(F.q, F.r, T.q, T.r) === 1 && stepOk(F, T, x + a, z + b));
+    });
+  };
   // Moves toward (dx,dz) by `st`. When the way is blocked it glides along the obstacle: it tries gentler to sharper angles (keeping the side it
   // slid to last time so it never flickers left-right) and finally shorter steps, so tight spots feel like sliding instead of stop-and-go.
   const slideMove = (x, z, dx, dz, st, who) => {
@@ -1158,6 +1180,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   });
   window.__commander = commander;
   window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage });
+  window.__squad = initSquadBar({ stage, combat: () => combat, toast });
   initCoords({ stage, world: window.__world });
   initSettings({ stage, leave: () => { combat.reset(); window.__attract.start(); } });
   net = initNet({ ui, css, toast, combat: () => combat });
