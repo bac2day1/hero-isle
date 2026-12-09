@@ -22,12 +22,24 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const randUnit = () => { const v = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)); return v.lengthSq() < 1e-4 ? V(0, 1, 0) : v.normalize(); };
 export const hot = (c, m = 1) => new THREE.Color(c).multiplyScalar(m);
 
+// ---------- 4K / 144Hz graphics presets (matching laser-league's proven LAN 4K setup) ----------
+export const GFX_PRESETS = {
+  comp:  { label: '⚡ 144Hz MAX', dpr: 1.0, bloomDiv: 2, direct: true,  shadow: 1024, shadowSkip: 2 },
+  high:  { label: '✨ 4K High',   dpr: 1.5, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1 },
+  ultra: { label: '💎 Ultra',     dpr: 2.0, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1 },
+};
+let gfxName = (() => { try { const v = localStorage.getItem('hi-gfx'); return GFX_PRESETS[v] ? v : 'high'; } catch { return 'high'; } })();
+let gfxCfg = GFX_PRESETS[gfxName];
+export const getQuality = () => gfxName;
+
 // ---------- renderer, camera, glow ----------
 export const stage = document.getElementById('stage');
 export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfxCfg.dpr));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.shadowMap.autoUpdate = false;
+renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 stage.appendChild(renderer.domElement);
@@ -54,19 +66,35 @@ scene.add(new THREE.HemisphereLight(0xcfdcff, 0x5a4a38, 1.1));
 export const sun = new THREE.DirectionalLight(0xfff0dc, 1.25);
 sun.position.set(-6, 12, 7);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(gfxCfg.shadow, gfxCfg.shadow);
 Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 40 });
 sun.shadow.bias = -0.0004;
 scene.add(sun);
 
 const fit = () => {
-  const w = stage.clientWidth, h = stage.clientHeight;
+  const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfxCfg.dpr));
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
+  // Half-res bloom slashes 4K bloom pixel fill-rate by 75% while keeping identical soft glow
+  bloom.setSize(Math.max(1, Math.ceil(w / gfxCfg.bloomDiv)), Math.max(1, Math.ceil(h / gfxCfg.bloomDiv)));
   camera.aspect = w / h;
   camera.fov = camera.aspect >= 1.5 ? 32 : Math.min(62, 32 * (1.5 / camera.aspect) ** 0.8);
   camera.updateProjectionMatrix();
 };
+export const setQuality = (q) => {
+  if (!GFX_PRESETS[q]) return gfxName;
+  gfxName = q; gfxCfg = GFX_PRESETS[q];
+  try { localStorage.setItem('hi-gfx', q); } catch {}
+  if (sun.shadow.mapSize.x !== gfxCfg.shadow) {
+    sun.shadow.mapSize.set(gfxCfg.shadow, gfxCfg.shadow);
+    sun.shadow.map?.dispose(); sun.shadow.map = null;
+  }
+  renderer.shadowMap.needsUpdate = true;
+  fit();
+  return gfxName;
+};
+window.__gfx = { presets: GFX_PRESETS, get: getQuality, set: setQuality };
 new ResizeObserver(fit).observe(stage);
 fit();
 
@@ -330,34 +358,21 @@ const fresnelMat = (color, power = 2.5, mult = 3) => new THREE.ShaderMaterial({
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
 });
 // A blast is a ball of billowing light: many soft lumps thrown outward, never a glass sphere.
-export const dome = (p, { r = 2, color = 0xffa040, life = 0.4, mult = 3, power = 2.2, from = 0.15 } = {}) => {
-  const n = Math.round(clamp(5 + r * 3, 6, 18)), mat = new THREE.SpriteMaterial({ map: softTex, color: hot(color, mult * 0.3), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.55 });
-  const bits = []; for (let i = 0; i < n; i++) {
-    const s = new THREE.Sprite(mat); s.position.copy(p); scene.add(s);
-    bits.push({ s, d: randUnit().multiplyScalar(r * rand(0.35, 0.95)), size: r * rand(0.45, 0.85), lag: rand(0, 0.2) });
+export const dome = (p, { r = 2, color = 0xffa040, life = 0.4, mult = 3 } = {}) => {
+  const n = Math.round(clamp(5 + r * 3, 6, 18)), m = Math.min(mult * 0.3 + 0.8, 4.5);
+  for (let i = 0; i < n; i++) {
+    const d = randUnit().multiplyScalar(r * rand(0.35, 0.95)), L = life * rand(0.9, 1.1), sp = 1 / (L * 0.6);
+    gpuFx.emitGlow(p.x, p.y, p.z, d.x * sp, d.y * sp, d.z * sp, L, r * rand(0.45, 0.85) * 0.6, color, m, 0, 2.4, 0.4);
   }
-  let age = 0;
-  spawn({ update(dt) {
-    age += dt; const t = age / life;
-    for (const b of bits) { const k = clamp((t - b.lag) / (1 - b.lag)); b.s.position.copy(p).addScaledVector(b.d, easeOut(k)); b.s.scale.setScalar(b.size * (0.3 + 0.7 * easeOut(k)) * (1 - 0.4 * k)); }
-    mat.opacity = 0.55 * (1 - t) ** 1.5; return t < 1;
-  }, dispose() { for (const b of bits) scene.remove(b.s); mat.dispose(); } });
 };
 // A ground shockwave is a rushing bank of glowing dust and sparks, never a drawn circle.
 export const ring = (p, { r = 3, color = 0xffc070, life = 0.55, mult = 3, from = 0.1 } = {}) => {
-  const n = Math.round(clamp(10 + r * 5, 12, 34)), mat = new THREE.SpriteMaterial({ map: softTex, color: hot(color, mult * 0.28), transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, opacity: 0.4 });
-  const bits = []; const y0 = ground.y + 0.12;
+  const n = Math.round(clamp(10 + r * 5, 12, 34)), m = Math.min(mult * 0.28 + 0.6, 4.5), y0 = ground.y + 0.12;
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2), s = new THREE.Sprite(mat); s.position.copy(p).setY(y0); scene.add(s);
-    bits.push({ s, a, reach: r * rand(0.65, 1.05), size: rand(0.5, 1.0) * (0.25 + r * 0.06), lag: rand(0, 0.25), lift: rand(0.05, 0.4) });
+    const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2), L = life * rand(0.8, 1.1), reach = r * rand(0.65, 1.05), sp = reach * (1 - from) / (L * 0.5);
+    gpuFx.emitGlow(p.x + Math.cos(a) * r * from * 0.5, y0, p.z + Math.sin(a) * r * from * 0.5, Math.cos(a) * sp, rand(0.2, 0.6), Math.sin(a) * sp, L, rand(0.5, 1.0) * (0.25 + r * 0.06) * 0.9, color, m, 0, 2.5, 0.5);
   }
   sparks(V(p.x, y0, p.z), { n: Math.round(n * 0.8), speed: r * 1.8, color, mult: 5, life: life * 1.4, grav: 5, size: 0.7 });
-  let age = 0;
-  spawn({ update(dt) {
-    age += dt; const t = clamp(age / life);
-    for (const b of bits) { const k = easeOut(clamp((t - b.lag * 0.4) / (1 - b.lag * 0.4))); const d = b.reach * (from + (1 - from) * k); b.s.position.set(p.x + Math.cos(b.a) * d, y0 + b.lift * k, p.z + Math.sin(b.a) * d); b.s.scale.setScalar(b.size * (0.6 + 1.4 * k)); }
-    mat.opacity = 0.4 * (1 - t) ** 1.5; return t < 1;
-  }, dispose() { for (const b of bits) scene.remove(b.s); mat.dispose(); } });
 };
 // Scorch is a few soft smoky smudges that thin out within seconds, not a decal circle (capped for 100-tower battles).
 let liveScorches = 0;
@@ -1047,11 +1062,12 @@ export const machCone = (len = 2.6, r = 0.55, color = 0xbfd8ff) => {
 };
 
 // ---------- main loop ----------
-const clock = new THREE.Clock();
+let prevT = performance.now(), frameN = 0;
 const camOff = V();
 renderer.setAnimationLoop(() => {
   const t0 = performance.now();
-  const real = Math.min(clock.getDelta(), 0.05);
+  const real = Math.min(Math.max(0, (t0 - prevT) / 1000), 0.05);
+  prevT = t0;
   S.time += real;
   let dt = real * S.slow;
   if (S.freeze > 0) { S.freeze -= real; dt = 0; }
@@ -1065,10 +1081,13 @@ renderer.setAnimationLoop(() => {
   S.trauma = Math.max(0, S.trauma - real * 1.5);
   controls.update();
   const tr = S.trauma * S.trauma;
-  camOff.set(Math.sin(S.time * 63) + Math.sin(S.time * 41.7), Math.sin(S.time * 57.3 + 2) + Math.sin(S.time * 37), Math.sin(S.time * 49 + 5))  .multiplyScalar(0.16 * tr);
-    camera.position.add(camOff); camera.rotation.z += Math.sin(S.time * 71) * 0.01 * tr;
-  composer.render();
-    camera.position.sub(camOff); camera.rotation.z -= Math.sin(S.time * 71) * 0.01 * tr;
+  camOff.set(Math.sin(S.time * 63) + Math.sin(S.time * 41.7), Math.sin(S.time * 57.3 + 2) + Math.sin(S.time * 37), Math.sin(S.time * 49 + 5)).multiplyScalar(0.16 * tr);
+  camera.position.add(camOff); camera.rotation.z += Math.sin(S.time * 71) * 0.01 * tr;
+  // On 144Hz MAX (comp), shadow maps update every 2nd frame and direct render bypasses multi-pass 4K bloom for maximum FPS
+  if (++frameN % gfxCfg.shadowSkip === 0) renderer.shadowMap.needsUpdate = true;
+  if (gfxCfg.direct) renderer.render(scene, camera);
+  else composer.render();
+  camera.position.sub(camOff); camera.rotation.z -= Math.sin(S.time * 71) * 0.01 * tr;
   S.cpu = S.cpu * 0.9 + (performance.now() - t0) * 0.1;
   const gap = Math.min(0.25, Math.max(0.0005, (t0 - (S.last || t0)) / 1000)); S.last = t0;
   S.gap = (S.gap || gap) * 0.95 + gap * 0.05;

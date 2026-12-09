@@ -1,0 +1,157 @@
+// Relay behaviour for dropped players, resumes, and host handover. Runs the real serve.mjs with short grace periods.
+// Run: node --test relay.test.mjs
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import WebSocket from 'ws';
+
+const PORT = 18000 + Math.floor(Math.random() * 1000);
+const base = `ws://127.0.0.1:${PORT}/ws`;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let proc;
+
+before(async () => {
+  proc = spawn(process.execPath, [fileURLToPath(new URL('./serve.mjs', import.meta.url))], {
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', GUEST_GRACE_MS: '700', HOST_GRACE_MS: '400', HEARTBEAT_MS: '300' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  await new Promise((res, rej) => {
+    proc.stdout.on('data', (d) => { if (String(d).includes('pitch on')) res(); });
+    proc.once('error', rej);
+  });
+});
+after(() => proc?.kill());
+
+// A test client: collects JSON messages and lets a test wait for the next message that matches.
+const connect = async (qs) => {
+  const ws = new WebSocket(`${base}?${qs}`), msgs = [];
+  let cur = 0;
+  ws.on('message', (d, bin) => { if (!bin) msgs.push(JSON.parse(d.toString())); });
+  await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
+  const next = async (pred, ms = 3000) => {
+    const t0 = Date.now();
+    for (;;) {
+      while (cur < msgs.length) { const m = msgs[cur++]; if (pred(m)) return m; }
+      if (Date.now() - t0 > ms) throw new Error('timed out waiting for a message');
+      await sleep(15);
+    }
+  };
+  return { ws, msgs, next };
+};
+
+const newRoom = async (token = 'host-token') => {
+  const host = await connect(`create=1&name=Ann&token=${token}`);
+  const hello = await host.next((m) => m.t === 'hello');
+  return { host, room: hello.room };
+};
+
+test('players join, and a connected player is not timed out by heartbeats', async () => {
+  const { host, room } = await newRoom('t-host-a');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-a`);
+  const hello = await guest.next((m) => m.t === 'hello');
+  assert.equal(hello.id, 2);
+  assert.equal(hello.host, 1);
+  assert.equal((await host.next((m) => m.t === 'join')).id, 2);
+  await sleep(1000); // several heartbeat rounds with nobody dropping
+  assert.equal(host.msgs.some((m) => m.t === 'presence' || m.t === 'leave'), false);
+  host.ws.close(); guest.ws.close();
+});
+
+test('a dropped guest keeps their seat and resumes with the same id inside the grace period', async () => {
+  const { host, room } = await newRoom('t-host-b');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-b`);
+  await guest.next((m) => m.t === 'hello');
+  await host.next((m) => m.t === 'join');
+  guest.ws.close();
+  const away = await host.next((m) => m.t === 'presence');
+  assert.deepEqual([away.id, away.state], [2, 'away']);
+  await sleep(150);
+  const back = await connect(`room=${room}&name=Ben&token=t-guest-b`);
+  const hello = await back.next((m) => m.t === 'hello');
+  assert.equal(hello.id, 2);
+  assert.equal(hello.resumed, true);
+  assert.equal(hello.players.find((p) => p.id === 2).away, false);
+  assert.equal((await host.next((m) => m.t === 'presence')).state, 'back');
+  host.ws.close(); back.ws.close();
+});
+
+test('a guest gone past the grace period is released, and a new connection gets a new seat', async () => {
+  const { host, room } = await newRoom('t-host-c');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-c`);
+  await guest.next((m) => m.t === 'hello');
+  await host.next((m) => m.t === 'join');
+  guest.ws.close();
+  const leave = await host.next((m) => m.t === 'leave', 3000);
+  assert.equal(leave.id, 2);
+  assert.equal(leave.wasHost, 0);
+  const again = await connect(`room=${room}&name=Ben&token=t-guest-c`);
+  const hello = await again.next((m) => m.t === 'hello');
+  assert.equal(hello.resumed, undefined);
+  assert.equal(hello.id, 3);
+  host.ws.close(); again.ws.close();
+});
+
+test('a wrong token never takes someone else\'s seat', async () => {
+  const { host, room } = await newRoom('t-host-d');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-d`);
+  await guest.next((m) => m.t === 'hello');
+  await host.next((m) => m.t === 'join');
+  guest.ws.close();
+  await host.next((m) => m.t === 'presence');
+  const intruder = await connect(`room=${room}&name=Eve&token=someone-else`);
+  const hello = await intruder.next((m) => m.t === 'hello');
+  assert.equal(hello.resumed, undefined);
+  assert.equal(hello.id, 3);
+  host.ws.close(); intruder.ws.close();
+});
+
+test('a host who returns inside their grace keeps the room', async () => {
+  const { host, room } = await newRoom('t-host-e');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-e`);
+  await guest.next((m) => m.t === 'hello');
+  await host.next((m) => m.t === 'join');
+  host.ws.close();
+  assert.equal((await guest.next((m) => m.t === 'presence')).id, 1);
+  await sleep(120);
+  const back = await connect(`room=${room}&name=Ann&token=t-host-e`);
+  const hello = await back.next((m) => m.t === 'hello');
+  assert.equal(hello.resumed, true);
+  assert.equal(hello.host, 1);
+  assert.equal(guest.msgs.some((m) => m.t === 'leave'), false, 'no hand-over while the host is still inside the grace period');
+  guest.ws.close(); back.ws.close();
+});
+
+test('when the host is gone past its grace, the longest-connected player takes the room; the old host can come back as a player', async () => {
+  const { host, room } = await newRoom('t-host-f');
+  const guest = await connect(`room=${room}&name=Ben&token=t-guest-f`);
+  await guest.next((m) => m.t === 'hello');
+  await host.next((m) => m.t === 'join');
+  host.ws.close();
+  const handover = await guest.next((m) => m.t === 'leave', 3000);
+  assert.equal(handover.wasHost, 1);
+  assert.equal(handover.host, 2);
+  const back = await connect(`room=${room}&name=Ann&token=t-host-f`);
+  const hello = await back.next((m) => m.t === 'hello');
+  assert.equal(hello.resumed, true);
+  assert.equal(hello.id, 1);
+  assert.equal(hello.host, 2, 'the room stays with the new host');
+  guest.ws.close(); back.ws.close();
+});
+
+test('a silent (frozen/sleeping) socket is terminated by heartbeat and starts its grace period', async () => {
+  const { host, room } = await newRoom('t-host-g');
+  const silent = new WebSocket(`${base}?room=${room}&name=Nap&token=t-guest-g`, { autoPong: false });
+  await new Promise((res, rej) => { silent.once('open', res); silent.once('error', rej); });
+  assert.equal((await host.next((m) => m.t === 'join')).id, 2);
+  // heartbeat is 300ms; after two missed cycles the server terminates the socket and marks the player away
+  const away = await host.next((m) => m.t === 'presence' && m.state === 'away', 2500);
+  assert.equal(away.id, 2);
+  // the seat is still held during grace, so reconnecting with the token resumes cleanly
+  const back = await connect(`room=${room}&name=Nap&token=t-guest-g`);
+  const hello = await back.next((m) => m.t === 'hello');
+  assert.equal(hello.id, 2);
+  assert.equal(hello.resumed, true);
+  host.ws.close(); back.ws.close(); silent.terminate();
+});
+

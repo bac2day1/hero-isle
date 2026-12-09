@@ -20,17 +20,29 @@ export const createNetCodec = (MOB, STATES) => {
   const scratch = new ArrayBuffer(32768);
   const dv = new DataView(scratch);
 
-  // Encode mob snapshot:
-  // Header (6 bytes): [op=1, target=0(all), from=0, flags(bit0=full), count(uint16)]
-  // Record:
-  //   flags byte: bit0 = isFull (includes type + maxHp), bits 1..4 = state index (0..15)
-  //   delta record (12 bytes): [flags(u8), id(u16), x(i16), z(i16), ry(u8), hp(u32)]
-  //   full  record (17 bytes): [flags(u8), id(u16), x(i16), z(i16), ry(u8), hp(u32), type(u8), maxHp(u32)]
-  const encodeMobs = (mobs, full, lastStateMap) => {
-    let off = 6, count = 0;
+  // Encode mob snapshot.
+  // Header (8 bytes): [op=1, target=0(all), from=0, flags(bit0=keyframe), count(u16), keySeq(u16)]
+  //   keyframe: lists every living mob and gets a new keySeq. Deltas carry the keySeq of the keyframe they were built on.
+  // Record: flags byte = bit0 isNew (type + maxHp follow), bits 1..4 = state index
+  //   living delta (12 bytes): [flags(u8), id(u16), x(i16), z(i16), ry(u8), hp(u32)]
+  //   living new   (17 bytes): the delta plus [type(u8), maxHp(u32)]
+  //   dead removal  (3 bytes): [flags(u8), id(u16)]  (sent once, so a killed mob leaves every screen at once)
+  const deadId = stateToId.get('dead') ?? 0;
+  const encodeMobs = (mobs, full, lastStateMap, keySeq = 0) => {
+    if (full) lastStateMap.clear();
+    let off = 8, count = 0;
     for (const m of mobs) {
-      if (m.state === 'dead') continue;
       const st = stateToId.get(m.state) ?? 0;
+      if (m.state === 'dead') {
+        const prev = lastStateMap.get(m.id);
+        if (full || (prev && prev.st === deadId)) continue;
+        if (off + 3 > scratch.byteLength) break;
+        dv.setUint8(off, (deadId & 15) << 1); off += 1;
+        dv.setUint16(off, m.id & 0xffff, true); off += 2;
+        lastStateMap.set(m.id, { st: deadId });
+        count++;
+        continue;
+      }
       const qx = clampI16(m.x * POS_SCALE), qz = clampI16(m.z * POS_SCALE), qry = encAng(m.ry);
       const hp = Math.max(0, Math.round(m.hp));
       const prev = lastStateMap.get(m.id);
@@ -56,20 +68,22 @@ export const createNetCodec = (MOB, STATES) => {
     dv.setUint8(2, 0); // filled by relay with sender id
     dv.setUint8(3, full ? 1 : 0);
     dv.setUint16(4, count, true);
+    dv.setUint16(6, keySeq & 0xffff, true);
     return scratch.slice(0, off);
   };
 
   const decodeMobs = (buf) => {
     const view = new DataView(buf);
     const full = (view.getUint8(3) & 1) === 1;
-    const count = view.getUint16(4, true);
-    const list = new Array(count);
-    let off = 6;
+    const count = view.getUint16(4, true), keySeq = view.getUint16(6, true);
+    const list = [];
+    let off = 8;
     for (let i = 0; i < count; i++) {
       const flags = view.getUint8(off); off += 1;
       const isFull = (flags & 1) === 1;
       const stIdx = (flags >> 1) & 15;
       const id = view.getUint16(off, true); off += 2;
+      if (STATES[stIdx] === 'dead') { list.push({ id, isFull: false, type: null, st: 'dead', x: 0, z: 0, ry: 0, hp: 0, max: 0 }); continue; }
       const x = view.getInt16(off, true) / POS_SCALE; off += 2;
       const z = view.getInt16(off, true) / POS_SCALE; off += 2;
       const ry = decAng(view.getUint8(off)); off += 1;
@@ -79,9 +93,9 @@ export const createNetCodec = (MOB, STATES) => {
         type = types[view.getUint8(off)] || types[0]; off += 1;
         max = view.getUint32(off, true); off += 4;
       }
-      list[i] = { id, isFull, type, st: STATES[stIdx] || 'chase', x, z, ry, hp, max };
+      list.push({ id, isFull, type, st: STATES[stIdx] || 'chase', x, z, ry, hp, max });
     }
-    return { full, list };
+    return { full, keySeq, list };
   };
 
   const encodePos = (x, z, ry, ep) => {

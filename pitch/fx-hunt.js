@@ -191,6 +191,8 @@ export const initHunt = (cx) => {
     extHud.classList.remove('on');
     const c = C(), zp = cr.zone, zy = zp.y || 0, zx = zp.x, zz = zp.z;
     c?.setExtraction?.(null);
+    // from here on the Command Post no longer decides the run: only the last left-behind hero falling does
+    c?.coreBeamed?.();
     sfx.rise?.(); shake(0.55);
 
     // 1. Pull EVERYTHING around the zone up: mobs + 28 lifted stones/rubble that lose grip & crash back down one by one!

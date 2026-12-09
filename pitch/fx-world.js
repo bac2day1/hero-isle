@@ -7,7 +7,7 @@ import {
 import { generate, toWorld, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H } from './world-gen.js';
 import { lightColumn } from './fx-kit.js';
 import { initCombat } from './fx-combat.js';
-import { ROSTER, heroIconSvg } from './fx-heroes.js';
+import { ROSTER } from './fx-heroes.js';
 import { initEconomy } from './fx-economy.js';
 import { initBuild } from './fx-build.js';
 import { initUpgrades } from './fx-upgrades.js';
@@ -746,7 +746,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const w = stage.clientWidth, h = stage.clientHeight, far = camera.position.distanceTo(controls.target) > 30;
     for (const c of chips) {
       const hero = c.el._h; let p = c.pos;
-      if (hero) { const H = hero; pv.set(H.x, 1.5, H.z); p = pv; const k = (H.file || '') + '|' + (H.disp || H.name) + '|' + (H.lv || 0); if (c.el.dataset.k !== k) { c.el.dataset.k = k; c.el.innerHTML = heroIconSvg(H.file, 13) + '<span>' + (H.disp || H.name) + '</span>' + (H.lv ? ` <b class="wx-lv">Lv ${H.lv}</b>` : ''); } } else p = c.pos;
+      if (hero) { const H = hero; pv.set(H.x, 1.5, H.z); p = pv; const k = (H.file || '') + '|' + (H.disp || H.name) + '|' + (H.lv || 0); if (c.el.dataset.k !== k) { c.el.dataset.k = k; c.el.innerHTML = H.lv ? `<b class="wx-lv">Lv ${H.lv}</b>` : ''; } } else p = c.pos;
       const show = g.visible && c.vis() && (hero ? !far : true); c.el.style.display = show ? (hero ? 'inline-flex' : 'block') : 'none'; if (!show) continue;
       pv.copy(p).project(camera); if (!hero) { pv.copy(c.pos); pv.project(camera); }
       c.el.style.left = ((pv.x * 0.5 + 0.5) * w) + 'px'; c.el.style.top = ((-pv.y * 0.5 + 0.5) * h) + 'px';

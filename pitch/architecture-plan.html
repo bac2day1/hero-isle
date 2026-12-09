@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle · Dedicated server architecture plan</title>
+<style>
+  :root { --bg:#0d1220; --panel:#151d30; --ink:#e8eefc; --mute:#8a97b8; --line:#26324f; --acc:#7dffa0; --warm:#ffd27a; --bad:#ff7a6a; --chip:#1d2740; --blue:#6fb1ff; }
+  body.light { --bg:#f4f6fb; --panel:#ffffff; --ink:#18203a; --mute:#5c6788; --line:#dbe1f0; --acc:#0f9f55; --warm:#b77a00; --bad:#c2412d; --chip:#eef2fb; --blue:#1b64c7; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,Segoe UI,sans-serif; }
+  header { padding:28px 32px 10px; display:flex; justify-content:space-between; gap:16px; flex-wrap:wrap; align-items:flex-start; }
+  h1 { margin:0; font-size:26px; } h2 { font-size:18px; margin:30px 0 12px; }
+  .sub { color:var(--mute); margin-top:4px; }
+  button.theme { background:var(--chip); color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:8px 14px; cursor:pointer; font:inherit; }
+  main { padding:0 32px 48px; max-width:1140px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px; }
+  .card h3 { margin:0 0 6px; font-size:16px; } .card p { margin:6px 0; color:var(--mute); }
+  table { width:100%; border-collapse:collapse; background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:var(--chip); font-size:13px; color:var(--mute); font-weight:600; }
+  td small { color:var(--mute); }
+  .tag { display:inline-block; background:var(--chip); border-radius:999px; padding:2px 9px; font-size:12px; color:var(--mute); margin:2px 4px 2px 0; }
+  .tag.ok { color:var(--acc); } .tag.warn { color:var(--warm); } .tag.bad { color:var(--bad); }
+  .diagram { display:grid; grid-template-columns:1fr 60px 1fr; gap:10px; align-items:center; margin-top:8px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .box b { display:block; margin-bottom:4px; color:var(--acc); }
+  .arrow { text-align:center; color:var(--mute); font-size:22px; }
+  .phase { border-left:4px solid var(--acc); padding:10px 16px; margin:10px 0; background:var(--panel); border-radius:10px; }
+  .phase b { color:var(--acc); }
+  .decide { border-left-color:var(--warm); } .decide b { color:var(--warm); }
+  .note { background:var(--panel); border:1px dashed var(--line); border-radius:12px; padding:12px 16px; color:var(--mute); margin-top:10px; }
+  ul { margin:6px 0 0 18px; padding:0; } li { margin:4px 0; }
+  code { background:var(--chip); padding:1px 6px; border-radius:6px; font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hero Isle · Dedicated server architecture plan</h1>
+    <div class="sub">A headless game server runs the world. Every player, including the host, is a client. Targets: 144+ fps, 4K, ultra-low ping, epic tower and mob counts.</div>
+  </div>
+  <button class="theme" onclick="document.body.classList.toggle('light')">Light / dark</button>
+</header>
+<main>
+
+<h2>1 · The shape of the system</h2>
+<div class="diagram">
+  <div class="box"><b>Game server (Node, headless)</b>World state, mob AI, combat, towers, Command Post, economy, extraction rules, bots. Configurable fixed step up to <b>120 Hz on LAN</b> with instant event push (matching <code>laser-league</code>). No rendering, no DOM.</div>
+  <div class="arrow">⇄</div>
+  <div class="box"><b>Clients (browsers, 1–8 per room)</b>Rendering, effects, HUD, input. Predicts own hero, interpolates everything else. Each player's browser is a client, including the host's.</div>
+</div>
+<div class="note">Solo play uses the same path: a local server on the player's own machine, with one client. That removes the separate offline code path. The web server and game server can be the same process on the LAN, and the same code can later run on a remote box.</div>
+
+<h2>2 · Who owns what</h2>
+<table>
+<tr><th>Authority (server)</th><th>Predicted or local (client)</th><th>Visual only (client)</th></tr>
+<tr>
+<td><span class="tag ok">Mob positions, HP, state</span><span class="tag ok">Spawns and waves</span><span class="tag ok">Tower and wall HP, builds</span><span class="tag ok">Command Post HP and powerups</span><span class="tag ok">Hero HP, deaths, tombs, respawns</span><span class="tag ok">Damage and kills, gems, XP</span><span class="tag ok">Economy, stock, carries</span><span class="tag ok">Extraction, Death March rules</span><span class="tag ok">Bots brain</span></td>
+<td><span class="tag warn">Own hero movement</span><span class="tag warn">Own ability cast (cosmetic instantly)</span><span class="tag warn">Camera and input</span><span class="tag warn">Build ghost placement</span><span class="tag warn">Pick-up pulls and carry poses</span></td>
+<td><span class="tag">Sparks, puffs, smoke, blood</span><span class="tag">Tracers, meteors, lightning arcs</span><span class="tag">Shake, flash, hit-stop, banners</span><span class="tag">Fog reveal, cloud motion</span><span class="tag">Crowd animation blends</span></td>
+</tr>
+</table>
+<div class="note">The server sends events for things like <code>cast</code>, <code>hit</code>, <code>kill</code>, <code>tower-fire</code>, and <code>nova</code>. Each client draws its own effects from those events. Nothing visual is sent over the wire.</div>
+
+<h2>3 · Networking budget</h2>
+<table>
+<tr><th>Item</th><th>Plan</th><th>Why</th></tr>
+<tr><td>Server tick</td><td>Up to 120 Hz on LAN (configurable <code>TICK_HZ</code>, 30–120 Hz) + instant event push</td><td>Matches <code>laser-league</code>'s ultra-low-latency LAN feel while keeping heavy mob AI decoupled from client rendering.</td></tr>
+<tr><td>Transport</td><td>WebSocket binary with <code>perMessageDeflate: false</code> and <code>TCP_NODELAY</code> (already live in <code>serve.mjs</code>)</td><td>Zero compression or Nagle buffering latency — sub-ms flush on LAN.</td></tr>
+<tr><td>4K Client Presets</td><td><code>144Hz MAX</code> (direct render bypass + 1024px 2-frame shadows), <code>4K High</code> (half-res bloom, 75% less fill cost), <code>Ultra</code></td><td>Already live in <code>fx-core.js</code> and the gear settings panel.</td></tr>
+<tr><td>Snapshots</td><td>20 Hz, delta-compressed against the last acknowledged state</td><td>Mob delta at ~4–8 bytes each, only mobs changed or in interest.</td></tr>
+<tr><td>Interest management</td><td>Each client gets mobs within its heroes' screen radius plus a margin</td><td>Cuts a 1,000-mob snapshot to a few hundred per client.</td></tr>
+<tr><td>Quantization</td><td>16-bit positions on the island grid, 8-bit HP percent, state enums</td><td>Keeps 1,000 mobs near 8 KB per full snapshot.</td></tr>
+<tr><td>Bandwidth (LAN)</td><td>~100–150 KB/s per client</td><td>Trivial on LAN. Remote play needs the delta and interest limits.</td></tr>
+<tr><td>Remote entities</td><td>Interpolated ~100 ms behind real time</td><td>Smooth motion even with jitter and snapshot gaps.</td></tr>
+<tr><td>Own hero</td><td>Client-predicted immediately, reconciled with server snapshots</td><td>Movement, dodge, and blink feel instant at any ping.</td></tr>
+<tr><td>Hits on mobs</td><td>Shown on the client at once (predicted), confirmed by server events</td><td>Hit feedback does not wait for the round trip.</td></tr>
+<tr><td>Transport</td><td>WebSocket binary (current relay pattern) to start. WebRTC data channel later for UDP-like behavior</td><td>The existing relay already handles binary frames. WebSocket is enough for LAN.</td></tr>
+</table>
+
+<h2>4 · Disconnect, rejoin, and desync protection (already live)</h2>
+<div class="grid">
+  <div class="card"><h3>Grace periods &amp; AI cover</h3><p>Dropped players keep their seat and hero for <b>60 s</b> while AI holds their hero in the fight. Dropped hosts hold the room paused for <b>20 s</b> before the longest-connected player smoothly takes over.</p></div>
+  <div class="card"><h3>Automatic rejoin</h3><p>Each tab keeps a seat token and automatically reconnects with backoff. Returning players get their exact seat and hero back, synced to where the AI brought them, with no duplicate heroes.</p></div>
+  <div class="card"><h3>Silent-drop detection</h3><p>A 2-second heartbeat catches frozen tabs, sleeping laptops, or pulled network cables so teammates see the player as away within seconds instead of stuck frozen.</p></div>
+  <div class="card"><h3>No tearing, ghosting, or stale deltas</h3><p>Host snapshots stream at <b>20 Hz</b>. Remote heroes and monsters glide between timed samples with an adaptive buffer (~<b>55 ms</b> on LAN, widening up to 130 ms on higher ping; big jumps snap). Deltas carry a keyframe sequence number and are dropped until a clean keyframe arrives; dead monsters send a dedicated 3-byte removal record so they never linger as ghosts.</p></div>
+</div>
+<div class="note">All of these rules live in <code>serve.mjs</code>, <code>fx-net-bin.js</code>, <code>fx-netsync.js</code>, <code>fx-net.js</code>, and <code>fx-combat.js</code> and carry straight over when the headless server takes over in Phases 1–2.</div>
+
+<h2>5 · What the numbers mean</h2>
+<div class="grid">
+  <div class="card"><h3>144 fps</h3><p>6.9 ms per frame for the whole client: render, effects, HUD, and input. This is a client-only budget, and the server is not involved.</p></div>
+  <div class="card"><h3>4K</h3><p>Render internally at a lower resolution, then upscale (dynamic resolution). Pixel cost is the usual limit at 4K. Bloom and post run at reduced resolution.</p></div>
+  <div class="card"><h3>Ultra-low ping</h3><p>On LAN, round trips are around 1 ms. Remote play cannot reach that, so the feel comes from prediction and interpolation, not from the network.</p></div>
+  <div class="card"><h3>Server tick</h3><p>At 1,000 mobs and 200 towers, the target is under 10 ms per tick on the server, leaving headroom on a 30 Hz tick.</p></div>
+</div>
+<div class="note"><b>Hardware note:</b> our test browser uses the integrated Intel GPU and caps WebGL presentation at about 3–4 fps, so frame numbers from it are not reliable. On your laptop's RTX 4080 with the high-performance GPU preference, the client budget is much easier. We should measure on that machine before fixing the budget.</div>
+
+<h2>6 · Build phases and exit criteria</h2>
+<div class="phase"><b>Phase 0 · Seam (1–2 days)</b>
+<ul><li>Split <code>fx-combat.js</code> into logic and presentation modules without changing behavior.</li><li>Exit: the game plays the same, and logic files do not import three.js or touch the DOM.</li></ul></div>
+<div class="phase"><b>Phase 1 · Headless simulation (about 1 week)</b>
+<ul><li>Move world generation, mob AI, towers, walls, Command Post, and economy into <code>server/sim/</code>.</li><li>Run the simulation in Node with a test harness that reproduces <code>__stress(1000, 200)</code>.</li><li>Exit: 1,000 mobs and 200 towers tick in under 10 ms on the server, and the harness matches the in-game results.</li></ul></div>
+<div class="phase"><b>Phase 2 · Server-authoritative rooms (about 1 week)</b>
+<ul><li>The room server owns the sim. Clients send inputs (move, cast, build, harvest) and render snapshots and events.</li><li>The host stops running the sim; the host is a normal client.</li><li>Exit: 8 LAN browsers play a full run with no host-side logic. Solo uses the same local server.</li></ul></div>
+<div class="phase"><b>Phase 3 · Client prediction and interpolation (about 1 week)</b>
+<ul><li>Predict own hero movement and abilities. Interpolate remote entities 100 ms behind.</li><li>Add a simulated 50–100 ms latency test (in code, not the network).</li><li>Exit: a 100 ms ping feels as instant as LAN for the local hero, and remote motion has no visible snapping.</li></ul></div>
+<div class="phase"><b>Phase 4 · Scale and budgets (ongoing)</b>
+<ul><li>Interest management, delta snapshots, and quantization.</li><li>Client instancing and LOD for towers and mobs, per the research page.</li><li>Dynamic resolution for 4K.</li><li>Exit: 1,000 mobs, 200+ towers, 8 players, 144 fps and 4K on the target GPU.</li></ul></div>
+
+<h2>7 · Risks</h2>
+<div class="grid">
+  <div class="card"><h3>Refactor size</h3><p>The sim is about 2,300 lines in one file plus helper modules, and it mixes visuals and logic. Phase 0 keeps the game working while we split it.</p></div>
+  <div class="card"><h3>Desync and bugs</h3><p>Two implementations of the same rule would drift. Rules live only on the server; the client just predicts movement.</p></div>
+  <div class="card"><h3>Remote internet</h3><p>Bandwidth and jitter get harder at 8 remote players. Interest management and quantization are needed before that test.</p></div>
+  <div class="card"><h3>Scope creep</h3><p>A full rewrite could take weeks. Each phase ends with a playable build.</p></div>
+</div>
+
+<h2>8 · Decisions (defaults applied while the producer was unavailable)</h2>
+<div class="phase decide"><b>1. First milestone: full server-authoritative game (phases 0–2).</b><ul><li>Tower and mob counts are set by the server tick budget.</li><li>Can be changed to a headless-sim-first measurement step if preferred.</li></ul></div>
+<div class="phase decide"><b>2. When budgets conflict: keep 144 fps and instant feel first.</b><ul><li>Trim counts before visual quality.</li></ul></div>
+<div class="phase decide"><b>3. Remote play: after client prediction works (Phase 3). LAN first.</b></div>
+<div class="note">Status: disconnect/rejoin/desync hardening is complete and verified. Next step: Phase 0 (splitting <code>fx-combat.js</code> into logic and presentation) followed by the headless Node simulation.</div>
+</main>
+</body>
+</html>

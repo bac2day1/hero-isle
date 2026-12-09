@@ -2,11 +2,12 @@
 // The host's browser runs the whole fight; guests send their moves and replay what the host reports (see api.net in fx-combat.js).
 import { bus } from './fx-bus.js';
 import { sfx } from './fx-core.js';
+import { heroIconSvg } from './fx-heroes.js';
 
 export const initNet = (cx) => {
   const { ui, css, toast } = cx;
   const C = () => cx.combat(), N = () => C().net;
-  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0 };
+  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false };
   const saved = () => { try { return localStorage.getItem('oz-name') || ''; } catch { return ''; } };
   S.name = saved() || 'Hero' + Math.floor(100 + Math.random() * 900);
 
@@ -47,9 +48,21 @@ export const initNet = (cx) => {
   const nameOf = (id) => S.players.find((p) => p.id === id)?.name || 'Player';
 
   // ------------------------------------------------------------ connection
-  const connect = (create, room) => {
-    if (S.ws) return; S.msg = ''; S.busy = true; render();
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?name=${encodeURIComponent(S.name)}&${create ? 'create=1' : 'room=' + encodeURIComponent(room)}`;
+  // Each tab has a token. A dropped connection (or a reload in the same tab) reclaims the same seat and hero from the server.
+  const RECONNECT_MS = 60000;
+  let memToken = '';
+  const tokenOf = () => {
+    if (memToken) return memToken;
+    try { memToken = sessionStorage.getItem('oz-token') || ''; } catch { /* private mode: keep it in memory */ }
+    if (!memToken) {
+      memToken = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+      try { sessionStorage.setItem('oz-token', memToken); } catch { /* private mode */ }
+    }
+    return memToken;
+  };
+  const connect = (create, room, resume = false) => {
+    if (S.ws) return; if (!resume) { S.msg = ''; S.busy = true; } render();
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?name=${encodeURIComponent(S.name)}&token=${tokenOf()}&${create ? 'create=1' : 'room=' + encodeURIComponent(room)}`;
     let ws; try { ws = new WebSocket(url); } catch { S.msg = 'Could not open a connection.'; S.busy = false; render(); return; }
     ws.binaryType = 'arraybuffer';
     S.ws = ws; let opened = false;
@@ -58,17 +71,52 @@ export const initNet = (cx) => {
       if (ev.data instanceof ArrayBuffer) { N().applyBin?.(ev.data, S.host); return; }
       let m; try { m = JSON.parse(ev.data); } catch { return; } onMsg(m);
     };
-    ws.onclose = () => { const was = S.ws === ws; if (was) { S.ws = null; if (!opened && !S.msg) S.msg = 'Could not reach the game server. Is it running?'; else if (!S.msg && S.phase !== 'off') S.msg = 'Connection lost.'; teardown(); } };
-    ws.onerror = () => { if (!S.msg) S.msg = 'Could not reach the game server.'; };
+    ws.onclose = () => {
+      if (S.ws !== ws) return; S.ws = null;
+      // we were in a room: hold the seat and keep knocking instead of ending the run
+      if (S.room && S.phase !== 'off') { scheduleRejoin(); return; }
+      if (!opened && !S.msg) S.msg = 'Could not reach the game server. Is it running?'; else if (!S.msg && S.phase !== 'off') S.msg = 'Connection lost.';
+      teardown();
+    };
+    ws.onerror = () => { if (!S.msg && !S.reconnecting) S.msg = 'Could not reach the game server.'; };
+  };
+  // retry with backoff for up to RECONNECT_MS; the world holds still meanwhile (see setPaused in fx-combat.js)
+  const scheduleRejoin = () => {
+    const rc = S.reconnect || (S.reconnect = { since: Date.now(), tries: 0 });
+    S.reconnecting = true; S.msg = 'Connection lost. Holding your seat…'; N().setPaused?.(true); hudUpdate(); render();
+    if (Date.now() - rc.since > RECONNECT_MS) {
+      S.reconnect = null; S.reconnecting = false; S.msg = 'You were away too long, so your seat was released.';
+      teardown(); return;
+    }
+    const wait = Math.min(3000, 300 * 2 ** rc.tries++);
+    setTimeout(() => { if (S.reconnect === rc && !S.ws) connect(false, S.room, true); }, wait);
+  };
+  // back in the room: same id and hero; the host sends a fresh keyframe, and a former host becomes a player
+  const resumed = (m) => {
+    const wasHost = S.host, ph = S.phase;
+    S.reconnect = null; S.reconnecting = false; S.msg = ''; S.busy = false; S.hostAway = false;
+    S.id = m.id; S.room = m.room; S.players = m.players; S.hostId = m.host; S.host = m.host === m.id;
+    bus.online = true; bus.host = S.host; bus.my = S.id; bus.out = send; N().setSender(send); N().begin({ host: S.host, my: S.id, name: S.name });
+    if (S.running || ph === 'run' || ph === 'loading') {
+      if (ph !== 'loading') S.phase = 'run';
+      if (wasHost && !S.host) N().becomeGuest();
+      else if (!wasHost && S.host) N().promote(S.players.filter((p) => !p.away).map((p) => p.id));
+      N().resumeSync();
+      if (S.host) N().resync(); else send({ t: 'resync', to: 'host' });
+      toast('<b>Back in the fight</b>', '#7dffa0');
+    } else {
+      S.phase = 'lobby'; if (S.host) bcastLobby();
+    }
+    hudUpdate(); render();
   };
   const teardown = () => {
-    const was = S.phase; S.phase = 'off'; S.id = 0; S.host = false; S.room = ''; S.players = []; S.picks = {}; S.busy = false; S.running = false; S.ready.clear();
+    const was = S.phase; S.phase = 'off'; S.id = 0; S.host = false; S.room = ''; S.players = []; S.picks = {}; S.busy = false; S.running = false; S.seed = 0; S.ready.clear(); S.reconnecting = false; S.reconnect = null; S.hostAway = false; prepping = false; prepSkip = false;
     bus.online = false; bus.host = false; bus.reset(); bus.out = null; N().end(); N().setSender(null); hud.classList.remove('on');
     if (was === 'run' || was === 'loading') { try { C().endRun(); } catch { /* run already over */ } }
     if (el.classList.contains('on') || was === 'run') { el.classList.add('on'); }
     render();
   };
-  const leave = () => { const w = S.ws; S.ws = null; w?.close(); S.msg = ''; teardown(); close(); window.__combat.showPicker(); };
+  const leave = () => { const w = S.ws; S.ws = null; S.reconnect = null; w?.close(); S.msg = ''; teardown(); close(); window.__combat.showPicker(); };
 
   const defaultPick = () => { const own = C().run.look; return own.Knight || roster()[0].file; };
   const bcastLobby = () => { if (S.host) toPlayers({ t: 'lob', picks: S.picks, len: S.len, running: S.running }); };
@@ -76,30 +124,54 @@ export const initNet = (cx) => {
   const onMsg = (m) => {
     switch (m.t) {
       case 'hello':
+        if (m.resumed) { resumed(m); break; }
         S.id = m.id; S.hostId = m.host; S.host = m.host === m.id; S.room = m.room; S.players = m.players; S.phase = 'lobby'; S.busy = false; S.msg = '';
         bus.online = true; bus.host = S.host; bus.my = S.id; bus.out = send; bus.reset(); N().setSender(send);
         if (S.host) { S.picks = { [S.id]: S.pick || defaultPick() }; S.len = C().run.len; } else send({ t: 'pick', f: S.pick || defaultPick(), to: 'host' });
         S.pick = S.pick || defaultPick(); startPing(); render(); break;
       case 'join': S.players = m.players; if (S.host) { S.picks[m.id] ??= defaultPick(); bcastLobby(); } toast(`<b>${esc(m.name)}</b> joined`, '#7dffa0'); sfx.chime?.(); render(); break;
       case 'leave': {
-        const who = nameOf(m.id); S.players = m.players; delete S.picks[m.id]; if (m.host) S.hostId = m.host;
+        const who = nameOf(m.id); S.players = m.players; if (!m.wasHost) delete S.picks[m.id]; if (m.host) S.hostId = m.host;
         if (m.wasHost) {
-          // the host dropped: the oldest player still here (lowest id) takes over, and the old host's hero turns into an AI helper
+          // the host is gone for good: the oldest connected player takes the room, and the old host's hero is held by AI
+          S.hostAway = false; N().setPaused?.(!!S.reconnecting);
           if (m.host === S.id && !S.host) {
             S.host = true; bus.host = true; const ph = S.phase;
-            if (ph === 'run') N().promote(S.players.map((p) => p.id)); else if (ph === 'loading') backToLobby();
+            // S.running means a room run is in progress (the title-screen demo does not count)
+            if (ph === 'loading') backToLobby(); else if (S.running) { S.phase = 'run'; N().promote(S.players.filter((p) => !p.away).map((p) => p.id)); }
             S.picks[S.id] ??= S.pick || defaultPick(); bcastLobby();
             toast(`<b>${esc(who)}</b> (host) left · <b>you</b> are the host now`, '#ffd34d');
           } else toast(`<b>${esc(who)}</b> (host) left · <b>${esc(nameOf(m.host))}</b> is hosting now`, '#ffd34d');
         } else {
           if (S.host) { N().dropRemote(m.id); bcastLobby(); } toast(`<b>${esc(who)}</b> left`, '#ff8a7a');
         }
-        sfx.thud?.(); render(); break;
+        sfx.thud?.(); hudUpdate(); render(); break;
       }
+      // someone dropped off or came back: their hero is held by AI meanwhile, and the world holds still if the host is the one away
+      case 'presence': {
+        if (m.id === S.id) break;
+        const who = m.name || nameOf(m.id), p = S.players.find((x) => x.id === m.id); if (p) p.away = m.state === 'away';
+        if (m.state === 'away') {
+          if (m.id === S.hostId) { S.hostAway = true; N().setPaused?.(true); toast(`<b>${esc(who)}</b> (host) lost connection · holding the room…`, '#ffd34d'); }
+          else { if (S.host) N().cover?.(m.id); toast(`<b>${esc(who)}</b> lost connection · AI holds their hero until they return`, '#ffd34d'); }
+        } else {
+          if (m.id === S.hostId) { S.hostAway = false; N().setPaused?.(!!S.reconnecting); toast(`<b>${esc(who)}</b> (host) is back`, '#7dffa0'); }
+          else { if (S.host) N().uncover?.(m.id); toast(`<b>${esc(who)}</b> is back`, '#7dffa0'); }
+        }
+        hudUpdate(); render(); break;
+      }
+      case 'resync': if (S.host) N().resync?.(); break;
+
       case 'closed': case 'error': S.msg = m.msg; { const w = S.ws; S.ws = null; w?.close(); } teardown(); break;
-      case 'pong': S.ping = Math.round(performance.now() - m.ts); break;
+      case 'pong': S.ping = Math.round(performance.now() - m.ts); N().setPing?.(S.ping); break;
       case 'pick': if (S.host) { S.picks[m.from] = m.f; bcastLobby(); render(); } break;
       case 'lob': S.picks = m.picks; S.len = m.len; S.running = m.running; render(); break;
+      case 'skip':
+        if (S.phase === 'loading') {
+          if (prepping) prepSkip = true;
+          else { S.phase = 'lobby'; open(); toast('The run started before you finished loading. Hit <b>Join the fight</b> to jump in.', '#ffd34d'); }
+        }
+        break;
       case 'prep': guestPrep(m); break;
       case 'ready': S.ready.add(m.from); break;
       case 'go': guestGo(m); break;
@@ -133,10 +205,19 @@ export const initNet = (cx) => {
     const f = S.picks[S.id]; R.look[clsOf(f)] = f; S.running = true; closeLobby();
     await C().startRun(clsOf(f), { remotes });
     const spots = {}; for (const r of remotes) spots[r.nid] = N().pos(r.nid);
-    toPlayers({ t: 'go', spots, picks: S.picks }); S.phase = 'run'; bcastLobby(); hudUpdate();
+    // only guests who finished loading are in the run; anyone still loading stays in the lobby and can use "Join the fight"
+    const inRun = new Set(remotes.map((r) => r.nid));
+    for (const r of remotes) send({ t: 'go', spots, picks: S.picks, to: r.nid });
+    // a guest still loading at the cutoff goes back to the lobby, where "Join the fight" brings them in
+    for (const p of guests) if (!inRun.has(p.id)) send({ t: 'skip', to: p.id });
+    S.phase = 'run'; bcastLobby(); hudUpdate();
   };
+  let prepping = false, prepSkip = false;
   const guestPrep = async (m) => {
-    S.phase = 'loading'; S.len = m.len; C().run.len = m.len; S.running = true; render(); await N().loadSeed(m.seed); send({ t: 'ready', to: 'host' });
+    S.phase = 'loading'; S.len = m.len; C().run.len = m.len; S.running = true; prepping = true; prepSkip = false; render();
+    await N().loadSeed(m.seed); S.seed = m.seed; prepping = false;
+    if (prepSkip) { prepSkip = false; S.phase = 'lobby'; open(); toast('The run started before you finished loading. Hit <b>Join the fight</b> to jump in.', '#ffd34d'); return; }
+    send({ t: 'ready', to: 'host' });
   };
   const guestGo = async (m) => {
     S.picks = m.picks; const f = S.picks[S.id] || S.pick, R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: S.name }); closeLobby();
@@ -149,7 +230,8 @@ export const initNet = (cx) => {
     send({ t: 'late', to: m.from, seed: S.seed, len: S.len, spot: N().pos(m.from), picks: S.picks, log: bus.log, time: C().run.t }); bcastLobby();
   };
   const guestLate = async (m) => {
-    S.phase = 'loading'; S.picks = m.picks; S.len = m.len; C().run.len = m.len; render(); await N().loadSeed(m.seed);
+    S.phase = 'loading'; S.picks = m.picks; S.len = m.len; C().run.len = m.len; render();
+    if (S.seed !== m.seed) { await N().loadSeed(m.seed); S.seed = m.seed; }
     const f = S.picks[S.id], R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: S.name }); closeLobby();
     await C().startRun(clsOf(f), { ghost: true, spot: m.spot || [0, 0] }); bus.replay = true; for (const [t, d, k] of m.log || []) { bus.record(t, d, k); bus.fire(t, d); } bus.replay = false; S.phase = 'run'; hudUpdate();
   };
@@ -165,7 +247,7 @@ export const initNet = (cx) => {
 
   // ------------------------------------------------------------ lobby screen
   const portrait = (f) => N().portrait(f);
-  const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}"><b>${r.label}</b><small>${r.cls}</small></div>`).join('');
+  const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}">${heroIconSvg(r.file, 20, r.color)}<b>${r.label}</b><small>${r.cls}</small></div>`).join('');
   const render = () => {
     if (!el.classList.contains('on')) return;
     if (S.phase === 'off') {
@@ -184,7 +266,7 @@ export const initNet = (cx) => {
     const link = `${location.origin}${location.pathname}?join=${S.room}`, slots = Array.from({ length: 8 }, (_, i) => S.players[i]);
     const status = S.phase === 'loading' ? 'Building the island…' : S.running ? 'A run is in progress.' : '';
     el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${S.room}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy invite link</button></div><div style="margin-left:auto;text-align:right;opacity:.75">${S.host ? 'You are the host' : 'Host: ' + esc(nameOf(S.hostId))}<br>ping ${S.ping || '…'} ms</div></div>
-      <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>open slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div><b>${esc(p.name)}</b><span>${p.id === S.hostId ? 'HOST · ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
+      <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>open slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? 'HOST · ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
       <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
       <div class="nt-row" style="margin-top:14px">${S.host ? `<span style="opacity:.75">Run length</span>${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}` : `<span style="opacity:.75">Run length: ${S.len >= 600 ? 'Full · 20 min' : 'Quick · 3 min'}</span>`}
         <span style="margin-left:auto"></span>${S.host ? `<button class="nt-btn" id="nt-start" ${S.phase !== 'lobby' ? 'disabled' : ''}>Start the run</button>` : S.running ? `<button class="nt-btn" id="nt-late" ${S.phase !== 'lobby' ? 'disabled' : ''}>Join the fight</button>` : '<span style="opacity:.75">Waiting for the host to start…</span>'}<button class="nt-btn alt" id="nt-leave">Leave</button></div>
@@ -207,7 +289,9 @@ export const initNet = (cx) => {
   // ------------------------------------------------------------ in-run bits: status chip and quick chat
   const hudUpdate = () => {
     if (S.phase !== 'run' && S.phase !== 'loading') { hud.classList.remove('on'); return; }
-    hud.classList.add('on'); hud.innerHTML = `<i>●</i> ROOM ${S.room} · ${S.players.length} online · <u>${S.ping || '…'} ms</u><br><u>Enter: chat</u>`;
+    hud.classList.add('on');
+    const status = S.reconnecting ? '<b style="color:#ffd34d">RECONNECTING · seat held</b>' : S.hostAway ? '<b style="color:#ffd34d">HOST RECONNECTING · paused</b>' : '<i>●</i>';
+    hud.innerHTML = `${status} ROOM ${S.room} · ${S.players.filter((p) => !p.away).length} online · <u>${S.ping || '…'} ms</u><br><u>Enter: chat</u>`;
   };
   window.addEventListener('keydown', (e) => {
     const inp = chat.firstChild;

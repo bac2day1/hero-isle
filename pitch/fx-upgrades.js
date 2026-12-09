@@ -2,6 +2,7 @@
 // and the Command Post workshop turns resource combos into one-shot items: Nova Bomb, Gravity Well, War Banner, Mend Pulse, Overdrive.
 // Effects take a position, so the multiplayer layer can replay any use on every machine (emit('perk' | 'craft')).
 import { THREE, V, rand, onTick, spawn, after, sparks, debris, puff, ring, dome, popText, sfx, explosion, flash, shake } from './fx-core.js';
+import { heroIconSvg } from './fx-heroes.js';
 import { RES } from './world-gen.js';
 import { bus } from './fx-bus.js';
 
@@ -183,7 +184,7 @@ export const initUpgrades = (cx) => {
     if (!U.teamOpen) return;
     const key = hs.map((h) => h.n + h.name + JSON.stringify(h.perks)).join('|') + JSON.stringify(U.stacks); if (!force && key === teamKey) return; teamKey = key;
     const chips = (h) => { const l = PERKS.filter((p) => h.perks[p.id]).map((p) => { const v = view(p, h); return `<span class="${p.kind}" ${v.asc ? 'style="border-color:#ffd34d;color:#ffd34d"' : ''} title="${esc(v.cur || v.name)}${own(p) && !v.cur ? ' ×' + h.perks[p.id] : ''} · ${esc(v.desc)}">${v.chip}</span>`; }).join(''); return l || '<em>no picks yet</em>'; };
-    teamEl.innerHTML = `<h4>⭐ WHAT EVERYONE PICKED <span>N to close ✕</span></h4>` + hs.map((h, i) => `<div class="up-hr ${h.me ? 'me' : ''}" style="--c:${HC[i % HC.length]}"><div><b>${esc(h.name.replace(/ · AI$/, ''))}</b><i>${esc(h.cls)}${h.ai ? ' · AI' : ''}${h.me ? ' · YOU' : ''}</i></div><div class="up-pk">${chips(h)}</div></div>`).join('')
+    teamEl.innerHTML = `<h4>⭐ WHAT EVERYONE PICKED <span>N to close ✕</span></h4>` + hs.map((h, i) => `<div class="up-hr ${h.me ? 'me' : ''}" style="--c:${HC[i % HC.length]}"><div>${heroIconSvg(h.file, 22, HC[i % HC.length])}<b>${esc(h.name.replace(/ · AI$/, ''))}</b><i>${esc(h.cls)}${h.ai ? ' · AI' : ''}${h.me ? ' · YOU' : ''}</i></div><div class="up-pk">${chips(h)}</div></div>`).join('')
       + `<div class="up-hr" style="--c:#6ab4ff"><div><b>Team</b><i>SHARED BUILD PERKS</i></div><div class="up-pk">${PERKS.filter((p) => U.stacks[p.id]).map((p) => `<span class="base" title="${p.name} ×${U.stacks[p.id]} · ${esc(p.desc)}">${p.icon}${U.stacks[p.id] > 1 ? ' ×' + U.stacks[p.id] : ''}</span>`).join('') || '<em>no picks yet</em>'}</div></div>`;
     teamEl.querySelector('h4 span').onclick = (e) => { e.stopPropagation(); setTeam(false); };
   };

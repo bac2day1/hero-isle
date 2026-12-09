@@ -14,12 +14,13 @@ import { createGrid } from './fx-spatial.js';
 import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
+import { pushNet, samplePos, deltaUsable, interpDelay, NET_DELAY } from './fx-netsync.js';
 
 const ICON = {
   bow: '<path d="M6 4c8 2 12 8 12 16M6 4v16c4-1 8-1 12 0" fill="none"/><path d="M5 12h13M15 9l3 3-3 3" fill="none"/>',
-  volley: '<path d="M12 21V6M12 6l-3 3M12 6l3 3M5 19L9 7M5 19l.3-4M5 19l4-.5M19 19L15 7M19 19l-.3-4M19 19l-4-.5" fill="none"/>',
+  volley: '<path d="M12 22 3 6.5M12 22 7.5 4M12 22 12 2.6M12 22 16.5 4M12 22 21 6.5" fill="none" stroke-width="1.8"/><circle cx="3" cy="6.5" r="1.5"/><circle cx="7.5" cy="4" r="1.5"/><circle cx="12" cy="2.6" r="1.5"/><circle cx="16.5" cy="4" r="1.5"/><circle cx="21" cy="6.5" r="1.5"/>',
   roll: '<path d="M5 12a7 7 0 1 0 3-5.7M5 4v4h4" fill="none"/>',
-  storm: '<path d="M6 11a4 4 0 0 1 7-2.5 3 3 0 0 1 4 3H6z"/><path d="M8 15l-1 5M12 15l-1 5M16 15l-1 5" fill="none"/>',
+  storm: '<path d="M6.2 10.4a3.8 3.8 0 0 1 3.4-3.9 4.9 4.9 0 0 1 9.2 1.6 3.2 3.2 0 0 1 .4 6.3H7.4a2.6 2.6 0 0 1-1.2-4z"/><path d="M8 14.6 10.6 21.4M13 14.6 15.6 21.4M18 14.6 20.6 21.4" fill="none" stroke-width="1.8"/>',
   slash: '<path d="M4 20L16 8M14 4h6v6M7 17l-3 3" fill="none"/>',
   bash: '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/>',
   whirl: '<path d="M12 5a7 7 0 1 1-7 7M5 12l-2-3M5 12l3-1M12 8a4 4 0 1 1-4 4" fill="none"/>',
@@ -27,10 +28,10 @@ const ICON = {
   bolt: '<path d="M13 2L5 14h6l-1 8 9-13h-6z"/>',
   nova: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M12 2l-2.5 2.5M12 2l2.5 2.5M12 22l-2.5-2.5M12 22l2.5-2.5" fill="none"/>',
   blink: '<path d="M3 12h10M9 7l5 5-5 5M19 5v14" fill="none"/>',
-  meteor: '<circle cx="16" cy="8" r="4"/><path d="M3 21l9-9M6 21l8-8M3 18l6-6" fill="none"/>',
-  axe: '<path d="M5 21L15 7" fill="none"/><path d="M12 4c4-2 8 0 9 4-3 1-6 1-8 0z"/>',
-  hammer: '<path d="M5 21l9-9" fill="none"/><rect x="11" y="3" width="10" height="7" rx="1.5" transform="rotate(45 16 6.5)"/>',
-  xbow: '<path d="M3 9c6-4 12-4 18 0M12 6v15M9 18l3 3 3-3" fill="none"/><path d="M12 9h0"/>',
+  meteor: '<circle cx="16" cy="8" r="4.2"/><path d="M13.2 11.4 3 21.4 7.8 21.8 14.4 12.2Z" opacity=".55"/>',
+  axe: '<path d="M12 5.2C14 3 19.8 3.6 19.8 8 19.8 11.4 15.4 12.6 12 10.4 8.6 12.6 4.2 11.4 4.2 8 4.2 3.6 10 3 12 5.2Z"/><path d="M12 10.4V21.4" fill="none" stroke-width="2.2" stroke-linecap="round"/>',
+  hammer: '<rect x="10.4" y="2.2" width="11" height="6.6" rx="1.2" transform="rotate(40 15.9 5.5)"/><path d="M12.6 9.6 4.6 20.6" fill="none" stroke-width="2.4" stroke-linecap="round"/>',
+  xbow: '<path d="M2.4 8.6C7.2 5 16.8 5 21.6 8.6M12 6.6V21.2M9 21.2h6M7.4 13.2H18.6" fill="none" stroke-width="1.8"/><path d="M22 13.2 18.2 11.2V15.2Z"/>',
   knife: '<path d="M5 19L17 5l2 2-11 14zM4 20l3-1" />',
   star: '<path d="M12 2l2.9 6.2 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.2 1.3-6.6L2.5 9l6.6-.8z"/>',
   skull: '<path d="M12 3c-5 0-8 3-8 7 0 3 1.500 4.500 3 5.500V20h10v-4.500c1.500-1 3-2.500 3-5.500 0-4-3-7-8-7z"/><path d="M9 11h.1M15 11h.1M10 20v-3M14 20v-3" fill="none"/>',
@@ -59,7 +60,7 @@ export const initCombat = (cx) => {
     rogue: { name: 'Skeleton rogue', file: 'Skeleton_Rogue.glb', h: 0.95, gear: [['Skeleton_Dagger.gltf', 'r']], hp: 30, sp: 4.1, dmg: 8, rng: 0.9, cd: 0.9, rad: 0.33, gems: 2, anim: 'Melee_1H_Attack_Stab' },
     mage: { name: 'Skeleton mage', file: 'Skeleton_Mage.glb', h: 1.0, gear: [], hp: 28, sp: 2.2, dmg: 9, rng: 6.5, cd: 2.15, rad: 0.35, gems: 3, ranged: true, anim: 'Ranged_Magic_Shoot' },
     warlord: { name: 'Warlord', file: 'Skeleton_Warrior.glb', h: 1.0, sc: 1.75, gear: [['Skeleton_Axe.gltf', 'r']], hp: 520, sp: 2.45, dmg: 22, rng: 1.55, cd: 1.5, rad: 0.7, gems: 16, elite: true, tag: 'WARLORD', slam: { r: 2.8, dmg: 34, wind: 1.0, cd: 5.5 }, anim: 'Melee_1H_Attack_Chop', tint: 0xffb83a },
-    guard: { name: 'Camp guard', hp: 55, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 3, aggro: 7.5, leash: 15, anim: 'Melee_1H_Attack_Chop' },
+    guard: { name: 'Camp guard', file: 'Skeleton_Warrior.glb', gear: [['Skeleton_Blade.gltf', 'r'], ['Skeleton_Shield_Small_A.gltf', 'l']], hp: 55, sp: 2.65, dmg: 10, rng: 1.05, cd: 1.4, rad: 0.38, gems: 3, aggro: 7.5, leash: 15, anim: 'Melee_1H_Attack_Chop' },
     mini: { name: 'Mini-boss', hp: 2600, sp: 2.55, dmg: 26, rng: 1.75, cd: 1.5, rad: 0.8, gems: 28, elite: true, tag: 'MINI-BOSS', aggro: 8, leash: 17, slam: { r: 3.2, dmg: 46, wind: 1.05, cd: 5.2 }, anim: 'Melee_1H_Attack_Chop' },
     golem: { name: 'Boss golem', hp: 24000, sp: 2.15, dmg: 68, rng: 2.35, cd: 2.0, rad: 1.3, gems: 150, elite: true, boss: true, tag: 'BOSS', aggro: 8.5, leash: 18, slam: { r: 4.2, dmg: 85, wind: 1.2, cd: 4.2 }, anim: 'Melee_2H_Attack', slamAnim: 'Melee_2H_Slam', large: true },
   };
@@ -105,9 +106,10 @@ export const initCombat = (cx) => {
   const pin = (dm, fn) => { const o = H.dmg; H.dmg = dm; try { return fn(); } finally { H.dmg = o; } };
   const after = (sec, fn) => { const P = CUR, dm = H.dmg; afterCore(sec, () => as(P, () => pin(dm, fn))); };
   const spawn = (fx) => { const P = CUR, dm = H.dmg, u = fx.update; return spawnCore({ ...fx, update: (dt) => as(P, () => pin(dm, () => u(dt))) }); };
-  const R = { on: false, over: false, endless: false, allBots: false, t: 0, len: 180, kills: 0, taken: 0, deaths: 0, gems: 0, lords: 0, hunt: { portals: 0, camps: 0, chests: 0, minis: 0 }, picking: false, dirty: false, look: {}, team: window.__PLAY ? 4 : 1, ghost: false, kinds: {}, extract: null, dm: null };
+  const R = { on: false, over: false, endless: false, allBots: false, t: 0, len: 180, kills: 0, taken: 0, deaths: 0, gems: 0, lords: 0, hunt: { portals: 0, camps: 0, chests: 0, minis: 0 }, picking: false, dirty: false, look: {}, team: window.__PLAY ? 4 : 1, ghost: false, kinds: {}, extract: null, dm: null, beamed: false };
   // Online play: the host's browser runs the real game; guests ("ghost" mode) only show what the host reports and send their moves and button presses.
-  const NET = { host: false, ev: [], gid: 0, hsig: '', hsT: 0, snapT: 0, my: 0, ep: 0, cur: {}, pend: new Set(), pressT: [0, 0, 0], wave: '', alive: 0, wvT: 0, wv: null, key: 0, pred: [], bytes: 0 };
+  // baseKey: keyframe number the host is building deltas on; keySeq: keyframe this guest has applied (-1 = none, so deltas wait); paused: this guest's world holds still while the link or host is away
+  const NET = { host: false, ev: [], gid: 0, hsig: '', hsT: 0, snapT: 0, my: 0, ep: 0, cur: {}, pend: new Set(), pressT: [0, 0, 0], wave: '', alive: 0, wvT: 0, wv: null, key: 0, pred: [], bytes: 0, baseKey: 0, keySeq: -1, askedT: 0, paused: false, delay: NET_DELAY };
   // a cast is time-critical: send it the moment it happens instead of waiting for the next world update
   const netEv = (e, d) => { if (!NET.host) return; NET.ev.push({ e, ...d }); if (e === 'cast' && NET.out) NET.out({ t: 's', to: 'all', ev: NET.ev.splice(0) }); };
   let mobs = [], live = [], uid = 0; const gems = [], shots = [], floats = [], fxList = [];
@@ -295,6 +297,12 @@ export const initCombat = (cx) => {
   let structs = [];
   const postFlow = { key: '', d: new Map(), structAt: new Map() };
   const nearestS = (m) => { let b = null, bd = 1e9; for (const s of structs) { const d = dist(m.x, m.z, s.x, s.z) - s.rad; if (d < bd) { bd = d; b = s; } } return b; };
+  // a mob re-picks its nearest structure about four times a second (or at once when buildings are added or lost), not every frame
+  const nearestSCached = (m, dt) => {
+    m.sT = (m.sT ?? rand(0, 0.25)) - dt;
+    if (m.sT <= 0 || m.sN !== structs.length || (m.sC && m.sC.hp !== undefined && m.sC.hp <= 0)) { m.sC = nearestS(m); m.sN = structs.length; m.sT = rand(0.2, 0.3); }
+    return m.sC;
+  };
   // Terrain step check that ignores player-built `solid` structures so mobs can find the shortest path through blocking walls/towers
   const canPassTerrain = (a, b, k) => {
     if (!a || !b || a.type === 'water' || a.type === 'mountain' || b.type === 'water' || b.type === 'mountain') return false;
@@ -346,9 +354,8 @@ export const initCombat = (cx) => {
     return { tile: best, blocker: postFlow.structAt.get(best.q + ',' + best.r) || null };
   };
   const refreshFlow = (force) => { for (const P of players) refreshFlowFor(P, force); refreshPostFlow(force); };
-  const refreshFlowFor = (P, force) => {
-    const flow = P.flow, f = (P.H.dead && structs[0]) || (P.host ? getLeader() : P.ent), W = getW(), h = tileAt(f.x, f.z); if (!h || !W) return; const k = h.q + ',' + h.r;
-    if (!force && k === flow.key && flow.t < 1) return; flow.key = k; flow.t = 0;
+  // walking distance from a hex over the same step rules the mobs use (water, bridge ends and ramps included)
+  const floodFrom = (W, h) => {
     // a building is a solid hex: the field starts from the open hexes around it
     const seeds = isWalkable(h) ? [h] : DIRS.map(([a, b]) => W.map.get((h.q + a) + ',' + (h.r + b))).filter((n) => n && isWalkable(n));
     const d = new Map(seeds.map((n) => [n.q + ',' + n.r, 0])), Q = [...seeds];
@@ -356,7 +363,20 @@ export const initCombat = (cx) => {
       const c = Q[i], cd = d.get(c.q + ',' + c.r);
       for (let kk = 0; kk < 6; kk++) { const n = W.map.get((c.q + DIRS[kk][0]) + ',' + (c.r + DIRS[kk][1])); if (!n) continue; const nk = n.q + ',' + n.r; if (d.has(nk) || !canStep(n, c, (kk + 3) % 6)) continue; d.set(nk, cd + 1); Q.push(n); }
     }
-    flow.d = d;
+    return d;
+  };
+  const refreshFlowFor = (P, force) => {
+    const flow = P.flow, f = (P.H.dead && structs[0]) || (P.host ? getLeader() : P.ent), W = getW(), h = tileAt(f.x, f.z); if (!h || !W) return; const k = h.q + ',' + h.r;
+    if (!force && k === flow.key && flow.t < 1) return; flow.key = k; flow.t = 0;
+    flow.d = floodFrom(W, h);
+  };
+  // a camp's way home, computed once per camp and world: leashed mobs path around water and bridge corners instead of walking straight into them
+  const homeFlows = new WeakMap();
+  const homeFlow = (m) => {
+    const W = getW(), h = m.home && tileAt(m.home.x, m.home.z); if (!W || !h) return { d: new Map() };
+    let byHome = homeFlows.get(W); if (!byHome) homeFlows.set(W, byHome = new Map());
+    const k = h.q + ',' + h.r; if (!byHome.has(k)) byHome.set(k, { d: floodFrom(W, h) });
+    return byHome.get(k);
   };
   const clearLine = (x0, z0, x1, z1) => {
     const d = dist(x0, z0, x1, z1), n = Math.ceil(d / 0.5); let prev = tileAt(x0, z0);
@@ -878,6 +898,7 @@ export const initCombat = (cx) => {
     if (m.hexT > 0) m.hexT = Math.max(0, m.hexT - dt);
     if (m.dot && m.state !== 'dead') { m.dot.t -= dt; m.dotAcc += dt; if (m.dotAcc >= 0.5) { m.dotAcc -= 0.5; hurt(m, m.dot.dps * 0.5, { quiet: true, noCrit: true }); sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 2, speed: 1, color: 0x8be04a, mult: 5, life: 0.4 }); } if (m.dot && m.dot.t <= 0) m.dot = null; if (m.state === 'dead') return; }
     const sp = d.sp * (m.slow ? m.slow : 1);
+    if (m.state !== 'return') m.rbest = undefined;
     if (m.kx || m.kz) { const k = Math.hypot(m.kx, m.kz); if (k > 0.05) { moveMob(m, m.kx, m.kz, k, dt); m.kx *= Math.exp(-7 * dt); m.kz *= Math.exp(-7 * dt); } else m.kx = m.kz = 0; }
     switch (m.state) {
       case 'spawn': m.t += dt; if (m.t > 1.3) { m.state = 'chase'; play(m, 'Running_A'); } break;
@@ -887,15 +908,20 @@ export const initCombat = (cx) => {
         else if (m.lair && !H.dead && d.aggro && dh < d.aggro + 1 && m.vis) aggro(m);
         play(m, 'Idle_A'); break;
       case 'return': {
-        const hx = m.home.x - m.x, hz = m.home.z - m.z; m.hp = Math.min(m.max, m.hp + m.max * 0.2 * dt);
-        if (Math.hypot(hx, hz) < 0.4) { m.state = 'idle'; m.hp = m.max; break; }
-        moveMob(m, hx, hz, sp * 1.4, dt); m.ry = ang(hx, hz); play(m, 'Running_A', false, 1); break;
+        const hx = m.home.x - m.x, hz = m.home.z - m.z, hd = Math.hypot(hx, hz); m.hp = Math.min(m.max, m.hp + m.max * 0.2 * dt);
+        if (hd < 0.4) { m.state = 'idle'; m.hp = m.max; break; }
+        // wedged (no closer for 1.5s, e.g. a water or bridge corner): reappear on the camp instead of sitting there healing
+        if (m.rbest === undefined) { m.rbest = hd; m.rbT = 0; }
+        if (hd < m.rbest - 0.3) { m.rbest = hd; m.rbT = 0; }
+        else if ((m.rbT += dt) > 1.5) { m.x = m.home.x; m.z = m.home.z; m.rbest = undefined; break; }
+        const [dx, dz] = stepToward(m, m.home.x, m.home.z, homeFlow(m));
+        moveMob(m, dx, dz, sp * 1.4, dt); m.ry = ang(dx, dz); play(m, 'Running_A', false, 1); break;
       }
       case 'chase': {
         if (m.stun > 0) { m.stun -= dt; break; }
         if (H.dead && m.lair) { m.state = 'return'; break; }
         // Wave mobs follow the shortest path to the Command Post and attack any building blocking that path (unless a hero intercepts them up close)
-        const S = nearestS(m), post = structs[0]; let tS = null, breachTile = null;
+        const S = nearestSCached(m, dt), post = structs[0]; let tS = null, breachTile = null;
         if (!m.lair && post && (H.dead || dh > 6.5)) {
           const br = nextBreachStep(m);
           if (br?.blocker) tS = br.blocker;
@@ -912,6 +938,8 @@ export const initCombat = (cx) => {
         if (inRange) { m.ry = ang(tx - m.x, tz - m.z); play(m, 'Idle_A'); break; }
         const [dx, dz] = breachTile ? [breachTile.x - m.x, breachTile.z - m.z] : stepToward(m, tx, tz), ox = m.x, oz = m.z;
         moveMob(m, dx, dz, sp, dt); m.ry = ang(dx, dz); m.vx = (m.x - ox) / dt; m.vz = (m.z - oz) / dt; play(m, 'Running_A', false, 0.8 + sp / 6);
+        // a camp mob that can't move for 2s (wedged on an edge) gives up and walks home along the camp path
+        if (m.lair) { m.stuck = Math.hypot(m.x - ox, m.z - oz) < sp * dt * 0.25 ? m.stuck + dt : 0; if (m.stuck > 2) { m.state = 'return'; m.stuck = 0; } }
         break;
       }
       case 'atk': m.t += dt; if (m.stun > 0) { m.stun -= dt; m.state = 'chase'; break; } { const S = m.tS, ax = S ? S.x : l.x, az = S ? S.z : l.z; m.ry = ang(ax - m.x, az - m.z); } if (!m.hit && m.t > (d.ranged ? 0.55 : 0.4)) { m.hit = true; mobHits(m); } if (m.t > 0.9) { m.state = 'chase'; m.cdT = d.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.15); m.anim = ''; m.tS = null; } break;
@@ -1104,18 +1132,29 @@ export const initCombat = (cx) => {
       if (m.hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y - bh, bw * f, bh); }
       if (big) { c.font = '800 11px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(m.name, x, y - bh - 5); c.fillStyle = '#ffe9b0'; c.fillText(m.name, x, y - bh - 5); }
     }
-    // helper: draw hero icon badge flush to the left of a hero's color health bar
-    const drawHeroBar = (P, x, y, bw, bh, f, col, hitT, showNum) => {
-      const info = heroInfo(P), img = heroIconImg(info, info.color);
-      const sz = bh + 6, bx = x - bw / 2 - sz - 3, by = y + bh / 2 - sz / 2;
-      c.fillStyle = 'rgba(8,12,20,.92)';
-      c.beginPath(); c.arc(bx + sz / 2, by + sz / 2, sz / 2 + 1.5, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = info.color || '#9fd8ff'; c.lineWidth = 1.4; c.stroke();
-      if (img && img.complete && img.naturalWidth) c.drawImage(img, bx + 2, by + 2, sz - 4, sz - 4);
-      c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - 1.5, bw + 3, bh + 3);
-      c.fillStyle = col; c.fillRect(x - bw / 2, y, bw * f, bh);
-      if (hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(x - bw / 2, y, bw * f, bh); }
-      if (showNum) { c.font = '800 9px system-ui,sans-serif'; c.lineWidth = 2.5; c.strokeStyle = '#000'; c.fillStyle = '#fff'; c.strokeText(Math.ceil(P.H.hp), x, y + 10); c.fillText(Math.ceil(P.H.hp), x, y + 10); }
+    // helper: hero icon badge flush to the left of a hero's color health bar, with the player/bot name above the bar
+    // hero card: icon medallion on the left, name above the health bar, HP inside the bar's right end
+    const rrect = (x0, y0, w0, h0, r) => { c.beginPath(); c.moveTo(x0 + r, y0); c.arcTo(x0 + w0, y0, x0 + w0, y0 + h0, r); c.arcTo(x0 + w0, y0 + h0, x0, y0 + h0, r); c.arcTo(x0, y0 + h0, x0, y0, r); c.arcTo(x0, y0, x0 + w0, y0, r); c.closePath(); };
+    const drawHeroBar = (P, x, y, bw, bh, f, col, hitT) => {
+      const info = heroInfo(P), img = heroIconImg(info, info.color), accent = info.color || '#9fd8ff';
+      const nm = (P.ent?.disp || P.name || info.label).replace(/ · AI$/, '');
+      const sz = bh + 16, left = x - bw / 2, right = x + bw / 2, top = y - 17, bottom = y + bh + 4;
+      const cardX = left - sz - 8, cardY = top, cardW = right + 4 - cardX, cardH = bottom - top, cx = cardX + 3 + sz / 2, cy = cardY + cardH / 2;
+      c.save();
+      rrect(cardX, cardY, cardW, cardH, 7); c.fillStyle = 'rgba(8,12,20,.8)'; c.fill();
+      c.globalAlpha = 0.6; c.strokeStyle = accent; c.lineWidth = 1; c.stroke(); c.globalAlpha = 1;
+      c.beginPath(); c.arc(cx, cy, sz / 2, 0, Math.PI * 2); c.fillStyle = '#0d1424'; c.fill();
+      if (img && img.complete && img.naturalWidth) c.drawImage(img, cx - sz / 2 + 1.5, cy - sz / 2 + 1.5, sz - 3, sz - 3);
+      c.beginPath(); c.arc(cx, cy, sz / 2, 0, Math.PI * 2); c.strokeStyle = accent; c.lineWidth = 1.6; c.stroke();
+      c.font = '800 10px system-ui,sans-serif'; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineWidth = 3; c.lineJoin = 'round'; c.strokeStyle = 'rgba(0,0,0,.85)'; c.fillStyle = '#fff';
+      c.strokeText(nm, left, y - 4); c.fillText(nm, left, y - 4);
+      c.fillStyle = 'rgba(0,0,0,.6)'; c.fillRect(left, y, bw, bh);
+      c.fillStyle = col; c.fillRect(left, y, bw * f, bh);
+      c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(left, y, bw * f, bh * 0.45);
+      if (hitT > 0) { c.fillStyle = 'rgba(255,255,255,.7)'; c.fillRect(left, y, bw * f, bh); }
+      c.font = '800 9px system-ui,sans-serif'; c.textAlign = 'right'; c.textBaseline = 'middle'; c.lineWidth = 2.5; c.strokeStyle = 'rgba(0,0,0,.9)'; c.fillStyle = '#fff';
+      const hpTxt = String(Math.ceil(P.H.hp)), hy = y + bh / 2 + 0.5; c.strokeText(hpTxt, right - 3, hy); c.fillText(hpTxt, right - 3, hy);
+      c.restore();
     };
     // health bar right under the hero's feet (with hero icon on the left!)
     const hl = L();
@@ -1124,14 +1163,14 @@ export const initCombat = (cx) => {
       if (z < 1) {
         const y = y0 + (R.allBots ? 10 : 12), bw = R.allBots ? 66 : 96, bh = R.allBots ? 9 : 13, f = clamp(H.hp / H.max);
         const col = R.allBots ? heroInfo(P0).color : (f > 0.5 ? '#7dffa0' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
-        drawHeroBar(P0, x, y, bw, bh, f, col, H.hitT, !R.allBots);
+        drawHeroBar(P0, x, y, bw, bh, f, col, H.hitT);
       }
     }
     for (const P of players) {
       if (P.host || P.extracted || P.H.dead || !P.ent.c.wrap.visible) continue; const e = P.ent, [x, y0, z] = sc2(e.x, gY(tileAt(e.x, e.z), e.x, e.z), e.z, w, h); if (z > 1) continue;
       const y = y0 + 10, bw = 66, bh = 9, f = clamp(P.H.hp / P.H.max);
       const col = R.allBots ? heroInfo(P).color : (f > 0.5 ? '#7fd4ff' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
-      drawHeroBar(P, x, y, bw, bh, f, col, P.H.hitT, false);
+      drawHeroBar(P, x, y, bw, bh, f, col, P.H.hitT);
     }
     // fallen heroes: a card over the tomb, so everyone sees who needs a rez and how long they have
     for (const P of players) {
@@ -1405,7 +1444,12 @@ export const initCombat = (cx) => {
     intro.col.g.position.copy(p); intro.col.k = 0; intro.gy = p.y; intro.y = p.y + 20; intro.vy = 0; intro.t = 0; intro.on = true; H.lock = 99; H.inv = 4; l.was = 'act';
     l.c.wrap.visible = false; l.c.play('Jump_Idle', { fade: 0 }); sfx.rumble();
   };
-  const introOff = () => { intro.on = false; intro.tr?.stop(); intro.tr = null; if (intro.col) intro.col.k = 0; cx.releaseFog?.(); };
+  const introOff = () => {
+    if (!intro.on) return;
+    intro.on = false; intro.tr?.stop(); intro.tr = null; if (intro.col) intro.col.k = 0;
+    const l = getLeader(); if (l?.c?.wrap) { l.c.wrap.visible = true; l.c.wrap.position.y = intro.gy; l.was = null; }
+    P0.H.lock = 0; cx.releaseFog?.();
+  };
   const introTick = (dt) => {
     const l = L(), w = l.c.wrap; intro.t += dt;
     if (intro.t < 0.6) { intro.col.k = Math.min(1, intro.t / 0.3); w.visible = false; return; }
@@ -1455,7 +1499,10 @@ export const initCombat = (cx) => {
   // fill the empty team slots with AI heroes of classes the team is missing
   const fillTeam = async () => {
     const want = Math.max(0, R.team - players.filter((p) => !p.ai).length);
-    while (players.filter((p) => p.ai).length > want) dropAlly(players.filter((p) => p.ai).pop());
+    while (players.filter((p) => p.ai).length > want) {
+      const drop = players.filter((p) => p.ai && !p.cov).pop() || players.filter((p) => p.ai).pop();
+      if (!drop) break; dropAlly(drop);
+    }
     while (players.filter((p) => p.ai).length < want) {
       const have = players.map((p) => p.H.kit?.name).filter(Boolean), haveF = players.map((p) => p.ent?.file || R.look[p.H.name]);
       const order = ['Knight', 'Mage', 'Ranger'].sort((a, b) => players.filter((p) => p.H.name === a).length - players.filter((p) => p.H.name === b).length);
@@ -1826,17 +1873,21 @@ export const initCombat = (cx) => {
         const ct = e.kind === 'camp' ? (e.t.camp?.tier || 2) : 1;
         const hpScale = e.kind === 'camp' ? (ct === 2 ? 1.35 : ct === 3 ? 2.1 : 2.8) : 1;
         const tierMul = e.kind === 'camp' ? (ct === 2 ? 1.1 : ct === 3 ? 1.35 : 1.6) : 1;
-        const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { def, c, sleep: true, home, lair: e, sc: c.wrap.scale.x, name: def.name, kind: e.kind, hp: Math.round(def.hp * hpScale), tierMul }); if (m) { m.own = false; e.adopted.push(c); }
+        // camp guards fight as crowd figures (one batched draw for many); their placed rig stays hidden while the guard lives
+        const opts = { def, sleep: true, home, lair: e, sc: c.wrap.scale.x, name: def.name, kind: e.kind, hp: Math.round(def.hp * hpScale), tierMul };
+        const crowdM = e.kind === 'camp' ? addMob('guard', p.x, p.z, opts) : null;
+        if (crowdM) { crowdM.rig = c; c.wrap.visible = false; c.mixer.sleep = true; e.adopted.push(c); return; }
+        const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { ...opts, c }); if (m) { m.own = false; e.adopted.push(c); }
       });
       const set = new Set(e.adopted); e.live = (e.live || []).filter((w) => ![...set].some((c) => c.wrap === w)); e.chars = e.chars.filter((c) => !set.has(c));
     }
   };
   const releaseLairs = () => {
-    for (const e of getEnts()) { if (!e.adopted) continue; for (const c of e.adopted) { const m = mobs.find((o) => o.c === c); if (m && m.state !== 'dead') { e.chars.push(c); e.live.push(c.wrap); c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z); c.resetPose?.(); c.play('Idle_A', { fade: 0 }); } } e.adopted = null; }
+    for (const e of getEnts()) { if (!e.adopted) continue; for (const c of e.adopted) { const m = mobs.find((o) => o.c === c || o.rig === c); if (m && m.state !== 'dead') { c.wrap.visible = true; c.mixer.sleep = false; e.chars.push(c); e.live.push(c.wrap); c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z); c.resetPose?.(); c.play('Idle_A', { fade: 0 }); } } e.adopted = null; }
   };
   const resetRun = () => {
     introOff(); fall.on = false; fall.focus = null; Object.assign(mods, baseMods()); P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
-    R.extract = null; R.dm = null;
+    R.extract = null; R.dm = null; R.beamed = false;
     for (const P of players) { P.extracted = false; P.lifting = false; }
     for (const m of [...mobs]) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
     releaseLairs(); mobs = []; live = []; uid = 0; R.ghost = false;
@@ -1953,7 +2004,7 @@ export const initCombat = (cx) => {
   const lookOf = (P) => P.ent?.file || R.look[P.H.name] || cx.LOOKS[P.H.name]?.[0]?.[0] || '';
   const posOf = (P) => (P.host ? getLeader() : P.ent);
   const pack = (skipMobs = false) => {
-    const key = --NET.key <= 0; if (key) NET.key = 12; // once a second the full mob list goes out, so a late joiner or a missed update heals itself
+    const key = --NET.key <= 0; if (key) NET.key = 20; // once a second (20 Hz) the full mob list goes out, so a late joiner or missed update heals itself
     const h = players.map((P) => { const e = posOf(P), q = P.H; return [P.nid, r2(e.x), r2(e.z), r2(e.ry || 0), Math.round(q.hp), q.max, q.dead ? 1 : 0, q.lvl, ...q.cds.map((c) => +c.toFixed(1)), P.ep || 0, Math.round(q.rt || 0), Math.round((q.rk || 0) * 100), q.rezBy ? q.rezBy.nid : null]; });
     const m = [];
     if (!skipMobs) {
@@ -1972,22 +2023,28 @@ export const initCombat = (cx) => {
     if (sig !== NET.hsig || --NET.hsT <= 0) { NET.hsig = sig; NET.hsT = 40; s.hs = players.map((P) => ({ n: P.nid, f: lookOf(P), nm: P.name, ai: P.ai ? 1 : 0, pk: P.perks })); }
     return { t: 's', to: 'all', s, ev: NET.ev.splice(0), _key: key };
   };
+  const askResync = () => { const t = performance.now(); if (t - NET.askedT < 1000) return; NET.askedT = t; NET.out?.({ t: 'resync', to: 'host' }); };
   const applyBinMobs = (buf) => {
     if (!R.on || !R.ghost) return;
-    const { full, list } = binCodec.decodeMobs(buf);
-    const idx = new Map(mobs.map((o) => [o.id, o])), seen = new Set();
+    const decoded = binCodec.decodeMobs(buf), { full, keySeq, list } = decoded;
+    // a delta built on a keyframe we don't hold would copy changes onto the wrong picture: wait for the next keyframe instead
+    if (!deltaUsable(decoded, NET.keySeq)) { askResync(); return; }
+    if (full) NET.keySeq = keySeq;
+    const idx = new Map(mobs.map((o) => [o.id, o])), seen = new Set(), now = performance.now();
     for (const q of list) {
       seen.add(q.id);
       let m = idx.get(q.id);
+      // a removal takes the mob off every screen at once: it plays its death and leaves, it does not linger until the next keyframe
+      if (q.st === 'dead') { if (m && m.state !== 'dead') { m.state = 'dead'; m.t = 0; } continue; }
       if (!m) {
         if (!q.isFull || !q.type) continue;
         m = addMob(q.type, q.x, q.z, { id: q.id }); if (!m) continue;
         if (q.st === 'spawn') puff(pos3(q.x, q.z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 });
         else { m.state = q.st; m.t = 2; }
       } else if (m.state === 'dead') continue;
-      m.tx = q.x; m.tz = q.z; m.try = q.ry; m.hp = q.hp;
+      pushNet(m, q.x, q.z, q.ry, now); m.hp = q.hp;
       if (q.isFull && q.max) m.max = q.max;
-      if (q.st !== 'dead' && q.st !== m.state) { m.state = q.st; m.t = 0; }
+      if (q.st !== m.state) { m.state = q.st; m.t = 0; }
     }
     if (full) for (const m of [...mobs]) if (!m.lair && !seen.has(m.id) && m.state !== 'dead') retire(m);
   };
@@ -1997,7 +2054,7 @@ export const initCombat = (cx) => {
     for (const x of list) {
       const P = byNid(x.n);
       if (P && P !== P0 && x.pk) P.perks = x.pk;
-      if (P && P !== P0 && x.ai && P.ent && !/ · AI$/.test(P.ent.disp || P.ent.name || '')) P.ent.disp = (P.ent.disp || P.ent.name) + ' · AI';
+      if (P && P !== P0 && P.ent) { const base = (P.ent.disp || P.ent.name || '').replace(/ · AI$/, ''), want = x.ai ? base + ' · AI' : base; if (P.ent.disp !== want) P.ent.disp = want; }
       if (x.n === NET.my || P || NET.pend.has(x.n) || !x.f) continue; NET.pend.add(x.n); addAlly(x.f, { remote: true, name: x.nm, nid: x.n }).finally(() => NET.pend.delete(x.n));
     }
   };
@@ -2015,7 +2072,7 @@ export const initCombat = (cx) => {
         else if (!dead && H.dead) { H.dead = false; H.lock = 0.4; H.inv = 2; e.was = null; e.c.wrap.visible = true; e.c.play('Idle_A', { fade: 0.05 }); ring(pos3(e.x, e.z, 0.2), { r: 2, color: 0xbfe6ff, life: 0.5, mult: 3 }); sfx.chime(); }
         H.rt = rt; H.rk = (rk || 0) / 100; H.rezBy = rn == null ? null : byNid(rn);
         if (P === P0) { if (ep !== NET.ep) { NET.ep = ep; cx.teleport(x, z); } }
-        else { P.ep = ep; if (P.tx === undefined) { e.x = x; e.z = z; e.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); } P.tx = x; P.tz = z; P.try = ry; }
+        else { const snap = P.ep !== ep || P.tx === undefined; P.ep = ep; if (P.tx === undefined) { e.x = x; e.z = z; e.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); } pushNet(P, x, z, ry, performance.now(), snap); }
       });
     }
     const idx = new Map(mobs.map((o) => [o.id, o])), seen = new Set();
@@ -2028,7 +2085,7 @@ export const initCombat = (cx) => {
         m = addMob(type, x, z, { id }); if (!m) continue; if (MT[st] === 'spawn') puff(pos3(x, z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); else { m.state = MT[st]; m.t = 2; }
       }
       else if (m.state === 'dead') continue;
-      m.tx = x; m.tz = z; m.try = ry; m.hp = hp; if (long) m.max = max; const ns = MT[st]; if (ns !== 'dead' && ns !== m.state) { m.state = ns; m.t = 0; }
+      pushNet(m, x, z, ry, performance.now()); m.hp = hp; if (long) m.max = max; const ns = MT[st]; if (ns !== 'dead' && ns !== m.state) { m.state = ns; m.t = 0; }
     }
     if (s.full) for (const m of [...mobs]) if (!m.lair && !seen.has(m.id) && m.state !== 'dead') retire(m);
   };
@@ -2060,7 +2117,7 @@ export const initCombat = (cx) => {
     if (q.dead) { if (!q.rezBy) q.rt = Math.max(0, q.rt - dt); }
     else if (q.lock > 0) { q.lock -= dt; if (q.lock <= 0) e.was = null; }
     if (P.remote) {
-      if (P.tx !== undefined && !q.dead) { const k = Math.min(1, dt * 12), dx = P.tx - e.x, dz = P.tz - e.z; e.moving = Math.hypot(dx, dz) > 0.04; e.x += dx * k; e.z += dz * k; if (!(e.face && e.face.t > 0)) e.ry = P.try; } else e.moving = false;
+      if (P.tx !== undefined && !q.dead) { const [nx, nz] = samplePos(P, performance.now(), NET.delay), dx = nx - e.x, dz = nz - e.z; e.moving = Math.hypot(dx, dz) > 0.04; e.x = nx; e.z = nz; if (!(e.face && e.face.t > 0)) e.ry = P.try; } else e.moving = false;
       animAlly(P, dt);
     } else if (q.dash && !q.dead) { const D = q.dash, st = Math.min(D.left, D.sp * dt), nx = e.x + D.dx * st, nz = e.z + D.dz * st; if (roomAt(nx, nz, e.x, e.z)) { e.x = nx; e.z = nz; D.left -= st; } else D.left = 0; D.t -= dt; if (D.t <= 0 || D.left <= 0.01) q.dash = null; }
   };
@@ -2069,7 +2126,7 @@ export const initCombat = (cx) => {
     const w = m.c.wrap, d = m.d; m.vis = shown(m.x, m.z); m.hitT = Math.max(0, m.hitT - dt);
     if (m.state === 'dead') { m.t += dt; if (m.t > 1.5) { w.visible = false; retire(m); return; } }
     else {
-      if (m.tx !== undefined) { const ox = m.x, oz = m.z, k = Math.min(1, dt * 10); m.x += (m.tx - m.x) * k; m.z += (m.tz - m.z) * k; m.ry = m.try; m.mv = lerp(m.mv || 0, Math.hypot(m.x - ox, m.z - oz) / dt, 0.2); }
+      if (m.tx !== undefined) { const ox = m.x, oz = m.z, [nx, nz] = samplePos(m, performance.now(), NET.delay); m.x = nx; m.z = nz; m.ry = m.try; m.mv = lerp(m.mv || 0, Math.hypot(m.x - ox, m.z - oz) / Math.max(dt, 1e-3), 0.2); }
       if (m.pst !== m.state) { m.pst = m.state; if (m.state === 'atk') play(m, d.anim, true, d.ranged ? 1 : 1.1); else if (m.state === 'slam') play(m, d.slamAnim || d.anim, true, 0.8); else if (m.state === 'spawn') m.anim = ''; }
       if (m.state === 'spawn') { m.t += dt; if (m.anim !== 'Spawn_Ground!') play(m, 'Spawn_Ground', true); }
       else if (m.state === 'chase' || m.state === 'return') play(m, m.mv > 0.6 ? 'Running_A' : 'Idle_A', false, 0.8 + d.sp / 6);
@@ -2083,6 +2140,8 @@ export const initCombat = (cx) => {
   };
   const markTick = () => { const t = H.target; if (t && t.state !== 'dead') { mark.visible = true; mark.position.set(t.x, t.y + 0.08, t.z); mark.scale.setScalar(t.rad + 0.55 + Math.sin(R.t * 8) * 0.05); mark.material.color.set(t.d.elite ? 0xffb83a : 0xffd34d); } else mark.visible = false; };
   const ghostFrame = (dt) => {
+    // the link is down or the host is away: the world holds still, so nothing drifts on stale data while we wait
+    if (NET.paused) { updateHud(dt); drawOverlay(dt); return; }
     if (!R.over) R.t += dt;
     if (fall.on && (fall.t += dt) >= 5.4) { fall.on = false; if (!R.over) endRun(false, fall.msg); }
     structs = cx.structures?.() || []; live = mobs.filter((m) => m.state !== 'dead'); mobGrid.rebuild(live);
@@ -2097,7 +2156,7 @@ export const initCombat = (cx) => {
   // on the host a remote player's body follows what their own browser reports, while the host's game does the fighting for them
   const applyNet = (P, dt) => {
     const e = P.ent, n = P.net; e.moving = false; if (!n || H.dead || H.dash) return;
-    const k = Math.min(1, dt * 14), dx = n.x - e.x, dz = n.z - e.z; e.moving = Math.hypot(dx, dz) > 0.03; e.x += dx * k; e.z += dz * k; if (!(e.face && e.face.t > 0)) e.ry = n.ry;
+    const [tx, tz] = samplePos(n, performance.now(), NET.delay), dx = tx - e.x, dz = tz - e.z; e.moving = Math.hypot(dx, dz) > 0.03; e.x = tx; e.z = tz; if (!(e.face && e.face.t > 0)) e.ry = n.try;
   };
 
   // ------------------------------------------------------------------ per frame
@@ -2106,13 +2165,15 @@ export const initCombat = (cx) => {
     ctaEl.style.display = (R.on && !ATT.on) || R.picking || window.__building ? 'none' : 'block';
     if (!R.on) { overlayOnly(dt); return; }
     for (const P of players) P.flow.t += dt; if (R.picking) return;
+    if (NET.paused) { updateHud(dt); drawOverlay(dt); return; }
     if (NET.host) {
       NET.snapT += dt;
-      if (NET.snapT >= 0.08) {
+      if (NET.snapT >= 0.05) {
         NET.snapT = 0;
         const pkt = pack(true), key = pkt._key; delete pkt._key;
         NET.out?.(pkt);
-        NET.out?.(binCodec.encodeMobs(mobs, key, binMobState));
+        if (key) NET.baseKey = (NET.baseKey + 1) & 0xffff;
+        NET.out?.(binCodec.encodeMobs(mobs, key, binMobState, NET.baseKey));
       }
     }
     if (intro.on) { introTick(dt); updateHud(dt); return; }
@@ -2144,7 +2205,7 @@ export const initCombat = (cx) => {
   onTick((dt) => { if (cx.active()) update(Math.min(dt, 0.05)); });
 
   const api = {
-    get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, gameOver: (msg) => { if (R.on && !R.over) startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); }, mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r), busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
+    get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); }, mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r), busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),
     addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0 })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
     setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },
@@ -2207,7 +2268,8 @@ export const initCombat = (cx) => {
     // the old host left: this browser becomes the referee, keeping the world as it stands
     promote: (humans) => {
       if (!R.on || !R.ghost) return;
-      R.ghost = false; NET.host = true; NET.snapT = 0; NET.hsig = ''; NET.wvT = 0; NET.key = 0; R.team = 4; NET.pred.length = 0;
+      if (intro.on) introOff();
+      R.ghost = false; NET.host = true; NET.snapT = 0; NET.hsig = ''; NET.wvT = 0; NET.key = 0; R.team = 4; NET.pred.length = 0; NET.paused = false;
       const w = NET.wv, P = portals(), at = (a) => a && P.find((p) => dist(p.t.x, p.t.z, a[0], a[1]) < 0.6) || null;
       for (const p of P) { p.assault = false; p.quiet = false; }
       if (w) { WV.n = w[0]; WV.at = w[1]; WV.left = w[2]; WV.lanes = w[3].map(at).filter(Boolean); WV.quiet = at(w[4]); WV.k = w[5]; dir.next = w[6]; dir.n = w[7]; dir.lord = w[8]; WV.acc = w[9]; for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; } }
@@ -2221,13 +2283,38 @@ export const initCombat = (cx) => {
       for (const Q of players.slice(1)) {
         Q.net = null; Q.ep = Q.ep || 0;
         if (humans.includes(Q.nid)) continue;
-        Q.remote = false; Q.ai = true; Q.brain = { retreat: false, t: 0 }; Q.ent.disp = (Q.ent.disp || Q.ent.name).replace(/ · AI$/, '') + ' · AI'; Q.ent.moving = false; Q.ent.was = null;
+        Q.remote = false; Q.ai = true; Q.cov = true; Q.nb = null; Q.brain = { retreat: false, t: 0 }; Q.ent.disp = (Q.ent.disp || Q.ent.name).replace(/ · AI$/, '') + ' · AI'; Q.ent.moving = false; Q.ent.was = null;
         as(Q, () => { H.dash = null; H.lock = 0; }); refreshFlowFor(Q, true);
       }
       reapply(); refreshFlow(true); fillTeam(); bus.fire('promote');
       banner('YOU ARE THE HOST', '#ffd34d', 'The old host left. Their hero is now an AI helper.'); sfx.chime();
     },
     setSender: (f) => { NET.out = f; }, onEnd: (f) => { NET.onEnd = f; },
+    // a player dropped off: the AI holds their hero where they left it, and they take it back when they return
+    cover: (nid) => {
+      const P = byNid(nid); if (!P || P === P0 || !P.remote || P.cov || !P.ent) return;
+      P.cov = true; P.remote = false; P.ai = true; P.brain = { retreat: false, t: 0 }; P.net = null; P.nb = null;
+      P.ent.disp = (P.ent.disp || P.ent.name || '').replace(/ · AI$/, '') + ' · AI'; P.ent.moving = false; P.ent.was = null;
+      refreshFlowFor(P, true);
+    },
+    uncover: (nid) => {
+      const P = byNid(nid); if (!P || !P.cov || !P.ent) return;
+      // bump the position epoch so stale packets from before the drop are ignored and the returning browser snaps to where the AI brought their hero
+      P.ep = (P.ep || 0) + 1;
+      P.cov = false; P.ai = false; P.remote = true; P.ent.disp = (P.ent.disp || P.ent.name || '').replace(/ · AI$/, '');
+      as(P, () => { H.dash = null; H.lock = 0; });
+      P.nb = pushNet({}, P.ent.x, P.ent.z, P.ent.ry || 0, performance.now(), true); P.net = P.nb;
+      refreshFlowFor(P, true);
+    },
+    // the link is down or the host is away: hold the world still
+    setPaused: (on) => { NET.paused = !!on; },
+    setPing: (ms) => { NET.delay = interpDelay(ms); },
+    // back in the room as a guest: wait for a fresh keyframe, then carry on
+    resumeSync: () => { NET.keySeq = -1; NET.askedT = 0; NET.paused = false; },
+    // a former host who came back after the room moved on: from now on they only receive the world
+    becomeGuest: () => { if (!R.on) return; R.ghost = true; NET.host = false; NET.keySeq = -1; NET.askedT = 0; NET.pred.length = 0; NET.paused = false; },
+    // a guest asked for a keyframe (they missed deltas): the next snapshot is a full one
+    resync: () => { NET.key = 0; },
     get host() { return NET.host; }, get my() { return NET.my; },
     pack, apply: (m) => { if (!R.on || !R.ghost) return; if (m.s) applySnap(m.s); for (const e of m.ev || []) applyEv(e); },
     applyBin: (buf, isHost) => {
@@ -2238,12 +2325,12 @@ export const initCombat = (cx) => {
       else if (op === OP_CAST && isHost) { const c = binCodec.decodeCast(buf); api.net.cast(c.from, c.i); }
     },
     portrait: (f) => { const s = getStudio(); s.prep(); return s.ready(f) ? s.url(f) : ''; },
-    input: (nid, m) => { const P = byNid(nid); if (!P || !P.remote || m.ep !== P.ep) return; P.net = { x: m.x, z: m.z, ry: m.ry }; },
+    input: (nid, m) => { const P = byNid(nid); if (!P || !P.remote || m.ep !== P.ep) return; P.nb ||= {}; pushNet(P.nb, m.x, m.z, m.ry, performance.now()); P.net = P.nb; },
     cast: (nid, i) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => cast(i, false)); },
     target: (nid, id) => { const P = byNid(nid); if (P && P.remote) P.H.target = id ? mobs.find((m) => m.id === id) || null : null; },
     respawnMe: (nid) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => { if (!H.dead) die(); }); },
     addRemote: async (r) => { if (byNid(r.nid)) return; const P = await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); if (P && R.on) { const AI = players.filter((p) => p.ai).pop(); if (AI) dropAlly(AI); } return P; },
-    dropRemote: async (nid) => { const P = byNid(nid); if (P && P.remote) { dropAlly(P); if (R.on && !R.ghost) await fillTeam(); } },
+    dropRemote: async (nid) => { const P = byNid(nid); if (P && (P.remote || P.cov)) { dropAlly(P); if (R.on && !R.ghost) await fillTeam(); } },
     pos: (nid) => { const P = byNid(nid); return P ? [posOf(P).x, posOf(P).z] : null; },
     remotes: () => players.filter((P) => P.remote && !P.ai && P.ent && !P.H.dead).map((P) => ({ x: P.ent.x, z: P.ent.z, nid: P.nid })),
     spots: (n) => { const l = getLeader(); return Array.from({ length: n }, (_, i) => spawnSpot(i + 1, l)); },
@@ -2251,7 +2338,7 @@ export const initCombat = (cx) => {
     get run() { return R; }, get roster() { return ROSTER; }, get looks() { return cx.LOOKS; },
     heroes: () => players.map((P) => ({ n: P.nid, f: lookOf(P), nm: P.name, ai: !!P.ai })),
     // perks belong to heroes: the upgrade layer reads and writes each hero's picks through these
-    perkHeroes: () => players.map((P) => ({ n: P.nid, name: P.ent?.disp || P.ent?.name || P.name || P.H.name, cls: P.H.name, ai: !!P.ai, me: P === P0, perks: P.perks, pm: P.pm, abs: abInfo(P) })),
+    perkHeroes: () => players.map((P) => ({ n: P.nid, name: P.ent?.disp || P.ent?.name || P.name || P.H.name, cls: P.H.name, file: heroFile(P), ai: !!P.ai, me: P === P0, perks: P.perks, pm: P.pm, abs: abInfo(P) })),
     perkHero: (nid) => { const P = byNid(nid); return P && { perks: P.perks, pm: P.pm, ai: !!P.ai, cls: P.H.name, name: P.name || P.H.name, abs: abInfo(P) }; },
     hm,
   };

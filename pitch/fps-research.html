@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle · FPS strategy research</title>
+<style>
+  :root { --bg:#0d1220; --panel:#151d30; --ink:#e8eefc; --mute:#8a97b8; --line:#26324f; --acc:#7dffa0; --warm:#ffd27a; --bad:#ff7a6a; --chip:#1d2740; }
+  body.light { --bg:#f4f6fb; --panel:#ffffff; --ink:#18203a; --mute:#5c6788; --line:#dbe1f0; --acc:#0f9f55; --warm:#b77a00; --bad:#c2412d; --chip:#eef2fb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,Segoe UI,sans-serif; }
+  header { padding:28px 32px 10px; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+  h1 { margin:0; font-size:26px; letter-spacing:.2px; }
+  h2 { font-size:18px; margin:30px 0 12px; }
+  .sub { color:var(--mute); margin-top:4px; }
+  button.theme { background:var(--chip); color:var(--ink); border:1px solid var(--line); border-radius:999px; padding:8px 14px; cursor:pointer; font:inherit; }
+  main { padding:0 32px 48px; max-width:1100px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px 18px; }
+  .card h3 { margin:0 0 6px; font-size:16px; }
+  .card p { margin:6px 0; color:var(--mute); }
+  .tags { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .tag { background:var(--chip); border-radius:999px; padding:3px 10px; font-size:12px; color:var(--mute); }
+  .tag.gain { color:var(--acc); } .tag.risk { color:var(--warm); } .tag.hard { color:var(--bad); }
+  .bar { height:12px; background:var(--chip); border-radius:999px; overflow:hidden; margin:6px 0 2px; }
+  .bar > i { display:block; height:100%; background:linear-gradient(90deg,#4c8dff,#7dffa0); border-radius:999px; }
+  .bar.hot > i { background:linear-gradient(90deg,#ffb36b,#ff6a5a); }
+  .row { display:grid; grid-template-columns:260px 1fr 90px; gap:12px; align-items:center; padding:6px 0; border-bottom:1px dashed var(--line); }
+  .row small { color:var(--mute); }
+  .phase { border-left:4px solid var(--acc); padding:10px 16px; margin:10px 0; background:var(--panel); border-radius:10px; }
+  .phase b { color:var(--acc); }
+  .no { border-left-color:var(--bad); } .no b { color:var(--bad); }
+  ul { margin:6px 0 0 18px; padding:0; } li { margin:4px 0; }
+  a { color:#6fb1ff; } body.light a { color:#1b64c7; }
+  .note { background:var(--panel); border:1px dashed var(--line); border-radius:12px; padding:12px 16px; color:var(--mute); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hero Isle · FPS strategy research</h1>
+    <div class="sub">How survivor-style games hold framerate at scale, mapped onto our 1,000 mobs · 200 towers · 8 heroes target</div>
+  </div>
+  <button class="theme" onclick="document.body.classList.toggle('light')">Light / dark</button>
+</header>
+<main>
+
+<h2>Where our frame time goes today</h2>
+<div class="note">Measured on the live build at about 1,000 mobs and 200 towers. The embedded test browser caps WebGL presentation at about 3 to 4 fps, so these are CPU milliseconds per frame, not framerate. Some render timings were noisy between runs.</div>
+<div style="margin-top:10px">
+  <div class="row"><div>Game logic (JavaScript) per frame<br><small>mob AI, targeting, paths, bot brain</small></div><div><div class="bar hot"><i style="width:100%"></i></div></div><div><b>~27–44 ms</b></div></div>
+  <div class="row"><div>Render submit + composer<br><small>~1,200–1,400 draw calls</small></div><div><div class="bar"><i style="width:35%"></i></div></div><div><b>~9–10 ms</b></div></div>
+  <div class="row"><div>Hot JS functions<br><small>spatial query 8%, dist 6.5%, updateMob 6%, brain 4.7%, breach path 3.2%, isWalkable 3.9%</small></div><div><div class="bar"><i style="width:31%"></i></div></div><div><b>~31% of busy</b></div></div>
+  <div class="row"><div>Draw breakdown<br><small>terrain hexes ~200 · props ~170 · sprites (now pooled) · camp rigs (now crowd)</small></div><div><div class="bar"><i style="width:55%"></i></div></div><div><b>~1,200</b></div></div>
+</div>
+<p class="sub">Target: under 6 ms of logic and under 6 ms of render per frame at 1,000 mobs, which leaves room for 140 fps.</p>
+
+<h2>Strategies ranked by expected gain for us</h2>
+<div class="grid">
+  <div class="card">
+    <h3>1 · Stagger AI into tiers (Tickable architecture)</h3>
+    <p>Vampire Survivors avoids the per-entity update loop and runs its entities on a tick system. We would update only a slice of mobs each frame, and give far or fogged mobs a slow tick (5–10 Hz). Rendering interpolates between ticks, so motion still looks smooth.</p>
+    <div class="tags"><span class="tag gain">Gain: very high</span><span class="tag">Splendor: none visible</span><span class="tag">Effort: low–medium</span></div>
+  </div>
+  <div class="card">
+    <h3>2 · Spatial hash for every mob query</h3>
+    <p>Mob targeting, separation, and nearest-structure lookups all scan lists. A uniform grid makes those O(neighbours). Spatial query is already our top hotspot at 8%, and DOTS_Survivor reports 15,000 enemies at 120 fps using this exact pattern.</p>
+    <div class="tags"><span class="tag gain">Gain: high</span><span class="tag">Splendor: none</span><span class="tag">Effort: low</span></div>
+  </div>
+  <div class="card">
+    <h3>3 · Structure-of-arrays for mob state</h3>
+    <p>Our mobs are one JavaScript object each with about 40 fields. Typed arrays (one array per field) cut allocation and cache misses. DOTS_Survivor measured about 2 KB per object-oriented entity versus about 64 bytes in contiguous memory.</p>
+    <div class="tags"><span class="tag gain">Gain: high</span><span class="tag">Splendor: none</span><span class="tag hard">Effort: high (big refactor)</span></div>
+  </div>
+  <div class="card">
+    <h3>4 · Cache pathing, not just distances</h3>
+    <p>Breach paths and walkability recompute per mob. Cache a flow field per tile and refresh only when buildings change (we already key the post flow this way). Extend the cache to per-tile walkability and breach steps.</p>
+    <div class="tags"><span class="tag gain">Gain: medium</span><span class="tag">Splendor: none</span><span class="tag">Effort: low</span></div>
+  </div>
+  <div class="card">
+    <h3>5 · Vertex-animation LOD for crowds</h3>
+    <p>Our crowd renderer already bakes animation to textures. Add a lower-polygon bake for distant mobs. One PC tower defense with 3,000 enemies went from 62 to 120 fps zoomed into the crowd using this. Close-up figures keep full detail.</p>
+    <div class="tags"><span class="tag gain">Gain: high when zoomed in</span><span class="tag risk">Splendor: small at distance</span><span class="tag">Effort: medium</span></div>
+  </div>
+  <div class="card">
+    <h3>6 · Draw only what the camera sees, grouped</h3>
+    <p>Instanced meshes draw every instance even when off screen. Bucket mobs and props by screen chunk, then compact the visible instances into the buffer each frame. Our earlier chunk culling was measured with the whole island in one bucket, so it saved nothing. Smaller buckets fix that.</p>
+    <div class="tags"><span class="tag gain">Gain: high when zoomed in</span><span class="tag">Splendor: none</span><span class="tag hard">Effort: medium</span></div>
+  </div>
+  <div class="card">
+    <h3>7 · Merge static terrain and props per chunk</h3>
+    <p>About 200 terrain draws and 170 prop draws are fixed costs every frame. Merging static geometry per chunk and per material drops them to perhaps 20–30. For static scenery, merged geometry is the cheapest option at draw time.</p>
+    <div class="tags"><span class="tag gain">Gain: medium–high</span><span class="tag">Splendor: none</span><span class="tag">Effort: medium</span></div>
+  </div>
+  <div class="card">
+    <h3>8 · Shadows only where they matter</h3>
+    <p>Shadows roughly double the object count the GPU walks. Keep full shadows on heroes and big structures, and give mobs a cheap blob shadow drawn as one instanced quad. Our shadow timing was inconclusive, so measure before and after.</p>
+    <div class="tags"><span class="tag gain">Gain: medium</span><span class="tag risk">Splendor: small, mobs read as soft blobs</span><span class="tag">Effort: low</span></div>
+  </div>
+  <div class="card">
+    <h3>9 · Move the AI into a Web Worker</h3>
+    <p>The game logic can run on a second CPU thread while the main thread renders. Sharing typed arrays needs SharedArrayBuffer, which requires cross-origin isolation headers in serve.mjs. That is a real option, but it changes the architecture, so it comes after 1–4.</p>
+    <div class="tags"><span class="tag gain">Gain: high</span><span class="tag">Splendor: none</span><span class="tag hard">Effort: high</span></div>
+  </div>
+  <div class="card">
+    <h3>10 · WebGPU with compute culling and render bundles</h3>
+    <p>Chrome's guidance: WebGPU lets a compute shader decide what to draw, with indirect draws, and records static draw lists once as render bundles. Our crowd, fog, and castle shaders would need porting. This is the long-term ceiling, not the next step.</p>
+    <div class="tags"><span class="tag gain">Gain: highest ceiling</span><span class="tag">Splendor: none if ported well</span><span class="tag hard">Effort: very high</span></div>
+  </div>
+</div>
+
+<h2>Lower-priority ideas that help, but not first</h2>
+<div class="grid">
+  <div class="card"><h3>Cap concurrent enemies</h3><p>Vampire Survivors stops periodic spawns at 300 live enemies, while boss and event spawns still fire. A cap would only be a design change, so it's a fallback, not a default.</p></div>
+  <div class="card"><h3>Bloom at half resolution</h3><p>The three.js bloom pass already works at half resolution internally. External benchmarks put it at 1–2 ms. Keep it for splendor and only trim if it shows up in measurements.</p></div>
+  <div class="card"><h3>Throttle the HUD</h3><p>The overlay redraws every frame with text and Path2D. Redraw it at about 30 Hz and cache the static parts. Small gain, almost no visual cost.</p></div>
+</div>
+
+<h2>What not to do</h2>
+<div class="phase no"><b>BatchedMesh for all mobs.</b> It still loops over every object in JavaScript each frame, and a benchmark had it at 4.6× the cost of instancing at 40,000 objects. Use it only for scenery.</div>
+<div class="phase no"><b>More frustum-culling tweaks on the whole island.</b> We measured no gain because one terrain bucket covered everything.</div>
+<div class="phase no"><b>Lower the splendor first.</b> Every item above keeps the full look up close. Distance LOD and the logic tiers are invisible to the player.</div>
+
+<h2>Proposed order</h2>
+<div class="phase"><b>Phase 1 · logic (target: JS under 8 ms at 1,000 mobs)</b>
+<ul><li>Spatial hash for mob queries (2)</li><li>Stagger and tier the AI (1)</li><li>Per-tile walkability and breach-path caching (4)</li></ul></div>
+<div class="phase"><b>Phase 2 · draws (target: render under 6 ms, zoomed in and out)</b>
+<ul><li>Merge static terrain and props per chunk (7)</li><li>Visibility buckets for crowd and props (6)</li><li>Shadows limited to heroes and structures, blob shadows for mobs (8)</li></ul></div>
+<div class="phase"><b>Phase 3 · detail under zoom</b>
+<ul><li>Lower-polygon crowd bake for distant mobs (5)</li></ul></div>
+<div class="phase"><b>Phase 4 · only if still short</b>
+<ul><li>AI in a Web Worker with shared memory (9)</li><li>Typed-array mob state (3)</li><li>WebGPU port (10)</li></ul></div>
+
+<h2>Sources</h2>
+<div class="card">
+<ul>
+<li><a href="https://teemo.dev/game-design/vampire-survivors/systems/technical-systems-and-architecture/">Vampire Survivors technical systems (300 enemy spawn cap, engine switch to Unity for performance)</a></li>
+<li><a href="https://deepwiki.com/lukeod/vampiresurvivors-modding/8-physics-and-performance">Vampire Survivors physics and performance (tickable architecture, object pooling, circle collisions)</a></li>
+<li><a href="https://github.com/henan-23/DOTS_Survivor">DOTS_Survivor (15,000 enemies at 120 fps with spatial hash and contiguous memory)</a></li>
+<li><a href="https://github.com/Bltiz/Zenith-ecs">Zenith ECS (spatial grid broadphase, per-frame cost by entity count)</a></li>
+<li><a href="https://3d-asset.com/guides/instancedmesh-vs-merged-geometry-vs-batchedmesh/">InstancedMesh vs BatchedMesh vs merged geometry, measured</a></li>
+<li><a href="https://developer.chrome.com/docs/modern-web-guidance/guides/performance/large-scene-rendering">Chrome: rendering scenes with thousands of different objects (render bundles, compute culling, indirect draws)</a></li>
+<li><a href="https://smallwater.eu/en/blog/unity-lod-vertex-animation-crowd/">Small Water: LOD for thousands of animated enemies (vertex animation textures, 62 to 120 fps)</a></li>
+<li><a href="https://mocaponline.com/blogs/mocap-news/open-world-game-animation-guide">Open-world animation LOD tiers (bone stripping, throttled updates, impostors)</a></li>
+<li><a href="https://3d-asset.com/guides/threejs-selective-bloom-glowing-windows/">Selective bloom in three.js, measured</a></li>
+<li><a href="https://threejs.org/docs/pages/UnrealBloomPass.html">three.js UnrealBloomPass documentation</a></li>
+</ul>
+</div>
+</main>
+</body>
+</html>

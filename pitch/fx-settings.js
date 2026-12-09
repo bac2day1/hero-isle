@@ -1,5 +1,5 @@
 // Settings: a gear button in the top-right corner, always on screen. Sound, music and volume, host bot autonomy controls, fullscreen, and return to live bot match.
-import { S } from './fx-core.js';
+import { S, GFX_PRESETS, getQuality, setQuality } from './fx-core.js';
 import { bgm } from './fx-bgm.js';
 import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset } from './fx-ai.js';
 
@@ -14,6 +14,9 @@ const CSS = `
 .st-panel label{display:grid;gap:4px}
 .st-panel input[type=range]{width:100%}
 .st-pre{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.st-gfx{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.st-gfx button{padding:5px 4px;font-size:11px;text-align:center}
+.st-gfx button.on{background:#7dffa0;color:#0b1220;border-color:#7dffa0}
 .st-pre button{padding:5px 7px;font-size:11px;text-align:center}
 .st-pre button.on{background:#7dffa0;color:#0b1220;border-color:#7dffa0}
 .st-chk{display:flex !important;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.05);font:600 12px system-ui,sans-serif;cursor:pointer}
@@ -36,6 +39,8 @@ export const initSettings = ({ stage, leave }) => {
     <button data-k="music"></button>
     <label>🎚 Music volume <b data-k="pct"></b><input data-k="vol" type="range" min="0" max="100" step="1"></label>
     <button data-k="fs"></button>
+    <h4>Graphics (4K / FPS)</h4>
+    <div class="st-gfx">${Object.entries(GFX_PRESETS).map(([id, p]) => `<button data-gfx="${id}">${p.label}</button>`).join('')}</div>
     <h4>Bot Autonomy (Host)</h4>
     <div class="st-pre">${Object.entries(AUTONOMY_PRESETS).map(([id, p]) => `<button data-pre="${id}">${p.label}</button>`).join('')}</div>
     ${FLAGS.map(([k, lbl]) => `<label class="st-chk"><span>${lbl}</span><input type="checkbox" data-au="${k}"></label>`).join('')}
@@ -52,6 +57,8 @@ export const initSettings = ({ stage, leave }) => {
       const btn = panel.querySelector(`[data-pre="${id}"]`);
       if (btn) btn.classList.toggle('on', FLAGS.every(([k]) => !!autonomy[k] === !!p[k]));
     }
+    const curGfx = getQuality();
+    panel.querySelectorAll('[data-gfx]').forEach((b) => b.classList.toggle('on', b.dataset.gfx === curGfx));
   };
   gear.onclick = (e) => { e.stopPropagation(); panel.classList.toggle('on'); paint(); };
   q('sound').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sfxOn', JSON.stringify(S.sound)); } catch {} paint(); };
@@ -60,6 +67,7 @@ export const initSettings = ({ stage, leave }) => {
   q('fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.(); };
   q('leave').onclick = () => { panel.classList.remove('on'); leave(); };
   panel.querySelectorAll('[data-pre]').forEach((b) => { b.onclick = () => { setAutonomyPreset(b.dataset.pre); paint(); }; });
+  panel.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => { setQuality(b.dataset.gfx); paint(); }; });
   panel.querySelectorAll('[data-au]').forEach((c) => { c.onchange = () => { autonomy[c.dataset.au] = c.checked; saveAutonomy(); paint(); }; });
   document.addEventListener('fullscreenchange', paint);
   return { paint };
