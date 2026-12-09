@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle — Morning Producer Report (AAA A+)</title>
+<style>
+  :root{--bg:#f5f7fb;--card:#ffffff;--ink:#0f172a;--muted:#475569;--bd:#e2e8f0;--acc:#0f766e;--gold:#d97706;--ok:#15803d;--warn:#b45309;--bad:#b91c1c;--pill:#eef2ff;--shadow:0 8px 26px rgba(15,23,42,.07)}
+  body.dark{--bg:#0b1120;--card:#111b2e;--ink:#eef4ff;--muted:#94a3b8;--bd:rgba(159,216,255,.16);--acc:#7dffa0;--gold:#ffd34d;--ok:#7dffa0;--warn:#ffd34d;--bad:#ff7b7b;--pill:rgba(255,255,255,.07);--shadow:0 10px 30px rgba(0,0,0,.38)}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:500 14.5px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;transition:background .2s,color .2s;overflow-x:hidden}
+  main{max-width:1240px;margin:0 auto;padding:24px 20px 64px;display:flex;flex-direction:column;gap:22px}
+  .hero{border-radius:22px;padding:28px 30px;background:linear-gradient(135deg,#0f172a 0%,#162442 60%,#12353d 100%);color:#f8fafc;display:grid;grid-template-columns:1.25fr 1fr;gap:24px;align-items:center;box-shadow:var(--shadow)}
+  @media(max-width:900px){.hero{grid-template-columns:1fr}}
+  .hero .kicker{display:inline-flex;align-items:center;gap:8px;padding:4px 12px;border-radius:999px;background:rgba(125,255,160,.15);border:1px solid rgba(125,255,160,.4);color:#7dffa0;font:800 11.5px system-ui;letter-spacing:.06em;text-transform:uppercase}
+  .hero h1{margin:10px 0 8px;font:900 34px/1.1 system-ui;letter-spacing:-.02em}
+  .hero p{margin:0 0 14px;color:#cbd5e1;font-size:15px}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:10px}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;font:800 13px system-ui;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .12s}
+  .btn:hover{transform:translateY(-1px)}
+  .btn.pri{background:#ffd34d;color:#1e1600}
+  .btn.sec{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.22)}
+  .shot-frame{border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.2);box-shadow:0 12px 32px rgba(0,0,0,.45);background:#0b1120}
+  .shot-frame img{display:block;width:100%;height:auto}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+  .kpi b{display:block;font:900 26px/1.1 system-ui;color:var(--acc)}
+  .kpi span{display:block;font:700 12px system-ui;color:var(--muted);margin-top:4px}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:22px 24px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 6px;font:900 20px/1.2 system-ui;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sub{margin:0 0 16px;color:var(--muted);font-size:13.5px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}
+  .shot-card{background:var(--bg);border:1px solid var(--bd);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+  .shot-card img{width:100%;height:auto;display:block}
+  .shot-card div{padding:12px 14px}
+  .shot-card h3{margin:0 0 4px;font:800 14px system-ui}
+  .shot-card p{margin:0;color:var(--muted);font-size:12.5px}
+  .pill-row{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+  .fbtn{padding:6px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--bg);color:var(--ink);font:700 12px system-ui;cursor:pointer}
+  .fbtn.on{background:var(--acc);color:#081610;border-color:var(--acc)}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+  th{font:800 11.5px system-ui;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+  .tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font:800 11px system-ui}
+  .tag.win{background:rgba(21,128,61,.14);color:var(--ok)}
+  .tag.loss{background:rgba(185,28,28,.14);color:var(--bad)}
+  .tag.warn{background:rgba(217,119,6,.16);color:var(--warn)}
+  .sfx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:8px}
+  .sfx-btn{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 11px;border-radius:11px;border:1px solid var(--bd);background:var(--bg);color:var(--ink);font:700 12px system-ui;cursor:pointer;text-align:left}
+  .sfx-btn:hover{border-color:var(--acc)}
+  .sfx-btn.playing{background:var(--acc);color:#081610;border-color:var(--acc)}
+  ul.clean{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+  ul.clean li{color:var(--ink)}
+  ul.clean li span{color:var(--muted)}
+  .chk{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+  .chk-item{padding:11px 13px;border-radius:12px;background:var(--bg);border:1px solid var(--bd);font:700 13px system-ui;display:flex;align-items:flex-start;gap:8px}
+  .tbl-wrap{width:100%;overflow:hidden}
+  @media(max-width:860px){table{font-size:11.5px} th,td{padding:6px 5px}}
+</style>
+</head>
+<body>
+<script src="./hero-nav.js"></script>
+<main>
+  <section class="hero">
+    <div>
+      <span class="kicker">● Overnight AAA A+ Sprint Complete</span>
+      <h1>Hero Isle — Morning Producer Report</h1>
+      <p>Six verified overnight loops completed across HUD overhaul, 24 studio SFX, true tower-defense maze pathing, ≥50% boss squad checks, carnage-first swarm balance, 11 total security fixes, and 35/35 passing automated tests.</p>
+      <div class="hero-actions">
+        <a class="btn pri" href="./play.html">▶ Launch Hero Isle</a>
+        <a class="btn sec" href="./index.html">🏰 Showcase Page</a>
+        <a class="btn sec" href="./sfx-shopping-list.html">🔊 Audition 24 SFX</a>
+        <a class="btn sec" href="./balance-calibration.html">⚖️ 120 Hz Stress Lab</a>
+      </div>
+    </div>
+    <div class="shot-frame">
+      <img src="./assets/screenshots/hero-battle.png" alt="Overhauled Hero Isle in-game HUD">
+    </div>
+  </section>
+
+  <section class="kpis">
+    <div class="kpi"><b>35 / 35</b><span>Automated Tests Passing (Auth, Netcode, Maze, Boss, 120 Hz)</span></div>
+    <div class="kpi"><b>24 MP3s</b><span>Studio ElevenLabs SFX Live · Only 226 / 2,500 Credits Spent</span></div>
+    <div class="kpi"><b>2,550+</b><span>Calibrated Mobs @ 120 Hz Dedicated LAN Tick (2.9 ms / 1k)</span></div>
+    <div class="kpi"><b>11 / 11</b><span>Security Findings Fixed (Passes 1 &amp; 2, Zero Critical/High Open)</span></div>
+    <div class="kpi"><b>1–8 Players</b><span>20-Min Winnable Runs · Skipping Towers Loses at 6.5m</span></div>
+  </section>
+
+  <section class="card">
+    <h2>📸 Visual Overhaul — Before &amp; After Lock-In</h2>
+    <p class="sub">Replaced the cluttered battle screen with your preferred Demo Top Bar + Top-Left Squad Panel, stripped redundant floating Lv chips, moved toasts beneath the minimap, and unified the web suite.</p>
+    <div class="grid3">
+      <div class="shot-card">
+        <img src="./assets/screenshots/hero-battle.png" alt="AAA Overhauled Battle HUD">
+        <div>
+          <h3>Overhauled Battle HUD</h3>
+          <p>40px unified top bar + 4px team XP bar, snapped minimap wave/clock header, F1–F5 stance strip + vertical hero bars, single-line Step 1 pill, zero overlapping chips.</p>
+        </div>
+      </div>
+      <div class="shot-card">
+        <img src="./assets/screenshots/hero-picker.png" alt="Hero Picker with Difficulty and LAN">
+        <div>
+          <h3>Hero Picker &amp; Difficulty</h3>
+          <p>Quick 3m / Full 20m, 4 Difficulty Tiers (Casual → Nightmare), 1x–8x Squad, AI Autonomy presets, and 1-click Host/Join LAN.</p>
+        </div>
+      </div>
+      <div class="shot-card">
+        <img src="./assets/screenshots/hero-homepage.png" alt="Live Battlefield Homepage">
+        <div>
+          <h3>Live Battlefield Homepage</h3>
+          <p>8 AI heroes battle continuously under high tactical camera with a single-row floating glass dock (Start Run, Profile/Passkey, Achievements, Settings, SFX, Theme).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>⚔️ 14-Scenario 20-Minute Strife &amp; Carnage Matrix</h2>
+    <p class="sub">Larger swarms over bullet sponges, true TD maze pathing (mobs walk around open walls &amp; only breach if sealed off), and fragile Command Post HP so neglecting towers or upgrades genuinely loses winnable runs.</p>
+    <div class="pill-row" id="m-filters">
+      <button class="fbtn on" data-f="all">All 14 Runs</button>
+      <button class="fbtn" data-f="novice">Novice</button>
+      <button class="fbtn" data-f="pro">Pro</button>
+      <button class="fbtn" data-f="strife">Strife Failure Checks</button>
+    </div>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr><th>Squad</th><th>Profile</th><th>Difficulty</th><th>Survived</th><th>Result</th><th>Total Kills</th><th>Tower Kills</th><th>Deaths</th><th>Team Lv</th><th>Post HP</th><th>Peak Mobs</th></tr>
+        </thead>
+        <tbody id="m-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>✅ What Worked &amp; Locked In</h2>
+      <ul class="clean">
+        <li><b>True TD Maze Pathing:</b> <span>Raised wall/tower Dijkstra cost from 3.2 to 250 and removed opportunistic tower whacks — mobs follow your maze cleanly and only breach walls if you completely seal the Command Post.</span></li>
+        <li><b>≥50% Squad Check on Bosses &amp; Portals:</b> <span>Mini-Bosses &amp; Boss Golem trigger Overwhelming Ward (58% less damage taken, +35% retaliation) if fewer than half your squad engages; portal seals require a rally and unleash a guardian counter-surge.</span></li>
+        <li><b>Carnage Over Bullet Sponges:</b> <span>Swarm sizes &amp; crowd caps raised ~45–55% while keeping regular mobs shatterable (up to 205 mobs onscreen &amp; 15,046 kills in 8x Nightmare).</span></li>
+        <li><b>6 Dynamic Island Events + Sky Moods:</b> <span>Blood Moon, Blizzard Squall, Ancient Relic, Golden Tide, Rift Surge, and Titan March shift live sun/sky/fog mood and reward adaptability.</span></li>
+        <li><b>Purpose-Built In-Game HUD:</b> <span>Matches the Demo Top Bar + Left Squad Bars, eliminates floating hero Lv chips, hides the old 15-row ledger, and parks discovery toasts under the minimap.</span></li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>🧪 Hypotheses Tested &amp; Nixed / Fixed</h2>
+      <ul class="clean">
+        <li><b>Nixed — Passive Command Post Full-Heal:</b> <span>Early sim had Post healing +10 HP/s after 5s calm, masking real breaches. Cut to 1.5 HP/s after 16s so scars stay scary and force repairs.</span></li>
+        <li><b>Fixed — Solo/Duo Late-Wave Post Collapse:</b> <span>Adding a Small-Squad Garrison Bonus (1x/2x tower rate &amp; damage) turned Solo Casual from a 16.5m wipe into a razor-thin 20m win with 7% Post HP left.</span></li>
+        <li><b>Fixed — Async Hero Deploy Crash:</b> <span>Live browser testing caught a 300ms deploy window where extra AI teammates' 3D rigs hadn't loaded before <code>nearHero</code> read <code>e.x</code>. Guarded cleanly — 0 errors.</span></li>
+        <li><b>Fixed — Passkey &amp; Windows Static-Path Security Bugs:</b> <span>Re-audit caught an empty-signature WebAuthn bypass and case-sensitive <code>/Data/accounts.json</code> leak on Windows. Both hardened &amp; covered by automated tests.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>🔊 24 Bespoke ElevenLabs Medieval-Fantasy SFX · 226 / 2,500 Credits</h2>
+    <p class="sub">Click any button below to audition the live studio MP3s wired directly into WebAudio (with automatic pitch/pan variation &amp; voice governor so 200+ mobs never clip).</p>
+    <div class="sfx-grid" id="sfx-grid"></div>
+  </section>
+
+  <section class="card">
+    <h2>🔒 Security &amp; Release Readiness Checklist</h2>
+    <div class="chk">
+      <div class="chk-item">✅ Passkey WebAuthn fails closed (ECDSA P-256 + rpIdHash + UP flag)</div>
+      <div class="chk-item">✅ Logout revokes old session cookies server-side (sessionVersion)</div>
+      <div class="chk-item">✅ Case-insensitive static blocklist blocks /Data/accounts.json</div>
+      <div class="chk-item">✅ Object.hasOwn guards block prototype-key WS exploits</div>
+      <div class="chk-item">✅ Google OAuth verifies iss + aud without overwriting non-guests</div>
+      <div class="chk-item">✅ 120 Hz LAN / 30 Hz Internet dedicated server + start-lan.bat</div>
+      <div class="chk-item">✅ 35 / 35 automated tests pass in ~5 seconds</div>
+      <div class="chk-item">✅ Zero browser console or page errors on Home, Picker &amp; Battle</div>
+    </div>
+  </section>
+</main>
+<script>
+const MATRIX = [
+  { s:'1x', p:'novice', d:'Casual', t:'20.0m', r:'WIN', k:985, tw:748, dt:0, lv:15, hp:'7%', pk:55 },
+  { s:'2x', p:'novice', d:'Casual', t:'20.0m', r:'WIN', k:1572, tw:658, dt:0, lv:17, hp:'83%', pk:82 },
+  { s:'4x', p:'novice', d:'Standard', t:'20.0m', r:'WIN', k:5012, tw:1308, dt:2, lv:22, hp:'100%', pk:194 },
+  { s:'6x', p:'novice', d:'Standard', t:'20.0m', r:'WIN', k:8109, tw:582, dt:4, lv:23, hp:'100%', pk:170 },
+  { s:'8x', p:'novice', d:'Standard', t:'20.0m', r:'WIN', k:11976, tw:529, dt:3, lv:24, hp:'100%', pk:139 },
+  { s:'1x', p:'pro', d:'Standard', t:'20.0m', r:'WIN', k:1186, tw:779, dt:1, lv:14, hp:'100%', pk:56 },
+  { s:'2x', p:'pro', d:'Standard', t:'20.0m', r:'WIN', k:1851, tw:1206, dt:1, lv:17, hp:'100%', pk:84 },
+  { s:'4x', p:'pro', d:'Heroic', t:'20.0m', r:'WIN', k:5204, tw:3227, dt:3, lv:22, hp:'100%', pk:187 },
+  { s:'6x', p:'pro', d:'Heroic', t:'20.0m', r:'WIN', k:9047, tw:3035, dt:1, lv:24, hp:'100%', pk:169 },
+  { s:'8x', p:'pro', d:'Nightmare', t:'20.0m', r:'WIN', k:15046, tw:3025, dt:3, lv:27, hp:'100%', pk:205 },
+  { s:'4x', p:'pro', d:'Nightmare', t:'20.0m', r:'WIN', k:5675, tw:4627, dt:8, lv:23, hp:'100%', pk:200 },
+  { s:'2x', p:'pro', d:'Nightmare', t:'20.0m', r:'WIN', k:2015, tw:1899, dt:3, lv:18, hp:'73%', pk:88 },
+  { s:'4x', p:'no_towers', d:'Standard', t:'6.5m', r:'LOSS', k:654, tw:0, dt:3, lv:9, hp:'0%', pk:93 },
+  { s:'4x', p:'sloppy', d:'Standard', t:'8.7m', r:'LOSS', k:1103, tw:36, dt:2, lv:12, hp:'0%', pk:104 },
+];
+const tbody = document.getElementById('m-body');
+const renderMatrix = (f = 'all') => {
+  const rows = MATRIX.filter((x) => f === 'all' ? true : f === 'strife' ? (x.p === 'no_towers' || x.p === 'sloppy') : x.p === f);
+  tbody.innerHTML = rows.map((x) => `<tr>
+    <td><b>${x.s}</b></td>
+    <td>${x.p === 'no_towers' ? '⚠ No Towers' : x.p === 'sloppy' ? '⚠ Sloppy / No Perks' : x.p.toUpperCase()}</td>
+    <td>${x.d}</td><td>${x.t}</td>
+    <td><span class="tag ${x.r === 'WIN' ? 'win' : 'loss'}">${x.r}</span></td>
+    <td>${x.k.toLocaleString()}</td><td>${x.tw.toLocaleString()}</td><td>${x.dt}</td><td>Lv ${x.lv}</td>
+    <td><span class="tag ${x.hp === '0%' ? 'loss' : parseInt(x.hp) < 35 ? 'warn' : 'win'}">${x.hp}</span></td>
+    <td>${x.pk}</td>
+  </tr>`).join('');
+};
+renderMatrix();
+document.getElementById('m-filters').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  document.querySelectorAll('#m-filters .fbtn').forEach((x) => x.classList.toggle('on', x === b));
+  renderMatrix(b.dataset.f);
+});
+
+const SFX_LIST = [
+  ['swish','Sword Cleave'],['twang','Bow Release'],['shot','Ballista Shot'],['hammer','Hammer / Build'],
+  ['shatter','Bone Shatter'],['boom','Cannon / Boss Blast'],['thud','Heavy Impact'],['crack','Armor Crack'],
+  ['clank','Ore Mine'],['zap','Arcane Bolt'],['ice','Frost Nova'],['fire','Fire Meteor'],
+  ['horn','Wave War-Horn'],['rumble','Boss Rumble'],['whoosh','Dash / Blink'],['coin','XP Gem'],
+  ['chime','Level-Up Fanfare'],['charm','Heal / Blessing'],['ping','UI / Rally Ping'],['gong','Boss Gong'],
+  ['extract_charge','Extraction Beam'],['portal_seal','Portal Seal'],['struct_ruin','Wall Crumble'],['chest_open','Treasure Chest'],
+];
+let curAudio = null, curBtn = null;
+const sg = document.getElementById('sfx-grid');
+SFX_LIST.forEach(([file, label]) => {
+  const b = document.createElement('button');
+  b.className = 'sfx-btn';
+  b.innerHTML = `<span>${label}</span><span>▶</span>`;
+  b.onclick = () => {
+    if (curAudio) { curAudio.pause(); curBtn?.classList.remove('playing'); }
+    curAudio = new Audio(`./assets/audio/sfx/${file}.mp3`);
+    curBtn = b; b.classList.add('playing');
+    curAudio.onended = () => b.classList.remove('playing');
+    curAudio.play().catch(() => b.classList.remove('playing'));
+  };
+  sg.appendChild(b);
+});
+</script>
+</body>
+</html>

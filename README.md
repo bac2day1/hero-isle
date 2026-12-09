@@ -1,0 +1,119 @@
+# 🏰 Hero Isle
+
+**Co-op 3D Island Survival Tower Defense for 1–8 Players** — built on Three.js, KayKit stylized medieval-fantasy assets, 24 bespoke studio SFX, smart fog-honest AI teammates, and a dedicated **120 Hz LAN / 30 Hz Internet** authoritative Node.js server.
+
+![Hero Isle Battle HUD](pitch/assets/screenshots/hero-battle.png)
+
+---
+
+## ✨ Highlights
+
+- **1–8 Player Co-op + Smart AI Teammates:** Play Solo, Duo, 4x, 6x, or 8x with friends on LAN/Online or fill seats with fog-honest AI bots you command live (`F1–F5` group stances + 1-click per-hero role locks).
+- **13 Distinct Heroes across 3 Classes:** Knight, Paladin, Barbarian, Ranger, Marksman, Rogue, Ninja, Mage, Witch, Necromancer, Spark Mage, Druid, and Vampire — each with a unique crest, passive, basic attack, and kill effect.
+- **True Tower-Defense Maze Pathing:** Mobs path around open walls & towers toward nearby heroes and the Command Post — only breaching walls if you completely seal the base off.
+- **≥ 50% Squad Checks on Elites & Portals:** Mini-Bosses (*Bone Ravager*, *Crypt Frostlord*, *Plague Necrolord*) and the Boss Golem activate **Overwhelming Ward** against solo cheese; sealing portals demands a squad rally against a guardian counter-surge.
+- **Dynamic Replayability Every Run:** 4 Difficulty Tiers (`Casual` → `Nightmare`), 5 Wave Mutators, 4 Permanent Relic Blessings, and 6 Dynamic Island Events (*Blood Moon*, *Blizzard Squall*, *Ancient Relic*, *Golden Tide*, *Rift Surge*, *Titan March*) with live atmospheric sky & lighting shifts.
+- **144+ FPS 4K Client + 120 Hz Dedicated Server:** Binary delta snapshots, dynamic resolution scaling, distance-LOD crowd throttling, and tiered distant-mob AI calibrated up to **2,550+ simultaneous mobs** (`~2.9 ms/tick` for 1,000 mobs + 200 towers).
+- **24 Mastered Studio SFX + Adaptive Orchestral Music:** Tactile medieval-fantasy audio bank paired with dynamic multi-stem combat music.
+- **Zero-Friction Accounts:** Instant HttpOnly Guest cookies, cryptographic ECDSA P-256 **WebAuthn Passkeys**, optional **Google Sign-In**, match history, and 12 achievements.
+
+| Live Battlefield Homepage | Hero Picker & Difficulty |
+|---|---|
+| ![Hero Isle Homepage](pitch/assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Picker](pitch/assets/screenshots/hero-picker.png) |
+
+---
+
+## 🚀 30-Second Quick Start (Server & LAN Clients)
+
+### Prerequisites
+- **Node.js 20+** (`node -v`)
+
+### 1. Start the Dedicated Server
+
+**Windows (1-click):**
+```bat
+pitch\start-lan.bat
+```
+
+**macOS / Linux:**
+```bash
+chmod +x pitch/start-lan.sh
+./pitch/start-lan.sh
+```
+
+**Manual:**
+```bash
+cd pitch
+npm install
+HOST=0.0.0.0 PORT=8095 node serve.mjs
+```
+
+### 2. Join from Any Browser on Your LAN
+1. Open **`http://localhost:8095/play.html`** on the host machine (or **`http://localhost:8095/`** for the Showcase hub).
+2. Click **⚔ Start a Run → ⚡ Host Dedicated Game**.
+3. Copy the one-click **LAN Invite Link** (auto-detected via `/api/lan`, e.g. `http://192.168.1.42:8095/play.html?join=ABCD`) and send it to friends on your Wi-Fi / LAN — zero client install required!
+
+### Optional Configuration (`pitch/.env`)
+```env
+PORT=8095
+HOST=0.0.0.0
+# Optional: enable Google Sign-In alongside Guest cookies & Passkeys
+GOOGLE_CLIENT_ID=your-oauth-client-id.apps.googleusercontent.com
+# Set DEDICATED=0 only if you want legacy host-browser relay mode
+DEDICATED=1
+```
+
+---
+
+## 🎮 Controls
+
+| Key | Action |
+|---|---|
+| `WASD` / `Click` | Move hero (auto-attacks nearest target) |
+| `Q` / `E` / `R` | Cast Hero Abilities (`T` toggles auto-cast) |
+| `F` | Harvest resource node · Build site · Open chest · Seal portal |
+| `B` | Place Command Post / Open Castle Build menu |
+| `G` | Drop carried resources |
+| `F1–F5` | Command AI Squad (`Auto` · `Focus` · `Defend` · `Gather` · `Rally`) |
+| `N` / `V` | Open Perks (`N`) · Crafting Workshop (`V`) |
+| `M` | Toggle Full Island Map |
+| `Drag` / `Wheel` | Orbit camera / Zoom |
+
+---
+
+## 📊 Interactive Companion Dashboards
+
+When the server is running (`http://localhost:8095`), explore the full producer & engineering suite:
+
+- **Showcase Landing Page:** `http://localhost:8095/index.html`
+- **Play Hero Isle:** `http://localhost:8095/play.html`
+- **Morning Producer Report:** `http://localhost:8095/morning-report.html`
+- **120 Hz Stress & Balance Lab:** `http://localhost:8095/balance-calibration.html`
+- **24-SFX Audio Audition Studio:** `http://localhost:8095/sfx-shopping-list.html`
+- **Dedicated Server Architecture:** `http://localhost:8095/architecture-plan.html`
+- **Security & Code Audit Report:** `http://localhost:8095/audit-report.html`
+
+---
+
+## 🧪 Automated Testing & Balance Calibration
+
+Run the full 35-test automated suite (WebAuthn Passkeys, security hardening, netcode delta/reconciliation, 120 Hz dedicated server, True TD maze pathing, and ≥50% boss squad checks):
+
+```bash
+cd pitch
+node --test auth.test.mjs sim.test.mjs server-sim.test.mjs netcode.test.mjs relay.test.mjs
+```
+
+Run the 14-scenario 20-minute Novice / Pro / Strife balance simulator:
+
+```bash
+cd pitch
+node tools/sim-20min.mjs
+```
+
+Run the 120 Hz crowd stress benchmark (up to 3,000 mobs + 300 active towers):
+
+```bash
+cd pitch
+node tools/calibrate-balance.mjs
+```

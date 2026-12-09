@@ -1218,7 +1218,7 @@ export const initCombat = (cx) => {
   .cb-slot.basic .cd{background:none}
   .cb-slot.basic::after{content:"";position:absolute;left:6px;right:6px;bottom:5px;height:4px;border-radius:3px;background:linear-gradient(90deg,var(--c) calc((1 - var(--p,0))*100%),rgba(255,255,255,.14) 0)}
   .cb-slot.basic.used svg{filter:drop-shadow(0 0 6px var(--c))}
-  .cb-pass{position:absolute;left:16px;top:-15px;display:flex;align-items:center;gap:6px;padding:3px 12px 3px 7px;background:#0b1220;border:1px solid var(--c);border-radius:99px;font:800 11px system-ui,sans-serif;letter-spacing:.03em;pointer-events:auto;cursor:default}
+  .cb-pass{position:absolute;left:16px;top:-26px;display:flex;align-items:center;gap:6px;padding:3px 12px 3px 7px;background:#0b1220;border:1px solid var(--c);border-radius:99px;font:800 11px system-ui,sans-serif;letter-spacing:.03em;pointer-events:auto;cursor:default;box-shadow:0 4px 12px rgba(0,0,0,.4)}
   .cb-pass svg{width:16px;height:16px}.cb-pass i{font-style:normal;opacity:.6;font-weight:600}
   .cb-pass div{display:none;position:absolute;bottom:30px;left:0;width:230px;background:rgba(12,18,30,.97);border:1px solid var(--c);border-radius:10px;padding:8px 11px;font:500 12px/1.3 system-ui,sans-serif;white-space:normal}
   .cb-pass:hover div{display:block}.cb-pass div b{display:block;color:var(--c);font-size:13px;margin-bottom:2px}
@@ -1265,7 +1265,8 @@ export const initCombat = (cx) => {
   @keyframes cbban{0%{opacity:0;transform:translateX(-50%) scale(.7)}12%{opacity:1;transform:translateX(-50%) scale(1.06)}20%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-14px)}}
   .cb-card{left:50%;top:50%;transform:translate(-50%,-50%);z-index:25;pointer-events:auto;background:rgba(12,18,30,.95);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);max-width:min(94%,760px);text-align:center}
   .cb-card h3{margin:0 0 4px;font:800 24px system-ui,sans-serif}.cb-card p{margin:0 0 14px;opacity:.75;font-weight:500;font-size:13px}
-  .cb-card.pk{width:min(96%,1000px);max-width:min(96%,1000px);max-height:94%;overflow-y:auto;overflow-x:hidden;text-align:left;padding:14px 18px 16px}
+  .cb-card.pk{width:min(96%,1000px);max-width:min(96%,1000px);max-height:92vh;overflow-y:auto;overflow-x:hidden;text-align:left;padding:12px 16px 12px}
+  .cb-card.pk .cb-btns{position:sticky;bottom:-12px;margin:8px -16px -12px;padding:8px 16px 10px;background:rgba(12,18,30,.96);border-top:1px solid rgba(255,255,255,.12);z-index:3}
   .pk-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.pk-tm{font:800 11px system-ui,sans-serif;opacity:.7;margin:0 2px 0 14px;letter-spacing:.1em;text-transform:uppercase}.pk-top h3{margin:0}.pk-top .cb-len{margin:0}.pk-top .cb-btn{margin:0 0 0 6px;padding:6px 12px;font-size:12px}
   .pk-main{display:flex;gap:16px;margin-top:10px;align-items:stretch}
   .pk-roster{flex:0 0 auto;width:236px;display:flex;flex-direction:column;gap:8px}
@@ -1276,7 +1277,7 @@ export const initCombat = (cx) => {
   .pk-tile img{position:absolute;left:50%;top:2px;height:86px;width:auto;transform:translateX(-50%);pointer-events:none}
   .pk-tile .pk-ico{position:absolute;left:3px;top:3px;z-index:2;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));pointer-events:none}
   .pk-peak{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font:800 10px system-ui,sans-serif;letter-spacing:.05em;background:color-mix(in srgb,var(--c) 22%,#0d1322);border:1px solid color-mix(in srgb,var(--c) 65%,transparent);color:var(--c);vertical-align:2px}
-  .pk-ab .meta{display:inline-block;margin-left:5px;font:700 9px ui-monospace,monospace;opacity:.65;color:#cfe0ff}
+  .pk-ab .meta{display:inline-block;margin-left:5px;font:700 10.5px ui-monospace,monospace;opacity:.92;color:#dbeafe}
   .pk-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08)}
   .pk-sub .pk-tm{margin-left:0}
   .pk-sub .cb-btn{margin:0;padding:4px 10px;font-size:11px}

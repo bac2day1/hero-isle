@@ -33,8 +33,8 @@ export const initHome = ({ stage, combat, net, toast }) => {
   .hm-nav button:hover{border-color:#2678ff}
   .hm-nav button.on{background:rgba(20,34,64,.16);border-color:rgba(20,34,64,.35)}
   .hm-nav.dark button.on{background:rgba(159,216,255,.18);border-color:rgba(159,216,255,.55);color:#fff}
-  .hm-nav .hm-play{background:linear-gradient(180deg,#ffe066,#ffc832);color:#221600;font-weight:900;padding:8px 18px;font-size:13.5px;box-shadow:0 4px 14px rgba(255,200,50,.35)}
-  .hm-nav .hm-play:hover{filter:brightness(1.06)}
+  .hm-nav button.hm-play,.hm-nav.dark button.hm-play{background:linear-gradient(180deg,#ffe066,#ffc832);color:#221600;border-color:#ffdb58;font-weight:900;padding:8px 18px;font-size:13.5px;box-shadow:0 4px 14px rgba(255,200,50,.4)}
+  .hm-nav button.hm-play:hover,.hm-nav.dark button.hm-play:hover{filter:brightness(1.06)}
   .hm-nav .hm-user{background:rgba(38,120,255,.12);border-color:rgba(38,120,255,.28)}
   .hm-nav.dark .hm-user{background:rgba(125,255,160,.14);border-color:rgba(125,255,160,.32)}
 
@@ -118,7 +118,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
       <button data-tab="ach" title="Achievements">🏆 ${achN}</button>
       <button data-tab="settings" title="Host &amp; Player Settings">⚙ Settings</button>
       <button data-sfx="1" title="SFX Shopping List">🔊 SFX</button>
-      <button data-theme="1" title="Toggle light / dark menus">${dark ? '☀' : '🌙'}</button>`;
+      <button data-theme="1" title="Toggle light / dark menus">${dark ? '☀ Light' : '🌙 Dark'}</button>`;
     nav.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('on', activeTab === b.dataset.tab);
       b.onclick = (e) => { e.stopPropagation(); openTab(b.dataset.tab); };
