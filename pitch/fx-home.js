@@ -3,7 +3,7 @@
 import { S, GFX_PRESETS, getQuality, setQuality, sfx } from './fx-core.js';
 import { ROSTER, heroIconSvg } from './fx-heroes.js';
 import { bgm } from './fx-bgm.js';
-import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset } from './fx-ai.js';
+import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset, BOT_SKILLS, getBotSkillId, setBotSkill } from './fx-ai.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -22,7 +22,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
 
   const style = document.createElement('style');
   style.textContent = `
-  .hm-nav{position:absolute;top:48px;left:50%;transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;
+  .hm-nav{position:absolute;bottom:86px;left:50%;transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;
     padding:5px 7px;border-radius:999px;background:rgba(248,250,255,.92);border:1.5px solid rgba(20,34,64,.14);color:#142038;
     font:700 12.5px system-ui,sans-serif;backdrop-filter:blur(10px);box-shadow:0 10px 30px rgba(8,14,28,.28);pointer-events:auto;max-width:96vw}
   body.attract .hm-nav{display:flex}
@@ -323,6 +323,8 @@ export const initHome = ({ stage, combat, net, toast }) => {
           <div class="hm-box">
             <h3>Host Bot Autonomy</h3>
             <div class="hm-row">${Object.entries(AUTONOMY_PRESETS).map(([id, p]) => `<button class="hm-btn alt" data-au="${id}">${p.label}</button>`).join('')}</div>
+            <h3 style="margin-top:12px">Bot Skill / Micro Level</h3>
+            <div class="hm-row">${Object.entries(BOT_SKILLS).map(([id, p]) => `<button class="hm-btn ${getBotSkillId() === id ? 'ok' : 'alt'}" data-sk="${id}">${p.label}</button>`).join('')}</div>
             <h3 style="margin-top:12px">Interface Theme</h3>
             <div class="hm-row">
               <button class="hm-btn ${!dark ? 'ok' : 'alt'}" id="hm-lt">☀ Light Mode</button>
@@ -335,6 +337,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
       card.querySelector('#hm-bgm').onclick = () => { bgm.toggle(); renderTab(); };
       card.querySelector('#hm-vol').oninput = (e) => bgm.setVol(e.target.value / 100);
       card.querySelectorAll('[data-au]').forEach((b) => (b.onclick = () => { setAutonomyPreset(b.dataset.au); saveAutonomy(); toast?.(`Bot autonomy: <b>${AUTONOMY_PRESETS[b.dataset.au].label}</b>`, '#7dffa0'); }));
+      card.querySelectorAll('[data-sk]').forEach((b) => (b.onclick = () => { setBotSkill(b.dataset.sk); toast?.(`Bot skill: <b>${BOT_SKILLS[b.dataset.sk].label}</b>`, '#7dffa0'); renderTab(); }));
       card.querySelector('#hm-lt').onclick = () => { applyTheme(false); renderTab(); };
       card.querySelector('#hm-dk').onclick = () => { applyTheme(true); renderTab(); };
     }
@@ -363,6 +366,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
     }
   };
 
+  paintNav();
   loadAccount();
   return { openTab, close, recordRun, getUser: () => user };
 };

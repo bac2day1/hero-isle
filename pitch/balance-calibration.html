@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle · Balance &amp; Performance Ceiling Calibration</title>
+<style>
+  :root{--bg:#f4f7fc;--card:#ffffff;--ink:#162038;--mut:#5a6786;--line:#d8e0f0;--chip:#eaf0fb;--ok:#0f9d58;--warn:#d07a00;--bad:#d92b3a;--acc:#1f6feb}
+  body.dark{--bg:#0b111e;--card:#141d31;--ink:#eaf2ff;--mut:#8b99b8;--line:#253350;--chip:#1c2842;--ok:#7dffa0;--warn:#ffd257;--bad:#ff6675;--acc:#67c4ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.48 system-ui,Segoe UI,sans-serif}
+  .wrap{max-width:1200px;margin:0 auto;padding:24px 24px 60px}
+  header{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px}
+  h1{margin:0;font-size:25px} h2{font-size:17px;margin:26px 0 10px}
+  .sub{color:var(--mut);margin:4px 0 0}
+  button{font:700 12.5px system-ui;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:10px;margin:14px 0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 16px}
+  .stat b{display:block;font-size:23px;line-height:1.15;color:var(--ok)}.stat span{font-size:12px;color:var(--mut)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);font-size:13px}
+  th{background:var(--chip);color:var(--mut);font-weight:700}
+  .bar{height:8px;border-radius:999px;background:var(--chip);overflow:hidden;min-width:90px}
+  .bar u{display:block;height:100%;background:var(--ok)}.bar.warn u{background:var(--warn)}.bar.bad u{background:var(--bad)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:999px;font:700 11px system-ui;background:var(--chip)}
+  .tag.ok{color:var(--ok)}.tag.warn{color:var(--warn)}.tag.bad{color:var(--bad)}
+  .note{margin-top:16px;padding:12px 16px;border:1px dashed var(--line);border-radius:12px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>⚖️ Hero Isle · Performance Ceiling &amp; Full-Game Balance Calibration</h1>
+      <p class="sub">Measured live on the real headless dedicated server (<code>sim/server-sim.js</code>) across 100 → 3,000 live mobs &amp; 30 → 300 active firing towers.</p>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button onclick="document.body.classList.toggle('dark')">Light / Dark</button>
+      <button onclick="location.href='play.html'">⚔ Back to Game</button>
+    </div>
+  </header>
+
+  <div class="kpi">
+    <div class="stat"><b>3,000 mobs</b><span>Max measured under 80% of 120 Hz (6.21 ms/tick)</span></div>
+    <div class="stat"><b>2,550 mobs · 270 towers</b><span>Recommended 120 Hz LAN Sweet Spot (15% safety margin)</span></div>
+    <div class="stat"><b>2.03 ms/tick</b><span>1,000 mobs + 200 towers (24% of 120 Hz budget)</span></div>
+    <div class="stat"><b>3 Archetypes</b><span>Bone Ravager · Crypt Frostlord · Plague Necrolord</span></div>
+  </div>
+
+  <h2>1 · Server Performance Ceiling Sweep (120 Hz = 8.33 ms budget · 60 Hz = 16.67 ms budget)</h2>
+  <table>
+    <tr><th>Load (Mobs / Towers)</th><th>Avg Tick</th><th>120 Hz Budget</th><th>Full / Delta Snap</th><th>LAN 60Hz BW</th><th>Internet 20Hz BW</th><th>Status</th></tr>
+    <tr><td><b>100</b> mobs · <b>30</b> towers</td><td><b>0.35 ms</b> <small>(pack 2.03 ms)</small></td><td><div class="bar ok"><u style="width:4%"></u></div><small>4% of 120 Hz</small></td><td>1.7 KB / 0.7 KB</td><td>~40 KB/s</td><td>~14 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>250</b> mobs · <b>60</b> towers</td><td><b>0.66 ms</b> <small>(pack 0.4 ms)</small></td><td><div class="bar ok"><u style="width:8%"></u></div><small>8% of 120 Hz</small></td><td>4.1 KB / 1.5 KB</td><td>~94 KB/s</td><td>~33 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>500</b> mobs · <b>120</b> towers</td><td><b>0.94 ms</b> <small>(pack 0.47 ms)</small></td><td><div class="bar ok"><u style="width:11%"></u></div><small>11% of 120 Hz</small></td><td>8.3 KB / 2.2 KB</td><td>~135 KB/s</td><td>~49 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>1,000</b> mobs · <b>200</b> towers</td><td><b>2.03 ms</b> <small>(pack 0.44 ms)</small></td><td><div class="bar ok"><u style="width:24%"></u></div><small>24% of 120 Hz</small></td><td>16.2 KB / 3 KB</td><td>~195 KB/s</td><td>~76 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>1,500</b> mobs · <b>220</b> towers</td><td><b>2.78 ms</b> <small>(pack 0.46 ms)</small></td><td><div class="bar ok"><u style="width:33%"></u></div><small>33% of 120 Hz</small></td><td>24.2 KB / 4.2 KB</td><td>~274 KB/s</td><td>~108 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>2,000</b> mobs · <b>250</b> towers</td><td><b>3.47 ms</b> <small>(pack 1.54 ms)</small></td><td><div class="bar ok"><u style="width:42%"></u></div><small>42% of 120 Hz</small></td><td>32 KB / 5.2 KB</td><td>~341 KB/s</td><td>~131 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>2,500</b> mobs · <b>250</b> towers</td><td><b>4.94 ms</b> <small>(pack 1.22 ms)</small></td><td><div class="bar ok"><u style="width:59%"></u></div><small>59% of 120 Hz</small></td><td>32 KB / 14.4 KB</td><td>~884 KB/s</td><td>~306 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr><tr><td><b>3,000</b> mobs · <b>300</b> towers</td><td><b>6.21 ms</b> <small>(pack 0.54 ms)</small></td><td><div class="bar ok"><u style="width:75%"></u></div><small>75% of 120 Hz</small></td><td>32 KB / 21.4 KB</td><td>~1296 KB/s</td><td>~439 KB/s</td><td><span class="tag ok">120 Hz Rock-Solid</span></td></tr>
+  </table>
+
+  <h2>2 · All 13 Heroes Power Curve &amp; Parity (Lv 1 → Lv 7 → Lv 14, Hero-Only DPS — Towers Tracked Separately)</h2>
+  <table>
+    <tr><th>Hero</th><th>Class</th><th>Range</th><th>Lv 1 DPS / EHP</th><th>Lv 7 DPS / EHP</th><th>Lv 14 DPS / EHP</th><th>Late-Game Ramp</th></tr>
+    <tr><td><b>Knight</b></td><td>Knight</td><td>1.65u</td><td>16.4 / 188</td><td>42.4 / 408</td><td><b>149.4</b> / 768<div class="bar" style="margin-top:3px"><u style="width:38%"></u></div></td><td><b>×9.1</b></td></tr><tr><td><b>Paladin</b></td><td>Knight</td><td>4.5u</td><td>17.5 / 150</td><td>45.2 / 314</td><td><b>159.5</b> / 588<div class="bar" style="margin-top:3px"><u style="width:41%"></u></div></td><td><b>×9.1</b></td></tr><tr><td><b>Barbarian</b></td><td>Knight</td><td>1.95u</td><td>19.5 / 132</td><td>48.4 / 284</td><td><b>163.3</b> / 544<div class="bar" style="margin-top:3px"><u style="width:42%"></u></div></td><td><b>×8.4</b></td></tr><tr><td><b>Ranger</b></td><td>Ranger</td><td>9.5u</td><td>27.9 / 90</td><td>80.7 / 230</td><td><b>262</b> / 476<div class="bar" style="margin-top:3px"><u style="width:67%"></u></div></td><td><b>×9.4</b></td></tr><tr><td><b>Marksman</b></td><td>Ranger</td><td>11.5u</td><td>14 / 83</td><td>45.6 / 223</td><td><b>210.7</b> / 469<div class="bar" style="margin-top:3px"><u style="width:54%"></u></div></td><td><b>×15</b></td></tr><tr><td><b>Rogue</b></td><td>Ranger</td><td>7u</td><td>34 / 90</td><td>117 / 230</td><td><b>372.1</b> / 476<div class="bar" style="margin-top:3px"><u style="width:95%"></u></div></td><td><b>×10.9</b></td></tr><tr><td><b>Ninja</b></td><td>Ranger</td><td>6.5u</td><td>25.7 / 106</td><td>87.9 / 271</td><td><b>275.4</b> / 560<div class="bar" style="margin-top:3px"><u style="width:70%"></u></div></td><td><b>×10.7</b></td></tr><tr><td><b>Mage</b></td><td>Mage</td><td>8.5u</td><td>19.1 / 80</td><td>62.7 / 220</td><td><b>293.3</b> / 466<div class="bar" style="margin-top:3px"><u style="width:75%"></u></div></td><td><b>×15.4</b></td></tr><tr><td><b>Witch</b></td><td>Mage</td><td>8.5u</td><td>15.9 / 76</td><td>52.8 / 216</td><td><b>175.2</b> / 462<div class="bar" style="margin-top:3px"><u style="width:45%"></u></div></td><td><b>×11</b></td></tr><tr><td><b>Necromancer</b></td><td>Mage</td><td>8.5u</td><td>13.1 / 88</td><td>41.5 / 228</td><td><b>184.7</b> / 474<div class="bar" style="margin-top:3px"><u style="width:47%"></u></div></td><td><b>×14.1</b></td></tr><tr><td><b>Spark Mage</b></td><td>Mage</td><td>8.5u</td><td>25 / 70</td><td>83 / 210</td><td><b>393</b> / 456<div class="bar" style="margin-top:3px"><u style="width:100%"></u></div></td><td><b>×15.7</b></td></tr><tr><td><b>Druid</b></td><td>Mage</td><td>8.5u</td><td>14.4 / 100</td><td>41.6 / 264</td><td><b>166.7</b> / 538<div class="bar" style="margin-top:3px"><u style="width:42%"></u></div></td><td><b>×11.6</b></td></tr><tr><td><b>Vampire</b></td><td>Mage</td><td>8.5u</td><td>16.6 / 96</td><td>56.7 / 248</td><td><b>196.1</b> / 508<div class="bar" style="margin-top:3px"><u style="width:50%"></u></div></td><td><b>×11.8</b></td></tr>
+  </table>
+
+  <div class="note">Generated directly from <code>node tools/calibrate-balance.mjs</code> against the real dedicated server simulation. Re-run anytime after tuning wave curves or mob/tower counts to verify 120 Hz LAN headroom.</div>
+</div>
+</body>
+</html>

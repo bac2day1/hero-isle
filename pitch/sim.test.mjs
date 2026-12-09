@@ -7,7 +7,7 @@ import { generate, fromWorld, DIRS, isWalkable } from './world-gen.js';
 import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, compass } from './sim/combat-rules.js';
 import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain } from './sim/flow.js';
 import { createGrid } from './fx-spatial.js';
-import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset } from './fx-ai.js';
+import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from './fx-ai.js';
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -123,4 +123,45 @@ test('miniboss bridge-return pathing: floodFrom routes cleanly across bridges ar
   }
   assert.equal(cur, home, 'miniboss/camp mob returns cleanly from bridge to camp home without getting stuck');
 });
+
+test('Team Hivemind respects fog-of-war honesty, leaves human-covered jobs alone, and never leaves bots idle', () => {
+  const W = generate(4242);
+  const walk = W.tiles.filter((t) => isWalkable(t));
+  const center = walk.find((t) => Math.hypot(t.x, t.z) < 5) || walk[0];
+  // Only tiles within 10u of center are explored; everything beyond 10u is hidden in fog
+  const isKnown = (x, z) => Math.hypot(x - center.x, z - center.z) <= 10;
+
+  const human = { id: 1, slot: 0, ai: false, H: { ...mkH(), hp: 140, max: 150, dmg: 12 }, ent: { x: center.x, z: center.z, file: 'Knight.glb' } };
+  const botScout = { id: 2, slot: 1, ai: true, H: { ...mkH(), hp: 90, max: 90, dmg: 10 }, ent: { x: center.x + 1, z: center.z, file: 'Ranger.glb' } };
+  const botTank = { id: 3, slot: 2, ai: true, H: { ...mkH(), hp: 150, max: 150, dmg: 10 }, ent: { x: center.x - 1, z: center.z, file: 'Paladin.glb' } };
+
+  // Place a hidden resource node deep inside the fog (25u away) and a chest deep in the fog
+  const farTile = walk.find((t) => Math.hypot(t.x - center.x, t.z - center.z) > 22);
+  const hiddenNode = { t: farTile, node: { kind: 'gold', amount: 10, spent: false } };
+  const hiddenChest = { x: farTile.x, z: farTile.z, fell: false };
+
+  const orders = planCoopHivemind({
+    players: [human, botScout, botTank],
+    live: [],
+    structs: [{ x: center.x, z: center.z, rad: 1.4, hp: 1000, max: 1000 }],
+    nodes: [hiddenNode],
+    chests: [hiddenChest],
+    W,
+    posOf: (p) => p.ent,
+    awakeM: () => true,
+    isKnown,
+  });
+
+  // Neither bot may cheat by targeting the fog-hidden gold node or chest; both must get real exploration/patrol orders (never idle!)
+  assert.equal(orders.size, 2, 'every living bot receives an active job (never sits idle)');
+  for (const ord of orders.values()) {
+    assert.notEqual(ord.node, hiddenNode, 'bots must NOT target resource nodes hidden in fog');
+    assert.notEqual(ord.target, hiddenChest, 'bots must NOT target chests hidden in fog');
+    assert.ok(isKnown(ord.x, ord.z), 'fog-frontier exploration targets an explored edge hex, never cheating hidden coords');
+  }
+  setBotSkill('pro');
+  assert.equal(getBotSkill().dodge, 1.0);
+  setBotSkill('tactical');
+});
+
 

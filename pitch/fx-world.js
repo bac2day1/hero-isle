@@ -1120,7 +1120,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ combat (fx-combat.js): mobs, auto-battle, abilities, targets, gems
   combat = initCombat({
-    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, deepFog, fogUni: uni, applyFog, fogAll: cloudCtl.fogAll, revealFog: cloudCtl.reveal, releaseFog: cloudCtl.release, toast, cancelWalk,
+    g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2, deepFog, fogUni: uni, applyFog, fogAll: cloudCtl.fogAll, revealFog: cloudCtl.reveal, releaseFog: cloudCtl.release, toast, cancelWalk,
     active: () => g.visible && !!W, shown: (x, z) => !fogOn || revealAll || seenAt(x, z) > 0.35, isMoving: () => path.length > 0 || keys.size > 0,
     walkToXZ: (x, z) => { const t = tileAt(x, z); if (t && isWalkable(t)) walkTo(t); },
     setLook, LOOKS, setSpd: (f) => { heroSpd = f; }, carrying: () => !!econ?.carrying(), working: () => !!econ?.working(), econ: () => econ, commander: () => commander, things, patchObj, onDeath: (x, z) => econ?.dropOnDeath(x, z), ecoReset: () => { econ?.reset(); build?.reset(); }, structures: () => [...(econ?.structures() || []), ...(build?.structures() || [])],
@@ -1176,6 +1176,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   window.__hunt = hunt;
   commander = createCommander({
     combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, bots: () => bots, hunt: () => hunt, getW: () => W, getEnts: () => ents, getLeader: () => leader,
+    isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2,
     onSealTick: (e) => sparks(V(e.t.x + rand(-0.9, 0.9), 1.1 + rand(0, 1.5), e.t.z), { n: 3, speed: 2, color: 0xd9a6ff, mult: 5, life: 0.4 }),
     onSealStart: (e) => { ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 }); popText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', { color: '#d9a6ff', size: 0.42 }); sfx.ping?.(1.1); },
   });

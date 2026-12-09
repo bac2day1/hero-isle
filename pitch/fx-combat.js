@@ -9,13 +9,13 @@ import { ROSTER, CLASSES, createStudio, heroIconImg, heroIconSvg } from './fx-he
 import { DIRS, canStep, isWalkable, hexDist, RES } from './world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
-import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy, setAutonomyPreset, squadCmd, getHeroRole } from './fx-ai.js';
+import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy, setAutonomyPreset, squadCmd, getHeroRole, getBotSkill, planCoopHivemind } from './fx-ai.js';
 import { createGrid } from './fx-spatial.js';
 import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
-import { MOB, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate } from './sim/combat-rules.js';
+import { MOB, MINI_ARCHETYPES, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate } from './sim/combat-rules.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile } from './sim/flow.js';
 
 const ICON = {
@@ -278,9 +278,16 @@ export const initCombat = (cx) => {
         addMob('warlord', m.x + 2.8, m.z);
         for (let k = 0; k < 4; k++) { const a = (k / 4) * 6.283 + 0.5; addMob(k % 2 ? 'rogue' : 'mage', m.x + Math.cos(a) * 3.0, m.z + Math.sin(a) * 3.0); }
       } else if (!R.ghost && m.kind === 'mini' && !m.p50 && m.hp <= m.max * 0.5) {
-        m.p50 = true; m.phaseCol = 0xff9a3a; m.phaseGlow = 0.25; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
-        slamFx(m.x, m.z, 3.6, false);
-        addMob('warrior', m.x + 2.0, m.z); addMob('warrior', m.x - 2.0, m.z);
+        m.p50 = true;
+        const arch = m.arch || MINI_ARCHETYPES[0];
+        m.phase = 2; m.phaseCol = arch.col; m.phaseGlow = arch.glow; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
+        if (arch.id === 'ravager') m.d = { ...m.d, sp: m.d.sp * 1.25 };
+        banner(`${arch.name.toUpperCase()} · ENRAGED`, '#' + arch.col.toString(16).padStart(6, '0'), arch.callout);
+        slamFx(m.x, m.z, arch.slamR || 3.6, false);
+        arch.summon.forEach((st, idx) => {
+          const a = (idx / arch.summon.length) * 6.283;
+          addMob(st, m.x + Math.cos(a) * 2.2, m.z + Math.sin(a) * 2.2);
+        });
       }
       if (!m.d.elite && !o.stun && m.state === 'chase' && Math.random() < 0.3) { m.stun = Math.max(m.stun, 0.25); play(m, 'Hit_A', true); }
     }
@@ -1480,6 +1487,7 @@ export const initCombat = (cx) => {
     if (B.carry) { const c = B.carry; if (B.from && !B.from.node.spent) B.from.node.amount += c.n; B.carry = null; stowLoad(B); if (why) popText(V(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 2, l.z), why, { color: '#ffb83a', size: 0.4 }); }
     l.was = null; B.t = 0;
   };
+  let coopOrders = new Map(), coopTick = 0;
   const brain = (P, dt) => {
     const l = posOf(P), B = P.brain; if (!l) return;
     l.moving = false;
@@ -1487,8 +1495,9 @@ export const initCombat = (cx) => {
     if (B.nav) B.nav.age += dt;
     if (H.dead || R.over) { B.vx = B.vz = B.sp = 0; B.status = H.dead ? 'Fallen' : 'Done'; return; }
     if (H.dash) { B.status = 'Dodging'; return; }
+    const skill = getBotSkill();
     const ec = cx.econ?.(), humans = players.filter((p) => !p.ai && !p.H.dead).map(posOf), post = structs[0], postObj = ec?.post;
-    const cmd = R.allBots ? cx.commander?.()?.orderOf(P) : null;
+    const cmd = R.allBots ? cx.commander?.()?.orderOf(P) : (coopOrders.get(P) || null);
     let lead = null, ld = 1e9; for (const h of humans) { const d = dist(h.x, h.z, l.x, l.z); if (d < ld) { ld = d; lead = h; } }
     const base = post || (postObj ? postObj.t : null) || lead || getLeader();
     const range = H.kit.basic.range, melee = range < 3.2, spd0 = 4.4 * (H.v.spd || 1) * CUR.pm.spd * (B.carry ? 0.82 : 1);
@@ -1501,18 +1510,18 @@ export const initCombat = (cx) => {
       dropBusy(P, ''); const [x, z] = spawnSpot(P.slot, lead); ring(pos3(l.x, l.z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); l.x = x; l.z = z; ring(pos3(x, z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); B.nav = null; B.vx = B.vz = 0; return;
     }
 
-    // ---- top survival check: red slam circles + smart escape abilities (Roll Back, Blink, Rally Cry, Shield Bash)
-    const danger = findSlamDanger(l.x, l.z, live);
+    // ---- top survival check: red slam circles + skill-scaled smart escape & support abilities
+    const danger = Math.random() < skill.dodge ? findSlamDanger(l.x, l.z, live) : null;
     if (danger && (B.work || B.carry)) dropBusy(P, 'DODGE!');
-    if (!B.work && !B.carry && H.lock <= 0) tryTacticalAbilities(P, l, H, live, base, roomAt, cast, danger, awakeM, players, structs);
+    if (!B.work && !B.carry && H.lock <= 0 && Math.random() < skill.tactical) tryTacticalAbilities(P, l, H, live, base, roomAt, cast, danger, awakeM, players, structs);
 
     // ---- player-issued squad command & per-hero role override (Auto / Focus / Defend / Gather / Rally)
     const pRole = !R.allBots ? getHeroRole(P) : 'auto';
     const sqMode = !R.allBots ? (pRole !== 'auto' ? pRole : squadCmd.mode) : 'auto';
 
-    // ---- think: pick one job (revive > urgent base defense > Commander directive > co-op patrol/harvest)
+    // ---- think: pick one job (revive > urgent base defense > Hivemind/Commander directive > never idle)
     if ((B.t -= dt) <= 0) {
-      B.t = 0.4 + Math.random() * 0.18;
+      B.t = skill.think + Math.random() * 0.14;
       if (B.lost) { B.lost = false; if (B.node) B.bl.set(B.node, R.t + 25); B.node = null; B.nav = null; }
       const calls = [];
       for (const s of structs) { let n = 0, sx = 0, sz = 0; for (const m of live) if (awakeM(m) && !m.lair && dist(m.x, m.z, s.x, s.z) < 10) { n++; sx += m.x; sz += m.z; } if (n) calls.push({ key: s, s, n, x: sx / n, z: sz / n, w: n + (s === post ? 4 : 0) }); }
@@ -1806,10 +1815,18 @@ export const initCombat = (cx) => {
     }
   };
   const adoptLairs = () => {
+    let miniIdx = 0;
     for (const e of getEnts()) {
       if (!e.chars || !e.chars.length || !['camp', 'mini', 'boss'].includes(e.kind)) continue;
       e.adopted = []; e.chars.forEach((c) => {
-        const p = c.wrap.position, home = { x: p.x, z: p.z }, def = e.kind === 'boss' ? MOB.golem : e.kind === 'mini' ? MOB.mini : MOB.guard;
+        const p = c.wrap.position, home = { x: p.x, z: p.z };
+        let def = e.kind === 'boss' ? MOB.golem : e.kind === 'mini' ? MOB.mini : MOB.guard;
+        let arch = null;
+        if (e.kind === 'mini') {
+          arch = MINI_ARCHETYPES[miniIdx++ % MINI_ARCHETYPES.length];
+          def = { ...def, name: arch.name, tag: arch.tag, hp: Math.round(def.hp * arch.hpMul), sp: def.sp * arch.spMul, slam: { ...def.slam, r: arch.slamR } };
+          setEmissive(c.wrap, arch.col, arch.glow * 0.5);
+        }
         // Scale guard camps by tier so outer Silver/Gold/Gem camps feel genuinely dangerous if stumbled into early
         const ct = e.kind === 'camp' ? (e.t.camp?.tier || 2) : 1;
         const hpScale = e.kind === 'camp' ? (ct === 2 ? 1.35 : ct === 3 ? 2.1 : 2.8) : 1;
@@ -1818,7 +1835,12 @@ export const initCombat = (cx) => {
         const opts = { def, sleep: true, home, lair: e, sc: c.wrap.scale.x, name: def.name, kind: e.kind, hp: Math.round(def.hp * hpScale), tierMul };
         const crowdM = e.kind === 'camp' ? addMob('guard', p.x, p.z, opts) : null;
         if (crowdM) { crowdM.rig = c; c.wrap.visible = false; c.mixer.sleep = true; e.adopted.push(c); return; }
-        const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { ...opts, c }); if (m) { m.own = false; e.adopted.push(c); }
+        const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { ...opts, c });
+        if (m) {
+          m.own = false;
+          if (arch) { m.arch = arch; m.phaseCol = arch.col; m.phaseGlow = arch.glow * 0.5; }
+          e.adopted.push(c);
+        }
       });
       const set = new Set(e.adopted); e.live = (e.live || []).filter((w) => ![...set].some((c) => c.wrap === w)); e.chars = e.chars.filter((c) => !set.has(c));
     }
@@ -2146,6 +2168,14 @@ export const initCombat = (cx) => {
     structs = cx.structures?.() || [];
     fillLive(false); mobGrid.rebuild(live); refreshFlow(false);
     if (R.allBots && !R.over) cx.commander?.()?.update(dt, players, live, structs, posOf, awakeM);
+    else if (!R.over && (coopTick -= dt) <= 0) {
+      coopTick = getBotSkill().think;
+      const ec = cx.econ?.();
+      coopOrders = planCoopHivemind({
+        players, live, structs, nodes: ec?.nodes?.() || [], sites: [], chests: [],
+        W: getW(), posOf, awakeM, isKnown: cx.isKnown, squadMode: squadCmd.mode, roleOf: getHeroRole,
+      });
+    }
     if (P0.ai) { if (!P0.extracted && !P0.lifting) as(P0, () => { if (!R.over) brain(P0, dt); updateHero(dt); animAlly(P0, dt); }); }
     else if (!P0.extracted && !P0.lifting) updateHero(dt);
     for (const P of players) if (P !== P0 && P.ai && !P.extracted && !P.lifting) as(P, () => { if (!R.over) brain(P, dt); updateHero(dt); animAlly(P, dt); });

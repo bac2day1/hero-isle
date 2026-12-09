@@ -143,6 +143,200 @@ export const isTooScary = (P, l, live, players, posOf, awakeM) => {
   return null;
 };
 
+// ------------------------------------------------------------------ Bot Skill / Micro Tiers (human-like reflexes)
+const SKILL_KEY = 'hi_bot_skill';
+export const BOT_SKILLS = {
+  rookie:   { label: 'Rookie',   think: 0.85, dodge: 0.55, retarget: 0.70, tactical: 0.55 },
+  tactical: { label: 'Tactical', think: 0.42, dodge: 0.85, retarget: 0.35, tactical: 0.85 },
+  veteran:  { label: 'Veteran',  think: 0.26, dodge: 0.95, retarget: 0.22, tactical: 0.96 },
+  pro:      { label: 'Pro',      think: 0.16, dodge: 1.00, retarget: 0.14, tactical: 1.00 },
+};
+let botSkillId = (() => { try { const v = localStorage.getItem(SKILL_KEY); return BOT_SKILLS[v] ? v : 'tactical'; } catch { return 'tactical'; } })();
+export const getBotSkill = () => BOT_SKILLS[botSkillId] || BOT_SKILLS.tactical;
+export const getBotSkillId = () => botSkillId;
+export const setBotSkill = (id) => { if (!BOT_SKILLS[id]) return; botSkillId = id; try { localStorage.setItem(SKILL_KEY, id); } catch {} };
+
+// Hero role strengths: bots pick tasks that match their class/kit just like human teammates
+const HERO_STRENGTH = {
+  'Knight.glb':       { tank: 10, support: 4, scout: 2, carry: 4 },
+  'Paladin.glb':      { tank: 9,  support: 10, scout: 3, carry: 5 },
+  'Barbarian.glb':    { tank: 9,  support: 2, scout: 4, carry: 7 },
+  'Ranger.glb':       { tank: 2,  support: 3, scout: 10, carry: 7 },
+  'Rogue_Hooded.glb': { tank: 3,  support: 2, scout: 9, carry: 7 },
+  'Ninja.glb':        { tank: 3,  support: 2, scout: 9, carry: 7 },
+  'Marksman.glb':     { tank: 1,  support: 2, scout: 6, carry: 10 },
+  'Mage.glb':         { tank: 1,  support: 3, scout: 4, carry: 10 },
+  'MagicalGirl.glb':  { tank: 1,  support: 3, scout: 5, carry: 10 },
+  'Necromancer.glb':  { tank: 2,  support: 3, scout: 4, carry: 10 },
+  'Witch.glb':        { tank: 2,  support: 7, scout: 4, carry: 9 },
+  'Druid.glb':        { tank: 6,  support: 10, scout: 5, carry: 6 },
+  'Vampire.glb':      { tank: 7,  support: 4, scout: 5, carry: 8 },
+};
+export const heroStrengthOf = (file) => HERO_STRENGTH[file] || { tank: 5, support: 5, scout: 5, carry: 5 };
+
+// Honest fog-of-war frontier finder: picks the nearest walkable explored hex that borders unexplored fog
+// so bots explore like real human scouts without ever cheating on hidden map contents!
+export const findFogFrontier = (W, fromX, fromZ, isKnown, claimed = []) => {
+  if (!W?.tiles) return null;
+  let best = null, bestSc = 1e9;
+  for (let i = 0; i < W.tiles.length; i += 2) {
+    const t = W.tiles[i];
+    if (!isWalkable(t) || !isKnown(t.x, t.z)) continue;
+    let touchesFog = false;
+    for (let k = 0; k < 6; k++) {
+      const n = W.map.get((t.q + DIRS[k][0]) + ',' + (t.r + DIRS[k][1]));
+      if (n && isWalkable(n) && !isKnown(n.x, n.z)) { touchesFog = true; break; }
+    }
+    if (!touchesFog) continue;
+    if (claimed.some((c) => dist(c.x, c.z, t.x, t.z) < 12)) continue;
+    const d = dist(fromX, fromZ, t.x, t.z);
+    if (d < bestSc) { bestSc = d; best = t; }
+  }
+  return best;
+};
+
+// Team Hivemind Coordinator (used in solo/co-op with humans so AI bots work as one cohesive team):
+// Reads what humans are already handling comfortably, respects fog-of-war honesty, matches hero strengths,
+// reinforces the weakest-DPS flanks, and guarantees no living bot ever sits idle.
+export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests, W, posOf, awakeM, isKnown, squadMode = 'auto', roleOf = () => 'auto' }) => {
+  const orders = new Map();
+  const known = isKnown || (() => true);
+  const humans = players.filter((p) => !p.ai && !p.H.dead);
+  const ais = players.filter((p) => p.ai && !p.H.dead);
+  if (!ais.length) return orders;
+
+  const post = structs[0] || null;
+  const used = new Set();
+  const claimedNodes = new Set();
+  const claimedFrontiers = [];
+
+  // Helper: check if a healthy human is already handling a spot comfortably (so bots don't crowd them!)
+  const humanHandling = (x, z, threatCount = 0) => humans.some((h) => {
+    const e = posOf(h); if (!e) return false;
+    return dist(e.x, e.z, x, z) < 9.5 && h.H.hp > h.H.max * 0.5 && threatCount <= 4;
+  });
+
+  // 1. Cluster visible threats around structures & flanks; compute DPS deficit (reinforce weakest DPS first!)
+  const flanks = [];
+  for (const s of structs) {
+    let n = 0, hpSum = 0, sx = 0, sz = 0;
+    for (const m of live) {
+      if (!awakeM(m) || m.lair || !known(m.x, m.z)) continue;
+      if (dist(m.x, m.z, s.x, s.z) < 13) { n++; hpSum += m.hp; sx += m.x; sz += m.z; }
+    }
+    if (!n) continue;
+    const cx = sx / n, cz = sz / n;
+    // Measure how much human DPS is already covering this flank
+    let humanDpsHere = 0;
+    for (const h of humans) {
+      const e = posOf(h);
+      if (e && dist(e.x, e.z, cx, cz) < 11) humanDpsHere += (h.H.dmg || 1) * 18 * (h.H.hp / Math.max(1, h.H.max));
+    }
+    if (humanHandling(cx, cz, n) && humanDpsHere > hpSum * 0.35) continue; // human has it under control!
+    flanks.push({ x: cx, z: cz, s, n, deficit: hpSum - humanDpsHere + (s === post ? 180 : 0) });
+  }
+  // Also check humans who are genuinely overwhelmed (>4 mobs or <50% HP) so bots rush to peel!
+  for (const h of humans) {
+    const e = posOf(h); if (!e) continue;
+    let n = 0, hpSum = 0;
+    for (const m of live) if (awakeM(m) && !m.lair && dist(m.x, m.z, e.x, e.z) < 10) { n++; hpSum += m.hp; }
+    if (n >= 5 || (n >= 2 && h.H.hp < h.H.max * 0.5)) {
+      flanks.push({ x: e.x, z: e.z, s: null, n, deficit: hpSum + (h.H.hp < h.H.max * 0.45 ? 350 : 120) });
+    }
+  }
+  flanks.sort((a, b) => b.deficit - a.deficit);
+
+  const pickBestBot = (scoreFn) => {
+    let best = null, bs = -1e9;
+    for (const P of ais) {
+      if (used.has(P)) continue;
+      const sc = scoreFn(P);
+      if (sc > bs) { bs = sc; best = P; }
+    }
+    return best;
+  };
+
+  // Assign bots to reinforce weakest-DPS flanks first (Tanks & Carries & Supports prioritized!)
+  for (const fl of flanks) {
+    const need = Math.min(3, Math.max(1, Math.ceil(fl.n / 4)));
+    for (let k = 0; k < need; k++) {
+      const P = pickBestBot((q) => {
+        const eff = roleOf(q) !== 'auto' ? roleOf(q) : squadMode;
+        if (eff === 'gather' || eff === 'rally') return -1e6;
+        const st = heroStrengthOf(q.ent?.file);
+        const e = posOf(q);
+        const d = e ? dist(e.x, e.z, fl.x, fl.z) : 10;
+        return (k === 0 ? st.tank * 3 : st.carry * 2.5 + st.support * 2) - d * 0.4;
+      });
+      if (!P) break;
+      used.add(P);
+      orders.set(P, { kind: 'defend', label: fl.s ? 'Reinforcing weakest flank' : 'Peeling for teammate', x: fl.x, z: fl.z });
+    }
+  }
+
+  // 2. Discovered resource gathering (only known nodes! skips nodes a human is already mining; prefers Scouts)
+  if (autonomy.harvest && nodes?.length) {
+    const knownNodes = nodes.filter((e) => e.node && !e.node.spent && e.node.amount > 0 && known(e.t.x, e.t.z) && !humans.some((h) => { const p = posOf(h); return p && dist(p.x, p.z, e.t.x, e.t.z) < 4.5; }));
+    const wantGatherers = Math.max(1, Math.min(Math.ceil(ais.length / 2), knownNodes.length));
+    let assignedG = 0;
+    while (assignedG < wantGatherers) {
+      const P = pickBestBot((q) => {
+        const eff = roleOf(q) !== 'auto' ? roleOf(q) : squadMode;
+        if (eff === 'defend' || eff === 'rally') return -1e6;
+        const st = heroStrengthOf(q.ent?.file);
+        return (eff === 'gather' ? 30 : 0) + st.scout * 3.5;
+      });
+      if (!P) break;
+      const pe = posOf(P) || { x: 0, z: 0 };
+      let bestN = null, bd = 1e9;
+      for (const nd of knownNodes) {
+        if (claimedNodes.has(nd)) continue;
+        const d = dist(pe.x, pe.z, nd.t.x, nd.t.z) + (post ? dist(post.x, post.z, nd.t.x, nd.t.z) * 0.5 : 0);
+        if (d < bd) { bd = d; bestN = nd; }
+      }
+      if (!bestN) break;
+      claimedNodes.add(bestN); used.add(P); assignedG++;
+      orders.set(P, { kind: 'gather', label: `Gathering ${bestN.node.kind}`, x: bestN.t.x, z: bestN.t.z, node: bestN });
+    }
+  }
+
+  // 3. Discovered chests (only known chests!)
+  if (autonomy.hunt && chests?.length) {
+    for (const ch of chests) {
+      if (ch.fell || !known(ch.x, ch.z) || humanHandling(ch.x, ch.z, 0)) continue;
+      const P = pickBestBot((q) => heroStrengthOf(q.ent?.file).scout * 3 - dist(posOf(q)?.x || 0, posOf(q)?.z || 0, ch.x, ch.z) * 0.5);
+      if (!P) break;
+      used.add(P);
+      orders.set(P, { kind: 'chest', label: 'Claiming chest', x: ch.x, z: ch.z, target: ch });
+    }
+  }
+
+  // 4. NEVER SIT IDLE: remaining bots explore the nearest unexplored fog frontier (spreading across angles!) or reinforce base perimeter
+  for (const P of ais) {
+    if (used.has(P)) continue;
+    const eff = roleOf(P) !== 'auto' ? roleOf(P) : squadMode;
+    const pe = posOf(P) || { x: 0, z: 0 };
+    if (eff === 'rally' && humans[0]) {
+      const he = posOf(humans[0]);
+      orders.set(P, { kind: 'escort', label: 'Escorting you', x: he.x, z: he.z });
+      continue;
+    }
+    if (eff === 'defend' && post) {
+      orders.set(P, { kind: 'defend', label: 'Holding perimeter', x: post.x, z: post.z });
+      continue;
+    }
+    const frontier = findFogFrontier(W, pe.x, pe.z, known, claimedFrontiers);
+    if (frontier && autonomy.hunt) {
+      claimedFrontiers.push(frontier);
+      orders.set(P, { kind: 'scout', label: 'Exploring fog frontier', x: frontier.x, z: frontier.z });
+    } else if (post) {
+      const a = (P.slot || 1) * 2.1;
+      orders.set(P, { kind: 'patrol', label: 'Sweeping perimeter', x: post.x + Math.cos(a) * 8, z: post.z + Math.sin(a) * 8 });
+    }
+  }
+  return orders;
+};
+
 // Shared player-issued group bot controls (applies to AI teammates in human solo & co-op runs).
 // Modes: auto (smart adaptive), focus (pile onto leader's target/elites), defend (hold base), gather (harvest & build), rally (escort leader).
 export const SQUAD_MODES = [
@@ -827,20 +1021,21 @@ export const createCommander = (cx) => {
       }
     }
 
-    // 3d. Scout undiscovered deposits when starter wood/stone runs low or metals are missing
+    // 3d. Honest fog-frontier scouting when starter wood/stone runs low or metals are missing (NEVER peeks into unexplored fog!)
+    const knownFn = cx.isKnown || (() => true);
     const knownMetals = ec.nodes().filter((e) => METALS.includes(e.node.kind)).length;
     const knownWood = ec.nodes().filter((e) => e.node.kind === 'wood').length;
     const knownStone = ec.nodes().filter((e) => e.node.kind === 'stone').length;
+    const claimedFrontiers = [];
     if (autonomy.hunt && (knownMetals < 3 || knownWood < 2 || knownStone < 2)) {
-      const wantKind = knownWood < 2 ? ['wood'] : knownStone < 2 ? ['stone'] : METALS;
-      const hiddenNode = ents
-        .filter((e) => e.kind === 'node' && !e.found && e.node.amount > 0 && wantKind.includes(e.node.kind))
-        .sort((a, b) => dist(a.t.x, a.t.z, p.t.x, p.t.z) - dist(b.t.x, b.t.z, p.t.x, p.t.z))[0];
-      if (hiddenNode) {
-        const scout = [...free].reverse().find((P) => !used.has(P));
-        if (scout) {
+      const scout = free.filter((P) => !used.has(P)).sort((a, b) => heroStrengthOf(b.ent?.file).scout - heroStrengthOf(a.ent?.file).scout)[0];
+      if (scout) {
+        const sp = posOf(scout) || p.t;
+        const frontier = findFogFrontier(cx.getW(), sp.x, sp.z, knownFn, claimedFrontiers);
+        if (frontier) {
+          claimedFrontiers.push(frontier);
           used.add(scout);
-          state.orders.set(scout, { kind: 'scout', label: `Scouting for ${RES[hiddenNode.node.kind].name}`, x: hiddenNode.t.x, z: hiddenNode.t.z, target: hiddenNode });
+          state.orders.set(scout, { kind: 'scout', label: 'Scouting fog frontier', x: frontier.x, z: frontier.z });
         }
       }
     }

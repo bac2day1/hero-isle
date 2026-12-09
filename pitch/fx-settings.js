@@ -1,7 +1,7 @@
 // Settings: a gear button in the top-right corner, always on screen. Sound, music and volume, host bot autonomy controls, fullscreen, and return to live bot match.
 import { S, GFX_PRESETS, getQuality, setQuality } from './fx-core.js';
 import { bgm } from './fx-bgm.js';
-import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset } from './fx-ai.js';
+import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset, BOT_SKILLS, getBotSkillId, setBotSkill } from './fx-ai.js';
 
 const CSS = `
 .st-gear{position:absolute;top:10px;right:10px;z-index:8;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,18,30,.85);color:#fff;font:22px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4);padding:0;line-height:1}
@@ -41,6 +41,8 @@ export const initSettings = ({ stage, leave }) => {
     <button data-k="fs"></button>
     <h4>Graphics (4K / FPS)</h4>
     <div class="st-gfx">${Object.entries(GFX_PRESETS).map(([id, p]) => `<button data-gfx="${id}">${p.label}</button>`).join('')}</div>
+    <h4>Bot Skill / Micro Level</h4>
+    <div class="st-pre">${Object.entries(BOT_SKILLS).map(([id, p]) => `<button data-sk="${id}">${p.label}</button>`).join('')}</div>
     <h4>Bot Autonomy (Host)</h4>
     <div class="st-pre">${Object.entries(AUTONOMY_PRESETS).map(([id, p]) => `<button data-pre="${id}">${p.label}</button>`).join('')}</div>
     ${FLAGS.map(([k, lbl]) => `<label class="st-chk"><span>${lbl}</span><input type="checkbox" data-au="${k}"></label>`).join('')}
@@ -59,6 +61,8 @@ export const initSettings = ({ stage, leave }) => {
     }
     const curGfx = getQuality();
     panel.querySelectorAll('[data-gfx]').forEach((b) => b.classList.toggle('on', b.dataset.gfx === curGfx));
+    const curSk = getBotSkillId();
+    panel.querySelectorAll('[data-sk]').forEach((b) => b.classList.toggle('on', b.dataset.sk === curSk));
   };
   gear.onclick = (e) => { e.stopPropagation(); panel.classList.toggle('on'); paint(); };
   q('sound').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sfxOn', JSON.stringify(S.sound)); } catch {} paint(); };
@@ -68,6 +72,7 @@ export const initSettings = ({ stage, leave }) => {
   q('leave').onclick = () => { panel.classList.remove('on'); leave(); };
   panel.querySelectorAll('[data-pre]').forEach((b) => { b.onclick = () => { setAutonomyPreset(b.dataset.pre); paint(); }; });
   panel.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => { setQuality(b.dataset.gfx); paint(); }; });
+  panel.querySelectorAll('[data-sk]').forEach((b) => { b.onclick = () => { setBotSkill(b.dataset.sk); paint(); }; });
   panel.querySelectorAll('[data-au]').forEach((c) => { c.onchange = () => { autonomy[c.dataset.au] = c.checked; saveAutonomy(); paint(); }; });
   document.addEventListener('fullscreenchange', paint);
   return { paint };

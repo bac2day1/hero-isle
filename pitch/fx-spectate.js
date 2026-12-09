@@ -25,7 +25,7 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   .sp-status{position:absolute;left:50%;top:50px;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:6px;
     padding:4px 12px;border-radius:999px;background:rgba(10,16,28,.72);border:1px solid rgba(255,211,77,.35);
     color:#ffd34d;font:800 11px/1.1 system-ui,sans-serif;letter-spacing:.03em;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
-  body.attract .sp-status{display:inline-flex}
+  body.attract .sp-status{display:inline-flex;top:50px}
   .sp-minibar{position:absolute;right:10px;top:52px;z-index:5;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
     padding:5px 9px;border-radius:9px 9px 0 0;background:rgba(10,16,28,.78);border:1px solid rgba(159,216,255,.22);border-bottom:none;
     color:#eaf1ff;font:800 11px/1 system-ui,sans-serif;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap}
