@@ -8,6 +8,7 @@ import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, 
 import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain } from './sim/flow.js';
 import { createGrid } from './fx-spatial.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from './fx-ai.js';
+import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTeamScale } from './sim/mutators.js';
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -20,7 +21,7 @@ test('combat rules: enemy roster, scaling curves, and wave director run headless
   assert.equal(needFor(1), 16);
   assert.ok(needFor(10) > needFor(5));
   const p4 = calcPressure([{ ai: false }, { ai: true }, { ai: true }, { ai: true }]);
-  assert.ok(p4 > 2.5 && p4 < 3.5);
+  assert.ok(p4 > 1.5 && p4 < 2.8);
   assert.ok(calcHpMul({ prog: 1, lvl: 10, pressure: p4, dmOn: true, dmRound: 2 }) > calcHpMul({ prog: 0, lvl: 1, pressure: 1 }));
   assert.equal(calcDmgMul({ d: { boss: true } }, { prog: 1.5 }), 1);
   const lv1 = calcHeroStats({ baseHp: 120, pm: hm(), lvl: 1 });
@@ -163,5 +164,23 @@ test('Team Hivemind respects fog-of-war honesty, leaves human-covered jobs alone
   assert.equal(getBotSkill().dodge, 1.0);
   setBotSkill('tactical');
 });
+
+test('Loop 2 mutators, dynamic island events, adaptive director & 1-8 player scaling never break', () => {
+  assert.equal(Object.keys(DIFFICULTIES).length, 4);
+  assert.equal(pickWaveMutator(1, ''), null, 'Wave 1 is always clean');
+  const m2 = pickWaveMutator(2, 'swift', () => 0.1);
+  assert.ok(m2 && m2.id !== 'swift', 'never repeats mutator back-to-back');
+  const ev = pickIslandEvent('blood_moon', () => 0.1);
+  assert.ok(ev && ev.id !== 'blood_moon', 'never repeats island event back-to-back');
+  // Adaptive director eases for struggling squads and ramps for crushing squads within safe bounds
+  const mercy = calcAdaptiveMul({ avgHeroHpRatio: 0.35, postHpRatio: 0.4, recentDeaths: 3, killRate: 0.2 });
+  const ramp = calcAdaptiveMul({ avgHeroHpRatio: 0.96, postHpRatio: 0.98, recentDeaths: 0, killRate: 1.8 });
+  assert.ok(mercy >= 0.76 && mercy < 0.9, `expected mercy easing, got ${mercy}`);
+  assert.ok(ramp > 1.1 && ramp <= 1.24, `expected pro ramp, got ${ramp}`);
+  // Monotonic 1 -> 2 -> 4 -> 6 -> 8 player scaling
+  const s = [1, 2, 4, 6, 8].map((n) => calcTeamScale(Array.from({ length: n }, () => ({ ai: false }))));
+  for (let i = 1; i < s.length; i++) assert.ok(s[i] > s[i - 1], 'pressure grows smoothly from 1 to 8 players');
+});
+
 
 

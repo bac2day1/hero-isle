@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import { createServerSim, NET_MODES, HERO_META, MT } from './sim/server-sim.js';
+import { DIFFICULTIES } from './sim/mutators.js';
 import { createNetCodec } from './fx-net-bin.js';
 import { MOB } from './sim/combat-rules.js';
 import { createAuthStore } from './auth.mjs';
@@ -112,7 +113,7 @@ const roster = (r) => [...r.members.values()].map((m) => ({ id: m.id, name: m.na
 const live = (r) => [...r.members.values()].filter(open);
 const announce = (r, except, o) => { for (const m of r.members.values()) if (m !== except && open(m)) send(m.ws, o); };
 const broadcastBin = (r, buf) => { for (const m of r.members.values()) if (open(m)) m.ws.send(buf, { binary: true }); };
-const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, running: r.running, netMode: r.netMode });
+const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, running: r.running, netMode: r.netMode, diff: r.diff || 'standard' });
 const stopSim = (r) => {
   if (r.loop) { clearInterval(r.loop); r.loop = null; }
   if (r.prepTimer) { clearTimeout(r.prepTimer); r.prepTimer = null; }
@@ -125,7 +126,7 @@ const launchSim = (r) => {
   if (!readyMembers.length) { r.running = false; bcastLob(r); return; }
   const humans = readyMembers.map((m) => ({ nid: m.id, name: m.name, file: r.picks[m.id] || 'Knight.glb' }));
   const sim = createServerSim({
-    seed: r.seed, len: r.len, netMode: r.netMode, humans,
+    seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', humans,
     onWorldEvent: (ev) => announce(r, null, { ...ev, from: 0 }),
   });
   r.sim = sim;
@@ -180,7 +181,7 @@ wss.on('connection', (ws, req) => {
   if (q.get('create')) {
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', msg: 'Server room limit reached. Try again shortly.' }); ws.close(); return; }
     room = code();
-    r = { code: room, host: null, next: 1, members: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, len: 180, picks: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
+    r = { code: room, host: null, next: 1, members: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, diff: 'standard', len: 180, picks: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
     rooms.set(room, r);
   }
   if (!r) {
@@ -236,6 +237,7 @@ wss.on('connection', (ws, req) => {
           if (!isHost || r.running) break;
           if ([180, 1200].includes(Number(o.len))) r.len = Number(o.len);
           if (NET_MODES[o.netMode]) r.netMode = o.netMode;
+          if (DIFFICULTIES[o.diff]) r.diff = o.diff;
           bcastLob(r); break;
         case 'start':
           if (!isHost || r.running) break;

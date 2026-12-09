@@ -11,6 +11,7 @@ import {
   pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate,
 } from './combat-rules.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep, stepTowardTile } from './flow.js';
+import { getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './mutators.js';
 
 export const MT = ['spawn', 'chase', 'idle', 'atk', 'slam', 'return', 'dead'];
 export const NET_MODES = {
@@ -79,20 +80,21 @@ const r1 = (v) => Math.round(v * 10) / 10;
 const rand = (a, b) => a + Math.random() * (b - a);
 const ang = (dx, dz) => Math.atan2(dx, dz);
 
-export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [], onWorldEvent = null, onInstantPush = null } = {}) {
+export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], onWorldEvent = null, onInstantPush = null } = {}) {
   const mode = NET_MODES[netMode] ? netMode : 'lan';
   const cfg = NET_MODES[mode];
+  const diffCfg = getDifficulty(diff);
   const W = generate(seed || 1000);
   const tileAt = (x, z) => { const { q, r } = fromWorld(x, z); return W.map.get(q + ',' + r) || null; };
   const tileQR = (q, r) => W.map.get(q + ',' + r) || null;
   const walkAt = (x, z) => isWalkable(tileAt(x, z));
 
   const R = {
-    on: true, over: false, endless: false, t: 0, len: Number(len) || 180,
+    on: true, over: false, endless: false, t: 0, len: Number(len) || 180, diff: diffCfg.id,
     kills: 0, towerKills: 0, towerDmg: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
     hunt: { portals: 0, camps: 0, chests: 0, minis: 0 },
-    team: Math.max(4, Math.min(8, humans.length || 4)),
-    extract: null, dm: null,
+    team: teamSize > 0 ? Math.max(1, Math.min(8, teamSize)) : Math.max(4, Math.min(8, humans.length || 4)),
+    extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || 180) <= 300 ? 52 : 125, adapt: 1,
   };
   const mods = baseMods();
   const teamXp = { xp: 0, need: needFor(1), lvl: 1 };
@@ -220,8 +222,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
   };
   const prog = () => R.t / Math.max(1, R.len);
   const pressure = () => calcPressure(players);
-  const hpMul = () => calcHpMul({ prog: prog(), lvl: teamXp.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 });
-  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 });
+  const hpMul = () => calcHpMul({ prog: prog(), lvl: teamXp.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.hp * R.adapt;
+  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.dmg;
 
   const addMob = (type, x, z, o = {}) => {
     const d = MOB[type]; if (!d) return null;
@@ -355,29 +357,55 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
     const rest = P.filter((p) => !WV.lanes.includes(p));
     WV.quiet = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
     for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; }
-    WV.left = waveMobCount(n, pressure()); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGapFor(R.len);
+    const avgHp = players.reduce((s, q) => s + (q.H.dead ? 0 : q.H.hp / Math.max(1, q.H.max)), 0) / Math.max(1, players.length);
+    const postHp = post ? post.hp / Math.max(1, post.max) : 1;
+    R.adapt = calcAdaptiveMul({ avgHeroHpRatio: avgHp, postHpRatio: postHp, recentDeaths: Math.min(4, R.deaths), killRate: R.kills / Math.max(15, R.t) });
+    R.mut = pickWaveMutator(n, R.lastMut);
+    if (R.mut) R.lastMut = R.mut.id;
+    WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * diffCfg.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGapFor(R.len);
     let lord = false;
     if (n % 2 === 0 && n >= 2 && WV.lanes[0]) {
       lord = !!spawnAtPortal(WV.lanes[0], 'warlord', { hp: MOB.warlord.hp + 120 * R.lords });
     }
     const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + ');
     const q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
-    const sub = `${lord ? 'A warlord leads it. ' : ''}Heavy from the ${from}.${q ? ` The ${q} is quiet: a narrow window to scout or gather.` : ''}`;
-    pushEv('banner', { t: `WAVE ${n}`, c: lord ? '#ffb83a' : '#ff8a5a', s: sub }, true);
+    const mTag = R.mut ? `${R.mut.ico} ${R.mut.label} · ` : '';
+    const sub = `${mTag}${lord ? 'Warlord inbound! ' : ''}${from}${q ? ` · ${q} quiet` : ''}`;
+    pushEv('banner', { t: `WAVE ${n}`, c: lord ? '#ffb83a' : (R.mut?.col || '#ff8a5a'), s: sub }, true);
+  };
+
+  const tickIslandEvent = (dt, P) => {
+    if (R.over) return;
+    if (R.event) { if ((R.event.left -= dt) <= 0) R.event = null; return; }
+    if (R.t < R.nextEvAt) return;
+    const ev = pickIslandEvent(R.lastEv);
+    R.lastEv = ev.id; R.nextEvAt = R.t + (R.len <= 300 ? 58 : 155 + Math.random() * 55);
+    R.event = { ...ev, left: ev.dur };
+    let sub = ev.sub;
+    if (ev.grantsRelic) {
+      const rel = RELIC_BLESSINGS[Math.floor(Math.random() * RELIC_BLESSINGS.length)];
+      rel.apply(mods); sub = `${rel.ico} ${rel.name} — ${rel.desc}`;
+    }
+    if (ev.windfall) pay(ev.windfall, 1);
+    if (ev.spawnTitan && P.length) spawnAtPortal(P[dir.n++ % P.length], 'warlord', { hp: Math.round(MOB.warlord.hp * 1.45) });
+    pushEv('banner', { t: `${ev.ico} ${ev.title}`, c: ev.col, s: sub }, true);
   };
 
   const direct = (dt) => {
     if (R.over) return;
     const P = openPortals(); if (!P.length) return;
+    tickIslandEvent(dt, P);
     if (R.t >= WV.at) startWave(P);
-    const cap = waveCrowdCap(prog(), pressure());
+    const evSpawn = R.event?.spawnMul || 1;
+    const cap = Math.round(waveCrowdCap(prog(), pressure()) * evSpawn);
     let crowdN = 0;
     for (let i = 0; i < live.length; i++) if (!live[i].d.elite) crowdN++;
     if (WV.left > 0 && WV.lanes.length && crowdN < cap) {
-      WV.acc += dt * (3.8 + WV.n * 0.55);
+      WV.acc += dt * (3.8 + WV.n * 0.55) * evSpawn;
       while (WV.acc >= 1 && WV.left > 0) {
         WV.acc--; WV.left--; crowdN++;
-        spawnAtPortal(WV.lanes[WV.k++ % WV.lanes.length], pickMobType(prog()));
+        const m = spawnAtPortal(WV.lanes[WV.k++ % WV.lanes.length], pickMobType(prog()));
+        if (m && R.mut) { m.hp = m.max = Math.max(1, Math.round(m.max * R.mut.hp)); m.d = { ...m.d, sp: m.d.sp * R.mut.sp * (R.event?.spMul || 1), cd: m.d.cd * R.mut.cd }; }
       }
     }
     dir.next -= dt;

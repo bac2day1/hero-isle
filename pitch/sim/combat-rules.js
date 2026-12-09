@@ -1,6 +1,8 @@
 // Pure combat rules, enemy definitions, hero scaling curves, and wave director formulas.
 // Zero Three.js, zero DOM — shared identically by the browser client and the headless Node server.
 
+import { calcTeamScale } from './mutators.js';
+
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
@@ -37,8 +39,8 @@ export const hm = () => ({ dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, magnet: 1, kh:
 export const needFor = (lvl) => Math.round(16 + 9 * (lvl - 1) + 1.2 * (lvl - 1) * (lvl - 1));
 export const abRankFor = (pm, i) => 1 + 0.18 * (pm.ab[i] - 1);
 
-// Enemy pressure grows strongly with team size so waves demand 75-80% of the squad's focus.
-export const calcPressure = (players) => 1 + 0.72 * (players.reduce((s, P) => s + (P.ai ? 0.9 : 1), 0) - 1);
+// Balanced 1-8 player pressure curve (fair for solo/duo novices, intense for 6-8 player pro squads).
+export const calcPressure = (players) => calcTeamScale(players);
 
 export const calcHpMul = ({ prog, lvl, pressure, extractCharging = false, dmOn = false, dmRound = 0 }) => {
   const base = (1 + 2.8 * prog + 2.2 * prog * prog + 0.22 * Math.max(0, lvl - 1)) * (1 + 0.18 * (pressure - 1));

@@ -16,6 +16,7 @@ import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
 import { MOB, MINI_ARCHETYPES, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate } from './sim/combat-rules.js';
+import { DIFFICULTIES, DIFF_LIST, getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './sim/mutators.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile } from './sim/flow.js';
 
 const ICON = {
@@ -87,7 +88,7 @@ export const initCombat = (cx) => {
   const pin = (dm, fn) => { const o = H.dmg; H.dmg = dm; try { return fn(); } finally { H.dmg = o; } };
   const after = (sec, fn) => { const P = CUR, dm = H.dmg; afterCore(sec, () => as(P, () => pin(dm, fn))); };
   const spawn = (fx) => { const P = CUR, dm = H.dmg, u = fx.update; return spawnCore({ ...fx, update: (dt) => as(P, () => pin(dm, () => u(dt))) }); };
-  const R = { on: false, over: false, endless: false, allBots: false, t: 0, len: 180, kills: 0, taken: 0, deaths: 0, gems: 0, lords: 0, hunt: { portals: 0, camps: 0, chests: 0, minis: 0 }, picking: false, dirty: false, look: {}, team: window.__PLAY ? 4 : 1, ghost: false, kinds: {}, extract: null, dm: null, beamed: false };
+  const R = { on: false, over: false, endless: false, allBots: false, t: 0, len: 180, diff: 'standard', kills: 0, towerKills: 0, towerDmg: 0, taken: 0, deaths: 0, gems: 0, lords: 0, hunt: { portals: 0, camps: 0, chests: 0, minis: 0 }, picking: false, dirty: false, look: {}, team: window.__PLAY ? 4 : 1, ghost: false, kinds: {}, extract: null, dm: null, beamed: false, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: 95, adapt: 1 };
   // Online play: the host's browser runs the real game; guests ("ghost" mode) only show what the host reports and send their moves and button presses.
   // baseKey: keyframe number the host is building deltas on; keySeq: keyframe this guest has applied (-1 = none, so deltas wait); paused: this guest's world holds still while the link or host is away
   const NET = { host: false, ev: [], gid: 0, hsig: '', hsT: 0, snapT: 0, my: 0, ep: 0, cur: {}, pend: new Set(), pressT: [0, 0, 0], wave: '', alive: 0, wvT: 0, wv: null, key: 0, pred: [], bytes: 0, baseKey: 0, keySeq: -1, askedT: 0, paused: false, delay: NET_DELAY };
@@ -121,8 +122,14 @@ export const initCombat = (cx) => {
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
   const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
   const TL = [], EV = []; let tlAcc = 0;
-  const hpMul = () => calcHpMul({ prog: prog(), lvl: P0.H.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 });
-  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 });
+  const hpMul = () => {
+    const df = getDifficulty(R.diff);
+    return calcHpMul({ prog: prog(), lvl: P0.H.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * df.hp * (R.adapt || 1);
+  };
+  const dmgMul = (m) => {
+    const df = getDifficulty(R.diff);
+    return calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * df.dmg;
+  };
   const addMob = (type, x, z, o = {}) => {
     const d = o.def || MOB[type], c = o.c || crowd.spawn(d); if (!c) return null;
     const bossScale = d.boss ? (1 + 0.35 * (pressure() - 1)) : 1;
@@ -508,7 +515,9 @@ export const initCombat = (cx) => {
     banner('LEVEL ' + lvl, '#7dffa0', 'Team level up · more damage, more health, faster cooldowns'); sfx.chime();
   };
   const gainXp = (v) => {
-    const T = P0.H; T.xp += v; R.gems += v;
+    const df = getDifficulty(R.diff), evXp = R.event?.xpMul || 1, mutXp = R.mut?.xp || 1;
+    const amt = Math.max(1, Math.round(v * df.xp * evXp * mutXp));
+    const T = P0.H; T.xp += amt; R.gems += amt;
     while (T.xp >= T.need) {
       T.xp -= T.need; T.lvl++; T.need = needFor(T.lvl);
       for (const P of players) as(P, () => { H.lvl = T.lvl; H.need = T.need; applyLevel(); H.hp = H.max; if (P.ent) P.ent.lv = H.lvl; });
@@ -934,12 +943,49 @@ export const initCombat = (cx) => {
     const k = Math.max(1, Math.min(pool2.length - (P.length > 1 ? 1 : 0), 1 + Math.floor((n - 1) / 2), 3));
     WV.lanes = pool2.slice(0, k); const rest = P.filter((p) => !WV.lanes.includes(p)); WV.quiet = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
     for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; }
-    WV.left = waveMobCount(n, pressure()); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGap();
+    // Roll a wave mutator (Wave 2+) and refresh Adaptive Director so 2-8 player novice & pro squads stay thrilled
+    const avgHp = players.reduce((s, q) => s + (q.H.dead ? 0 : q.H.hp / Math.max(1, q.H.max)), 0) / Math.max(1, players.length);
+    const postHp = structs[0] ? structs[0].hp / Math.max(1, structs[0].max) : 1;
+    R.adapt = calcAdaptiveMul({ avgHeroHpRatio: avgHp, postHpRatio: postHp, recentDeaths: Math.min(4, R.deaths), killRate: R.kills / Math.max(15, R.t) });
+    R.mut = pickWaveMutator(n, R.lastMut);
+    if (R.mut) R.lastMut = R.mut.id;
+    const df = getDifficulty(R.diff);
+    WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * df.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGap();
     const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + '), q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
     let lord = false;
     if (n % 2 === 0 && n >= 2) { const p = WV.lanes[0], m = spawnAt(p, 'warlord', { hp: MOB.warlord.hp + 120 * R.lords }); lord = !!m; }
-    { const sub = `${lord ? 'A warlord leads it. ' : ''}Heavy from the ${from}.${q ? ` The ${q} is quiet: a narrow window to scout or gather.` : ''}`, col = lord ? '#ffb83a' : '#ff8a5a'; banner(`WAVE ${n}`, col, sub); netEv('banner', { t: `WAVE ${n}`, c: col, s: sub }); } sfx.boom(0.5);
-    EV.push({ t: R.t, label: 'Wave ' + n, kind: 'wave' }); wemit('wave', { n, lanes: WV.lanes.map((p) => [p.t.x, p.t.z]), quiet: WV.quiet ? [WV.quiet.t.x, WV.quiet.t.z] : null, lord });
+    const mTag = R.mut ? `${R.mut.ico} ${R.mut.label} · ` : '';
+    const sub = `${mTag}${lord ? 'Warlord inbound! ' : ''}${from}${q ? ` · ${q} quiet` : ''}`;
+    const col = lord ? '#ffb83a' : (R.mut?.col || '#ff8a5a');
+    banner(`WAVE ${n}`, col, sub); netEv('banner', { t: `WAVE ${n}`, c: col, s: sub }); sfx.horn?.();
+    EV.push({ t: R.t, label: 'Wave ' + n, kind: 'wave' }); wemit('wave', { n, mut: R.mut?.id || null, lanes: WV.lanes.map((p) => [p.t.x, p.t.z]), quiet: WV.quiet ? [WV.quiet.t.x, WV.quiet.t.z] : null, lord });
+  };
+  const tickIslandEvent = (dt, P) => {
+    if (R.over || R.extract?.charging || R.dm?.on) return;
+    if (R.event) {
+      R.event.left -= dt;
+      if (R.event.left <= 0) R.event = null;
+      return;
+    }
+    if (R.t < R.nextEvAt) return;
+    const ev = pickIslandEvent(R.lastEv);
+    R.lastEv = ev.id;
+    R.nextEvAt = R.t + (R.len <= 300 ? 58 : 155 + Math.random() * 55);
+    R.event = { ...ev, left: ev.dur };
+    let sub = ev.sub;
+    if (ev.grantsRelic) {
+      const rel = RELIC_BLESSINGS[Math.floor(Math.random() * RELIC_BLESSINGS.length)];
+      rel.apply(mods); reapply();
+      sub = `${rel.ico} ${rel.name} — ${rel.desc}`;
+    }
+    if (ev.windfall && cx.econ?.()) cx.econ().pay(ev.windfall, 1);
+    if (ev.spawnTitan && P.length) {
+      const p = P[dir.n++ % P.length];
+      spawnAt(p, 'warlord', { hp: Math.round(MOB.warlord.hp * 1.45), sc: 2.0 });
+    }
+    banner(`${ev.ico} ${ev.title}`, ev.col, sub);
+    netEv('banner', { t: `${ev.ico} ${ev.title}`, c: ev.col, s: sub });
+    sfx[ev.grantsRelic ? 'chime' : 'horn']?.();
   };
   const waveHud = () => {
     if (R.ghost) return NET.wave;
@@ -1000,10 +1046,12 @@ export const initCombat = (cx) => {
       return;
     }
     const P = portals(); if (!P.length) return;
+    tickIslandEvent(dt, P);
     if (R.t >= WV.at) startWave(P);
-    const cap = waveCrowdCap(prog(), pressure()), crowd = live.filter((m) => !m.d.elite).length;
+    const evSpawn = R.event?.spawnMul || 1;
+    const cap = Math.round(waveCrowdCap(prog(), pressure()) * evSpawn), crowd = live.filter((m) => !m.d.elite).length;
     // the assault itself: a quick stream out of the lanes
-    if (WV.left > 0 && WV.lanes.length && crowd < cap) { WV.acc += dt * (3.8 + WV.n * 0.55); while (WV.acc >= 1 && WV.left > 0) { WV.acc--; WV.left--; spawnAt(WV.lanes[WV.k++ % WV.lanes.length], pickType()); } }
+    if (WV.left > 0 && WV.lanes.length && crowd < cap) { WV.acc += dt * (3.8 + WV.n * 0.55) * evSpawn; while (WV.acc >= 1 && WV.left > 0) { WV.acc--; WV.left--; const m = spawnAt(WV.lanes[WV.k++ % WV.lanes.length], pickType()); if (m && R.mut) { m.hp = m.max = Math.max(1, Math.round(m.max * R.mut.hp)); m.d = { ...m.d, sp: m.d.sp * R.mut.sp * (R.event?.spMul || 1), cd: m.d.cd * R.mut.cd }; } } }
     // the trickle from every side except the quiet one
     dir.next -= dt;
     if (dir.next <= 0) {
@@ -1322,7 +1370,7 @@ export const initCombat = (cx) => {
     const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
     const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 40)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
     const autoPreset = autonomy.build && autonomy.hunt ? 'full' : autonomy.build ? 'guard' : autonomy.harvest && !autonomy.build ? 'harvest' : 'follow';
-    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3 min'], [1200, 'Full · 20 min']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:8px">🌐 LAN / Online</button>' : ''}</div></div>
+    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len">${[[180, 'Quick · 3m'], [1200, 'Full · 20m']].map(([s, l]) => `<button class="cb-btn ${R.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span class="pk-tm">Mode</span>${DIFF_LIST.map((d) => `<button class="cb-btn ${R.diff === d.id ? '' : 'alt'}" data-diff="${d.id}" title="${d.tip}">${d.ico} ${d.label}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') + '<button class="cb-btn" id="pk-online" style="margin-left:8px">🌐 LAN</button>' : ''}</div></div>
       ${window.__PLAY && R.team > 1 ? `<div class="pk-sub"><span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}</div>` : ''}
       <div class="pk-main"><div class="pk-roster">${CLASSES.map((c) => `<div class="pk-cls" style="--c:${KITS[c].color}"><h4>${c}<em>${KITS[c].role}</em></h4><div class="pk-tiles">${ROSTER.filter((r) => r.cls === c).map(tile).join('')}</div></div>`).join('')}</div>
       <div class="pk-detail"><div class="pk-left"><div class="pk-view"></div><div class="pk-reel"><div class="rl-cv"></div><div class="rl-cap"></div><div class="rl-live"><i></i>ABILITY REEL</div></div></div><div class="pk-info"></div></div></div>
@@ -1354,6 +1402,7 @@ export const initCombat = (cx) => {
     };
     cardEl.querySelectorAll('.pk-tile').forEach((e) => e.addEventListener('click', () => { pickSel = e.dataset.f; cardEl.querySelectorAll('.pk-tile').forEach((t) => t.classList.toggle('on', t === e)); sfx.ping(1.2); detail(); }));
     cardEl.querySelectorAll('[data-len]').forEach((e) => e.addEventListener('click', () => { R.len = +e.dataset.len; showPicker(); }));
+    cardEl.querySelectorAll('[data-diff]').forEach((e) => e.addEventListener('click', () => { R.diff = e.dataset.diff; showPicker(); }));
     cardEl.querySelectorAll('[data-team]').forEach((e) => e.addEventListener('click', () => { R.team = +e.dataset.team; showPicker(); }));
     cardEl.querySelectorAll('[data-auto]').forEach((e) => e.addEventListener('click', () => { setAutonomyPreset(e.dataset.auto); showPicker(); }));
     cardEl.querySelector('#pk-go').addEventListener('click', () => { const r = ROSTER.find((x) => x.file === pickSel); R.look[r.cls] = r.file; startRun(r.cls); });
@@ -1752,7 +1801,7 @@ export const initCombat = (cx) => {
     closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
     setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
-    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.t = 0; R.towerDmg = 0; R.towerKills = 0; dir.next = 1.5; dir.lord = R.len * 0.55; dir.n = 0; R.over = false; R.endless = false; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
+    teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.t = 0; R.towerDmg = 0; R.towerKills = 0; R.mut = null; R.lastMut = ''; R.event = null; R.lastEv = ''; R.nextEvAt = R.len <= 300 ? 52 : 125; R.adapt = 1; dir.next = 1.5; dir.lord = R.len * 0.55; dir.n = 0; R.over = false; R.endless = false; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
     cx.commander?.()?.reset();
     adoptLairs(); buildBar(); hideAll(true); refreshFlow(true);
     if (!R.ghost) { for (const r of o.remotes || []) await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); await fillTeam(); }
