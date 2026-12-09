@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNetCodec } from './fx-net-bin.js';
-import { pushNet, samplePos, deltaUsable, interpDelay, NET_DELAY, NET_DELAY_LAN, NET_DELAY_MAX } from './fx-netsync.js';
+import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY, NET_DELAY_LAN, NET_DELAY_MAX } from './fx-netsync.js';
 
 const MOB = { minion: {}, warrior: {} };
 const STATES = ['spawn', 'chase', 'idle', 'atk', 'slam', 'return', 'dead'];
@@ -80,3 +80,15 @@ test('smoothing delay stays tight on LAN and widens smoothly on higher ping', ()
   pushNet(o, 2, 0, 0, 1050);
   assert.ok(Math.abs(samplePos(o, 1025 + 55, 55)[0] - 1) < 1e-9);
 });
+
+test('Phase 3 reconciliation: ignores normal ping lead, smoothly blends moderate drift, snaps teleports', () => {
+  // Normal movement lead at 100 ms simulated ping (~2.5 units) does not rubber-band the player
+  assert.equal(reconcilePos(2.2, 0, 0, 0, 100), null);
+  // Moderate drift blends gently (25% step toward server) instead of hard-snapping
+  const mid = reconcilePos(4.5, 0, 0, 0, 100);
+  assert.ok(mid && !mid.snap && mid.x < 4.5 && mid.x > 0);
+  // Large divergence (respawn / blink teleport) snaps immediately
+  const big = reconcilePos(15, 0, 0, 0, 100);
+  assert.deepEqual(big, { x: 0, z: 0, snap: true });
+});
+

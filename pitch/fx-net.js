@@ -7,7 +7,7 @@ import { heroIconSvg } from './fx-heroes.js';
 export const initNet = (cx) => {
   const { ui, css, toast } = cx;
   const C = () => cx.combat(), N = () => C().net;
-  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false, dedicated: false, netMode: 'lan' };
+  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', players: [], picks: {}, len: 180, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false, dedicated: false, netMode: 'lan', simPing: 0 };
   const simHost = () => S.host && !S.dedicated;
   const authId = () => (S.dedicated ? 0 : S.hostId);
   const saved = () => { try { return localStorage.getItem('oz-name') || ''; } catch { return ''; } };
@@ -46,7 +46,13 @@ export const initNet = (cx) => {
   const cleanRoom = (r) => String(r || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 
   const roster = () => N().roster, heroOf = (f) => roster().find((r) => r.file === f), colorOf = (f) => heroOf(f)?.color || '#9fd8ff';
-  const send = (o) => { if (S.ws && S.ws.readyState === 1) S.ws.send(o instanceof ArrayBuffer || ArrayBuffer.isView(o) ? o : JSON.stringify(o)); };
+  const sendRaw = (payload) => { if (S.ws && S.ws.readyState === 1) S.ws.send(payload); };
+  const send = (o) => {
+    if (!S.ws || S.ws.readyState !== 1) return;
+    const payload = o instanceof ArrayBuffer || ArrayBuffer.isView(o) ? o : JSON.stringify(o);
+    if (S.simPing > 0) { const copy = payload instanceof ArrayBuffer ? payload.slice(0) : ArrayBuffer.isView(payload) ? payload.buffer.slice(payload.byteOffset, payload.byteOffset + payload.byteLength) : payload; setTimeout(() => sendRaw(copy), S.simPing * 0.5); }
+    else sendRaw(payload);
+  };
   const toPlayers = (o) => send({ ...o, to: 'all' });
   const nameOf = (id) => S.players.find((p) => p.id === id)?.name || 'Player';
 
@@ -71,8 +77,13 @@ export const initNet = (cx) => {
     S.ws = ws; let opened = false;
     ws.onopen = () => { opened = true; };
     ws.onmessage = (ev) => {
-      if (ev.data instanceof ArrayBuffer) { N().applyBin?.(ev.data, simHost(), authId()); return; }
-      let m; try { m = JSON.parse(ev.data); } catch { return; } onMsg(m);
+      const deliver = (data) => {
+        if (S.ws !== ws) return;
+        if (data instanceof ArrayBuffer) { N().applyBin?.(data, simHost(), authId()); return; }
+        let m; try { m = JSON.parse(data); } catch { return; } onMsg(m);
+      };
+      if (S.simPing > 0) setTimeout(() => deliver(ev.data), S.simPing * 0.5);
+      else deliver(ev.data);
     };
     ws.onclose = () => {
       if (S.ws !== ws) return; S.ws = null;
@@ -331,7 +342,8 @@ export const initNet = (cx) => {
     }
   }, true);
 
-  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
+  const setSimLatency = (ms) => { S.simPing = Math.max(0, Math.min(300, Number(ms) || 0)); N().setPing?.(S.ping + S.simPing); return S.simPing; };
+  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
   window.__net = api;
   return api;
 };

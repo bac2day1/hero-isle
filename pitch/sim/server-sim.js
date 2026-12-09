@@ -211,7 +211,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
   const binMobState = new Map();
   const evQueue = [];
   const timers = []; // { t, fn }
-  let uid = 0, gid = 0, keyCount = 0, baseKey = 0, wvT = 0, hsSig = '', hsT = 0;
+  let uid = 0, gid = 0, keyCount = 0, baseKey = 0, wvT = 0, hsSig = '', hsT = 0, tickNo = 0;
   let dirtyEvent = false;
 
   const pushEv = (e, d, urgent = false) => {
@@ -577,6 +577,11 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
       if (m.t > d.slam.wind + 0.5) { m.state = 'chase'; m.slamT = d.slam.cd * rand(0.9, 1.2); m.cdT = 0.8; }
       return;
     }
+    // Phase 4 tiered mob AI: far-away mobs (>20u from all heroes & not attacking a structure) update pathing & separation every 3rd tick
+    if (dh > 20 && m.state === 'chase' && !m.tS) {
+      if (((tickNo + m.id) % 3) !== 0) return;
+      dt *= 3;
+    }
     // Chase: breach flow to Command Post or intercept nearby hero
     m.sT -= dt;
     if (m.sT <= 0 || m.sN !== structs.length || (m.sC && m.sC.dead)) {
@@ -634,6 +639,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
 
   const step = (dt) => {
     if (!R.on) return;
+    tickNo++;
     if (!R.over) R.t += dt;
     for (let i = timers.length - 1; i >= 0; i--) {
       if ((timers[i].t -= dt) <= 0) { const fn = timers[i].fn; timers.splice(i, 1); fn(); }
@@ -827,6 +833,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', humans = [],
     onPos, onCast, onTarget, onRespawn, onAsk, cover, uncover, addHuman, dropHuman, requestResync,
     posOf: (nid) => { const P = byNid(nid); return P ? [P.x, P.z] : [spawnCenter.x, spawnCenter.z]; },
     spots: () => Object.fromEntries(players.map((P) => [P.nid, [P.x, P.z]])),
+    coreBeamed: () => { R.beamed = true; },
+    damagePost: (amt) => { if (post) hitStruct(post, amt); },
+    hurtHeroByNid: (nid, amt) => { const P = byNid(nid); if (P) hurtHero(P, amt); },
+    get post() { return post; },
     get hasUrgent() { return dirtyEvent; },
     flushUrgent: () => { if (!dirtyEvent) return null; dirtyEvent = false; onInstantPush?.(); return { t: 's', from: 0, ev: evQueue.splice(0) }; },
   };

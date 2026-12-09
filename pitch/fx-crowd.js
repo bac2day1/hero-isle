@@ -405,7 +405,7 @@ export const createCrowdEngine = (parent, fogUni) => {
       if (def.slamAnim) rec.clips.add(def.slamAnim);
       bySig.set(sig, rec);
     }
-    await Promise.all([...bySig.values()].map((r) => ensure(r.def, Math.min(800, r.cap), [...r.clips])));
+    await Promise.all([...bySig.values()].map((r) => ensure(r.def, Math.min(1200, r.cap), [...r.clips])));
   };
 
   const spawn = (def) => {
@@ -419,9 +419,21 @@ export const createCrowdEngine = (parent, fogUni) => {
     return h;
   };
 
-  const tick = (dt) => {
+  let tickN = 0;
+  const tick = (dt, focusX = null, focusZ = null) => {
     TIME.value += dt;
-    for (const h of liveHandles) if (h._dirty) h.commit();
+    tickN++;
+    const hasFocus = focusX != null && focusZ != null;
+    for (const h of liveHandles) {
+      if (!h._dirty) continue;
+      // Phase 4 distance LOD: far crowd mobs (>26u / >42u from camera target) commit transforms every 2nd/3rd frame
+      if (hasFocus) {
+        const p = h.wrap.position, d2 = (p.x - focusX) ** 2 + (p.z - focusZ) ** 2;
+        if (d2 > 1764 && ((tickN + h.slot) % 3) !== 0) continue;
+        if (d2 > 676 && ((tickN + h.slot) & 1) !== 0) continue;
+      }
+      h.commit();
+    }
     for (const layer of layers.values()) layer.flush();
   };
 

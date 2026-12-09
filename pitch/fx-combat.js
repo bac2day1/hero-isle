@@ -14,7 +14,7 @@ import { createGrid } from './fx-spatial.js';
 import { createCrowdEngine } from './fx-crowd.js';
 import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
-import { pushNet, samplePos, deltaUsable, interpDelay, NET_DELAY } from './fx-netsync.js';
+import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
 import { MOB, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate } from './sim/combat-rules.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile } from './sim/flow.js';
 
@@ -1975,7 +1975,16 @@ export const initCombat = (cx) => {
         if (dead && !H.dead) { downHero(); H.rtMax = Math.max(rt, 1); if (P === P0) { cx.onDeath?.(e.x, e.z); banner('FALLEN', '#ff6a5a', 'Your team will bring you back at the Command Post.'); } sfx.boom(0.3); }
         else if (!dead && H.dead) { H.dead = false; H.lock = 0.4; H.inv = 2; e.was = null; e.c.wrap.visible = true; e.c.play('Idle_A', { fade: 0.05 }); ring(pos3(e.x, e.z, 0.2), { r: 2, color: 0xbfe6ff, life: 0.5, mult: 3 }); sfx.chime(); }
         H.rt = rt; H.rk = (rk || 0) / 100; H.rezBy = rn == null ? null : byNid(rn);
-        if (P === P0) { if (ep !== NET.ep) { NET.ep = ep; cx.teleport(x, z); } }
+        if (P === P0) {
+          if (ep !== NET.ep) { NET.ep = ep; cx.teleport(x, z); }
+          else if (!dead && !H.dash) {
+            const rec = reconcilePos(e.x, e.z, x, z, NET.ping || 0);
+            if (rec) {
+              if (rec.snap) cx.teleport(rec.x, rec.z);
+              else if (walkAt(rec.x, rec.z)) { e.x = rec.x; e.z = rec.z; e.c.wrap.position.set(rec.x, gY(tileAt(rec.x, rec.z), rec.x, rec.z), rec.z); }
+            }
+          }
+        }
         else { const snap = P.ep !== ep || P.tx === undefined; P.ep = ep; if (P.tx === undefined) { e.x = x; e.z = z; e.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); } pushNet(P, x, z, ry, performance.now(), snap); }
       });
     }
@@ -2052,7 +2061,7 @@ export const initCombat = (cx) => {
     for (const P of players) as(P, () => ghostHero(P, dt)); tombTick(dt);
     const snapMobs = copyMobs(); for (let i = 0; i < snapMobs.length; i++) puppetMob(snapMobs[i], dt);
     fillLive(true); mobGrid.rebuild(live);
-    crowd.tick(dt);
+    crowd.tick(dt, getLeader()?.x, getLeader()?.z);
     updateShots(dt); updateGems(dt); updateDecals(dt); markTick();
     NET.snapT += dt; if (NET.snapT >= 0.05) { NET.snapT = 0; const l = getLeader(); NET.out?.(binCodec.encodePos(l.x, l.z, l.ry || 0, NET.ep)); }
     updateHud(dt); drawOverlay(dt);
@@ -2099,7 +2108,7 @@ export const initCombat = (cx) => {
     if (!R.over || R.endless) direct(dt);
     const stepMobs = copyMobs(); for (let i = 0; i < stepMobs.length; i++) as(mobTarget(stepMobs[i]), () => updateMob(stepMobs[i], dt));
     fillLive(true); mobGrid.rebuild(live);
-    crowd.tick(dt);
+    crowd.tick(dt, getLeader()?.x, getLeader()?.z);
     updateShots(dt); updateGems(dt); updateDecals(dt);
     const t = H.target; if (t && t.state !== 'dead') { mark.visible = true; mark.position.set(t.x, t.y + 0.08, t.z); mark.scale.setScalar(t.rad + 0.55 + Math.sin(R.t * 8) * 0.05); mark.material.color.set(t.d.elite ? 0xffb83a : 0xffd34d); } else mark.visible = false;
     if (!R.over && !R.endless && !fall.on && !R.extract && !R.dm?.on && R.t >= R.len) endRun(true);
@@ -2212,7 +2221,7 @@ export const initCombat = (cx) => {
     },
     // the link is down or the host is away: hold the world still
     setPaused: (on) => { NET.paused = !!on; },
-    setPing: (ms) => { NET.delay = interpDelay(ms); },
+    setPing: (ms) => { NET.ping = Number(ms) || 0; NET.delay = interpDelay(ms); },
     // back in the room as a guest: wait for a fresh keyframe, then carry on
     resumeSync: () => { NET.keySeq = -1; NET.askedT = 0; NET.paused = false; },
     // a former host who came back after the room moved on: from now on they only receive the world

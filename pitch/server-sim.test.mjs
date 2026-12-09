@@ -84,3 +84,44 @@ test('Phase 1 benchmark: 1,000 live mobs + 200 active firing towers tick under 1
   assert.ok(sim.R.kills > 0, '200 towers actively engaged and killed mobs');
   assert.ok(avgMs < 10, `expected <10 ms/tick for 1,000 mobs + 200 towers, got ${avgMs.toFixed(2)} ms`);
 });
+
+test('Phase 4 scale benchmark: 2,000 live mobs + 200 active firing towers with tiered AI stays under 10 ms/tick', () => {
+  const sim = createServerSim({
+    seed: 8888, len: 1200, netMode: 'lan',
+    humans: [{ nid: 1, name: 'Host', file: 'Mage.glb' }, { nid: 2, name: 'P2', file: 'Knight.glb' }],
+  });
+  const spawned = sim.spawnStress(2000, 200);
+  assert.equal(spawned.mobs, 2000);
+  assert.equal(spawned.towers, 200);
+
+  for (let i = 0; i < 6; i++) sim.step(1 / 60);
+  const t0 = performance.now();
+  const N = 40;
+  for (let i = 0; i < N; i++) sim.step(1 / 60);
+  const avgMs = (performance.now() - t0) / N;
+  console.log(`  [BENCH] 2,000 mobs + 200 towers (tiered AI): avg ${avgMs.toFixed(2)} ms/tick, kills=${sim.R.kills}`);
+  assert.ok(avgMs < 10, `expected <10 ms/tick for 2,000 mobs + 200 towers, got ${avgMs.toFixed(2)} ms`);
+});
+
+test('Command Post rule after extraction: post loss before beam ends run, after beam only locks powerups until all fall', () => {
+  // Before beam-up: losing the Command Post ends the run immediately
+  const simA = createServerSim({ seed: 3001, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  simA.spawnStress(0, 0);
+  assert.equal(simA.R.over, false);
+  simA.damagePost(999999);
+  assert.equal(simA.R.over, true, 'losing Command Post before extraction ends the run');
+
+  // After beam-up: losing the Command Post keeps the run alive until everyone left behind falls
+  const simB = createServerSim({ seed: 3001, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  simB.spawnStress(0, 0);
+  simB.coreBeamed();
+  simB.damagePost(999999);
+  assert.equal(simB.R.over, false, 'after core extraction, losing the Command Post must NOT end the run');
+  const evs = simB.packSnapshot().json.ev;
+  assert.ok(evs.some((e) => e.e === 'banner' && /COMMAND POST LOST/.test(e.t)), 'shows Command Post lost banner');
+
+  // Only when every standing hero falls does the run finally end
+  for (const P of simB.players) simB.hurtHeroByNid(P.nid, 999999);
+  assert.equal(simB.R.over, true, 'run ends once everyone left behind has fallen');
+});
+

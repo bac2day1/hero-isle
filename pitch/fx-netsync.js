@@ -34,3 +34,15 @@ export const samplePos = (o, now, delay = NET_DELAY) => {
 // A delta snapshot only means something on top of the keyframe it was built from.
 // Anything else (after a reconnect, or before the first keyframe) would copy changes onto state we don't have: ghosts and tearing.
 export const deltaUsable = (decoded, appliedKey) => decoded.full || decoded.keySeq === appliedKey;
+
+// Own-hero client reconciliation: ignores tiny in-flight movement lead (so movement feels instant at any ping),
+// gently blends moderate drift (e.g., server-side knockback or wall block), and snaps only on large teleports.
+export const reconcilePos = (lx, lz, sx, sz, pingMs = 0) => {
+  const d = Math.hypot(sx - lx, sz - lz);
+  const slack = Math.max(1.8, 1.2 + Math.max(0, Number(pingMs) || 0) * 0.016);
+  if (d <= slack) return null;
+  if (d > NET_TELEPORT) return { x: sx, z: sz, snap: true };
+  const k = 0.25;
+  return { x: lx + (sx - lx) * k, z: lz + (sz - lz) * k, snap: false };
+};
+

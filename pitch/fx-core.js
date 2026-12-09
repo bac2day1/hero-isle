@@ -22,15 +22,17 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const randUnit = () => { const v = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)); return v.lengthSq() < 1e-4 ? V(0, 1, 0) : v.normalize(); };
 export const hot = (c, m = 1) => new THREE.Color(c).multiplyScalar(m);
 
-// ---------- 4K / 144Hz graphics presets (matching laser-league's proven LAN 4K setup) ----------
+// ---------- 4K / 144Hz graphics presets (matching laser-league's proven LAN 4K setup + Phase 4 dynamic 4K scale) ----------
 export const GFX_PRESETS = {
-  comp:  { label: '⚡ 144Hz MAX', dpr: 1.0, bloomDiv: 2, direct: true,  shadow: 1024, shadowSkip: 2 },
-  high:  { label: '✨ 4K High',   dpr: 1.5, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1 },
-  ultra: { label: '💎 Ultra',     dpr: 2.0, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1 },
+  comp:  { label: '⚡ 144Hz MAX', dpr: 1.0, bloomDiv: 2, direct: true,  shadow: 1024, shadowSkip: 2, dynRes: true },
+  high:  { label: '✨ 4K High',   dpr: 1.5, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1, dynRes: true },
+  ultra: { label: '💎 Ultra',     dpr: 2.0, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1, dynRes: false },
 };
 let gfxName = (() => { try { const v = localStorage.getItem('hi-gfx'); return GFX_PRESETS[v] ? v : 'high'; } catch { return 'high'; } })();
 let gfxCfg = GFX_PRESETS[gfxName];
+let resScale = 1.0, dynTimer = 0;
 export const getQuality = () => gfxName;
+export const getResScale = () => resScale;
 
 // ---------- renderer, camera, glow ----------
 export const stage = document.getElementById('stage');
@@ -73,7 +75,8 @@ scene.add(sun);
 
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfxCfg.dpr));
+  const dpr = Math.min(devicePixelRatio || 1, gfxCfg.dpr) * (gfxCfg.dynRes ? resScale : 1);
+  renderer.setPixelRatio(Math.max(0.6, dpr));
   renderer.setSize(w, h, false);
   composer.setSize(w, h);
   // Half-res bloom slashes 4K bloom pixel fill-rate by 75% while keeping identical soft glow
@@ -84,7 +87,7 @@ const fit = () => {
 };
 export const setQuality = (q) => {
   if (!GFX_PRESETS[q]) return gfxName;
-  gfxName = q; gfxCfg = GFX_PRESETS[q];
+  gfxName = q; gfxCfg = GFX_PRESETS[q]; resScale = 1.0;
   try { localStorage.setItem('hi-gfx', q); } catch {}
   if (sun.shadow.mapSize.x !== gfxCfg.shadow) {
     sun.shadow.mapSize.set(gfxCfg.shadow, gfxCfg.shadow);
@@ -94,7 +97,7 @@ export const setQuality = (q) => {
   fit();
   return gfxName;
 };
-window.__gfx = { presets: GFX_PRESETS, get: getQuality, set: setQuality };
+window.__gfx = { presets: GFX_PRESETS, get: getQuality, set: setQuality, getResScale };
 new ResizeObserver(fit).observe(stage);
 fit();
 
@@ -1091,6 +1094,17 @@ renderer.setAnimationLoop(() => {
   S.cpu = S.cpu * 0.9 + (performance.now() - t0) * 0.1;
   const gap = Math.min(0.25, Math.max(0.0005, (t0 - (S.last || t0)) / 1000)); S.last = t0;
   S.gap = (S.gap || gap) * 0.95 + gap * 0.05;
+  // Phase 4 dynamic 4K resolution scaling: keeps 4K displays silky when GPU/CPU load spikes, while HTML HUD stays native 4K
+  if (gfxCfg.dynRes && (dynTimer += real) >= 1.5) {
+    dynTimer = 0;
+    const rawW = stage.clientWidth * Math.min(devicePixelRatio || 1, gfxCfg.dpr);
+    if (rawW > 1920) {
+      const prev = resScale;
+      if (S.cpu > 11 && resScale > 0.72) resScale = Math.max(0.72, +(resScale - 0.07).toFixed(2));
+      else if (S.cpu < 5.5 && resScale < 1.0) resScale = Math.min(1.0, +(resScale + 0.07).toFixed(2));
+      if (resScale !== prev) fit();
+    }
+  }
 });
 
 // ground made of the real hex tiles

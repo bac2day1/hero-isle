@@ -95,3 +95,32 @@ test('headless 1,000-mob spatial rebuild + neighbor queries fit well under a 120
   assert.ok(hits > 200);
   assert.ok(ms < 15, `expected 1,000-mob rebuild + 200 queries under 15 ms, took ${ms.toFixed(2)} ms`);
 });
+
+test('miniboss bridge-return pathing: floodFrom routes cleanly across bridges around water without wedging', () => {
+  const W = generate(4242);
+  const tileAt = tileAtOf(W);
+  const bridge = W.tiles.find((t) => t.type === 'bridge');
+  assert.ok(bridge, 'generated island contains at least one bridge over water');
+  // Find two walkable tiles on opposite sides of the bridge
+  const home = W.tiles.find((t) => isWalkable(t) && t.type !== 'bridge' && Math.hypot(t.x - bridge.x, t.z - bridge.z) > 10);
+  assert.ok(home);
+  const flow = floodFrom(W, home);
+  const bridgeDist = flow.get(bridge.q + ',' + bridge.r);
+  assert.ok(Number.isFinite(bridgeDist), 'bridge hex is reachable in the camp return flow field');
+  // Walk strictly downhill along floodFrom from the bridge back to home: every step decreases distance and stays walkable
+  let cur = bridge, steps = 0;
+  while (cur !== home && steps < 200) {
+    const curD = flow.get(cur.q + ',' + cur.r);
+    let next = null, bestD = curD;
+    for (let k = 0; k < 6; k++) {
+      const n = W.map.get((cur.q + DIRS[k][0]) + ',' + (cur.r + DIRS[k][1]));
+      if (!n || !isWalkable(n)) continue;
+      const nd = flow.get(n.q + ',' + n.r);
+      if (nd !== undefined && nd < bestD) { bestD = nd; next = n; }
+    }
+    assert.ok(next, `expected non-wedged downhill step from (${cur.q},${cur.r})`);
+    cur = next; steps++;
+  }
+  assert.equal(cur, home, 'miniboss/camp mob returns cleanly from bridge to camp home without getting stuck');
+});
+
