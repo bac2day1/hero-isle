@@ -4,3 +4,6 @@
 # Local secrets written by `elevenlabs onboard`
 /.env
 node_modules/
+data/accounts.json
+data/accounts.json.tmp
+data/secret.key

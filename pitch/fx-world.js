@@ -18,6 +18,7 @@ import { initTouch } from './fx-touch.js';
 import { initCoach } from './fx-coach.js';
 import { initSpectate } from './fx-spectate.js';
 import { initSquadBar } from './fx-squad-ui.js';
+import { initHome } from './fx-home.js';
 import { createCommander } from './fx-ai.js';
 import { initCoords } from './fx-coords.js';
 import { initSettings } from './fx-settings.js';
@@ -1181,6 +1182,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   window.__commander = commander;
   window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage });
   window.__squad = initSquadBar({ stage, combat: () => combat, toast });
+  window.__home = initHome({ stage, combat: () => combat, net: () => net, toast });
   initCoords({ stage, world: window.__world });
   initSettings({ stage, leave: () => { combat.reset(); window.__attract.start(); } });
   net = initNet({ ui, css, toast, combat: () => combat });

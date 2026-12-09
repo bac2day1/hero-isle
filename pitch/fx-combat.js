@@ -1897,6 +1897,14 @@ export const initCombat = (cx) => {
     cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(980px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflowY = 'auto'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
     cardEl.innerHTML = `<h3>${escHtml(title || (gg ? 'GG' : win ? 'You held out!' : 'Run over'))}</h3>`;
     cardEl.innerHTML += `<p>${escHtml(gg || (win ? 'Three minutes against everything the portals could send.' : ''))}</p>${recapHTML()}${gg ? '' : '<button class="cb-btn" id="cb-go">Keep going (endless)</button>'}<button class="cb-btn alt" id="cb-new">New run</button>`;
+    if (!ATT.on && window.__home?.recordRun) {
+      window.__home.recordRun({
+        win: !!win, hero: heroLabel(P0), mode: window.__net?.active ? (window.__net.state.netMode === 'lan' ? 'LAN 120Hz' : 'Online') : 'Solo',
+        online: !!window.__net?.active, kills: R.kills, towerKills: R.towerKills || 0, time: R.t, level: H.lvl,
+        lords: R.lords, portals: R.hunt.portals, minis: R.hunt.minis, bosses: R.kinds['Boss golem'] || 0,
+        extracted: !!P0.extracted, dmRound: R.dm?.round || 0,
+      });
+    }
     const go = cardEl.querySelector('#cb-go'); if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; WV.at = R.t + 20; netEv('cont', {}); };
     cardEl.querySelector('#cb-new').onclick = () => { stop(); showPicker(); }; NET.onEnd?.(cardEl); fillPics(cardEl);
   };

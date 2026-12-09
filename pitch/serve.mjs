@@ -8,6 +8,7 @@ import { WebSocketServer } from 'ws';
 import { createServerSim, NET_MODES, HERO_META, MT } from './sim/server-sim.js';
 import { createNetCodec } from './fx-net-bin.js';
 import { MOB } from './sim/combat-rules.js';
+import { createAuthStore } from './auth.mjs';
 
 const DEDICATED = process.env.DEDICATED !== '0';
 const DEFAULT_NET_MODE = NET_MODES[process.env.NET_MODE] ? process.env.NET_MODE : 'lan';
@@ -22,7 +23,8 @@ const types = {
   '.gltf': 'model/gltf+json', '.glb': 'model/gltf-binary', '.bin': 'application/octet-stream',
   '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav',
 };
-const BLOCKED_TOP = new Set(['node_modules', 'tools', 'package.json', 'package-lock.json', 'serve.mjs']);
+const BLOCKED_TOP = new Set(['node_modules', 'tools', 'data', 'package.json', 'package-lock.json', 'serve.mjs', 'auth.mjs']);
+const authStore = createAuthStore(path.join(root, 'data'));
 const isPublicFile = (relPath) => {
   if (!relPath || relPath.startsWith('..') || path.isAbsolute(relPath)) return false;
   const parts = relPath.split(path.sep);
@@ -31,11 +33,25 @@ const isPublicFile = (relPath) => {
   return Boolean(types[path.extname(relPath).toLowerCase()]);
 };
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   let rel;
   try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
   catch { res.writeHead(400).end('bad request'); return; }
   if (rel === '/__ping') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': 2, 'Cache-Control': 'no-store' }).end('ok'); return; }
+  if (rel === '/api/rooms') {
+    const list = [...rooms.values()].map((r) => ({
+      code: r.code, hostName: r.members.get(r.host)?.name || 'Leader',
+      players: live(r).length, max: MAX, running: !!r.running, netMode: r.netMode || 'lan', dedicated: !!r.dedicated,
+    }));
+    const body = JSON.stringify(list);
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
+    return;
+  }
+  if (rel.startsWith('/api/')) {
+    try { if (await authStore.handleHttp(req, res, rel)) return; }
+    catch { res.writeHead(500).end('error'); return; }
+    res.writeHead(404).end('not found'); return;
+  }
   // lists hand-edited tiles dropped into assets/custom, so the lab can use them instead of the stock ones
   if (rel === '/__custom') { fs.readdir(path.join(root, 'assets', 'custom'), (e, names) => res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(e ? [] : names.filter((n) => /\.(gltf|glb)$/.test(n))))); return; }
   const target = rel.endsWith('/') ? `${rel}index.html` : rel;
