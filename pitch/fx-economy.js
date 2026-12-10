@@ -270,7 +270,7 @@ export const initEconomy = (cx) => {
   };
   const finishWork = async () => {
     const { e, k, T } = E.work, l = L(); E.work = null; E.anim = 0; dropTool(l.c); chipWork.el.style.display = 'none';
-    const n = Math.min(T.n, e.node.amount); e.node.amount -= n; (W_.k === 'wood' ? sfx.hammer : sfx.clank)?.({ x: e.t.x, z: e.t.z });
+    const n = Math.min(T.n, e.node.amount); e.node.amount -= n; (k === 'wood' ? sfx.hammer : sfx.clank)?.({ x: e.t.x, z: e.t.z });
     if (guest()) bus.ask('node', { q: e.t.q, r: e.t.r, n }); else syncNode(e);
     debris(V(l.x, l.c.wrap.position.y + 0.4, l.z), { n: 8, speed: 3, size: 0.1 });
     if (k === 'gems') { if (guest()) bus.ask('xp', { n: n * 2 }); else C()?.addXp?.(n * 2); popText(V(e.t.x, 2, e.t.z), `+${n * 2} team XP`, { color: '#c9a6ff', size: 0.6 }); l.was = null; }

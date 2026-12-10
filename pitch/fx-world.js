@@ -126,6 +126,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     forget: (x, z, r, k = 0) => paintK(x, z, r, (g) => Math.min(g, k), false),
     // fogAll covers the entire island (middle too!) in clouds and holds it covered until release()
     fogAll: (k = 0) => {
+      fogOn = true; revealAll = false; uni.fogOn.value = 1;
       for (let i = 0; i < Gf.length; i++) { Gf[i] = Math.min(Gf[i], k); Rf[i] = Math.min(Rf[i], k); data[i * 4] = Rf[i] * 255; data[i * 4 + 1] = Gf[i] * 255; data[i * 4 + 3] = 255; }
       fogTex.needsUpdate = true;
       for (const it of cloudItems) { it.cur = 1; setItem(it, 1); }
@@ -458,7 +459,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     seed = s; found = null; ents = []; W = generate(s, { R: 20 }); W.tiles.forEach((t, i) => { t.i = i; });
     visHex = new Uint8Array(W.tiles.length); pixHex.fill(-1);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const h = fromWorld(O0 + (i + 0.5) * CELL, O0 + (j + 0.5) * CELL), t = W.map.get(h.q + ',' + h.r); if (t) pixHex[j * N + i] = t.i; }
-    Rf.fill(0); Gf.fill(0); tg.fill(0); lastKey = ''; revealAll = false; clock = 0; clearWorld();
+    Rf.fill(0); Gf.fill(0); tg.fill(0); lastKey = ''; revealAll = false; fogOn = true; uni.fogOn.value = 1; clock = 0; clearWorld();
     const rng = mulberry32(s * 31 + 7), pick = (a) => a[Math.floor(rng() * a.length)], items = [];
     const add = (file, x, y, z, sc = 1, ry = rng() * Math.PI * 2) => { const it = { file, x, y, z, s: sc, ry }; items.push(it); return it; };
     const kinds = { wood: 'trees_A_cut.gltf', stone: 'rock_single_B.gltf' }, FOREST = ['trees_A_large.gltf', 'trees_B_large.gltf', 'trees_B_medium.gltf', 'trees_A_medium.gltf'], bridges = [];
