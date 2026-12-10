@@ -1,11 +1,12 @@
 // Combat layer for the world scene (roadmap step 1): mobs pour out of the portals and chase you, your hero fights automatically,
 // you can pick out a warlord or boss to focus, and every ability shows its cooldown. Gems from kills are shared team XP.
 // The world scene hands in the few things combat needs (tile lookups, walking rules, fog) so this file never touches terrain code.
-import { THREE, S, rand, clamp, lerp, V, char, inst, equip, onTick, spawn as spawnCore, after as afterCore, sparks, debris, puff, ring, flash, lightning, dome, sfx, shake, hitstop, handBone, wpos, spot, camera, explosion, coldMist, trail, popText, holdTool, dropTool, tameMetal, scorch, setEmissive, sweep, star } from './fx-core.js';
+import { THREE, S, rand, clamp, lerp, V, char, inst, equip, onTick, spawn as spawnCore, after as afterCore, sparks, debris, puff, ring, flash, lightning, dome, sfx, shake, hitstop, handBone, wpos, spot, camera, explosion, coldMist, iceSpikes, trail, fireTrail, popText, holdTool, dropTool, tameMetal, scorch, setEmissive, sweep, star } from './fx-core.js';
 import { earthReady, tremble, blob, spike, eruptField, setSchool } from './fx-earth.js';
 import { lightColumn } from './fx-kit.js';
 import { entomb } from './fx-grave.js';
 import { ROSTER, CLASSES, createStudio, heroIconImg, heroIconSvg } from './fx-heroes.js';
+import { ABILITY_ICONS, applyAbilityIcons } from './fx-ability-icons.js';
 import { createLobby } from './fx-lobby.js';
 import { DIRS, canStep, isWalkable, hexDist, RES } from '../sim/world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
@@ -150,12 +151,23 @@ export const initCombat = (cx) => {
     const df = getDifficulty(R.diff);
     return calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * df.dmg;
   };
+  const SWARM_TINTS = [0xffffff, 0xeae0cf, 0xd4e3d0, 0xf2dcd0, 0xc8d7ea, 0xe5d4ea];
   const addMob = (type, x, z, o = {}) => {
-    const d = o.def || MOB[type], c = o.c || crowd.spawn(d); if (!c) return null;
+    const d = o.def || MOB[type];
+    const vary = !d.elite && !o.lair;
+    const tint = d.tint || (vary ? SWARM_TINTS[Math.floor(Math.random() * SWARM_TINTS.length)] : null);
+    const c = o.c || crowd.spawn(d, tint); if (!c) return null;
     const bossScale = d.boss ? (1 + 0.35 * (pressure() - 1)) : 1;
-    const hp = Math.round((o.hp || d.hp) * (o.lair ? bossScale : hpMul())), sc = o.sc || d.sc || 1;
+    const hp = Math.round((o.hp || d.hp) * (o.lair ? bossScale : hpMul()));
+    const sc = (o.sc || d.sc || 1) * (vary ? rand(0.84, 1.18) : 1);
     const id = o.id || ++uid;
-    const m = { type, d, c, x, z, y: 0, hp, max: hp, state: o.sleep ? 'idle' : 'spawn', t: 0, ry: 0, vx: 0, vz: 0, kx: 0, kz: 0, stun: 0, slow: 0, slowT: 0, cdT: rand(0.2, 0.9), rad: d.rad, id, vis: false, anim: '', hitT: 0, slamT: rand(2.5, 4.5), home: o.home || null, lair: o.lair || null, own: !o.c, name: o.name || d.name, tag: d.tag || '', stuck: 0, hit: false, kind: o.kind || type, tierMul: o.tierMul || 1, phase: 1, phaseCol: 0, phaseGlow: 0 };
+    const m = {
+      type, d, c, x, z, y: 0, hp, max: hp, state: o.sleep ? 'idle' : 'spawn', t: 0, ry: 0, vx: 0, vz: 0, kx: 0, kz: 0,
+      stun: 0, slow: 0, slowT: 0, cdT: rand(0.2, 0.9), rad: d.rad, id, vis: false, anim: '', hitT: 0, slamT: rand(2.5, 4.5),
+      elemCd: rand(6.5, 9.5), spMul: vary ? rand(0.86, 1.16) : 1, flank: vary ? rand(-1.55, 1.55) : 0,
+      home: o.home || null, lair: o.lair || null, own: !o.c, name: o.name || d.name, tag: d.tag || '',
+      stuck: 0, hit: false, kind: o.kind || type, tierMul: o.tierMul || 1, phase: 1, phaseCol: 0, phaseGlow: 0,
+    };
     m.c.resetPose?.();
     m.c.wrap.scale.setScalar(sc); m.sc = sc; m.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); m.c.wrap.visible = false;
     m.c.mixer.sleep = cx.deepFog ? cx.deepFog(x, z) : false;
@@ -206,9 +218,18 @@ export const initCombat = (cx) => {
     killFx(m);
     const v = H.v;
     if (!gh && !fromTower) {
-      if (CUR.pm.kh && !H.dead) H.hp = Math.min(H.max, H.hp + CUR.pm.kh);
-      if (v.killHeal && !H.dead) { const h = Math.round(H.max * v.killHeal); H.hp = Math.min(H.max, H.hp + h); floater(L().x, g0y(L()) + 1.4, L().z, '+' + h, '#ffd27a', 0.9); }
-      if (v.souls && !H.dead) { H.souls = Math.min(30, H.souls + 1); H.hp = Math.min(H.max, H.hp + 2); }
+      if (CUR.pm.kh && !H.dead && R.t - (H.khAt || 0) >= 0.4) { H.khAt = R.t; H.hp = Math.min(H.max, H.hp + CUR.pm.kh); }
+      // Balanced sustain: Paladin Radiant Blows & Necro Soul Harvest use an internal cooldown so 1,000-mob AoE never makes a hero immortal!
+      if (v.killHeal && !H.dead && R.t - (H.kh2At || 0) >= 0.45) {
+        H.kh2At = R.t;
+        const h = Math.max(1, Math.round(H.max * Math.min(0.014, v.killHeal)));
+        H.hp = Math.min(H.max, H.hp + h); stOf(CUR).heals += h;
+        floater(L().x, g0y(L()) + 1.4, L().z, '+' + h, '#ffd27a', 0.85);
+      }
+      if (v.souls && !H.dead) {
+        H.souls = Math.min(30, H.souls + 1);
+        if (R.t - (H.soulAt || 0) >= 0.5) { H.soulAt = R.t; const h = Math.min(3, Math.max(1, Math.round(H.max * 0.01))); H.hp = Math.min(H.max, H.hp + h); stOf(CUR).heals += h; }
+      }
     }
     if (m.d.elite) { if (!gh) R.lords++; sfx.boom(0.5); shake(0.6); toast(`<b style="color:#ffb83a">${m.name.toUpperCase()}</b> FELLED · +${m.d.gems || 1} team XP`, '#ffb83a'); }
     if (m.lair && !gh) {
@@ -710,34 +731,126 @@ export const initCombat = (cx) => {
   const hitArea = (x, z, r, dmg, o) => { let n = 0; for (const m of mobsNear(x, z, r)) { hurt(m, dmg, o); n++; } return n; };
   const dashHero = (dx, dz, dist_, dur, inv) => { H.dash = { dx, dz, left: dist_, sp: dist_ / dur, t: dur }; H.inv = Math.max(H.inv, inv); };
   const pos3 = (x, z, y = 0.1) => V(x, gY(tileAt(x, z), x, z) + y, z);
-  const rainGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.3, 5), rainMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false });
-  const meteorGeo = new THREE.SphereGeometry(0.55, 14, 10), meteorMat = new THREE.MeshBasicMaterial({ color: 0xff8a3a, toneMapped: false });
+  const nearCam = (x, z, r = 32) => { const l = getLeader(); return !l || dist(x, z, l.x, l.z) <= r; };
+  const rainGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.45, 5), rainMat = new THREE.MeshBasicMaterial({ color: 0xffe29a, toneMapped: false });
+
+  // Sculpted craggy burning rock asteroid (jagged basalt crust + glowing molten magma core veins!) — NEVER a plain orange sphere!
+  const meteorRockGeo = (() => {
+    const geo = new THREE.IcosahedronGeometry(0.68, 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+      const n = Math.sin(vx * 7.3 + vy * 5.1) * Math.cos(vz * 6.7 - vx * 4.2) + 0.5 * Math.sin(vy * 13.1 + vz * 9.4);
+      const crag = 0.82 + n * 0.24;
+      pos.setXYZ(i, vx * crag, vy * crag, vz * crag);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  })();
+  const meteorCrustMat = new THREE.MeshStandardMaterial({ color: 0x261714, emissive: 0xff4508, emissiveIntensity: 0.65, roughness: 0.92, metalness: 0.1, flatShading: true });
+  const meteorCoreGeo = new THREE.IcosahedronGeometry(0.54, 1);
+  const meteorCoreMat = new THREE.MeshBasicMaterial({ color: 0xff9a28, toneMapped: false });
+  const makeMeteorRock = (sc = 1) => {
+    const grp = new THREE.Group();
+    const crust = new THREE.Mesh(meteorRockGeo, meteorCrustMat);
+    const core = new THREE.Mesh(meteorCoreGeo, meteorCoreMat);
+    core.scale.setScalar(1.02);
+    grp.add(crust, core);
+    grp.scale.setScalar(sc);
+    return grp;
+  };
+  // Reusable sky-fall craggy burning meteor helper (used by Mage R, Ember Ravager, and Obsidian Colossus!)
+  const dropBurningMeteor = (X, Z, { r = 3.2, fallDur = 1.1, sc = 1.0, friendly = true, onImpact } = {}) => {
+    const y = gY(tileAt(X, Z), X, Z);
+    const rock = makeMeteorRock(sc);
+    const sx = X + rand(-4.8, 4.8), sz = Z + rand(-4.2, 4.2), sy = y + 15;
+    rock.position.set(sx, sy, sz); g.add(rock);
+    const tr = fireTrail({ size: 0.42 * sc, color: 0xff5a10 });
+    telegraph(X, Z, r, fallDur, () => {}, friendly ? 'friendly' : 'fire');
+    (sfx.meteorFall || sfx.rumble)?.({ x0: sx, z0: sz, x1: X, z1: Z, dur: fallDur });
+    let t = 0;
+    spawnCore({
+      update(dt) {
+        t += dt; const k = Math.min(1, t / fallDur);
+        const px = lerp(sx, X, k), py = lerp(sy, y + 0.3, k * k), pz = lerp(sz, Z, k);
+        rock.position.set(px, py, pz);
+        rock.rotation.x += dt * 7.5; rock.rotation.y += dt * 5.2; rock.rotation.z += dt * 4.1;
+        tr.head.set(px, py, pz);
+        if (Math.random() < dt * 24) debris(V(px, py, pz), { n: 1, speed: 3.5, size: 0.08 * sc, colors: [0x2a1814, 0xff6a18], life: 0.45 });
+        if (k >= 1) {
+          g.remove(rock); tr.stop();
+          const visNear = nearCam(X, Z, 34);
+          if (visNear) {
+            explosion(V(X, y + 0.2, Z), 1.05 * sc, { color: 0xff6a1a });
+            dome(V(X, y + 0.1, Z), { r: r * 0.95, color: 0xff7a2a, life: 0.42, mult: 3, power: 1.5 });
+            debris(V(X, y + 0.3, Z), { n: 14, speed: 7, size: 0.12 * sc, colors: [0x281814, 0x5c2b18, 0xff6a18], life: 1.4 });
+            if (sc >= 1) shake(0.28);
+          }
+          scorch(V(X, y, Z), r * 0.92, 14);
+          sfx.fire?.({ x: X, z: Z });
+          onImpact?.(X, Z, y);
+          return false;
+        }
+        return true;
+      },
+    });
+  };
+  // Max-Value AoE Cluster Targeting: scans mob clusters inside castRange and returns the centroid of the highest-value pack!
+  const bestAoESpot = (cx, cz, castRange, aoeR, leadSec = 0) => {
+    const cands = [];
+    mobGrid.query(cx, cz, castRange, (m) => {
+      if (m.state === 'dead' || m.state === 'idle' || m.state === 'spawn') return;
+      if (dist(cx, cz, m.x, m.z) <= castRange) cands.push(m);
+    });
+    if (!cands.length) return null;
+    const step = Math.max(1, Math.floor(cands.length / 18));
+    let best = null, bestSc = -1;
+    for (let i = 0; i < cands.length; i += step) {
+      const m = cands[i];
+      let sc = 0, sx = 0, sz = 0, svx = 0, svz = 0, cnt = 0;
+      mobGrid.query(m.x, m.z, aoeR, (o) => {
+        if (o.state === 'dead' || o.state === 'idle') return;
+        const w = o.d.boss ? 8 : o.d.elite ? 4 : 1;
+        sc += w; sx += o.x * w; sz += o.z * w; svx += (o.vx || 0) * w; svz += (o.vz || 0) * w; cnt += w;
+      });
+      if (sc > bestSc) {
+        bestSc = sc;
+        const bx = sx / Math.max(1, cnt) + (svx / Math.max(1, cnt)) * leadSec;
+        const bz = sz / Math.max(1, cnt) + (svz / Math.max(1, cnt)) * leadSec;
+        // Clamp lead point strictly inside castRange so spells never exceed their range!
+        const dd = dist(cx, cz, bx, bz);
+        if (dd > castRange) { const k = castRange / dd; best = { x: cx + (bx - cx) * k, z: cz + (bz - cz) * k, count: sc }; }
+        else best = { x: bx, z: bz, count: sc };
+      }
+    }
+    return best;
+  };
   const KITS = {
     Ranger: {
       hp: 90, role: 'Fast and fragile', color: '#ffd27a', strong: ['Shoots from far away', 'Rolls out of trouble', 'Arrow Storm wrecks packs'], weak: ['Lowest armour', 'Gets hurt if rushed'],
       basic: { name: 'Quick Shot', icon: 'bow', range: 9.5, cd: 0.70, desc: 'Fires an arrow at the nearest enemy, all by itself.', cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Ranged_Bow_Release', 0.35); after(0.15, () => arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: 16 * H.dmg })); } },
       ab: [
-        { name: 'Volley', key: 'Q', icon: 'volley', color: '#ffd27a', cd: 6, range: 9, desc: 'Fans five arrows in front of you.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3).length >= 2 || tg.d.elite), cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Ranged_Bow_Release', 0.4); after(0.12, () => { for (let i = -2; i <= 2; i++) arrowShot(dx, dz, { dmg: 11 * H.dmg, spread: i * 0.19 }); sfx.shot(); }); } },
-        { name: 'Roll Back', key: 'E', icon: 'roll', color: '#9fd8ff', cd: 5, desc: 'Roll away from danger. You cannot be hurt mid-roll.', auto: false, free: true, cast: () => { const l = L(); let nx = 0, nz = 0; for (const m of live) { const d = dist(m.x, m.z, l.x, l.z); if (d < 6) { nx += (l.x - m.x) / (d + 0.3); nz += (l.z - m.z) / (d + 0.3); } } if (!nx && !nz) { nx = -Math.sin(l.ry); nz = -Math.cos(l.ry); } const k = Math.hypot(nx, nz) || 1; lockAnim('Dodge_Backward', 0.45); dashHero(nx / k, nz / k, 4, 0.3, 0.4); puff(pos3(l.x, l.z), { size: 0.7, grow: 1.5, life: 0.6, color: 0xcdbfa0, rise: 0.2, a0: 0.4 }); sfx.whoosh(); } },
-        { name: 'Arrow Storm', key: 'R', icon: 'storm', color: '#ff8a4a', cd: 16, range: 8.5, desc: 'Rains arrows on a packed crowd for 2.5 seconds.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3).length >= 4 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Bow_Release_Up', 0.6); const X = tg.x, Z = tg.z; telegraph(X, Z, 3.1, 0.45, () => {}, 'wind'); let t = 0, k = 0; spawn({ update(dt) { t += dt; while (k * 0.14 < t && k < 18) { k++; const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 3, px = X + Math.cos(a) * r, pz = Z + Math.sin(a) * r, y = gY(tileAt(px, pz), px, pz); const line = new THREE.Mesh(rainGeo, rainMat); line.position.set(px, y + 5, pz); g.add(line); fxList.push({ o: line, y0: y, vy: -26, px, pz, kind: 'rain', P: CUR, dm: H.dmg }); } return t < 2.7; } }); sfx.whoosh(); } },
+        { name: 'Volley', key: 'Q', icon: 'volley', color: '#ffd27a', cd: 6, range: 9, desc: 'Fans five arrows into the densest enemy pack in front of you.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3).length >= 2 || tg.d.elite), cast: (tg) => { const l = L(), cl = bestAoESpot(l.x, l.z, 9, 2.8, 0.12), tx = cl ? cl.x : tg.x, tz = cl ? cl.z : tg.z, d0 = Math.hypot(tx - l.x, tz - l.z) || 1, dx = (tx - l.x) / d0, dz = (tz - l.z) / d0; faceTo(tx, tz); lockAnim('Ranged_Bow_Release', 0.4); after(0.12, () => { for (let i = -2; i <= 2; i++) arrowShot(dx, dz, { dmg: 12 * H.dmg, spread: i * 0.18 }); sfx.shot({ x: l.x, z: l.z }); }); } },
+        { name: 'Roll Back', key: 'E', icon: 'roll', color: '#9fd8ff', cd: 5, desc: 'Roll away from danger. You cannot be hurt mid-roll.', auto: false, free: true, cast: () => { const l = L(); let nx = 0, nz = 0; for (const m of live) { const d = dist(m.x, m.z, l.x, l.z); if (d < 6) { nx += (l.x - m.x) / (d + 0.3); nz += (l.z - m.z) / (d + 0.3); } } if (!nx && !nz) { nx = -Math.sin(l.ry); nz = -Math.cos(l.ry); } const k = Math.hypot(nx, nz) || 1; lockAnim('Dodge_Backward', 0.45); dashHero(nx / k, nz / k, 4, 0.3, 0.4); puff(pos3(l.x, l.z), { size: 0.7, grow: 1.5, life: 0.6, color: 0xcdbfa0, rise: 0.2, a0: 0.4 }); sfx.whoosh({ x: l.x, z: l.z }); } },
+        { name: 'Arrow Storm', key: 'R', icon: 'storm', color: '#ff8a4a', cd: 16, range: 8.5, desc: 'Rains arrows on the densest enemy crowd for 2.5 seconds.', auto: true, smart: () => { const l = L(), cl = bestAoESpot(l.x, l.z, 8.5, 3.2, 0.2); return cl && cl.count >= 4; }, cast: (tg) => { const l = L(), cl = bestAoESpot(l.x, l.z, 8.5, 3.2, 0.25), X = cl ? cl.x : tg.x, Z = cl ? cl.z : tg.z; faceTo(X, Z, 0.8); lockAnim('Ranged_Bow_Release_Up', 0.6); telegraph(X, Z, 3.2, 0.45, () => {}, 'friendly'); let t = 0, k = 0; spawn({ update(dt) { t += dt; while (k * 0.12 < t && k < 22) { k++; const a = rand(0, 6.28), r = Math.sqrt(Math.random()) * 3.1, px = X + Math.cos(a) * r, pz = Z + Math.sin(a) * r, y = gY(tileAt(px, pz), px, pz); const line = new THREE.Mesh(rainGeo, rainMat); line.position.set(px, y + 6, pz); g.add(line); fxList.push({ o: line, y0: y, vy: -28, px, pz, kind: 'rain', P: CUR, dm: H.dmg }); } return t < 2.7; } }); sfx.whoosh({ x: X, z: Z }); } },
       ],
     },
     Knight: {
       hp: 150, role: 'Tough and close', color: '#9fd8ff', strong: ['Lots of health', 'Hits everything in front', 'Stuns and heals'], weak: ['Must stay in melee', 'No way to escape'],
-      basic: { name: 'Sword Sweep', icon: 'slash', range: 1.65, cd: 0.9, desc: 'Swings at enemies in front of you, all by itself.', cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); const alt = (H.alt = !H.alt); lockAnim(alt ? 'Melee_1H_Attack_Chop' : 'Melee_1H_Attack_Slice_Horizontal', 0.5); after(0.2, () => { const l = L(); hitCone(dx, dz, 1.65, 2.0, 13 * H.dmg); sfx.swish(); sparks(pos3(l.x + dx * 1.0, l.z + dz * 1.0, 0.8), { n: 6, speed: 4, dir: V(dx, 0.2, dz), cone: 0.7, color: 0xcfe8ff, mult: 5, life: 0.25 }); }); } },
+      basic: { name: 'Sword Sweep', icon: 'slash', range: 1.65, cd: 0.9, desc: 'Swings at enemies in front of you, all by itself.', cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); const alt = (H.alt = !H.alt); lockAnim(alt ? 'Melee_1H_Attack_Chop' : 'Melee_1H_Attack_Slice_Horizontal', 0.5); after(0.2, () => { const l = L(); hitCone(dx, dz, 1.65, 2.0, 13 * H.dmg); sfx.swish({ x: l.x, z: l.z }); sparks(pos3(l.x + dx * 1.0, l.z + dz * 1.0, 0.8), { n: 6, speed: 4, dir: V(dx, 0.2, dz), cone: 0.7, color: 0xcfe8ff, mult: 5, life: 0.25 }); }); } },
       ab: [
-        { name: 'Shield Bash', key: 'Q', icon: 'bash', color: '#9fd8ff', cd: 7, range: 2.15, desc: 'Slam enemies in front: damage, knock-back and a 1.4 second stun.', auto: true, smart: (tg) => tg && dist(tg.x, tg.z, L().x, L().z) < 2.15, cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Melee_Block_Attack', 0.55); after(0.18, () => { hitCone(dx, dz, 2.15, 2.0, 12 * H.dmg, { stun: 1.4, kb: 2.2 }); const l = L(); ring(pos3(l.x + dx * 0.9, l.z + dz * 0.9), { r: 1.25, color: 0xbfe6ff, life: 0.35, mult: 3 }); sfx.thud(); shake(0.4); }); } },
-        { name: 'Whirlwind', key: 'E', icon: 'whirl', color: '#ffd27a', cd: 6.5, range: 2.3, desc: 'Spin and hit everything around you three times.', auto: true, smart: () => mobsNear(L().x, L().z, 2.3).length >= 3, cast: () => { lockAnim('Melee_2H_Attack_Spin', 0.9); for (let i = 0; i < 3; i++) after(0.2 + i * 0.22, () => { const l = L(); hitArea(l.x, l.z, 2.3, 9 * H.dmg, { kb: 0.8 }); ring(pos3(l.x, l.z), { r: 2.3, color: 0xffe6a0, life: 0.3, mult: 3 }); sfx.swish(); }); } },
-        { name: 'Rally Cry', key: 'R', icon: 'rally', color: '#7dffa0', cd: 20, desc: 'Heal a third of your health and hit 30% harder for 6 seconds.', auto: true, free: true, smart: () => H.hp < H.max * 0.55 && mobsNear(L().x, L().z, 6).length >= 2, cast: () => { const l = L(); lockAnim('Use_Item', 0.6); const h = Math.round(H.max * 0.33 * (1 + 0.15 * (CUR.pm.ab[2] - 1))); H.hp = Math.min(H.max, H.hp + h); H.buff = 6 + 0.8 * (CUR.pm.ab[2] - 1); floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#7dffa0', 1.3); ring(pos3(l.x, l.z), { r: 3.2, color: 0x7dffa0, life: 0.7, mult: 3 }); sparks(pos3(l.x, l.z, 0.8), { n: 22, speed: 5, color: 0x9dffb8, mult: 6 }); sfx.charm(); } },
+        { name: 'Shield Bash', key: 'Q', icon: 'bash', color: '#9fd8ff', cd: 7, range: 2.15, desc: 'Slam enemies in front: damage, knock-back and a 1.4 second stun.', auto: true, smart: (tg) => tg && dist(tg.x, tg.z, L().x, L().z) < 2.15, cast: (tg) => { const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim('Melee_Block_Attack', 0.55); after(0.18, () => { hitCone(dx, dz, 2.25, 2.1, 14 * H.dmg, { stun: 1.4, kb: 2.4 }); const l = L(), p = pos3(l.x + dx * 1.0, l.z + dz * 1.0); ring(p, { r: 1.6, color: 0xbfe6ff, life: 0.4, mult: 3.5 }); debris(p.clone().setY(p.y + 0.2), { n: 8, speed: 5, size: 0.1, colors: [0x8b97a8, 0xbfe6ff], life: 0.65 }); flash(p.clone().setY(p.y + 0.6), { color: 0x9fd8ff, k: 8, life: 0.2, dist: 6 }); sfx.thud({ x: p.x, z: p.z }); if (nearCam(p.x, p.z, 22)) shake(0.25); }); } },
+        { name: 'Whirlwind', key: 'E', icon: 'whirl', color: '#ffd27a', cd: 6.5, range: 2.5, desc: 'Spin and hit everything around you three times.', auto: true, smart: () => mobsNear(L().x, L().z, 2.5).length >= 3, cast: () => { lockAnim('Melee_2H_Attack_Spin', 0.9); for (let i = 0; i < 3; i++) after(0.2 + i * 0.22, () => { const l = L(), p = pos3(l.x, l.z); hitArea(l.x, l.z, 2.55, 10 * H.dmg, { kb: 0.9 }); ring(p.clone().setY(p.y + 0.15 + i * 0.22), { r: 2.55, color: 0xffe6a0, life: 0.34, mult: 3.4 }); sparks(p.clone().setY(p.y + 0.8), { n: 10, speed: 6, color: 0xffd27a, mult: 5, life: 0.3 }); puff(p, { size: 0.7, grow: 1.7, life: 0.5, color: 0x8a8070, rise: 0.3, a0: 0.32 }); sfx.swish({ x: l.x, z: l.z }); }); } },
+        { name: 'Rally Cry', key: 'R', icon: 'rally', color: '#7dffa0', cd: 20, desc: 'Heal a third of your health and hit 30% harder for 6 seconds.', auto: true, free: true, smart: () => H.hp < H.max * 0.55 && mobsNear(L().x, L().z, 6).length >= 2, cast: () => { const l = L(); lockAnim('Use_Item', 0.6); const h = Math.round(H.max * 0.33 * (1 + 0.15 * (CUR.pm.ab[2] - 1))); H.hp = Math.min(H.max, H.hp + h); H.buff = 6 + 0.8 * (CUR.pm.ab[2] - 1); floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#7dffa0', 1.3); ring(pos3(l.x, l.z), { r: 3.4, color: 0x7dffa0, life: 0.75, mult: 3.5 }); dome(pos3(l.x, l.z, 0), { r: 3.2, color: 0x7dffa0, life: 0.45, mult: 2.2 }); sparks(pos3(l.x, l.z, 0.8), { n: 24, speed: 5, color: 0x9dffb8, mult: 6 }); sfx.charm({ x: l.x, z: l.z }); } },
       ],
     },
     Mage: {
       hp: 80, role: 'Slow, then burn', color: '#c9a6ff', strong: ['Freezes whole packs', 'Meteor melts bosses', 'Blinks out of a rush'], weak: ['Lowest health', 'Slow basic attack'],
-      basic: { name: 'Arcane Bolt', icon: 'bolt', range: 8.5, cd: 0.84, desc: 'Zaps the nearest enemy with lightning, all by itself.', cast: (tg) => { faceTo(tg.x, tg.z); lockAnim('Ranged_Magic_Shoot', 0.4); after(0.14, () => { const l = L(), tip = L().tip ||= spot(handBone(l.c, 'r'), 0, 0.9, 0); lightning(wpos(tip), V(tg.x, mobY(tg) + 0.7, tg.z), { color: 0xb48bff, thick: 0.12 }); hurt(tg, 19 * H.dmg); sfx.zap(); }); } },
+      basic: { name: 'Arcane Bolt', icon: 'bolt', range: 8.5, cd: 0.84, desc: 'Zaps the nearest enemy with lightning, all by itself.', cast: (tg) => { faceTo(tg.x, tg.z); lockAnim('Ranged_Magic_Shoot', 0.4); after(0.14, () => { const l = L(), tip = L().tip ||= spot(handBone(l.c, 'r'), 0, 0.9, 0); lightning(wpos(tip), V(tg.x, mobY(tg) + 0.7, tg.z), { color: 0xb48bff, thick: 0.12 }); hurt(tg, 19 * H.dmg); sfx.zap({ x: l.x, z: l.z }); }); } },
       ab: [
-        { name: 'Frost Nova', key: 'Q', icon: 'nova', color: '#9fd8ff', cd: 8, range: 3.4, desc: 'A freezing ring that hurts and slows everything near you for 3 seconds.', auto: true, smart: () => mobsNear(L().x, L().z, 3.4).length >= 3, cast: () => { const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.6); after(0.2, () => { hitArea(l.x, l.z, 3.4, 13 * H.dmg, { slow: 0.4, slowT: 3 }); ring(pos3(l.x, l.z), { r: 3.4, color: 0x9fd8ff, life: 0.5, mult: 3 }); dome(pos3(l.x, l.z, 0), { r: 3.4, color: 0x9fd8ff, life: 0.4, mult: 2.5 }); coldMist(pos3(l.x, l.z), 3.4, 8); sfx.charm(); }); } },
-        { name: 'Blink', key: 'E', icon: 'blink', color: '#c9a6ff', cd: 7, desc: 'Teleport a few steps the way you are heading.', auto: false, free: true, cast: () => { const l = L(); let dx = Math.sin(l.ry), dz = Math.cos(l.ry); lockAnim('Dodge_Forward', 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); let best = 0; for (let s = 0.5; s <= 5.5; s += 0.5) { if (roomAt(l.x + dx * s, l.z + dz * s, l.x, l.z)) best = s; else break; } l.x += dx * best; l.z += dz * best; H.inv = Math.max(H.inv, 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); sfx.whoosh(); } },
-        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 16, range: 8.5, desc: 'Call a meteor on a spot: burning rock shivers before it hits 1.1 seconds later.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3.1).length >= 3 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const X = tg.x + (tg.vx || 0) * 0.5, Z = tg.z + (tg.vz || 0) * 0.5, y = gY(tileAt(X, Z), X, Z); const ball = new THREE.Mesh(meteorGeo, meteorMat); ball.position.set(X - 4, y + 12, Z - 3); g.add(ball); let t = 0; telegraph(X, Z, 3.1, 1.1, () => {}, 'friendly'); spawn({ update(dt) { t += dt; const k = Math.min(1, t / 1.1); ball.position.set(lerp(X - 4, X, k), lerp(y + 12, y, k * k), lerp(Z - 3, Z, k)); puff(ball.position, { size: 0.7, grow: 1.4, life: 0.5, color: 0xff8a30, fire: true, mult: 3, rise: 0.2, a0: 0.6 }); if (k >= 1) { g.remove(ball); explosion(V(X, y, Z), 1.0); scorch(V(X, y, Z), 2.8, 14); sfx.fire?.({ x: X, z: Z }); hitArea(X, Z, 3.1, 85 * H.dmg, { kb: 1.5, noCrit: true, hitKind: 'magic' }); return false; } return true; } }); (sfx.meteorFall || sfx.rumble)?.({ x0: X - 4, z0: Z - 3, x1: X, z1: Z, dur: 1.1 }); } },
+        { name: 'Frost Nova', key: 'Q', icon: 'nova', color: '#9fd8ff', cd: 8, range: 3.8, desc: 'A freezing crystal ring that hurts and slows everything near you for 3 seconds.', auto: true, smart: () => mobsNear(L().x, L().z, 3.8).length >= 3, cast: () => { const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.6); after(0.2, () => { const p = pos3(l.x, l.z); hitArea(l.x, l.z, 3.8, 15 * H.dmg, { slow: 0.4, slowT: 3 }); ring(p, { r: 3.8, color: 0x9fd8ff, life: 0.55, mult: 3.5 }); dome(p, { r: 3.8, color: 0x9fd8ff, life: 0.45, mult: 2.5 }); coldMist(p, 3.8, 10); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; iceSpikes(V(l.x + Math.cos(a) * 2.2, p.y, l.z + Math.sin(a) * 2.2), 1.1, 3); } flash(p.clone().setY(p.y + 0.8), { color: 0x9fd8ff, k: 10, life: 0.25, dist: 7 }); sfx.ice?.({ x: l.x, z: l.z }); }); } },
+        { name: 'Blink', key: 'E', icon: 'blink', color: '#c9a6ff', cd: 7, desc: 'Teleport a few steps the way you are heading.', auto: false, free: true, cast: () => { const l = L(); let dx = Math.sin(l.ry), dz = Math.cos(l.ry); lockAnim('Dodge_Forward', 0.25); ring(pos3(l.x, l.z), { r: 1.5, color: 0xc9a6ff, life: 0.4, mult: 3 }); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); let best = 0; for (let s = 0.5; s <= 5.5; s += 0.5) { if (roomAt(l.x + dx * s, l.z + dz * s, l.x, l.z)) best = s; else break; } l.x += dx * best; l.z += dz * best; H.inv = Math.max(H.inv, 0.25); ring(pos3(l.x, l.z), { r: 1.6, color: 0xc9a6ff, life: 0.45, mult: 3.5 }); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); sfx.whoosh({ x: l.x, z: l.z }); } },
+        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 16, range: 8.5, desc: 'Calls a craggy burning meteor straight onto the densest mob cluster.', auto: true, smart: () => { const l = L(), cl = bestAoESpot(l.x, l.z, 8.5, 3.3, 0.55); return cl && cl.count >= 3; }, cast: (tg) => { const l = L(), cl = bestAoESpot(l.x, l.z, 8.5, 3.3, 0.55), X = cl ? cl.x : (tg.x + (tg.vx || 0) * 0.5), Z = cl ? cl.z : (tg.z + (tg.vz || 0) * 0.5); faceTo(X, Z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const dmg = 92 * H.dmg, caster = CUR; dropBurningMeteor(X, Z, { r: 3.3, fallDur: 1.1, sc: 1.05, friendly: true, onImpact: (ix, iz) => { as(caster, () => hitArea(ix, iz, 3.3, dmg, { kb: 1.6, noCrit: true, hitKind: 'magic' })); } }); } },
       ],
     },
   };
@@ -765,7 +878,7 @@ export const initCombat = (cx) => {
       const l = L(), tip = l.tip ||= spot(handBone(l.c, 'r'), 0, o.tipY, 0); lightning(wpos(tip), V(tg.x, mobY(tg) + 0.7, tg.z), { color: o.color, thick: o.thick || 0.12 });
       const d = hurt(tg, o.dmg * H.dmg, { slow: o.slow, slowT: o.slow ? 2 : 0, dot: o.dot, dotT: o.dotT || 3, hitKind: 'magic' });
       sfx.zap?.({ x0: l.x, z0: l.z, x1: tg.x, z1: tg.z, dur: 0.18 });
-      if (d && H.v.steal && !H.dead) { const h = Math.max(1, Math.round(d * H.v.steal)); H.hp = Math.min(H.max, H.hp + h); floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#ff7a8a', 0.8); }
+      if (d && H.v.steal && !H.dead) { const h = Math.min(Math.round(H.max * 0.06), Math.max(1, Math.round(d * H.v.steal))); H.hp = Math.min(H.max, H.hp + h); stOf(CUR).heals += h; floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#ff7a8a', 0.8); }
       if (o.chain) { let b = null, bd = 3.8; for (const m of live) { if (m === tg || m.state === 'dead') continue; const dd = dist(m.x, m.z, tg.x, tg.z); if (dd < bd) { bd = dd; b = m; } } if (b) { lightning(V(tg.x, mobY(tg) + 0.7, tg.z), V(b.x, mobY(b) + 0.7, b.z), { color: o.color, thick: 0.09 }); hurt(b, o.dmg * 0.7 * H.dmg); } }
     });
   } });
@@ -838,8 +951,8 @@ export const initCombat = (cx) => {
         const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.55);
         after(0.18, () => {
           let tot = 0; for (const m of mobsNear(l.x, l.z, 3.6)) tot += hurt(m, 16 * H.dmg);
-          if (tot > 0 && !H.dead) { const h = Math.max(2, Math.round(tot * 0.35)); H.hp = Math.min(H.max, H.hp + h); stOf(CUR).heals += h; floater(l.x, g0y(l) + 1.4, l.z, '+' + h, '#ff7a8a', 1.15); }
-          ring(pos3(l.x, l.z), { r: 3.6, color: 0xff4a6a, life: 0.5, mult: 3 }); puff(pos3(l.x, l.z, 0.4), { size: 1.4, grow: 2.2, life: 0.8, color: 0x751924, rise: 0.2, a0: 0.38 }); sfx.charm();
+          if (tot > 0 && !H.dead) { const h = Math.min(Math.round(H.max * 0.24), Math.max(2, Math.round(tot * 0.25))); H.hp = Math.min(H.max, H.hp + h); stOf(CUR).heals += h; floater(l.x, g0y(l) + 1.4, l.z, '+' + h, '#ff7a8a', 1.15); }
+          ring(pos3(l.x, l.z), { r: 3.6, color: 0xff4a6a, life: 0.55, mult: 3.5 }); dome(pos3(l.x, l.z, 0), { r: 3.6, color: 0xff3055, life: 0.4, mult: 2.2 }); sparks(pos3(l.x, l.z, 0.5), { n: 22, speed: 4.5, dir: V(0, 1, 0), cone: 0.8, color: 0xff4a6a, mult: 5, life: 0.7 }); puff(pos3(l.x, l.z, 0.4), { size: 1.4, grow: 2.2, life: 0.8, color: 0x751924, rise: 0.2, a0: 0.38 }); sfx.charm({ x: l.x, z: l.z });
         });
       },
     },
@@ -922,6 +1035,8 @@ export const initCombat = (cx) => {
     'Druid.glb': { hp: 1.25, regen: 0.015, ab: { 2: SIG_AB.wildBloom }, kill: 'leaf', curve: { d0: 0.86, grow: 1.115, hpLvl: 22 }, basic: boltBasic({ name: 'Thorn Shot', icon: 'leaf', cd: 0.90, dmg: 11.5, color: 0x9bd05a, tipY: 0.9, dot: 8, dotT: 4, desc: 'A thorn that poisons the enemy for 8 damage a second.' }) },
     'Vampire.glb': { hp: 1.2, steal: 0.16, ab: { 0: SIG_AB.bloodNova }, kill: 'mist', curve: { d0: 0.82, grow: 1.118, mid: 0.30, hpLvl: 20 }, basic: boltBasic({ name: 'Blood Bolt', icon: 'drop', cd: 0.84, dmg: 15.5, color: 0xff3050, tipY: 0.3, desc: 'A blood bolt that heals you for part of the damage.' }) },
   };
+  Object.assign(ICON, ABILITY_ICONS);
+  applyAbilityIcons(KITS, SIG_AB, VAR, ROSTER);
 
   // ------------------------------------------------------------------ casting
   const bestTarget = () => {
@@ -1074,27 +1189,25 @@ export const initCombat = (cx) => {
       }
       return;
     }
-    // Tiered 1,400+ Mob AI: full 144Hz near active combat; half-rate 22-42u; quarter-rate in fog/far (keeps 1,200+ mobs <2.5ms/frame!)
-    m.vis = shown(m.x, m.z);
-    if (!m.d.elite && !m.lift && m.state === 'chase') {
-      const tier = !m.vis || dh > 42 ? 4 : dh > 22 ? 2 : 1;
-      if (tier > 1) {
-        m.tAcc = (m.tAcc || 0) + dt;
-        m.tTick = ((m.tTick || 0) + 1);
-        if (m.tTick % tier !== (m.id % tier)) {
-          if (m.vis) { m.x += (m.vx || 0) * dt; m.z += (m.vz || 0) * dt; w.position.set(m.x, m.y, m.z); w.visible = true; }
-          else if (w.visible) w.visible = false;
-          return;
-        }
-        dt = Math.min(0.12, m.tAcc); m.tAcc = 0;
-      } else if (m.tAcc) { dt = Math.min(0.12, dt + m.tAcc); m.tAcc = 0; }
-    }
+    // Smooth fog-edge visibility hysteresis (zero flashing in/out at fog edges!)
+    // Visible mobs within 36u step EVERY frame cleanly; only far/fogged mobs (>36u or hidden) use 3x tiered AI.
+    const seenVal = seenAt ? seenAt(m.x, m.z) : (shown(m.x, m.z) ? 1 : 0);
+    m.vis = R.reveal || (m.vis ? seenVal > 0.04 : seenVal > 0.14);
+    if (!m.d.elite && !m.lift && m.state === 'chase' && (!m.vis || dh > 36)) {
+      m.tAcc = (m.tAcc || 0) + dt;
+      m.tTick = ((m.tTick || 0) + 1);
+      if (m.tTick % 3 !== (m.id % 3)) {
+        if (!m.vis && w.visible) w.visible = false;
+        return;
+      }
+      dt = Math.min(0.10, m.tAcc); m.tAcc = 0;
+    } else if (m.tAcc) { dt = Math.min(0.10, dt + m.tAcc); m.tAcc = 0; }
     m.hitT = Math.max(0, m.hitT - dt); m.cdT -= dt; m.slamT -= dt;
     if (m.slowT > 0) { m.slowT -= dt; if (m.slowT <= 0) m.slow = 0; }
     if (m.hexT > 0) m.hexT = Math.max(0, m.hexT - dt);
     if (m.dot && m.state !== 'dead') { m.dot.t -= dt; m.dotAcc += dt; if (m.dotAcc >= 0.5) { m.dotAcc -= 0.5; hurt(m, m.dot.dps * 0.5, { quiet: true, noCrit: true }); sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 2, speed: 1, color: 0x8be04a, mult: 5, life: 0.4 }); } if (m.dot && m.dot.t <= 0) m.dot = null; if (m.state === 'dead') return; }
     if (m.hasteT > 0) m.hasteT = Math.max(0, m.hasteT - dt);
-    const sp = d.sp * (m.slow ? m.slow : 1) * (m.hasteT > 0 ? 1.26 : 1);
+    const sp = d.sp * (m.spMul || 1) * (m.slow ? m.slow : 1) * (m.hasteT > 0 ? 1.26 : 1);
     // Skeleton Rogue Shadow Lunge: rapid closing dash across 3.8u when stalking isolated heroes
     if (m.type === 'rogue' && m.state === 'chase' && !m.lair && dh > 2.4 && dh < 4.8 && (!m.lungeCd || m.lungeCd <= 0)) {
       m.lungeCd = 6.5;
@@ -1133,10 +1246,13 @@ export const initCombat = (cx) => {
       case 'chase': {
         if (m.stun > 0) { m.stun -= dt; break; }
         if (H.dead && m.lair) { m.state = 'return'; break; }
-        // True TD maze pathing: wave mobs path around towers & walls toward nearby heroes and then the Command Post,
-        // ONLY attacking a wall/tower if the Command Post is sealed off with no open path!
+        // Tactical target priority:
+        //  - Regular horde minions/warriors/rogues/mages stream straight toward the Command Post through your tower maze
+        //    (only peeling to fight a hero physically blocking them < 3.2u!), creating terrifying castle assaults!
+        //  - Warlords, Mini-Bosses & Raid Bosses (m.d.elite) actively hunt Heroes first, then smash the Command Post!
         const post = structs[0]; let tS = null, breachTile = null;
-        if (!m.lair && post && (H.dead || dh > 6.5)) {
+        const chasePost = !m.lair && post && (H.dead || (!m.d.elite && dh > 3.2) || (m.d.elite && dh > 14));
+        if (chasePost) {
           const pd = dist(m.x, m.z, post.x, post.z) - post.rad;
           if (pd <= d.rng + 0.25) {
             tS = post;
@@ -1144,6 +1260,110 @@ export const initCombat = (cx) => {
             const br = nextBreachStep(m);
             if (br?.blocker) tS = br.blocker;
             else if (br?.tile) breachTile = br.tile;
+          }
+        }
+        // Elemental Mini-Boss signature telegraphed mechanics (Fire from Heaven / Deep Freeze / Tidal Wave / Void Mind-Tether / Chain Thunder)!
+        if (!R.ghost && m.kind === 'mini' && m.vis && !H.dead && dh < 13 && (m.elemCd = (m.elemCd ?? 7) - dt) <= 0) {
+          m.elemCd = 9.5;
+          const elem = m.arch?.elem || 'fire';
+          const hList = players.filter((Q) => !Q.H.dead && !Q.extracted && posOf(Q) && dist(posOf(Q).x, posOf(Q).z, m.x, m.z) < 13);
+          if (hList.length) {
+            if (elem === 'fire') {
+              // Fire from Heaven: 3 staggered craggy burning meteors onto telegraphed red craters!
+              if (nearCam(m.x, m.z, 26)) toast(`<b style="color:#ff7a3a">🔥 ${m.name}: FIRE FROM HEAVEN!</b> · Dodge the falling meteors!`, '#ff7a3a');
+              hList.slice(0, 3).forEach((Q, idx) => afterCore(idx * 0.35, () => {
+                if (m.state === 'dead' || !R.on) return;
+                const pe = posOf(Q); if (!pe) return;
+                dropBurningMeteor(pe.x, pe.z, { r: 2.8, fallDur: 1.35, sc: 0.9, friendly: false, onImpact: (ix, iz) => {
+                  for (const Q2 of players) { if (Q2.H.dead) continue; const e2 = posOf(Q2); if (e2 && dist(e2.x, e2.z, ix, iz) < 2.9) as(Q2, () => hurtHero(Math.round(Q2.H.max * 0.28), m)); }
+                } });
+              }));
+            } else if (elem === 'ice') {
+              // Deep Freeze Ring: 1.5s glacial telegraph freezes any hero inside for 2.2s in 3D crystal spikes!
+              const fx = m.x, fz = m.z;
+              if (nearCam(fx, fz, 26)) toast(`<b style="color:#62d4ff">❄️ ${m.name}: DEEP FREEZE!</b> · Step outside the frost ring!`, '#62d4ff');
+              telegraph(fx, fz, 4.8, 1.5, () => {
+                if (m.state === 'dead' || !R.on) return;
+                const fp = pos3(fx, fz); coldMist(fp, 4.8, 12); sfx.ice?.({ x: fx, z: fz });
+                for (let k = 0; k < 8; k++) { const a = (k / 8) * 6.283; iceSpikes(V(fx + Math.cos(a) * 3.0, fp.y, fz + Math.sin(a) * 3.0), 1.4, 4); }
+                for (const Q2 of players) {
+                  if (Q2.H.dead) continue; const e2 = posOf(Q2);
+                  if (e2 && dist(e2.x, e2.z, fx, fz) < 4.9) {
+                    Q2.H.lock = Math.max(Q2.H.lock, 2.2);
+                    as(Q2, () => hurtHero(Math.round(Q2.H.max * 0.2), m));
+                    popText(V(e2.x, mobY(m) + 2.1, e2.z), '❄️ FROZEN!', { color: '#7fe8ff', size: 0.45 });
+                  }
+                }
+              }, 'wind');
+            } else if (elem === 'water') {
+              // Crashing Tidal Wave: sweeping glowing aqua crest along a telegraphed corridor!
+              const tgt = posOf(hList[0]);
+              const dirA = ang(tgt.x - m.x, tgt.z - m.z), ux = Math.sin(dirA), uz = Math.cos(dirA);
+              if (nearCam(m.x, m.z, 26)) toast(`<b style="color:#38d9f5">🌊 ${m.name}: TIDAL WAVE!</b> · Sidestep the surge!`, '#38d9f5');
+              telegraph(m.x + ux * 4.5, m.z + uz * 4.5, 3.2, 1.2, () => {
+                if (m.state === 'dead' || !R.on) return;
+                let wt = 0; const hitSet = new Set();
+                sfx.whoosh?.({ x: m.x, z: m.z });
+                spawnCore({ update(dt2) {
+                  wt += dt2; const dNow = wt * 11;
+                  const wx = m.x + ux * dNow, wz = m.z + uz * dNow, wy = gY(tileAt(wx, wz), wx, wz);
+                  for (let lat = -2.2; lat <= 2.2; lat += 1.1) {
+                    puff(V(wx - uz * lat, wy + 0.5, wz + ux * lat), { size: 1.0, grow: 1.6, life: 0.45, color: 0x38d9f5, mult: 2.4, rise: 0.8, a0: 0.65 });
+                  }
+                  for (const Q2 of players) {
+                    if (Q2.H.dead || hitSet.has(Q2)) continue; const e2 = posOf(Q2);
+                    if (e2 && dist(e2.x, e2.z, wx, wz) < 2.8) {
+                      hitSet.add(Q2);
+                      as(Q2, () => hurtHero(Math.round(Q2.H.max * 0.24), m));
+                      const nx = e2.x + ux * 2.8, nz = e2.z + uz * 2.8;
+                      if (walkAt(nx, nz)) { e2.x = nx; e2.z = nz; }
+                      popText(V(e2.x, wy + 2.0, e2.z), '🌊 SWEPT!', { color: '#58e4ff', size: 0.42 });
+                    }
+                  }
+                  return wt < 0.9;
+                } });
+              }, 'wind');
+            } else if (elem === 'void') {
+              // Void Mind-Control Tether: 1.8s purple leash — sprint >10.5u away to snap it, or suffer 2.2s Fear/Mind Control!
+              const victim = hList[Math.floor(Math.random() * hList.length)];
+              const ve0 = posOf(victim);
+              if (nearCam(m.x, m.z, 26)) toast(`<b style="color:#c87bff">🧠 ${m.name}: MIND TETHER on ${dispNameOf(victim)}!</b> · Sprint away (>10u) to break!`, '#c87bff');
+              let mt = 0;
+              spawnCore({ update(dt2) {
+                mt += dt2;
+                const ve = posOf(victim);
+                if (!R.on || m.state === 'dead' || victim.H.dead || !ve) return false;
+                const dd = dist(m.x, m.z, ve.x, ve.z);
+                if (dd > 10.5) {
+                  popText(V(ve.x, gY(tileAt(ve.x, ve.z), ve.x, ve.z) + 2.2, ve.z), '✦ TETHER SNAPPED!', { color: '#7dffa0', size: 0.42 });
+                  return false;
+                }
+                if (Math.random() < dt2 * 14) lightning(V(m.x, mobY(m) + 1.4, m.z), V(ve.x, gY(tileAt(ve.x, ve.z), ve.x, ve.z) + 1.1, ve.z), { color: 0xc87bff, thick: 0.08 });
+                if (mt >= 1.8) {
+                  victim.H.lock = Math.max(victim.H.lock, 2.2);
+                  as(victim, () => hurtHero(Math.round(victim.H.max * 0.22), m));
+                  popText(V(ve.x, gY(tileAt(ve.x, ve.z), ve.x, ve.z) + 2.2, ve.z), '🧠 MIND CONTROLLED!', { color: '#e08aff', size: 0.46 });
+                  ring(V(ve.x, gY(tileAt(ve.x, ve.z), ve.x, ve.z) + 0.15, ve.z), { r: 2.5, color: 0xc87bff, life: 0.7, mult: 3.5 });
+                  return false;
+                }
+                return true;
+              } });
+            } else {
+              // Storm Chain Thunder: telegraphed lightning pillars on up to 3 heroes!
+              if (nearCam(m.x, m.z, 26)) toast(`<b style="color:#ffd24a">⚡ ${m.name}: CHAIN THUNDER!</b> · Spread out!`, '#ffd24a');
+              hList.slice(0, 3).forEach((Q) => {
+                const pe = posOf(Q); if (!pe) return;
+                const sx = pe.x, sz = pe.z;
+                telegraph(sx, sz, 2.4, 1.25, () => {
+                  if (m.state === 'dead' || !R.on) return;
+                  const sy = gY(tileAt(sx, sz), sx, sz);
+                  lightning(V(sx, sy + 14, sz), V(sx, sy + 0.1, sz), { color: 0xffe46b, thick: 0.18, branches: 2 });
+                  ring(V(sx, sy + 0.12, sz), { r: 2.5, color: 0xffd24a, life: 0.5, mult: 3.5 });
+                  sfx.zap?.({ x: sx, z: sz });
+                  for (const Q2 of players) { if (Q2.H.dead) continue; const e2 = posOf(Q2); if (e2 && dist(e2.x, e2.z, sx, sz) < 2.5) as(Q2, () => hurtHero(Math.round(Q2.H.max * 0.24), m)); }
+                }, 'earth');
+              });
+            }
           }
         }
         if (H.dead && !tS && !breachTile) { if (post) tS = post; else { play(m, 'Idle_A'); break; } }
@@ -1154,8 +1374,11 @@ export const initCombat = (cx) => {
         if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) { m.state = 'slam'; m.t = 0; m.hit = false; const sx = l.x, sz = l.z; m.slamPos = [sx, sz]; play(m, d.slamAnim || d.anim, true, 0.8); netEv('tele', { x: +sx.toFixed(2), z: +sz.toFixed(2), r: d.slam.r, w: d.slam.wind }); telegraph(sx, sz, d.slam.r, d.slam.wind, () => { for (const Q of players) { if (Q.H.dead) continue; const qe = posOf(Q); if (qe && dist(qe.x, qe.z, sx, sz) < d.slam.r + 0.3) as(Q, () => hurtHero(d.slam.dmg * dmgMul(m), m)); } slamFx(sx, sz, d.slam.r, !!d.boss); }, d.boss ? 'fire' : 'earth'); break; }
         if (inRange && m.cdT <= 0) { m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z); play(m, d.anim, true, d.ranged ? 1 : 1.1); break; }
         if (inRange) { m.ry = ang(tx - m.x, tz - m.z); play(m, 'Idle_A'); break; }
-        const [dx, dz] = breachTile ? [breachTile.x - m.x, breachTile.z - m.z] : stepToward(m, tx, tz), ox = m.x, oz = m.z;
-        moveMob(m, dx, dz, sp, dt); m.ry = ang(dx, dz); m.vx = (m.x - ox) / dt; m.vz = (m.z - oz) / dt; play(m, 'Running_A', false, 0.8 + sp / 6);
+        const [rawDx, rawDz] = breachTile ? [breachTile.x - m.x, breachTile.z - m.z] : stepToward(m, tx, tz), ox = m.x, oz = m.z;
+        // Organic flank drift: spreads marching hordes into wide, natural, churning rivers instead of single-file clones!
+        const fl = m.flank || 0, flK = fl && dh > 3.5 ? 0.26 : 0;
+        const dx = rawDx - rawDz * fl * flK, dz = rawDz + rawDx * fl * flK;
+        moveMob(m, dx, dz, sp, dt); m.ry = ang(dx, dz); m.vx = (m.x - ox) / dt; m.vz = (m.z - oz) / dt; play(m, 'Running_A', false, (0.8 + sp / 6) * (m.spMul || 1));
         // a camp mob that can't move for 2s (wedged on an edge) gives up and walks home along the camp path
         if (m.lair) { m.stuck = Math.hypot(m.x - ox, m.z - oz) < sp * dt * 0.25 ? m.stuck + dt : 0; if (m.stuck > 2) { m.state = 'return'; m.stuck = 0; } }
         break;
@@ -1165,19 +1388,27 @@ export const initCombat = (cx) => {
     }
     if (m.d.boss && !R.ghost) raidBoss?.tick(m, dt, R);
     if (m.state !== 'dead') { m.vx *= 0.9; m.vz *= 0.9; }
-    // Anti-bunching separation: only on visible close/mid mobs (<22u) capped at 4 nearest neighbors (90% fewer spatial checks at 1,000+ mobs!)
-    if ((m.state === 'chase' || m.state === 'idle') && m.vis && dh < 22) {
-      let sep = 0;
-      mobGrid.query(m.x, m.z, m.rad * 2.2 + 1.0, (o) => {
-        if (o === m || sep >= 4) return;
-        const dx = m.x - o.x, dz = m.z - o.z, min = (m.rad + o.rad) * 1.65, d2 = dx * dx + dz * dz;
+    // Silky-smooth viscous crowd separation: tight 1.06x body radius so mobs pack densely & pile up against heroes/walls
+    // without stacking on the same body OR pinball-jerking across the screen (accumulated vector clamped to <= 1.35 * dt)!
+    if ((m.state === 'chase' || m.state === 'idle') && m.vis && dh < 26) {
+      let sep = 0, sx = 0, sz = 0;
+      mobGrid.query(m.x, m.z, m.rad * 2.4 + 0.35, (o) => {
+        if (o === m || sep >= 5) return;
+        const dx = m.x - o.x, dz = m.z - o.z, min = (m.rad + o.rad) * 1.06, d2 = dx * dx + dz * dz;
         if (d2 < min * min && d2 > 1e-6) {
-          const dd = Math.sqrt(d2), p = Math.min(0.4, (min - dd) * 7.0 * dt);
-          const nx = m.x + dx / dd * p, nz = m.z + dz / dd * p;
-          if (p < 0.14 || roomAt(nx, nz, m.x, m.z)) { m.x = nx; m.z = nz; }
+          const dd = Math.sqrt(d2), push = (min - dd) / min;
+          sx += (dx / dd) * push; sz += (dz / dd) * push;
           sep++;
         }
       });
+      if (sep > 0) {
+        const sl = Math.hypot(sx, sz);
+        if (sl > 1e-4) {
+          const step = Math.min(1.35 * dt, sl * 2.2 * dt);
+          const nx = m.x + (sx / sl) * step, nz = m.z + (sz / sl) * step;
+          if (walkAt(nx, nz)) { m.x = nx; m.z = nz; }
+        }
+      }
     }
     const show = m.vis || R.reveal;
     w.visible = show;
@@ -1341,10 +1572,13 @@ export const initCombat = (cx) => {
       return;
     }
     const P = portals(); if (!P.length) return;
+    const totalPortals = Math.max(1, getEnts().filter((e) => e.kind === 'portal').length);
+    // Sealing distributed portals visibly stems the tide! (100% when all open -> drops smoothly down to 28% as portals collapse)
+    const portalFactor = 0.28 + 0.72 * (P.length / totalPortals);
     tickIslandEvent(dt, P);
     if (R.t >= WV.at) startWave(P);
-    const evSpawn = R.event?.spawnMul || 1;
-    const cap = Math.min(1550, Math.round(waveCrowdCap(prog(), pressure()) * evSpawn));
+    const evSpawn = (R.event?.spawnMul || 1) * portalFactor;
+    const cap = Math.min(1850, Math.round(waveCrowdCap(prog(), pressure()) * evSpawn));
     let crowd = live.filter((m) => !m.d.elite).length;
     // Juiced assault stream: pours huge rivers of 1,000+ skeletons simultaneously across active assault lanes!
     if (WV.left > 0 && WV.lanes.length && crowd < cap) {
@@ -1426,7 +1660,7 @@ export const initCombat = (cx) => {
     const rrect = (x0, y0, w0, h0, r) => { c.beginPath(); c.moveTo(x0 + r, y0); c.arcTo(x0 + w0, y0, x0 + w0, y0 + h0, r); c.arcTo(x0 + w0, y0 + h0, x0, y0 + h0, r); c.arcTo(x0, y0 + h0, x0, y0, r); c.arcTo(x0, y0, x0 + w0, y0, r); c.closePath(); };
     const drawHeroBar = (P, x, y, bw, bh, f, col, hitT) => {
       const info = heroInfo(P), img = heroIconImg(info, info.color), accent = info.color || '#9fd8ff';
-      const nm = (P.ent?.disp || P.name || info.label).replace(/ · AI$/, '');
+      const nm = dispNameOf(P);
       const sz = bh + 16, left = x - bw / 2, right = x + bw / 2, top = y - 17, bottom = y + bh + 4;
       const cardX = left - sz - 8, cardY = top, cardW = right + 4 - cardX, cardH = bottom - top, cx = cardX + 3 + sz / 2, cy = cardY + cardH / 2;
       c.save();
@@ -1723,6 +1957,7 @@ ${DEBRIEF_CSS}
       if (cause && R.bossDeaths) R.bossDeaths[cause] = (R.bossDeaths[cause] || 0) + 1;
       as(Q, () => hurtHero(dmg, boss));
     },
+    dropBurningMeteor,
   });
 
   // ------------------------------------------------------------------ choosing a class and starting / ending a run (Opus AAA New Game & Room Lobby)
@@ -1837,10 +2072,22 @@ ${DEBRIEF_CSS}
     }
     return [l.x, l.z];
   };
+  const BOT_CALLSIGNS = ['Aria', 'Bram', 'Lyra', 'Kael', 'Nyx', 'Torin', 'Vex', 'Sera', 'Orin', 'Mina', 'Dax', 'Talia'];
+  const pickBotName = () => {
+    const used = new Set(players.map((p) => (p.name || '').replace(/ · AI$/, '')));
+    return BOT_CALLSIGNS.find((n) => !used.has(n)) || `Bot ${players.length + 1}`;
+  };
+  const dispNameOf = (P) => {
+    if (!P) return 'Hero';
+    if (P === P0 && !P.ai) return window.__home?.account?.()?.name || P.name || 'You';
+    const raw = (P.name || P.ent?.disp || '').replace(/ · AI$/, '').trim();
+    return raw || pickBotName();
+  };
   const addAlly = async (file, o = {}) => {
     const r = ROSTER.find((x) => x.file === file); if (!r) return null;
-    const ent = await cx.makeHero(file, o.name || (r.label + (o.remote ? '' : ' · AI')));
-    const P = { id: ++pid, nid: o.nid ?? 100 + pid, name: o.name || ent.name, ai: !o.remote, remote: !!o.remote, ep: 0, net: null, perks: {}, pm: hm(), H: mkH(), ent, flow: { key: '', d: new Map(), t: 0 }, slot: players.length, brain: { retreat: false, t: 0 } };
+    const callsign = o.name || pickBotName();
+    const ent = await cx.makeHero(file, callsign);
+    const P = { id: ++pid, nid: o.nid ?? 100 + pid, name: callsign, ai: !o.remote, remote: !!o.remote, ep: 0, net: null, perks: {}, pm: hm(), H: mkH(), ent, flow: { key: '', d: new Map(), t: 0 }, slot: players.length, brain: { retreat: false, t: 0 } };
     setupHero(P, r.cls, file); players.push(P);
     const [x, z] = spawnSpot(P.slot); ent.x = x; ent.z = z; ent.ry = 0; ent.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); ent.c.wrap.visible = !intro.on; ent.moving = false;
     refreshFlowFor(P, true); return P;
@@ -2008,13 +2255,23 @@ ${DEBRIEF_CSS}
         rezT = Q; rezD = d;
       }
 
+      // Calm, confident squad callouts (throttled globally so bots clearly communicate base emergencies & mini-boss backup!)
+      if (!R.allBots && R.t - (R.botCallAt || 0) > 14) {
+        if (call && call.s === post && call.w >= 8 && post.hp < post.max * 0.82) {
+          R.botCallAt = R.t;
+          toast(`<b style="color:#ff8a7a">🚨 ${dispNameOf(P)}:</b> Command Post under heavy siege — rallying to defend!`, '#ff8a7a');
+        } else if (B.foe && (B.foe.kind === 'mini' || B.foe.d?.boss) && dist(B.foe.x, B.foe.z, l.x, l.z) < 12) {
+          R.botCallAt = R.t;
+          toast(`<b style="color:#ffd34d">📣 ${dispNameOf(P)}:</b> Engaging ${B.foe.name} — bring backup!`, '#ffd34d');
+        }
+      }
       if (cmd?.kind === 'sealing') {
         if (busy) dropBusy(P, '');
         B.call = null; B.task = 'sealing'; B.mode = 'sealing'; B.node = null; B.st = { x: cmd.x, z: cmd.z };
-      } else if (rezT && !B.carry && (!call || call.w < 6)) {
+      } else if (rezT && !B.carry && (!call || call.w < 10)) {
         if (busy) dropBusy(P, ''); const T = rezT.H.tomb, a = P.slot * 1.9;
         B.call = null; B.task = 'rez'; B.mode = 'rez'; B.node = null; B.rezFor = rezT; B.st = { x: T.pos.x + Math.sin(a) * 1.5, z: T.pos.z + Math.cos(a) * 1.5 };
-      } else if (call && !cmd && (!busy || call.w >= 3)) {
+      } else if (call && !cmd && (!busy || call.w >= 4)) {
         // In co-op (no Commander), pull AI teammates to defend structures; in Commander mode, the DPS budget decides who defends vs gathers!
         if (busy) dropBusy(P, 'DEFEND!');
         B.call = call.key; B.task = 'defend'; B.mode = 'defend'; B.node = null;
@@ -2250,7 +2507,7 @@ ${DEBRIEF_CSS}
   const mobTarget = (m) => { let b = null, bd = 1e9; for (const P of players) { if (P.extracted || P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = (e.x - m.x) ** 2 + (e.z - m.z) ** 2; if (d < bd) { bd = d; b = P; } } return b || players.find((p) => !p.extracted) || P0; };
   const startRun = async (name, o = {}) => {
     document.activeElement?.blur?.();
-    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; R.botFiles = [...(o.botFiles ?? (R.allBots ? [] : lobby.getBotFiles?.() ?? []))]; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
+    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; R.botFiles = [...(o.botFiles ?? (R.allBots ? [] : lobby.getBotFiles?.() ?? []))]; P0.ai = !!o.allBots; if (R.allBots) P0.name = BOT_CALLSIGNS[0]; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
     setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
     teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.len = RAID_PACE_SEC; R.t = 0; R.towerDmg = 0; R.towerKills = 0; R.mut = null; R.lastMut = ''; R.event = null; R.lastEv = ''; R.nextEvAt = 155; R.adapt = 1; R.gemsMissed = 0; R.capWarned = {}; R.milestones = { postBuilt: null, postTier2: null, postTier3: null, firstMini: null, bossEngage: null, bossP2: null, bossP3: null, bossP4: null, bossDead: null }; R.bossDeaths = {}; dir.next = 1.5; dir.lord = 480; dir.n = 0; R.over = false; R.endless = true; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
@@ -2912,7 +3169,7 @@ ${DEBRIEF_CSS}
       const e = posOf(P), f = e?.file || R.look[P.H.name], info = ROSTER.find((r) => r.file === f);
       const st = stOf(P), dmg = st.dmg || 0, dps = R.t >= 2 ? dmg / Math.max(3, R.t) : 0;
       const up = R.t >= 2 ? Math.min(100, Math.round((st.up / Math.max(1, R.t)) * 100)) : 0;
-      return { name: info?.label || P.H.name || 'Bot', file: f || info?.file || 'Knight.glb', cls: P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, extracted: !!P.extracted, lvl: P.H.lvl, dps, up, status: P.extracted ? '✦ Extracted!' : (P.brain?.status || 'Ready'), x: e?.x || 0, z: e?.z || 0 };
+      return { name: dispNameOf(P), file: f || info?.file || 'Knight.glb', cls: info?.label || P.H.name, color: info?.color || '#9fd8ff', hp: P.H.hp, max: P.H.max, dead: P.H.dead, extracted: !!P.extracted, lvl: P.H.lvl, dps, up, status: P.extracted ? '✦ Extracted!' : (P.brain?.status || 'Ready'), x: e?.x || 0, z: e?.z || 0 };
     }),
     callWarlord: () => { if (!R.on) return; WV.at = R.t; WV.n = Math.max(WV.n, 2); }, onWorld: (f) => { wl.push(f); }, hurt: (n) => hurtHero(n),
     addXp: (v) => R.on && gainXp(v),

@@ -553,13 +553,68 @@ export const initRaidBoss = (cx) => {
       S.cleavePending = { x: cx0, z: cz0, ang: Math.atan2(fwdX, fwdZ), left: 1.65 };
     }
 
-    // 3. Phase 2+ Line-of-Sight Cataclysm
+    // 3. Phase 2+ Line-of-Sight Cataclysm & Multi-Elemental Raid Powers (Fire from Heaven / Glacial Freeze / Mind Tether!)
     if (boss.phase >= 2 && S.pillars.some((p) => !p.dead)) {
       S.cataCd -= dt;
       if (S.cataCd <= 0) {
         S.cataCd = 24;
         S.cataclysm = { t: 0, dur: 4.5, safePainted: false };
         sfx.rumble?.();
+      }
+    }
+    if (boss.phase >= 2 && !S.cataclysm && !S.soak) {
+      S.elemCd = (S.elemCd ?? 8.5) - dt;
+      if (S.elemCd <= 0) {
+        S.elemCd = boss.phase >= 4 ? 10.5 : 13.5;
+        const pickElem = boss.phase === 2 ? (Math.random() < 0.55 ? 'fire' : 'ice') : (['fire', 'ice', 'void'][Math.floor(Math.random() * 3)]);
+        if (pickElem === 'fire' && cx.dropBurningMeteor) {
+          toast?.('<b style="color:#ff7a3a">☄️ COLOSSUS: BRIMSTONE RAIN!</b> · Dodge the falling craggy meteors!', '#ff7a3a');
+          living.slice(0, 4).forEach((h, idx) => {
+            const tx = h.x + rand(-1.2, 1.2), tz = h.z + rand(-1.2, 1.2);
+            setTimeout(() => {
+              if (!S.boss || S.boss.state === 'dead') return;
+              cx.dropBurningMeteor(tx, tz, { r: 3.0, fallDur: 1.35, sc: 1.1, friendly: false, onImpact: (ix, iz) => {
+                spawnMagmaPool(ix, iz, 2.5, 10);
+                for (const h2 of livingInArena(boss)) if (dist(h2.x, h2.z, ix, iz) <= 3.1) hurtHeroByBoss?.(h2.P, Math.round(h2.P.H.max * 0.34), boss, 'brimstone');
+              } });
+            }, idx * 320);
+          });
+        } else if (pickElem === 'ice') {
+          toast?.('<b style="color:#62d4ff">❄️ COLOSSUS: GLACIAL PULSE!</b> · Move >7.5u out or behind cover!', '#62d4ff');
+          poolGlow(V(boss.x, by + 0.06, boss.z), 7.2, 1.5, 0.8);
+          setTimeout(() => {
+            if (!S.boss || S.boss.state === 'dead') return;
+            ring(V(boss.x, by + 0.16, boss.z), { r: 7.4, color: 0x62d4ff, life: 0.7, mult: 3.8 });
+            sfx.ice?.({ x: boss.x, z: boss.z });
+            for (const h2 of livingInArena(boss)) {
+              if (dist(h2.x, h2.z, boss.x, boss.z) <= 7.4 && !isBehindPillar(boss.x, boss.z, h2.x, h2.z, S.pillars)) {
+                h2.P.H.lock = Math.max(h2.P.H.lock, 2.0);
+                hurtHeroByBoss?.(h2.P, Math.round(h2.P.H.max * 0.24), boss, 'glacial_pulse');
+                floater?.(h2.x, gy(h2.x, h2.z) + 1.9, h2.z, '❄️ FROZEN!', '#7fe8ff', 1.25);
+              }
+            }
+          }, 1500);
+        } else if (pickElem === 'void' && living.length) {
+          const h0 = living[Math.floor(Math.random() * living.length)];
+          toast?.('<b style="color:#c87bff">🧠 COLOSSUS: VOID TETHER!</b> · Target sprint >11u away to break!', '#c87bff');
+          let vt = 0;
+          const vId = setInterval(() => {
+            vt += 0.12;
+            if (!S.boss || S.boss.state === 'dead' || h0.P.H.dead) { clearInterval(vId); return; }
+            const pe = posOf(h0.P); if (!pe) { clearInterval(vId); return; }
+            if (dist(boss.x, boss.z, pe.x, pe.z) > 11) {
+              floater?.(pe.x, gy(pe.x, pe.z) + 1.9, pe.z, '✦ SNAPPED!', '#7dffa0', 1.2);
+              clearInterval(vId); return;
+            }
+            lightning(V(boss.x, by + 2.2, boss.z), V(pe.x, gy(pe.x, pe.z) + 1.1, pe.z), { color: 0xc87bff, thick: 0.1 });
+            if (vt >= 1.8) {
+              clearInterval(vId);
+              h0.P.H.lock = Math.max(h0.P.H.lock, 2.2);
+              hurtHeroByBoss?.(h0.P, Math.round(h0.P.H.max * 0.26), boss, 'void_tether');
+              floater?.(pe.x, gy(pe.x, pe.z) + 1.9, pe.z, '🧠 CHARMED!', '#e08aff', 1.25);
+            }
+          }, 120);
+        }
       }
     }
 

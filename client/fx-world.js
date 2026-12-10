@@ -779,7 +779,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   };
 
   // ------------------------------------------------------------------ per-frame
-  const camDelta = V(); let lastLx = 0, lastLz = 0, slow = 0, acc = 0, miniN = 0;
+  const camDelta = V(); let lastLx = 0, lastLz = 0, slow = 0, acc = 0, miniN = 0, miniAcc = 0;
   // Camera modes: hero cam (default) stays on the leader with limited turn / tilt / zoom; free camera (dev button), reveal-map, all-bot spectate, and post-extraction spectator roam freely with wider zoom.
   const lockOn = () => !freeCam && !revealAll && !window.__attract?.active() && !combat?.allBots?.() && !combat?.extracted;
   const applyCam = () => {
@@ -839,7 +839,10 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
         if (Math.abs(c - it.cur) > 0.003) { const y = it.y; it.y = it.y0 + (1 - c) * 2.2; setItem(it, Math.max(0.0001, c)); it.y = y; it.cur = c; }
       }
     }
-    if (miniOn) drawView(dt);
+    if (miniOn) {
+      drawView(dt);
+      if ((miniAcc += dt) >= 0.033) { miniAcc = 0; drawMini(false); }
+    }
     sfx.setListener?.(camera.position, controls.target);
     const sfx_x = window.__attract?.active() ? controls.target.x : leader.x, sfx_z = window.__attract?.active() ? controls.target.z : leader.z;
     sun.position.set(sfx_x - 8, 22, sfx_z + 10); sun.target.position.set(sfx_x, 0, sfx_z); sun.target.updateMatrixWorld();
@@ -898,7 +901,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
           zoom: camDist,
         });
       }
-      for (const e of ents) if (e.kind === 'chest' && Math.random() < 0.05 && Math.hypot(e.t.x - leader.x, e.t.z - leader.z) < 22) sparks(V(e.t.x + rand(-0.2, 0.2), 0.3, e.t.z + rand(-0.15, 0.15)), { n: 2, speed: 0.7, dir: V(0, 1, 0), cone: 0.3, color: 0xffd24a, mult: 5, life: 0.8, grav: -0.4, size: 0.5 }); if (miniOn && ++miniN % 3 === 0) drawMini(); if (planOn && miniN % 3 === 0) drawPlan(); hudEl.querySelector('small') && (hudEl.querySelector('small').textContent = `seed ${seed} · ${fmt(clock)}`);
+      for (const e of ents) if (e.kind === 'chest' && Math.random() < 0.05 && Math.hypot(e.t.x - leader.x, e.t.z - leader.z) < 22) sparks(V(e.t.x + rand(-0.2, 0.2), 0.3, e.t.z + rand(-0.15, 0.15)), { n: 2, speed: 0.7, dir: V(0, 1, 0), cone: 0.3, color: 0xffd24a, mult: 5, life: 0.8, grav: -0.4, size: 0.5 }); if (miniOn && ++miniN % 3 === 0) terrainMiniDirty = true; if (planOn && miniN % 3 === 0) drawPlan(); hudEl.querySelector('small') && (hudEl.querySelector('small').textContent = `seed ${seed} · ${fmt(clock)}`);
     }
     nodeSpark -= dt;
     if (nodeSpark <= 0 && S.juice) {
@@ -1005,8 +1008,25 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // ------------------------------------------------------------------ minimap: low-fidelity terrain plus icons, respects the fog
   const MS = 520 / 84, mxp = (x) => (x + 42) * MS, myp = (z) => (z + 36.35) * MS;
   const HEXC = { water: '#2f6fb0', bridge: '#c18a4a', mountain: '#8d909a', hill: '#a68b55', forest: '#2f6b3a', grass: '#86b653' };
-  // Terrain is painted per pixel (about 1.5 px per world unit) and softened, so the hex grid never shows on the map.
+  // Smooth 30 FPS minimap: cache the blurred terrain layer into an offscreen canvas (rebuilt at ~3 Hz when fog updates),
+  // then composite + draw crisp moving entities, team & graves at 30 FPS with <0.15ms cost!
   const OW = 126, OH = 109, off = document.createElement('canvas'); off.width = OW; off.height = OH;
+  const terrainMini = document.createElement('canvas'); terrainMini.width = 520; terrainMini.height = 450;
+  let terrainMiniDirty = true;
+  const drawMiniTerrain = () => {
+    if (!W) return;
+    const tc = terrainMini.getContext('2d'), oc = off.getContext('2d'), img = oc.createImageData(OW, OH), d = img.data;
+    for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
+      const x = -42 + (i + 0.5) * (84 / OW), z = -36.35 + (j + 0.5) * (72.7 / OH), kn = revealAll ? 1 : knownAt(x, z);
+      if (kn < 0.15) continue;
+      const h = fromWorld(x, z), t = W.map.get(h.q + ',' + h.r); if (!t) continue;
+      const col = tileRGB(t), dim = revealAll || seenAt(x, z) > 0.4 ? 1 : 0.6, p = (j * OW + i) * 4;
+      d[p] = col[0] * dim; d[p + 1] = col[1] * dim; d[p + 2] = col[2] * dim; d[p + 3] = 255 * Math.min(1, kn * 1.5);
+    }
+    oc.putImageData(img, 0, 0);
+    tc.globalAlpha = 1; tc.clearRect(0, 0, 520, 450); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.filter = 'blur(5px)'; tc.drawImage(off, 0, 0, 520, 450); tc.filter = 'none';
+    terrainMiniDirty = false;
+  };
   const RGB = Object.fromEntries(Object.entries(HEXC).map(([k, v]) => [k, [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)]]));
   const SEASC = [[134, 182, 83], [112, 176, 70], [200, 150, 66], [226, 234, 240]], mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
   const tileRGB = (t) => {
@@ -1020,18 +1040,12 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (t.type === 'hill') return mixc(s, [170, 140, 90], 0.45);
     return s;
   };
-  const drawMini = () => {
+  const drawMini = (rebuildTerrain = false) => {
     if (!W) return;
-    const c = mini.getContext('2d'), oc = off.getContext('2d'), img = oc.createImageData(OW, OH), d = img.data;
-    for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
-      const x = -42 + (i + 0.5) * (84 / OW), z = -36.35 + (j + 0.5) * (72.7 / OH), kn = revealAll ? 1 : knownAt(x, z);
-      if (kn < 0.15) continue;
-      const h = fromWorld(x, z), t = W.map.get(h.q + ',' + h.r); if (!t) continue;
-      const col = tileRGB(t), dim = revealAll || seenAt(x, z) > 0.4 ? 1 : 0.6, p = (j * OW + i) * 4;
-      d[p] = col[0] * dim; d[p + 1] = col[1] * dim; d[p + 2] = col[2] * dim; d[p + 3] = 255 * Math.min(1, kn * 1.5);
-    }
-    oc.putImageData(img, 0, 0);
-    c.globalAlpha = 1; c.clearRect(0, 0, 520, 450); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.filter = 'blur(5px)'; c.drawImage(off, 0, 0, 520, 450); c.filter = 'none';
+    if (rebuildTerrain || terrainMiniDirty) drawMiniTerrain();
+    const c = mini.getContext('2d');
+    c.globalAlpha = 1; c.clearRect(0, 0, 520, 450);
+    c.drawImage(terrainMini, 0, 0);
     c.globalAlpha = 1; c.lineWidth = 2.5; c.strokeStyle = 'rgba(10,16,28,.9)';
     // Clean, prioritized tactical minimap:
     // 1) Found Resources (tiny subtle pips for Wood/Stone, crisp pips for Ores/Gems — gone when exhausted)

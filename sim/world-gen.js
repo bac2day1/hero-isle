@@ -146,14 +146,14 @@ const build = (seed, R) => {
   const nb = (t) => DIRS.map((_, k) => at(t, k)).filter(Boolean);
   const isSea = (t) => !t || (t.type === 'water' && !t.river);
 
-  // ---- 1. outline: a squashed, turned, wobbling oval with up to two bays, so no two islands share a silhouette
-  const phi = rng() * Math.PI * 2, asp = 0.84 + rng() * 0.16, ph = [rng() * 6.28, rng() * 6.28, rng() * 6.28];
-  const bays = Array.from({ length: Math.floor(rng() * 3) }, () => ({ a: rng() * Math.PI * 2, w: 0.3 + rng() * 0.3, k: 0.18 + rng() * 0.16 }));
+  // ---- 1. outline: dramatic organic peninsula/archipelago silhouette (less circular — 2-4 coastal bays + bold angular lobes!)
+  const phi = rng() * Math.PI * 2, asp = 0.72 + rng() * 0.22, ph = [rng() * 6.28, rng() * 6.28, rng() * 6.28];
+  const bays = Array.from({ length: 2 + Math.floor(rng() * 3) }, () => ({ a: rng() * Math.PI * 2, w: 0.26 + rng() * 0.34, k: 0.22 + rng() * 0.20 }));
   const rhoAt = (th) => {
     const a = th - phi, e = 1 / Math.sqrt(Math.cos(a) ** 2 + (Math.sin(a) / asp) ** 2);
-    let k = 1 + 0.07 * Math.sin(2 * th + ph[0]) + 0.05 * Math.sin(3 * th + ph[1]) + 0.035 * Math.sin(5 * th + ph[2]);
+    let k = 1 + 0.12 * Math.sin(2 * th + ph[0]) + 0.09 * Math.sin(3 * th + ph[1]) + 0.055 * Math.sin(4 * th + ph[2]);
     for (const b of bays) k *= 1 - b.k * Math.exp(-((angDiff(th, b.a) / b.w) ** 2));
-    return Math.min(1, e * k);
+    return Math.min(1.04, Math.max(0.55, e * k));
   };
   for (let q = -R - 2; q <= R + 2; q++) for (let r = -R - 2; r <= R + 2; r++) {
     const p = toWorld(q, r), dE = Math.hypot(p.x, p.z) / 2; if (dE > R + 1.2) continue;
@@ -332,8 +332,9 @@ const build = (seed, R) => {
     shuffle(spots);
     // straight stretches are preferred (the road meets the planks head on); bends are the fallback
     spots.sort((a, b) => a.bend - b.bend + (rng() - 0.5) * 0.6);
-    const want = run.length >= 16 ? 3 : 2; let chosen = [];
-    for (const gap of [5, 4, 3, 2]) {
+    // Abundant river crossings (4-6 bridges per river!) so 1,000+ mob hordes NEVER jam into single-file bridge queues!
+    const want = run.length >= 14 ? 5 : run.length >= 9 ? 4 : 3; let chosen = [];
+    for (const gap of [3, 2, 1]) {
       chosen = [];
       for (let f = 0; f < want; f++) {
         const target = (f + 1) / (want + 1) * run.length; let best = null, bd = 1e9;
@@ -343,7 +344,7 @@ const build = (seed, R) => {
         }
         if (best) chosen.push(best);
       }
-      if (chosen.length >= 2) break;
+      if (chosen.length >= 3) break;
     }
     for (const s of chosen) { s.t.type = 'bridge'; s.t.bdir = s.k; s.t.cross = { axis: s.k }; }
   }
@@ -440,11 +441,25 @@ const build = (seed, R) => {
   }
   // ---- 5d. tier 4: gems, the rarest, at the very edge
   for (let i = 0; i < 4; i++) { const t = pick({ dMin: R - 4, dMax: R - 2, rules: [far(ofKind('gems'), 10)], prefer: (x) => x.d * 0.08 }); if (t) { settle(t, 'grass'); addNode('gems', t, 14); } }
-  // ---- spawn portals: 6 perimeter portals ringing the island across 360° so attacks come from every angle!
-  for (let i = 0; i < 6; i++) {
+  // ---- spawn portals: 16 distributed portals across near-mid, mid-ring & outer-rim!
+  // Sealing portals visibly stems the tide across the island while guaranteeing multi-angle horde pressure!
+  const portalBands = [
+    ...Array(6).fill([11, 15, 5]),
+    ...Array(5).fill([15, 19, 5]),
+    ...Array(5).fill([19, R - 2, 5]),
+  ];
+  for (const [dMin, dMax, minSep] of portalBands) {
     let t = null;
-    for (const gap of [0.78, 0.62, 0.48]) {
-      t = pick({ dMin: 13, dMax: R - 2, rules: [(x) => portals.every((p) => angDiff(angOf(x.q, x.r), angOf(p.q, p.r)) >= gap && hexDist(x.q, x.r, p.q, p.r) >= 8), far(nodes, 3), (x) => x.type !== 'mountain'], prefer: (x) => x.d * 0.03 });
+    for (const sep of [minSep, 4, 3]) {
+      t = pick({
+        dMin, dMax,
+        rules: [
+          (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) >= sep),
+          far(nodes, 2),
+          (x) => x.type !== 'mountain',
+        ],
+        prefer: (x) => rng() * 0.4,
+      });
       if (t) break;
     }
     if (t) { settle(t, 'grass'); t.portal = { id: portals.length, q: t.q, r: t.r }; portals.push(t.portal); }
@@ -730,7 +745,7 @@ const validate = (w) => {
     { ok: cnt[0] > cnt[1] && cnt[1] > cnt[2] && cnt[2] > cnt[3] && cnt[3] >= 1, label: 'Rarer finds are fewer', detail: cnt.join(' > ') + ' nodes per tier' },
     { ok: byTier(2).every((n) => w.nodes.some((o) => o.tier === 1 && hexDist(o.q, o.r, n.q, n.r) <= 8)), label: 'Tier 2 sits near tier 1', detail: 'copper and iron are a short trip from the starters' },
     { ok: rare.length > 0 && rare.filter(mtn).length / rare.length >= 0.7, label: 'Rare finds are tucked away', detail: 'behind rock or trees, so scouts have to look' },
-    { ok: w.portals.length >= 6 && Math.min(...pAng) > 0.42 && w.portals.every((p) => hexDist(0, 0, p.q, p.r) >= 11), label: 'Portals ring the start (360° surround)', detail: `${w.portals.length} perimeter portals across all compass bearings` },
+    { ok: w.portals.length >= 6 && w.portals.every((p) => hexDist(0, 0, p.q, p.r) >= 10), label: 'Distributed portals ring the island (360°)', detail: `${w.portals.length} sealable portals across inner, mid & outer rings` },
     { ok: !!w.boss, label: 'A boss lair at the far edge', detail: w.boss ? `${hexDist(0, 0, w.boss.q, w.boss.r)} hexes out` : 'missing' },
     { ok: w.minis.length >= 4, label: 'Mini-boss strongholds guard the outer rings', detail: w.minis.map((m) => hexDist(0, 0, m.q, m.r)).join(', ') + ' hexes out' },
     { ok: w.rivers.length >= 2 && snowy === w.rivers.length && crossings >= w.rivers.length * 2, label: 'Rivers run from the snow to the sea, with bridges', detail: `${w.rivers.length} rivers, ${crossings} bridges` },

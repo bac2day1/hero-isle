@@ -276,10 +276,9 @@ export const initUpgrades = (cx) => {
       if (!guest()) for (const m of mobsNear(x, z, 17)) after(Math.hypot(m.x - x, m.z - z) / 30, () => { if (m.state !== 'dead') C()?.towerHit(m, m.d.elite ? m.hp * 0.34 : 99999, { quiet: true }); });
     },
     well(x, z) {
-      // Real FX Lab 3D Gravity Well Tornado (matches fx-moments.js):
-      // Glowing rune stone core + swirling dust/arcane funnel + 64 tumbling 3D rocks (light pebbles lift high, heavy rocks orbit low) + funnel lightning + outward burst!
-      const y = gy(x, z), R = 6.0, FH = 5.4, DUR = 13.2;
-      const funnelR = (h) => 0.45 + h * 0.62;
+      // Real FX Lab 3D Gravity Well Tornado — tightened size & crisp 6.5s duration for maximum readability & spectacle!
+      const y = gy(x, z), R = 4.6, FH = 3.8, DUR = 6.5;
+      const funnelR = (h) => 0.38 + h * 0.54;
       const root = new THREE.Group(); root.position.set(x, y, z); things.add(root);
 
       // Glowing floating rune stone at tornado core + ground crater scorch
@@ -329,8 +328,8 @@ export const initUpgrades = (cx) => {
         L.mat.uniforms.uPx.value = (stage?.clientHeight || 800) * (window.devicePixelRatio || 1) * 0.5 / Math.tan(camera.fov * Math.PI / 360);
       };
 
-      // 64 physical 3D tumbling rocks/pebbles orbiting the tornado (light pebbles lift high, heavy rocks stay low)
-      const NB = 64, bitGeo = new THREE.BoxGeometry(0.15, 0.08, 0.12), bitMat = new THREE.MeshStandardMaterial({ color: 0x9a907a, roughness: 0.9 });
+      // 48 physical 3D tumbling rocks/pebbles orbiting the tornado (light pebbles lift high, heavy rocks stay low)
+      const NB = 48, bitGeo = new THREE.BoxGeometry(0.14, 0.075, 0.11), bitMat = new THREE.MeshStandardMaterial({ color: 0x9a907a, roughness: 0.9 });
       const bits = new THREE.InstancedMesh(bitGeo, bitMat, NB); bits.frustumCulled = false; root.add(bits);
       const ang = new Float32Array(NB), rad0 = new Float32Array(NB), hgt = new Float32Array(NB), spd = new Float32Array(NB), mass = new Float32Array(NB), rr = new Float32Array(NB);
       for (let i = 0; i < NB; i++) { ang[i] = rand(0, 6.3); rad0[i] = rr[i] = rand(0.9, 4.2); spd[i] = rand(0.8, 1.4); mass[i] = Math.pow(Math.random(), 1.4); }

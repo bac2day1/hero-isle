@@ -353,6 +353,8 @@ class CrowdLayer {
           const moved = layer.handles[lastIdx];
           layer.handles[idx] = moved;
           moved.slot = idx;
+          moved._dirty = true;
+          moved._wasVis = !moved.visible;
           // Copy moved instance's matrix, anim & tint into freed slot
           for (const im of layer.meshes) { im.getMatrixAt(lastIdx, layer._tmpM); im.setMatrixAt(idx, layer._tmpM); }
           const d = idx * 4, s = lastIdx * 4;
@@ -418,13 +420,13 @@ export const createCrowdEngine = (parent, fogUni) => {
       if (def.slamAnim) rec.clips.add(def.slamAnim);
       bySig.set(sig, rec);
     }
-    await Promise.all([...bySig.values()].map((r) => ensure(r.def, Math.min(1200, r.cap), [...r.clips])));
+    await Promise.all([...bySig.values()].map((r) => ensure(r.def, Math.min(1800, r.cap), [...r.clips])));
   };
 
-  const spawn = (def) => {
+  const spawn = (def, tintOverride = null) => {
     const layer = layers.get(sigOf(def));
     if (!layer) return null;
-    const h = layer.alloc(def.sc || 1, def.tint || null);
+    const h = layer.alloc(def.sc || 1, tintOverride || def.tint || null);
     if (!h) return null;
     liveHandles.add(h);
     const origRelease = h.release;

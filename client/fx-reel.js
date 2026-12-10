@@ -25,10 +25,11 @@ const POSE = {
 const HOMES = [[1.0, 0], [1.65, 0.72], [1.65, -0.72], [2.3, 0]];
 
 export const createReel = (scene) => {
-  const W = 260, H = 146, dpr = Math.min(2, window.devicePixelRatio || 1);
+  // Crisp HiDPI 520x292 canvas so Ability Reels stay razor-sharp across 1080p, 1440p & 4K displays!
+  const W = 520, H = 292, dpr = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
   const rr = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  rr.setPixelRatio(dpr); rr.setSize(W, H); rr.setClearColor(0x000000, 0); rr.toneMapping = THREE.ACESFilmicToneMapping; rr.toneMappingExposure = 1.05;
-  rr.domElement.style.cssText = 'width:100%;height:100%;display:block';
+  rr.setPixelRatio(dpr); rr.setSize(W, H, false); rr.setClearColor(0x000000, 0); rr.toneMapping = THREE.ACESFilmicToneMapping; rr.toneMappingExposure = 1.05;
+  rr.domElement.style.cssText = 'width:100%;height:100%;display:block;object-fit:cover';
   const cam = new THREE.PerspectiveCamera(32, W / H, 0.1, 25);
   const stage = new THREE.Group(); stage.position.set(SX, 0, 0); scene.add(stage);
   const R = { onBeat: () => {}, canvas: rr.domElement, W, H };

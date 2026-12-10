@@ -362,9 +362,10 @@ const playSample = (k, arg) => {
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf;
   src.playbackRate.value = pickRate(k, arg);
+  const rapidMuffle = RAPID_KEYS.has(k) ? 0.42 : 1;
   const vol = (SAMPLE_GAIN[k] ?? 0.65)
     * (k === 'boom' && typeof arg === 'number' && arg > 0.1 && arg < 1.2 ? Math.max(0.45, arg) : 1)
-    * duck * sp.atten
+    * duck * sp.atten * rapidMuffle
     * (RAPID_KEYS.has(k) ? rnd(0.85, 1.04) : 1);
   g.gain.value = vol;
 
@@ -372,7 +373,9 @@ const playSample = (k, arg) => {
   if (RAPID_KEYS.has(k) || sp.distLP < 10000) {
     const flt = ac.createBiquadFilter();
     flt.type = 'lowpass';
-    flt.frequency.value = Math.max(1600, Math.min(sp.distLP, rnd(4400, 7600) - Math.max(0, stacked - 1) * 450));
+    // Warmly muffle repetitive combat hits/shots (~1300-1850 Hz) so long horde fights never feel shrill!
+    const baseLp = RAPID_KEYS.has(k) ? rnd(1250, 1850) : rnd(4400, 7600);
+    flt.frequency.value = Math.max(900, Math.min(sp.distLP, baseLp - Math.max(0, stacked - 1) * 260));
     flt.Q.value = 0.5;
     src.connect(flt);
     nodeOut = flt;
@@ -422,7 +425,7 @@ const bootAmbience = () => {
     const flt = a.ac.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 6500;
     g.connect(flt); flt.connect(p); p.connect(ambBus);
     ambCh[k] = { g, p, flt, ready: false };
-    fetch(`assets/audio/sfx/amb_${k}.mp3`)
+    fetch(`/assets/audio/sfx/amb_${k}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((ab) => (ab ? a.ac.decodeAudioData(ab) : null))
       .then((buf) => {

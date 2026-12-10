@@ -31,7 +31,12 @@ const NET_MODES = [
   ['lan', '⚡ LAN 120Hz'],
   ['internet', '🌐 Internet 30Hz'],
 ];
-const STATS = ['HP', 'DMG', 'SPD', 'RNG'];
+const STATS = [
+  { label: 'HP',  col: '#4ade80' },
+  { label: 'DMG', col: '#ff6b5a' },
+  { label: 'SPD', col: '#38bdf8' },
+  { label: 'RNG', col: '#facc15' },
+];
 const SAVE_KEY = 'hi-lobby-v2';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
@@ -171,10 +176,10 @@ const LOBBY_CSS = `
 .lb-hero-hdr h3 em{font-style:normal;font-weight:700;font-size:12px;color:var(--c);margin-left:6px}
 .lb-hero-hdr p{margin:2px 0 0;font:550 11.5px/1.3 system-ui;color:#bfd0ee}
 .lb-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
-.lb-st small{display:flex;justify-content:space-between;font:850 10px system-ui;color:#9eb0d0;margin-bottom:3px}
+.lb-st small{display:flex;justify-content:space-between;font:850 10px system-ui;color:var(--sc,#9eb0d0);margin-bottom:3px}
 .lb-st i{display:flex;gap:2px}
 .lb-st u{flex:1;height:5px;border-radius:2px;background:rgba(255,255,255,.12)}
-.lb-st u.f{background:var(--c)}
+.lb-st u.f{background:var(--sc,var(--c));box-shadow:0 0 6px -1px var(--sc,var(--c))}
 .lb-pass{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:rgba(0,0,0,.24);font:600 11px/1.3 system-ui;color:#dce8ff}
 .lb-pass svg{width:20px;height:20px;flex:0 0 20px}
 .lb-pass b{color:var(--c)}
@@ -611,7 +616,7 @@ export const createLobby = (deps) => {
         </div>
         <div class="lb-showcard" style="--c:${myHero.color}">
           <div class="lb-visuals">
-            <div class="lb-stage"><span class="spin">DRAG TO SPIN</span></div>
+            <div class="lb-stage"></div>
             <div class="lb-reelbox">
               <div class="lb-reel-cv"><span class="lb-live"><i></i>ABILITY REEL</span></div>
               <div class="lb-cap"><span class="k" style="--kc:${L.beat ? curBeat.color : myHero.color}">${L.beat ? curBeat.key : 'AUTO'}</span><b>${esc(curBeat.name)}</b></div>
@@ -626,7 +631,7 @@ export const createLobby = (deps) => {
             </div>
           </div>
           <div class="lb-stats">
-            ${STATS.map((nm, i) => `<div class="lb-st"><small><span>${nm}</span><span>${myHero.stats[i]}/5</span></small><i>${[1, 2, 3, 4, 5].map((k) => `<u class="${k <= myHero.stats[i] ? 'f' : ''}"></u>`).join('')}</i></div>`).join('')}
+            ${STATS.map((st, i) => `<div class="lb-st" style="--sc:${st.col}"><small><span>${st.label}</span><span>${myHero.stats[i]}/5</span></small><i>${[1, 2, 3, 4, 5].map((k) => `<u class="${k <= myHero.stats[i] ? 'f' : ''}"></u>`).join('')}</i></div>`).join('')}
           </div>
           <div class="lb-pass">${svg(myHero.passive.icon, myHero.color)}<div><b>${esc(myHero.passive.name)}:</b> ${esc(myHero.passive.desc)}</div></div>
           <div class="lb-abs">

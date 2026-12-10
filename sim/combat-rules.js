@@ -36,9 +36,11 @@ export const bossSquadCheck = (m, players, posOf) => {
 };
 
 export const MINI_ARCHETYPES = [
-  { id: 'ravager',   name: 'Bone Ravager',    tag: 'RAVAGER',   col: 0xff6a3a, glow: 0.28, hpMul: 1.05, spMul: 1.08, slamR: 3.4, school: 'earth', summon: ['warrior', 'warrior'], callout: 'Enrages and calls Skeleton Warriors!' },
-  { id: 'frostlord', name: 'Crypt Frostlord', tag: 'FROSTLORD', col: 0x62d4ff, glow: 0.34, hpMul: 1.0,  spMul: 0.96, slamR: 4.1, school: 'wind',  summon: ['mage', 'mage'],       callout: 'Unleashes a freezing nova and Crypt Mages!' },
-  { id: 'necrolord', name: 'Plague Necrolord',tag: 'NECROLORD', col: 0x7dff5a, glow: 0.32, hpMul: 0.95, spMul: 1.0,  slamR: 3.6, school: 'fire',  summon: ['minion', 'minion', 'minion', 'rogue'], callout: 'Raises a fresh skeletal pack from the earth!' },
+  { id: 'ravager',   name: 'Ember Ravager',   tag: 'PYROLORD',  col: 0xff5a20, glow: 0.34, hpMul: 1.05, spMul: 1.06, slamR: 3.4, school: 'fire',  elem: 'fire',  summon: ['warrior', 'warrior'],           callout: 'Calls Fire from Heaven — dodge the burning craters!' },
+  { id: 'frostlord', name: 'Crypt Frostlord', tag: 'FROSTLORD', col: 0x52d4ff, glow: 0.36, hpMul: 1.0,  spMul: 0.96, slamR: 4.0, school: 'wind',  elem: 'ice',   summon: ['mage', 'mage'],                 callout: 'Unleashes Deep Freeze — step out of the glacial ring!' },
+  { id: 'tidal',     name: 'Abyssal Warden',  tag: 'TIDELORD',  col: 0x28c8e8, glow: 0.36, hpMul: 1.08, spMul: 1.0,  slamR: 3.6, school: 'wind',  elem: 'water', summon: ['warrior', 'rogue'],             callout: 'Sends Crashing Tidal Waves — sidestep the surge!' },
+  { id: 'necrolord', name: 'Void Necrolord',  tag: 'MINDLORD',  col: 0xb85cff, glow: 0.38, hpMul: 0.96, spMul: 1.0,  slamR: 3.5, school: 'fire',  elem: 'void',  summon: ['minion', 'minion', 'rogue'],    callout: 'Casts Mind Tether — sprint away to break control!' },
+  { id: 'storm',     name: 'Storm Titan',     tag: 'STORMLORD', col: 0xffd24a, glow: 0.36, hpMul: 1.12, spMul: 0.94, slamR: 3.8, school: 'earth', elem: 'storm', summon: ['warrior', 'mage'],              callout: 'Calls Chain Thunder — spread apart to break arcs!' },
 ];
 
 export const CROWD_CAP = { minion: 850, warrior: 550, rogue: 320, mage: 220, warlord: 64 };

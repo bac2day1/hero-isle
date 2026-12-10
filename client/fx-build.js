@@ -10,12 +10,12 @@ import { POST_TIERS, TOWER_TIER, canBuildType, maxTowerLvlForPost, postTierOf } 
 
 export const TYPES = {
   wall:      { name: 'Wall',           icon: '🧱', tier: 1, cost: { wood: 1, stone: 2 },                  hp: 520, need: 1.0, rad: 1.0, h: 1.5, tip: 'Tier 1 · Maze wall. Mobs walk around open paths and only chew walls if sealed off.' },
-  arrow:     { name: 'Arrow Tower',    icon: '🏹', tier: 1, cost: { wood: 6, stone: 4 },                  hp: 380, need: 4.0, rad: 1.0, h: 3.2, file: 'building_tower_A_blue.gltf',        sc: 1.15, range: 10.5, dmg: 14, rate: 1.0,  tip: 'Tier 1 · Fast steady shots at incoming mobs.' },
-  frost:     { name: 'Frost Tower',    icon: '❄️', tier: 2, cost: { stone: 8, copper: 3 },                hp: 400, need: 4.5, rad: 1.0, h: 3.4, file: 'building_tower_B_blue.gltf',        sc: 1.1,  range: 8.0,  dmg: 4,  rate: 0.72, tip: 'Tier 2 Keep · Chills crowds to half speed so towers shred them.' },
-  cannon:    { name: 'Cannon',         icon: '💣', tier: 2, cost: { stone: 8, iron: 3 },                  hp: 440, need: 5.0, rad: 1.0, h: 3.0, file: 'building_tower_cannon_blue.gltf',   sc: 1.15, range: 11.5, dmg: 40, rate: 0.44, tip: 'Tier 2 Keep · Heavy splash shells that blast clustered waves.' },
-  spire:     { name: 'Arcane Spire',   icon: '⚡', tier: 3, cost: { copper: 6, silver: 4, gold: 2 },      hp: 480, need: 5.5, rad: 1.0, h: 3.6, file: 'building_tower_B_yellow.gltf',      sc: 1.18, range: 13.0, dmg: 46, rate: 0.85, tip: 'Tier 3 Citadel · 4-target Chain Lightning that melts armored elites.' },
-  sanctuary: { name: 'Sanctuary',      icon: '✨', tier: 3, cost: { stone: 12, silver: 4, gold: 2 },      hp: 560, need: 5.5, rad: 1.0, h: 2.8, file: 'building_shrine_yellow.gltf',       sc: 1.12, range: 9.5,  dmg: 0,  rate: 0.5,  tip: 'Tier 3 Citadel · Heals nearby heroes & repairs walls/towers within 9.5u.' },
-  mortar:    { name: 'Siege Catapult', icon: '☄️', tier: 3, cost: { stone: 14, iron: 6, gold: 3 },        hp: 500, need: 6.0, rad: 1.0, h: 3.2, file: 'building_tower_catapult_yellow.gltf', sc: 1.15, range: 17.0, dmg: 74, rate: 0.28, tip: 'Tier 3 Citadel · Extreme-range flaming cluster boulders for choke points.' },
+  arrow:     { name: 'Arrow Tower',    icon: '🏹', tier: 1, cost: { wood: 6, stone: 4 },                  hp: 380, need: 4.0, rad: 1.0, h: 3.2, file: 'building_tower_A_blue.gltf',        sc: 1.15, range: 9.5,  dmg: 15, rate: 1.05, tip: 'Tier 1 · Fast steady shots at incoming mobs.' },
+  frost:     { name: 'Frost Tower',    icon: '❄️', tier: 2, cost: { stone: 8, copper: 3 },                hp: 400, need: 4.5, rad: 1.0, h: 3.4, file: 'building_tower_B_blue.gltf',        sc: 1.1,  range: 8.0,  dmg: 5,  rate: 0.75, tip: 'Tier 2 Keep · Chills crowds to half speed so towers shred them.' },
+  cannon:    { name: 'Cannon',         icon: '💣', tier: 2, cost: { stone: 8, iron: 3 },                  hp: 440, need: 5.0, rad: 1.0, h: 3.0, file: 'building_tower_cannon_blue.gltf',   sc: 1.15, range: 10.5, dmg: 44, rate: 0.46, tip: 'Tier 2 Keep · Heavy splash shells that blast clustered waves.' },
+  spire:     { name: 'Arcane Spire',   icon: '⚡', tier: 3, cost: { copper: 6, silver: 4, gold: 2 },      hp: 480, need: 5.5, rad: 1.0, h: 3.6, file: 'building_tower_B_yellow.gltf',      sc: 1.18, range: 11.5, dmg: 50, rate: 0.88, tip: 'Tier 3 Citadel · 6-target Chain Lightning that melts armored elites.' },
+  sanctuary: { name: 'Sanctuary',      icon: '✨', tier: 3, cost: { stone: 12, silver: 4, gold: 2 },      hp: 560, need: 5.5, rad: 1.0, h: 2.8, file: 'building_shrine_yellow.gltf',       sc: 1.12, range: 9.0,  dmg: 0,  rate: 0.5,  tip: 'Tier 3 Citadel · Heals nearby heroes & repairs walls/towers within 9u.' },
+  mortar:    { name: 'Siege Catapult', icon: '☄️', tier: 3, cost: { stone: 14, iron: 6, gold: 3 },        hp: 500, need: 6.0, rad: 1.0, h: 3.2, file: 'building_tower_catapult_yellow.gltf', sc: 1.15, range: 13.5, dmg: 82, rate: 0.30, tip: 'Tier 3 Citadel · Long-range flaming cluster boulders for choke points.' },
 };
 const ORDER = ['wall', 'arrow', 'frost', 'cannon', 'spire', 'sanctuary', 'mortar'];
 const POST_UP = [null, POST_TIERS[2], POST_TIERS[3]];
@@ -593,8 +593,8 @@ export const initBuild = (cx) => {
   const mobsIn = (S, r) => {
     const c = C(); if (!c) return [];
     const out = [];
-    if (c.queryMobs) c.queryMobs(S.x, S.z, r + 1.2, (m) => { if ((m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad) out.push(m); });
-    else for (const m of c.mobs() || []) if ((m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad) out.push(m);
+    if (c.queryMobs) c.queryMobs(S.x, S.z, r + 1.2, (m) => { if (m.vis && (m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad) out.push(m); });
+    else for (const m of c.mobs() || []) if (m.vis && (m.state === 'chase' || m.state === 'atk' || m.state === 'slam') && dist(m.x, m.z, S.x, S.z) <= r + m.rad) out.push(m);
     return out;
   };
   const chest = (m) => V(m.x, gY(tileAt(m.x, m.z), m.x, m.z) + 0.7 * (m.sc || 1), m.z);
