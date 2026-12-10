@@ -862,7 +862,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         if (typeof d.type !== 'string' || !Object.hasOwn(BUILD_TYPES, d.type)) break;
         const def = BUILD_TYPES[d.type], t = tileQR(d.q, d.r);
         const adjBridge = t && DIRS.some(([dq, dr]) => W.map.get((t.q + dq) + ',' + (t.r + dr))?.type === 'bridge');
-        if (!def || !t || !isWalkable(t) || t.type === 'bridge' || adjBridge || !post?.built || !canBuildType(d.type, post.lvl || 1) || !canPay(def.cost)) break;
+        const liveNode = t && nodes.get(t.q + ',' + t.r);
+        if (!def || !t || t.solid || !isWalkable(t) || t.type === 'bridge' || adjBridge || (liveNode && liveNode.amount > 0) || !post?.built || !canBuildType(d.type, post.lvl || 1) || !canPay(def.cost)) break;
         pay(def.cost, -1);
         t.solid = true;
         const b = { id: nextBuildId++, type: d.type, def, q: t.q, r: t.r, x: t.x, z: t.z, hp: def.hp, max: def.hp, rad: def.rad, lvl: 1, dead: false, cd: 0 };

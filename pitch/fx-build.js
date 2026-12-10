@@ -116,7 +116,7 @@ export const initBuild = (cx) => {
     if (!isWalkable(t) || t.type === 'bridge') return 'Needs dry, flat ground';
     if (nbrs(t).some((n) => n.type === 'bridge')) return 'Leave bridge approaches clear (no building next to bridges)';
     if (t.ramp || (t.type !== 'grass' && t.type !== 'forest' && t.type !== 'hill')) return 'Needs flat grass, forest or raised ground (not a ramp)';
-    if (t.node || t.portal || t.camp || t.poi || t.scenery || t.boss || t.mini) return 'Something is already here';
+    if ((t.node && !t.node.spent && t.node.amount > 0) || t.portal || t.camp || t.poi || t.scenery || t.boss || t.mini) return 'Something is already here';
     if (!getW().flood.dist.has(t.q + ',' + t.r)) return 'Your team cannot reach this spot';
     if (hexDist(p.t.q, p.t.r, t.q, t.r) > buildR()) return `Too far from your Command Post (${buildR()} hexes max)`;
     if (cx.getEnts().some((e) => e.kind === 'portal' && hexDist(e.t.q, e.t.r, t.q, t.r) < 3)) return 'Too close to a spawn portal';
@@ -128,7 +128,11 @@ export const initBuild = (cx) => {
   const mkSite = (t, type, id, instant = false) => {
     const def = TYPES[type];
     if (rubble.has(t)) clearRubble(t);
-    if (t.type === 'forest') { for (const it of t.decor || []) setItem(it, 0.0001); t.type = 'grass'; debris(V(t.x, 0.5, t.z), { n: 10, speed: 4, colors: [0x4f8f3a, 0x6b4a2a], size: 0.12 }); }
+    if (t.type === 'forest' || (t.node && (t.node.spent || t.node.amount <= 0))) {
+      for (const it of t.decor || []) setItem(it, 0.0001);
+      if (t.type === 'forest') t.type = 'grass';
+      debris(V(t.x, 0.5, t.z), { n: 10, speed: 4, colors: [0x4f8f3a, 0x6b4a2a], size: 0.12 });
+    }
     const S = { id, type, def, t, x: t.x, z: t.z, rad: def.rad, hp: 0, max: def.hp, built: false, dead: false, prog: 0, vp: 0, level: 1, ready: false, cd: rand(0, 0.6), name: def.name, segs: [], hurt: 0, fixCd: 0, work: 0 };
     S.hit = (d) => hitS(S, d);
     t.solid = true; byTile.set(t, S); B.list.push(S); evict(t); C()?.refreshFlow?.();

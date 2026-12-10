@@ -111,7 +111,7 @@ export const initEconomy = (cx) => {
     if (!t) return 'Point at the ground';
     if (!isWalkable(t) || t.type === 'bridge') return 'Needs dry, flat ground';
     if (t.ramp || t.lv > 0 || (t.type !== 'grass' && t.type !== 'forest')) return 'Needs flat grass or forest';
-    if (t.node || t.portal || t.camp || t.poi || t.scenery || t.boss || t.mini) return 'Something is already here';
+    if ((t.node && !t.node.spent && t.node.amount > 0) || t.portal || t.camp || t.poi || t.scenery || t.boss || t.mini) return 'Something is already here';
     if (!getW().flood.dist.has(t.q + ',' + t.r)) return 'Your hero cannot reach this spot';
     if (portals().some((p) => hexDist(p.t.q, p.t.r, t.q, t.r) < 6)) return 'Too close to a spawn portal';
     return '';
@@ -282,7 +282,7 @@ export const initEconomy = (cx) => {
     debris(V(l.x, l.c.wrap.position.y + 0.4, l.z), { n: 8, speed: 3, size: 0.1 });
     if (k === 'gems') { if (guest()) bus.ask('xp', { n: n * 2 }); else C()?.addXp?.(n * 2); popText(V(e.t.x, 2, e.t.z), `+${n * 2} team XP`, { color: '#c9a6ff', size: 0.6 }); l.was = null; }
     else { takeLoad(k, n); l.c.play('PickUp', { once: true, fade: 0.05 }); E.anim = 0.6; }
-    if (e.node.amount <= 0) { e.node.spent = true; for (const it of e.t.decor || []) setItem(it, 0.35); toast(`<b>${RES[k].name} deposit used up</b>`, '#ffb83a'); }
+    if (e.node.amount <= 0) { spendVis(e); toast(`<b>${RES[k].name} deposit cleared</b> · ground is now open to build!`, '#7dffa0'); }
   };
 
   // ---------------------------------------------------------------- input
