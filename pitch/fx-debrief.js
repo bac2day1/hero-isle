@@ -244,7 +244,7 @@ const buildStorySvg = (summary, steps) => {
   const tl = summary.timeline || [];
   const totalSec = Math.max(10, summary.timeSec || 60);
   const win = !!summary.win;
-  const W = 880, H = 248, pL = 38, pR = 26, pT = 96, pB = 24, hdrH = 18;
+  const W = 1040, H = 250, pL = 34, pR = 16, pT = 96, pB = 22, hdrH = 18;
   const plotW = W - pL - pR, plotTop = pT + hdrH, plotH = H - pB - plotTop;
   const xOf = (t) => pL + (Math.max(0, Math.min(totalSec, t)) / totalSec) * plotW;
   const yOf = (f) => H - pB - Math.max(0, Math.min(1, f)) * plotH;
@@ -451,7 +451,7 @@ const buildMetricBandSvg = (seriesData, metricId, win) => {
   const towerCurve = curves.find((c) => c.isTower);
   const hasTower = !!(towerCurve && towerCurve[metricId].some((v) => v > 0));
 
-  const W = 880, H = 176, pL = 46, pR = hasTower ? 50 : 18, pT = 22, pB = 24;
+  const W = 1040, H = 188, pL = 42, pR = hasTower ? 46 : 14, pT = 22, pB = 22;
   const plotW = W - pL - pR, plotH = H - pT - pB;
   const xOf = (t) => pL + (t / Math.max(1, T)) * plotW;
 
@@ -696,8 +696,8 @@ export const DEBRIEF_CSS = `
   .ig-leg{display:inline-flex;align-items:center;gap:9px;font:700 10.5px system-ui;color:#9eb0d0}
   .ig-leg em{font-style:normal;color:#6f83a8;font-size:10px}
   .ig-leg i{display:inline-block;width:10px;height:3px;border-radius:2px;background:var(--c);margin-right:3px;vertical-align:middle}
-  .ig-sbox,.ig-bbox{position:relative}
-  .ig-svg{width:100%;height:auto;max-height:248px;display:block;cursor:crosshair}
+  .ig-sbox,.ig-bbox{position:relative;width:100%}
+  .ig-svg{width:100%;height:auto;display:block;cursor:crosshair}
   .ig-tip{display:none;position:absolute;top:6px;pointer-events:none;background:rgba(8,14,28,.95);border:1px solid rgba(255,211,77,.45);border-radius:9px;padding:5px 9px;font:700 10.5px system-ui;color:#eef4ff;box-shadow:0 8px 22px rgba(0,0,0,.55);white-space:nowrap;z-index:5}
   .ig-tip div{margin-top:2px;font:700 10px ui-monospace,monospace}
   .ig-btip{display:none;position:absolute;top:6px;pointer-events:none;min-width:168px;background:rgba(8,14,28,.96);border:1px solid rgba(88,180,255,.5);border-radius:10px;padding:6px 9px;font:700 10.5px system-ui;color:#eef4ff;box-shadow:0 10px 26px rgba(0,0,0,.6);z-index:5}
@@ -724,7 +724,7 @@ export const DEBRIEF_CSS = `
   .ig-mb{padding:3px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#b7c9e8;font:800 10.5px system-ui;cursor:pointer;transition:.12s}
   .ig-mb:hover{border-color:#58b4ff;color:#fff}
   .ig-mb.on{background:#34d399;color:#042014;border-color:#34d399}
-  .ig-bsvg{display:none;width:100%;height:auto;max-height:170px;cursor:crosshair}
+  .ig-bsvg{display:none;width:100%;height:auto;cursor:crosshair}
   .ig-bsvg.on{display:block}
   .ig-pline,.ig-taxis{transition:opacity .15s}
   .ig-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}

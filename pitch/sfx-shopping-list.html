@@ -40,7 +40,7 @@
   .prompt{font:500 12px ui-monospace,Consolas,monospace;color:var(--ink);margin-top:4px;word-break:break-word}
   .pedit{display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:9px 10px;border-radius:10px;background:var(--bg);border:1.5px solid var(--p1)}
   .pedit label{font:800 10.5px system-ui;color:var(--p1);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
-  .pedit textarea{width:100%;min-height:54px;resize:vertical;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12px/1.4 ui-monospace,Consolas,monospace}
+  .pedit textarea{width:100%;min-height:54px;overflow:hidden;resize:vertical;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12px/1.42 ui-monospace,Consolas,monospace}
   .pedit textarea:focus{outline:2px solid var(--acc);border-color:var(--acc)}
   .pctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font:700 11px system-ui;color:var(--mut)}
   .pctrl span{display:inline-flex;align-items:center;gap:4px}
@@ -352,10 +352,15 @@ const render = () => {
     saved[s.id].prompt = s.prompt; saved[s.id].dur = s.dur; saved[s.id].influence = 0.3; saved[s.id].takes = 1;
     save(); render();
   }));
-  document.querySelectorAll('textarea[data-pr]').forEach((ta) => (ta.oninput = () => {
-    saved[ta.dataset.pr].prompt = ta.value;
-    save(); refreshExport();
-  }));
+  const autoFit = (ta) => { if (!ta) return; ta.style.height = 'auto'; ta.style.height = Math.max(54, ta.scrollHeight + 4) + 'px'; };
+  document.querySelectorAll('textarea[data-pr]').forEach((ta) => {
+    autoFit(ta);
+    ta.oninput = () => {
+      autoFit(ta);
+      saved[ta.dataset.pr].prompt = ta.value;
+      save(); refreshExport();
+    };
+  });
   document.querySelectorAll('input[data-dur]').forEach((inp) => (inp.oninput = () => {
     const id = inp.dataset.dur, s = SLOTS.find((x) => x.id === id);
     saved[id].dur = Number(inp.value);
