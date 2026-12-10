@@ -56,7 +56,7 @@ const q = new URLSearchParams(location.search), seed = +(q.get('seed') || 7); do
 const root = document.documentElement, themeBtn = document.getElementById('theme');
 themeBtn.onclick = () => { root.classList.toggle('dark'); themeBtn.textContent = root.classList.contains('dark') ? 'Light mode' : 'Dark mode'; };
 const custom = await fetch('/__custom').then((r) => r.json()).catch(() => []);
-const loader = new GLTFLoader(), tex = new THREE.TextureLoader().load('assets/hexagons_medieval.png'); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
+const loader = new GLTFLoader(), tex = new THREE.TextureLoader().load('/assets/hexagons_medieval.png'); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter;
 const sections = {
   mouth: ['A', 'Bp', 'Bm'].flatMap((s) => ['bb', 'bs', 'sb', 'ss'].map((x) => `hex_river_mouth_${s}_${x}`)),
   river: 'ABCDEFGHIJKL'.split('').map((c) => 'hex_river_' + c),

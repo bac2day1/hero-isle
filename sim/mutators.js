@@ -2,10 +2,10 @@
 // Zero Three.js, zero DOM — shared identically by browser Solo/Co-op and the dedicated 120 Hz Node server.
 
 export const DIFFICULTIES = {
-  casual:    { id: 'casual',    ico: '🌱', label: 'Casual',    hp: 0.80, dmg: 0.72, count: 0.90, xp: 1.15, tip: 'Forgiving pace for new squads' },
-  standard:  { id: 'standard',  ico: '⚔️', label: 'Standard',  hp: 0.96, dmg: 1.00, count: 1.18, xp: 0.96, tip: 'Crisp hordes & 20-min thrills' },
-  heroic:    { id: 'heroic',    ico: '🔥', label: 'Heroic',    hp: 1.10, dmg: 1.16, count: 1.42, xp: 0.96, tip: 'Massive waves for sharp teams' },
-  nightmare: { id: 'nightmare', ico: '💀', label: 'Nightmare', hp: 1.22, dmg: 1.32, count: 1.72, xp: 0.95, tip: 'Screen-filling pro carnage!' },
+  casual:    { id: 'casual',    ico: '🌱', label: 'Casual',    hp: 0.78, dmg: 0.70, count: 0.88, xp: 1.15, tip: 'Forgiving pace for new squads' },
+  standard:  { id: 'standard',  ico: '⚔️', label: 'Standard',  hp: 1.00, dmg: 1.02, count: 1.18, xp: 0.94, tip: 'Crisp hordes & 20-min thrills' },
+  heroic:    { id: 'heroic',    ico: '🔥', label: 'Heroic',    hp: 1.24, dmg: 1.28, count: 1.44, xp: 0.90, tip: 'Massive waves for sharp teams' },
+  nightmare: { id: 'nightmare', ico: '💀', label: 'Nightmare', hp: 1.32, dmg: 1.36, count: 1.58, xp: 0.88, tip: 'Razor-edge pro carnage!' },
 };
 export const DIFF_LIST = Object.values(DIFFICULTIES);
 

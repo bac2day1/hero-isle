@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, fromWorld, DIRS, isWalkable } from '../sim/world-gen.js';
-import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, compass, bossSquadCheck } from '../sim/combat-rules.js';
+import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, trickleRate, compass, bossSquadCheck } from '../sim/combat-rules.js';
 import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain } from '../sim/flow.js';
 import { createGrid } from '../client/fx-spatial.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from '../client/fx-ai.js';
@@ -21,7 +21,7 @@ const tileAtOf = (W) => (x, z) => {
 test('combat rules: enemy roster, scaling curves, and wave director run headlessly', () => {
   assert.ok(MOB.golem.hp >= 30000);
   assert.ok(CROWD_CAP.minion >= 500);
-  assert.equal(needFor(1), 16);
+  assert.equal(needFor(1), 22);
   assert.ok(needFor(10) > needFor(5));
   const p4 = calcPressure([{ ai: false }, { ai: true }, { ai: true }, { ai: true }]);
   assert.ok(p4 > 1.0 && p4 < 2.5);
@@ -310,6 +310,30 @@ test('Grand Isle (R=25) generates 6 perimeter portals, >=4 mini-bosses, open bos
   const encOpen = calcEnclosureRatio(W, tileAt, 0, 0, 7.5);
   assert.ok(encOpen >= 0 && encOpen <= 1, 'calcEnclosureRatio returns bounded [0,1] ratio');
   assert.ok(raidBossHpFor(8, 20) >= 2000000, 'Lv 20 8x Raid Boss has multi-million HP for 3-5m encounter');
+});
+
+test('16-portal distribution, wide river bridges & fair Minute-1 ramp scaling to 1,500+ mobs', () => {
+  for (const seed of [4242, 7777, 9001]) {
+    const W = generate(seed);
+    assert.ok(W.portals.length >= 14, `seed ${seed}: expected >=14 distributed sealable portals, got ${W.portals.length}`);
+    const bridges = W.tiles.filter((t) => t.type === 'bridge').length;
+    assert.ok(bridges >= 14, `seed ${seed}: expected >=14 wide river bridges, got ${bridges}`);
+  }
+  // Minute-1 opening ramp protects Solo (1x) early while 8x surges to 1,500+ mobs by Minute 3
+  const soloOpenCap = waveCrowdCap(0, 0.72);
+  const soloMidCap = waveCrowdCap(0.35, 0.72);
+  assert.ok(soloOpenCap < soloMidCap * 0.5, `Solo Minute-1 cap (${soloOpenCap}) ramps smoothly into mid-game (${soloMidCap})`);
+  assert.ok(trickleRate(0, 0.72) < trickleRate(0.3, 0.72) * 0.35, 'Solo opening trickle starts fair before accelerating');
+  const lan8MidCap = waveCrowdCap(0.35, 4.6);
+  assert.ok(lan8MidCap >= 1400 && lan8MidCap <= 1650, `8x LAN squad surges to 1,400-1,650 live mobs (got ${lan8MidCap})`);
+
+  // Monotonic difficulty progression (Casual < Standard < Heroic < Nightmare)
+  const order = ['casual', 'standard', 'heroic', 'nightmare'].map((k) => DIFFICULTIES[k]);
+  for (let i = 1; i < order.length; i++) {
+    assert.ok(order[i].hp > order[i - 1].hp, 'difficulty HP scales strictly upward');
+    assert.ok(order[i].dmg > order[i - 1].dmg, 'difficulty DMG scales strictly upward');
+    assert.ok(order[i].count > order[i - 1].count, 'difficulty horde count scales strictly upward');
+  }
 });
 
 

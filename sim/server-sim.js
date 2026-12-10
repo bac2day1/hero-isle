@@ -56,12 +56,12 @@ const CLASS_AB = {
 const AI_POOL = ['Knight.glb', 'Ranger.glb', 'Mage.glb', 'Paladin.glb', 'Barbarian.glb', 'Marksman.glb', 'Druid.glb', 'Vampire.glb'];
 const BUILD_TYPES = {
   wall:      { cost: { wood: 1, stone: 2 },             hp: 520, rad: 1.0, range: 0,    dmg: 0,  rate: 0 },
-  arrow:     { cost: { wood: 6, stone: 4 },             hp: 380, rad: 1.0, range: 10.5, dmg: 14, rate: 1.0 },
+  arrow:     { cost: { wood: 6, stone: 4 },             hp: 380, rad: 1.0, range: 9.5,  dmg: 14, rate: 1.0 },
   frost:     { cost: { stone: 8, copper: 3 },           hp: 400, rad: 1.0, range: 8.0,  dmg: 4,  rate: 0.72, slow: 0.45, slowT: 2.6, aoe: 3.0 },
-  cannon:    { cost: { stone: 8, iron: 3 },             hp: 440, rad: 1.0, range: 11.5, dmg: 40, rate: 0.44, aoe: 2.6 },
-  spire:     { cost: { copper: 6, silver: 4, gold: 2 }, hp: 480, rad: 1.0, range: 13.0, dmg: 46, rate: 0.85, chain: 4 },
-  sanctuary: { cost: { stone: 12, silver: 4, gold: 2 }, hp: 560, rad: 1.0, range: 9.5,  dmg: 0,  rate: 0.5,  heal: true },
-  mortar:    { cost: { stone: 14, iron: 6, gold: 3 },   hp: 500, rad: 1.0, range: 17.0, dmg: 74, rate: 0.28, aoe: 3.6 },
+  cannon:    { cost: { stone: 8, iron: 3 },             hp: 440, rad: 1.0, range: 10.5, dmg: 40, rate: 0.44, aoe: 3.4 },
+  spire:     { cost: { copper: 6, silver: 4, gold: 2 }, hp: 480, rad: 1.0, range: 11.5, dmg: 46, rate: 0.85, chain: 5 },
+  sanctuary: { cost: { stone: 12, silver: 4, gold: 2 }, hp: 560, rad: 1.0, range: 8.5,  dmg: 0,  rate: 0.5,  heal: true },
+  mortar:    { cost: { stone: 14, iron: 6, gold: 3 },   hp: 500, rad: 1.0, range: 13.5, dmg: 74, rate: 0.28, aoe: 3.6 },
 };
 const LVL_HP = [1, 1.65, 2.5], LVL_DMG = [1, 1.55, 2.35];
 const STOCK_KEYS = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
@@ -106,8 +106,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
   const mods = baseMods();
   // Small-squad Garrison Bonus: Solo & Duo players rely heavily on castle towers to cover multiple bridge approaches
-  if (R.team === 1) { mods.towerRate *= 1.52; mods.towerDmg *= 1.50; }
-  else if (R.team === 2) { mods.towerRate *= 1.22; mods.towerDmg *= 1.22; }
+  if (R.team === 1) { mods.towerRate *= 1.62; mods.towerDmg *= 1.65; }
+  else if (R.team === 2) { mods.towerRate *= 1.24; mods.towerDmg *= 1.24; }
   const teamXp = { xp: 0, need: needFor(1), lvl: 1 };
   const stock = { wood: 0, stone: 0, copper: 0, iron: 0, silver: 0, gold: 0 };
   const nodes = new Map(); // "q,r" -> { q, r, kind, amount }
@@ -234,7 +234,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const prog = () => R.t / Math.max(1, R.len);
   const pressure = () => calcPressure(players);
   const hpMul = () => calcHpMul({ prog: prog(), lvl: teamXp.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.hp * R.adapt;
-  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.dmg;
+  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * diffCfg.dmg;
 
   const addMob = (type, x, z, o = {}) => {
     const d = MOB[type]; if (!d) return null;
@@ -416,11 +416,12 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     tickIslandEvent(dt, P);
     if (R.t >= WV.at) startWave(P);
     const evSpawn = R.event?.spawnMul || 1;
-    const cap = Math.min(1550, Math.round(waveCrowdCap(prog(), pressure()) * evSpawn));
+    const portalFactor = portals.length ? (0.28 + 0.72 * (P.length / portals.length)) : 1;
+    const cap = Math.min(1550, Math.round(waveCrowdCap(prog(), pressure()) * evSpawn * portalFactor));
     let crowdN = 0;
     for (let i = 0; i < live.length; i++) if (!live[i].d.elite) crowdN++;
     if (WV.left > 0 && WV.lanes.length && crowdN < cap) {
-      WV.acc += dt * (16 + WV.n * 3.5) * Math.min(pressure(), 3.2) * evSpawn;
+      WV.acc += dt * (16 + WV.n * 3.5) * Math.min(pressure(), 3.2) * evSpawn * portalFactor;
       while (WV.acc >= 1 && WV.left > 0 && crowdN < cap) {
         WV.acc--; WV.left--; crowdN++;
         const m = spawnAtPortal(WV.lanes[WV.k++ % WV.lanes.length], pickMobType(prog()));
@@ -429,7 +430,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     }
     dir.next -= dt;
     if (dir.next <= 0) {
-      const rate = trickleRate(prog(), pressure()), n = 4 + Math.floor(Math.min(pressure(), 3.2) * 2);
+      const rate = trickleRate(prog(), pressure()) * portalFactor, n = 4 + Math.floor(Math.min(pressure(), 3.2) * 2);
       dir.next = (n / rate) * rand(0.8, 1.1);
       if (crowdN < cap * 0.92) {
         const open = P.filter((p) => p !== WV.quiet);
@@ -559,8 +560,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (b.def.heal) {
         b.cd = 1.0;
         for (const P of players) if (!P.H.dead && dist(P.x, P.z, b.x, b.z) <= rng) P.H.hp = Math.min(P.H.max, P.H.hp + P.H.max * 0.06);
-        for (const O of builds) if (!O.dead && O.hp < O.max && dist(O.x, O.z, b.x, b.z) <= rng) O.hp = Math.min(O.max, O.hp + O.max * 0.04);
-        if (post?.built && !post.dead && post.hp < post.max && dist(post.x, post.z, b.x, b.z) <= rng) post.hp = Math.min(post.max, post.hp + post.max * 0.02);
+        for (const O of builds) if (!O.dead && O.hp < O.max && dist(O.x, O.z, b.x, b.z) <= rng) O.hp = Math.min(O.max, O.hp + O.max * 0.03);
+        if (post?.built && !post.dead && post.hp < post.max && dist(post.x, post.z, b.x, b.z) <= rng) post.hp = Math.min(post.max, post.hp + post.max * 0.006);
         continue;
       }
       let best = null, bd = rng * rng;
@@ -649,9 +650,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (((tickNo + m.id) % 3) !== 0) return;
       dt *= 3;
     }
-    // Chase: true TD maze pathing to nearby heroes or Command Post — ONLY attack a wall/tower if the Command Post is sealed off!
+    // Chase: Minions push straight for the Command Post (only fighting heroes who body-block <3.2u), while Elites/Warlords actively hunt Heroes first!
     let tS = null, breachTile = null;
-    if (post && post.built && !post.dead && (!targetP || targetP.H.dead || dh > 6.5)) {
+    const heroEngageR = d.elite ? 11.5 : 3.2;
+    if (post && post.built && !post.dead && (!targetP || targetP.H.dead || dh > heroEngageR)) {
       const pd = dist(m.x, m.z, post.x, post.z) - post.rad;
       if (pd <= d.rng + 0.25) {
         tS = post;

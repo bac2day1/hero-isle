@@ -149,7 +149,7 @@ export const initCombat = (cx) => {
   };
   const dmgMul = (m) => {
     const df = getDifficulty(R.diff);
-    return calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * df.dmg;
+    return calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * df.dmg;
   };
   const SWARM_TINTS = [0xffffff, 0xeae0cf, 0xd4e3d0, 0xf2dcd0, 0xc8d7ea, 0xe5d4ea];
   const addMob = (type, x, z, o = {}) => {
@@ -2610,8 +2610,8 @@ ${DEBRIEF_CSS}
   };
   const resetRun = () => {
     introOff(); fall.on = false; fall.focus = null; raidBoss?.reset(); Object.assign(mods, baseMods());
-    if (R.team === 1) { mods.towerRate *= 1.52; mods.towerDmg *= 1.50; }
-    else if (R.team === 2) { mods.towerRate *= 1.22; mods.towerDmg *= 1.22; }
+    if (R.team === 1) { mods.towerRate *= 1.62; mods.towerDmg *= 1.65; }
+    else if (R.team === 2) { mods.towerRate *= 1.24; mods.towerDmg *= 1.24; }
     P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
     R.extract = null; R.dm = null; R.beamed = false; recallCd = 0;
     document.body.classList.remove('is-spectating');
@@ -2718,6 +2718,7 @@ ${DEBRIEF_CSS}
       gemsMissed: R.gemsMissed || 0,
       minis: R.hunt.minis || 0,
       portals: R.hunt.portals || 0,
+      totalPortals: getEnts().filter((e) => e.kind === 'portal').length || 16,
       deaths: R.deaths || 0,
       towerDmg: R.towerDmg || 0,
       towerKills: R.towerKills || 0,

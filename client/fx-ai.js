@@ -617,9 +617,9 @@ export const createCommander = (cx) => {
       }
     }
 
-    // 2. Hire Helper Bots (up to 4) if host allows helper autonomy
+    // 2. Hire Helper Bots (up to 4) after securing the first 2 starter Arrow Towers
     state.botCd -= dt;
-    const wantBots = towers === 0 ? 1 : towers < 3 ? 2 : towers < 5 ? 3 : 4;
+    const wantBots = towers < 2 ? 0 : towers < 4 ? 1 : towers < 6 ? 2 : 4;
     if (autonomy.helpers && bt && state.botCd <= 0 && helpers < wantBots && ec.canPay(bt.cost())) {
       state.botCd = 4;
       bt.buy(null);
@@ -940,8 +940,9 @@ export const createCommander = (cx) => {
     for (const z of zones) {
       if (z.needDps <= 0) continue; // Friendly towers alone already handle this trickle!
       let committed = 0;
-      // Prefer melee tanks first for frontline soak, then closest available DPS; leave at least 1 gatherer unless it's a Warlord/emergency!
-      const maxDef = z.elite || z.minD < 6 ? alive.length : Math.max(1, alive.length - 1);
+      // Prefer melee tanks first for frontline soak, then closest available DPS; reserve 1 Quartermaster when the castle still needs starter Wood/Stone/towers!
+      const needQuartermaster = autonomy.harvest && alive.length >= 4 && (sites.length > 0 || (towers < 6 && ((ec.stock.wood || 0) < 16 || (ec.stock.stone || 0) < 12)));
+      const maxDef = needQuartermaster ? Math.max(1, alive.length - 1) : (z.elite || z.minD < 6 ? alive.length : Math.max(1, alive.length - 1));
       const cands = alive
         .filter((P) => !used.has(P))
         .sort((a, b) => {

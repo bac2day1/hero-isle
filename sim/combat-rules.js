@@ -51,27 +51,27 @@ export const mkH = () => ({ name: '', kit: null, hp: 1, max: 1, lvl: 1, xp: 0, n
 export const baseMods = () => ({ towerDmg: 1, towerRate: 1, towerRange: 0, build: 1, surge: 0, drive: 0, stack: {} });
 export const hm = () => ({ dmg: 1, hp: 1, cd: 1, crit: 0, spd: 1, magnet: 1, kh: 0, respawn: 1, elite: 1, taken: 1, rez: 1, ab: [1, 1, 1], up: [0, 0, 0] });
 
-// Team XP curve: fast Level 2 pop (16 XP) ramping cleanly for juiced 1,000+ mob carnage so 2x-8x teams hit Lv 7 -> 14 -> 20 on pace!
-export const needFor = (lvl, teamScale = 1) => Math.round((16 + 22 * (lvl - 1) + 4.4 * (lvl - 1) * (lvl - 1)) * Math.max(0.85, Math.pow(teamScale, 0.58)));
+// Team XP curve: snappy Lv 2-4 pop, paced cleanly for 1,000+ mob carnage so 1x-8x squads progress Lv 6 (T2) -> Lv 12 (T3) -> Lv 20 on arc!
+export const needFor = (lvl, teamScale = 1) => Math.round((22 + 34 * (lvl - 1) + 9.5 * (lvl - 1) * (lvl - 1)) * Math.max(0.85, Math.pow(teamScale, 0.78)));
 export const abRankFor = (pm, i) => 1 + 0.18 * (pm.ab[i] - 1);
 
 // Balanced 1-8 player pressure curve (fair for solo/duo novices, intense for 6-8 player pro squads).
 export const calcPressure = (players) => calcTeamScale(players);
 
-// Carnage over bullet sponges: keep regular mobs crisp and shatterable while scaling swarm counts to 1,000+!
+// Carnage over bullet sponges: keep regular mobs crisp early while scaling mid/late & 4x-8x threats to test castle walls!
 export const calcHpMul = ({ prog, lvl, pressure, extractCharging = false, dmOn = false, dmRound = 0 }) => {
   const earlyRamp = 0.62 + 0.38 * clamp(prog / 0.22);
-  const base = (1 + 1.65 * prog + 1.35 * prog * prog + 0.14 * Math.max(0, lvl - 1)) * earlyRamp * (1 + 0.08 * Math.max(0, pressure - 0.8));
-  const ext = extractCharging ? 1.18 : 1;
-  const dm = dmOn ? Math.pow(1.25, dmRound) : 1;
+  const base = (1 + 2.15 * prog + 1.85 * prog * prog + 0.16 * Math.max(0, lvl - 1)) * earlyRamp * (1 + 0.18 * Math.max(0, pressure - 0.8));
+  const ext = extractCharging ? 1.20 : 1;
+  const dm = dmOn ? Math.pow(1.26, dmRound) : 1;
   return base * ext * dm;
 };
 
-export const calcDmgMul = (m, { prog, extractCharging = false, dmOn = false, dmRound = 0 }) => {
-  const earlyRamp = 0.72 + 0.28 * clamp(prog / 0.22);
-  const base = (m?.d?.boss ? 1 : (1 + 1.18 * Math.min(prog, 1.6)) * earlyRamp) * (m?.tierMul || 1);
-  const ext = extractCharging ? 1.24 : 1;
-  const dm = dmOn ? Math.pow(1.26, dmRound) : 1;
+export const calcDmgMul = (m, { prog, extractCharging = false, dmOn = false, dmRound = 0, pressure = 1 }) => {
+  const earlyRamp = 0.68 + 0.32 * clamp(prog / 0.22);
+  const base = (m?.d?.boss ? 1 : (1 + 1.45 * Math.min(prog, 1.8)) * earlyRamp * (1 + 0.10 * Math.max(0, pressure - 1.0))) * (m?.tierMul || 1);
+  const ext = extractCharging ? 1.25 : 1;
+  const dm = dmOn ? Math.pow(1.28, dmRound) : 1;
   return base * ext * dm;
 };
 
@@ -101,8 +101,14 @@ export const pickMobType = (prog, rng = Math.random) => {
   return 'minion';
 };
 
-// Juiced 1,000+ Mob Horde Director: massive rivers of 1,000+ skeletons assault within the first 3-4 minutes!
+// Juiced 1,000+ Mob Horde Director: smooth opening ramp (fair Minute-1 setup for 1x-8x) -> massive 1,000+ mob rivers by Minute 3!
 export const waveGapFor = (len) => (len <= 300 ? 18 : 26);
-export const waveMobCount = (waveN, pressure) => Math.max(24, Math.round((56 + 48 * waveN) * Math.min(pressure, 3.6)));
-export const waveCrowdCap = (prog, pressure) => Math.min(1650, Math.round((520 + 520 * Math.min(prog * 3.8, 1)) * Math.max(1.0, Math.min(pressure, 2.5))));
-export const trickleRate = (prog, pressure) => (4.5 + 10.5 * Math.min(prog * 3.2, 1.4)) * Math.max(1.0, pressure);
+export const waveMobCount = (waveN, pressure) => Math.max(20, Math.round((46 + 48 * waveN) * Math.min(pressure, 3.6)));
+export const waveCrowdCap = (prog, pressure) => {
+  const openRamp = 0.42 + 0.58 * clamp(prog / 0.14);
+  return Math.min(1650, Math.round((480 + 560 * Math.min(prog * 3.6, 1)) * openRamp * Math.max(0.68, Math.min(pressure, 2.6))));
+};
+export const trickleRate = (prog, pressure) => {
+  const openRamp = 0.44 + 0.56 * clamp(prog / 0.14);
+  return (4.2 + 10.8 * Math.min(prog * 3.2, 1.4)) * openRamp * Math.max(0.68, pressure);
+};

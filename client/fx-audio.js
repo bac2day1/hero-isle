@@ -308,7 +308,7 @@ const warmSample = (k) => {
   const files = MULTI_TAKES[k] || [SAMPLE_FILE[k] || k];
   const pool = [];
   for (const fn of files) {
-    fetch(`assets/audio/sfx/${fn}.mp3`)
+    fetch(`/assets/audio/sfx/${fn}.mp3`)
       .then((r) => (r.ok ? r.arrayBuffer() : null))
       .then((ab) => (ab ? a.ac.decodeAudioData(ab) : null))
       .then((buf) => { if (buf) { pool.push(buf); buffers.set(k, pool); } })

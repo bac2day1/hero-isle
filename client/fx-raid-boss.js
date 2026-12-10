@@ -6,7 +6,7 @@
 //   - P2 (75-50%):  Lethal 92%-HP Line-of-Sight Cataclysm (hide behind pillars!) + Runic Warden adds
 //   - P3 (50-25%):  Physical Orbiting Runic Shield (82% DR + 1.2%/s Boss Heal!) + 3 Destructible Power Crystals + Lethal Astral Meteor Soak (stack >=50%)
 //   - P4 (25-0%):   Sweeping Erupting Volcanic Spike Fissures (physical earth spikes + molten plumes) + Molten Overdrive!
-import { THREE, V, rand, lerp, inst, sparks, debris, chunks, puff, ring, dome, flash, shake, scorch, lightning, sfx, setEmissive, poolGlow, flameBolt, explosion, trail } from './fx-core.js';
+import { THREE, V, rand, lerp, inst, spawn, sparks, debris, chunks, puff, ring, dome, flash, shake, scorch, lightning, sfx, setEmissive, poolGlow, flameBolt, explosion, trail } from './fx-core.js';
 import { setSchool, tremble, spike, eruptCone, eruptField, blob } from './fx-earth.js';
 import { lightColumn } from './fx-kit.js';
 import { dist } from '../sim/combat-rules.js';
@@ -28,6 +28,7 @@ export const initRaidBoss = (cx) => {
   ui.appendChild(mechEl);
 
   const S = {
+    gen: 0,
     boss: null,
     pillars: [],
     crystals: [],
@@ -106,6 +107,7 @@ export const initRaidBoss = (cx) => {
   };
 
   const reset = () => {
+    S.gen++;
     clearPillars(false);
     clearCrystals();
     clearSoakFx();
@@ -567,23 +569,30 @@ export const initRaidBoss = (cx) => {
       if (S.elemCd <= 0) {
         S.elemCd = boss.phase >= 4 ? 10.5 : 13.5;
         const pickElem = boss.phase === 2 ? (Math.random() < 0.55 ? 'fire' : 'ice') : (['fire', 'ice', 'void'][Math.floor(Math.random() * 3)]);
+        const gId = S.gen;
         if (pickElem === 'fire' && cx.dropBurningMeteor) {
           toast?.('<b style="color:#ff7a3a">☄️ COLOSSUS: BRIMSTONE RAIN!</b> · Dodge the falling craggy meteors!', '#ff7a3a');
           living.slice(0, 4).forEach((h, idx) => {
             const tx = h.x + rand(-1.2, 1.2), tz = h.z + rand(-1.2, 1.2);
-            setTimeout(() => {
-              if (!S.boss || S.boss.state === 'dead') return;
+            let wt = idx * 0.32;
+            spawn({ update(dt2) {
+              if (gId !== S.gen || !S.boss || S.boss.state === 'dead') return false;
+              wt -= dt2; if (wt > 0) return true;
               cx.dropBurningMeteor(tx, tz, { r: 3.0, fallDur: 1.35, sc: 1.1, friendly: false, onImpact: (ix, iz) => {
+                if (gId !== S.gen) return;
                 spawnMagmaPool(ix, iz, 2.5, 10);
                 for (const h2 of livingInArena(boss)) if (dist(h2.x, h2.z, ix, iz) <= 3.1) hurtHeroByBoss?.(h2.P, Math.round(h2.P.H.max * 0.34), boss, 'brimstone');
               } });
-            }, idx * 320);
+              return false;
+            } });
           });
         } else if (pickElem === 'ice') {
           toast?.('<b style="color:#62d4ff">❄️ COLOSSUS: GLACIAL PULSE!</b> · Move >7.5u out or behind cover!', '#62d4ff');
           poolGlow(V(boss.x, by + 0.06, boss.z), 7.2, 1.5, 0.8);
-          setTimeout(() => {
-            if (!S.boss || S.boss.state === 'dead') return;
+          let wt = 1.5;
+          spawn({ update(dt2) {
+            if (gId !== S.gen || !S.boss || S.boss.state === 'dead') return false;
+            wt -= dt2; if (wt > 0) return true;
             ring(V(boss.x, by + 0.16, boss.z), { r: 7.4, color: 0x62d4ff, life: 0.7, mult: 3.8 });
             sfx.ice?.({ x: boss.x, z: boss.z });
             for (const h2 of livingInArena(boss)) {
@@ -593,39 +602,54 @@ export const initRaidBoss = (cx) => {
                 floater?.(h2.x, gy(h2.x, h2.z) + 1.9, h2.z, '❄️ FROZEN!', '#7fe8ff', 1.25);
               }
             }
-          }, 1500);
+            return false;
+          } });
         } else if (pickElem === 'void' && living.length) {
           const h0 = living[Math.floor(Math.random() * living.length)];
           toast?.('<b style="color:#c87bff">🧠 COLOSSUS: VOID TETHER!</b> · Target sprint >11u away to break!', '#c87bff');
-          let vt = 0;
-          const vId = setInterval(() => {
-            vt += 0.12;
-            if (!S.boss || S.boss.state === 'dead' || h0.P.H.dead) { clearInterval(vId); return; }
-            const pe = posOf(h0.P); if (!pe) { clearInterval(vId); return; }
+          let vt = 0, arcAcc = 0;
+          spawn({ update(dt2) {
+            if (gId !== S.gen || !S.boss || S.boss.state === 'dead' || h0.P.H.dead) return false;
+            const pe = posOf(h0.P); if (!pe) return false;
+            vt += dt2; arcAcc += dt2;
             if (dist(boss.x, boss.z, pe.x, pe.z) > 11) {
               floater?.(pe.x, gy(pe.x, pe.z) + 1.9, pe.z, '✦ SNAPPED!', '#7dffa0', 1.2);
-              clearInterval(vId); return;
+              return false;
             }
-            lightning(V(boss.x, by + 2.2, boss.z), V(pe.x, gy(pe.x, pe.z) + 1.1, pe.z), { color: 0xc87bff, thick: 0.1 });
+            if (arcAcc >= 0.12) {
+              arcAcc = 0;
+              lightning(V(boss.x, by + 2.2, boss.z), V(pe.x, gy(pe.x, pe.z) + 1.1, pe.z), { color: 0xc87bff, thick: 0.1 });
+            }
             if (vt >= 1.8) {
-              clearInterval(vId);
               h0.P.H.lock = Math.max(h0.P.H.lock, 2.2);
               hurtHeroByBoss?.(h0.P, Math.round(h0.P.H.max * 0.26), boss, 'void_tether');
               floater?.(pe.x, gy(pe.x, pe.z) + 1.9, pe.z, '🧠 CHARMED!', '#e08aff', 1.25);
+              return false;
             }
-          }, 120);
+            return true;
+          } });
         }
       }
     }
 
-    // 4. Phase 3+ Astral Meteor Soak (Physical Descending FlameBolt Meteor + Light Column!)
+    // 4. Phase 3+ Astral Meteor Soak (Sculpted Craggy Burning Basalt Meteor + Light Column!)
     if (boss.phase >= 3 && !S.soak) {
       S.soakCd -= dt;
       if (S.soakCd <= 0) {
         S.soakCd = 20;
         const pick = living[Math.floor(Math.random() * living.length)];
         const sx = (boss.x + pick.x) * 0.5, sz = (boss.z + pick.z) * 0.5, sy = gy(sx, sz);
-        const meteor = flameBolt(0xff5a1a, 1.8);
+        const meteor = new THREE.Group();
+        const rockG = new THREE.IcosahedronGeometry(1.15, 2);
+        const pos = rockG.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const px = pos.getX(i), py2 = pos.getY(i), pz = pos.getZ(i);
+          const n = 0.8 + 0.36 * Math.abs(Math.sin(px * 4.1 + py2 * 3.2) * Math.cos(pz * 3.7 - px * 2.1));
+          pos.setXYZ(i, px * n, py2 * n, pz * n);
+        }
+        rockG.computeVertexNormals();
+        meteor.add(new THREE.Mesh(rockG, new THREE.MeshStandardMaterial({ color: 0x241612, emissive: 0xff4510, emissiveIntensity: 1.5, roughness: 0.9, flatShading: true })));
+        meteor.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 1), new THREE.MeshBasicMaterial({ color: 0xffbb3a })));
         meteor.position.set(sx, sy + 36, sz);
         g.add(meteor);
         const tr = trail({ color: 0xff7a2a, width: 0.75, life: 0.55, mult: 5 });

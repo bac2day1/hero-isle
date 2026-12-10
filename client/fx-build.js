@@ -698,7 +698,7 @@ export const initBuild = (cx) => {
     }
     const p = post();
     if (p?.built && !p.dead && p.hp < EC().postMax && dist(p.t.x, p.t.z, S.x, S.z) <= r) {
-      p.hp = Math.min(EC().postMax, p.hp + EC().postMax * 0.02);
+      p.hp = Math.min(EC().postMax, p.hp + EC().postMax * 0.006);
       didWork = true;
     }
     if (didWork) {
@@ -739,7 +739,8 @@ export const initBuild = (cx) => {
           hitMob(e, dmg * dm * (1 - Math.min(0.45, dd / (rad * 2))), { quiet: idx > 0 });
         }
       });
-      sfx.boom?.(0.6); shake(0.18);
+      sfx.boom?.(0.6);
+      const ldr = getLeader(); if (!ldr || dist(gx, gz, ldr.x, ldr.z) < 28) shake(0.18);
       return false;
     } });
   };
@@ -756,13 +757,13 @@ export const initBuild = (cx) => {
     S.cd = 1 / (S.def.rate * (C()?.mods.towerRate || 1) * (C()?.mods.drive > 0 ? 2 : 1));
     if (S.type === 'arrow') fireArrow(S, list[0]);
     else if (S.type === 'cannon') {
-      const sample = list.slice(0, 12);
-      const best = sample.reduce((b, m) => { const n = mobsIn(m, 2.6).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m;
+      const sample = list.slice(0, 14);
+      const best = sample.reduce((b, m) => { const n = mobsIn(m, 3.4).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m;
       fireCannon(S, best);
     } else if (S.type === 'frost') firePulse(S, list);
     else if (S.type === 'spire') fireSpire(S, list);
     else if (S.type === 'mortar') {
-      const sample = list.slice(0, 14);
+      const sample = list.slice(0, 16);
       const best = sample.reduce((b, m) => { const n = mobsIn(m, 3.2).length; return n > b.n ? { m, n } : b; }, { m: list[0], n: 0 }).m;
       fireMortar(S, best);
     }

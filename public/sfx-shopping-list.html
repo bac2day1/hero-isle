@@ -242,7 +242,7 @@ const getBuf = async (key, stepIdx = 0, fromArchive = false, archName = '') => {
   if (decoded.has(cacheKey)) return decoded.get(cacheKey);
   testCtx ||= new (window.AudioContext || window.webkitAudioContext)();
   if (testCtx.state === 'suspended') await testCtx.resume();
-  const r = await fetch(`assets/audio/sfx/${cacheKey}.mp3`);
+  const r = await fetch(`/assets/audio/sfx/${cacheKey}.mp3`);
   if (!r.ok) return null;
   const buf = await testCtx.decodeAudioData(await r.arrayBuffer());
   decoded.set(cacheKey, buf);

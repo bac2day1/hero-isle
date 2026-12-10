@@ -205,8 +205,10 @@ export const initBots = (cx) => {
     else {
       if (o.role === 'repair' || o.role === 'auto') j = pickRepair(b, o.role === 'auto' ? 0.7 : 1);
       if (!j && (o.role === 'build' || o.role === 'auto')) j = pickBuild(b);
-      if (!j && o.role === 'auto') j = pickGem(b, 18);
-      if (!j && (o.role === 'harvest' || o.role === 'auto')) j = pickHarvest(b, o.pref);
+      const st = EC()?.stock;
+      const starved = !st || (st.wood || 0) < 14 || (st.stone || 0) < 10;
+      if (!j && o.role === 'auto' && !starved) j = pickGem(b, 18);
+      if (!j && (o.role === 'harvest' || o.role === 'auto')) j = pickHarvest(b, o.pref || (starved ? ((st?.wood || 0) <= (st?.stone || 0) ? 'wood' : 'stone') : null));
     }
     if (!j) { if (o.role !== 'auto' && o.role !== 'gems') { popText(V(b.x, b.y + 1.6, b.z), 'NOTHING TO DO', { color: '#9fd8ff', size: 0.3 }); nextOrder(b); } b.state = 'idle'; b.t = 0; b.job = { type: 'home' }; start(b, b.job); return; }
     start(b, j);

@@ -630,7 +630,7 @@ export const renderDebriefHTML = (summary) => {
         <div><b>${fmt(summary.timeSec || 0)}</b><span>⏱ TIME</span></div>
         <div><b>T${summary.postTier || 1} · Lv ${summary.lvl || 1}</b><span>🏰 BASE &amp; LVL</span></div>
         <div><b>${summary.minis || 0} / 5</b><span>☠️ MINIS</span></div>
-        <div><b>${summary.portals || 0} / 6</b><span>🌀 PORTALS</span></div>
+        <div><b>${summary.portals || 0} / ${summary.totalPortals || 16}</b><span>🌀 PORTALS</span></div>
       </div>
     </div>
 
