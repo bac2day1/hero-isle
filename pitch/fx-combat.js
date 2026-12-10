@@ -119,7 +119,12 @@ export const initCombat = (cx) => {
 
   // ------------------------------------------------------------------ damage numbers, hit sounds
   let hitSfxT = 0;
-  const floater = (x, y, z, text, color = '#fff', k = 1) => { floats.push({ x: x + rand(-0.25, 0.25), y, z, text, color, k, t: 0 }); if (floats.length > 60) floats.shift(); };
+  const floater = (x, y, z, text, color = '#fff', k = 1, opt = null) => {
+    const a = opt?.alpha ?? 1, dx = opt?.dx ?? 0;
+    if (a < 0.7 && floats.length > 26) return; // keep background ally/tower numbers from ever drowning out YOUR hits!
+    floats.push({ x: x + rand(-0.22, 0.22), y, z, text, color, k, a, dx, t: 0 });
+    if (floats.length > 64) floats.shift();
+  };
   const hitSound = (kind = 'blade', pos = null) => {
     if (kind === 'magic') return;
     if (hitSfxT <= 0) {
@@ -263,7 +268,9 @@ export const initCombat = (cx) => {
     if (m.state === 'dead' || m.state === 'spawn') return 0;
     if (R.ghost) { // a guest only shows the hit; the host decides the damage
       const d0 = Math.max(1, Math.round(amt * H.dmg)), crit = !o.raw && !o.noCrit && Math.random() < 0.1; m.hitT = 0.12;
-      floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(crit ? Math.round(d0 * 1.8) : d0), crit ? '#ffd34d' : '#fff', crit ? 1.3 : 1);
+    const isMyGhostHit = !o.tower && CUR === P0 && !P0.ai;
+    const shownD = crit ? Math.round(d0 * 1.8) : d0;
+    floater(m.x, mobY(m) + m.sc * 1.05, m.z, isMyGhostHit && crit ? `${shownD}!` : String(shownD), isMyGhostHit ? (crit ? '#ffd84d' : '#ffffff') : '#b8c6df', isMyGhostHit ? (crit ? 1.62 : 1.12) : 0.54, isMyGhostHit ? null : { alpha: 0.44 });
       if (!o.quiet) { sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 4, speed: 3, color: crit ? 0xffd34d : 0xfff0c0, mult: 5, life: 0.25 }); hitSound(o.hitKind || 'blade', { x: m.x, z: m.z }); }
       return d0;
     }
@@ -288,7 +295,14 @@ export const initCombat = (cx) => {
     } else {
       H.calm = 0; const stc = stOf(CUR); stc.dmg += d; stc.hitAt = R.t;
     }
-    floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(d), crit ? '#ffd34d' : m.hexT > 0 ? '#7dffc8' : '#fff', crit ? 1.3 : 1);
+    const isMyHit = !o.tower && CUR === P0 && !P0.ai;
+    if (isMyHit) {
+      floater(m.x, mobY(m) + m.sc * 1.1, m.z, crit ? `${d}!` : String(d), crit ? '#ffd84d' : m.hexT > 0 ? '#7dffc8' : '#ffffff', crit ? 1.62 : 1.12);
+    } else if (o.tower) {
+      floater(m.x, mobY(m) + m.sc * 0.9, m.z, String(d), '#e6c88a', 0.52, { alpha: 0.42 });
+    } else {
+      floater(m.x, mobY(m) + m.sc * 0.9, m.z, String(d), '#b8c6df', 0.54, { alpha: 0.44 });
+    }
     if (o.kb) { const a = ang(m.x - L().x, m.z - L().z), k = m.d.elite ? o.kb * 0.35 : o.kb; m.kx += Math.sin(a) * k * 3; m.kz += Math.cos(a) * k * 3; }
     if (o.stun && !m.d.boss) m.stun = Math.max(m.stun, m.d.elite ? o.stun * 0.4 : o.stun);
     if (o.slow) { m.slow = o.slow; m.slowT = o.slowT || 2.5; }
@@ -380,9 +394,24 @@ export const initCombat = (cx) => {
     return false;
   };
 
-  // ------------------------------------------------------------------ physical AoE telegraphs (FX Lab earth/fire/wind — zero flat circles or rings)
+  // ------------------------------------------------------------------ physical AoE telegraphs:
+  // RED/CRIMSON = HOSTILE DANGER (HURTS YOU!) | CYAN/GOLD = FRIENDLY SPELL (SAFE!)
   const telegraph = (x, z, r, dur, done, school = 'fire') => {
     const y = gY(tileAt(x, z), x, z), c = V(x, y, z);
+    if (school === 'friendly') {
+      // Safe friendly targeting glow (cyan + warm gold) — visually impossible to mistake for hostile red danger!
+      ring(V(x, y + 0.14, z), { r, color: 0x66e0ff, life: dur, mult: 2.6 });
+      let t = 0;
+      spawn({ update(dt) {
+        t += dt;
+        if (Math.random() < dt * 18) {
+          const a = rand(0, 6.283), d = Math.sqrt(Math.random()) * r * 0.92;
+          sparks(V(x + Math.cos(a) * d, y + 0.15, z + Math.sin(a) * d), { n: 1, speed: 1.5, dir: V(0, 1, 0), cone: 0.25, color: 0x66e0ff, mult: 5, life: 0.5, grav: -0.9, size: 0.5 });
+        }
+        if (t >= dur) { done(); return false; } return true;
+      } });
+      return;
+    }
     if (school === 'wind') {
       let t = 0;
       spawn({ update(dt) {
@@ -393,17 +422,28 @@ export const initCombat = (cx) => {
       } });
       return;
     }
+    // Hostile Enemy Danger Zone: unmistakable pulsing crimson hazard perimeter + trembling earth + crimson sparks!
+    const hazMat = new THREE.MeshBasicMaterial({ color: 0xff2236, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+    const rimMat = new THREE.MeshBasicMaterial({ color: 0xff4050, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, toneMapped: false });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 36).rotateX(-Math.PI / 2), hazMat); disc.position.set(x, y + 0.12, z);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(Math.max(0.1, r - 0.16), r, 36).rotateX(-Math.PI / 2), rimMat); rim.position.set(x, y + 0.15, z);
+    g.add(disc); g.add(rim);
     setSchool(school === 'earth' ? 'earth' : 'fire');
     const smp = () => { const p = blob(c, r)(); p.y = y; return p; };
     tremble(g, smp, { n: Math.min(34, Math.round(12 + r * 5)), dur, lift: 0.45 + r * 0.12 });
     let t = 0;
     spawn({ update(dt) {
       t += dt;
-      if (Math.random() < dt * 16) {
-        const a = rand(0, 6.283), px = x + Math.cos(a) * r * 0.92, pz = z + Math.sin(a) * r * 0.92;
-        sparks(V(px, y + 0.1, pz), { n: 1, speed: 1.2, dir: V(0, 1, 0), cone: 0.25, color: 0xff6a2a, mult: 5, life: 0.65, grav: -0.9, size: 0.55 });
+      const frac = Math.min(1, t / Math.max(0.05, dur));
+      disc.scale.setScalar(0.25 + 0.75 * frac);
+      hazMat.opacity = 0.16 + 0.28 * frac;
+      rimMat.opacity = 0.65 + 0.35 * Math.sin(t * 22);
+      if (Math.random() < dt * 18) {
+        const a = rand(0, 6.283), px = x + Math.cos(a) * r * 0.95, pz = z + Math.sin(a) * r * 0.95;
+        sparks(V(px, y + 0.12, pz), { n: 1, speed: 1.4, dir: V(0, 1, 0), cone: 0.22, color: 0xff2e3a, mult: 5, life: 0.55, grav: -0.9, size: 0.55 });
       }
-      if (t >= dur) { done(); return false; } return true;
+      if (t >= dur) { g.remove(disc); g.remove(rim); disc.geometry.dispose(); rim.geometry.dispose(); hazMat.dispose(); rimMat.dispose(); done(); return false; }
+      return true;
     } });
   };
 
@@ -412,20 +452,31 @@ export const initCombat = (cx) => {
   const faceTo = (x, z, t = 0.4) => { const l = L(); l.ry = ang(x - l.x, z - l.z); l.face = { ry: l.ry, t }; };
   const lockAnim = (name, t, opts = {}) => { const l = L(); l.c.play(name, { once: true, fade: 0.05, ...opts }); l.was = 'act'; H.lock = t; };
   const aimDir = (tg) => { const l = L(); if (tg) { const dx = tg.x - l.x, dz = tg.z - l.z, d = Math.hypot(dx, dz) || 1; return [dx / d, dz / d]; } return [Math.sin(l.ry), Math.cos(l.ry)]; };
-  const arrowShot = (dx, dz, { speed = 28, dmg = 11, pierce = false, spread = 0, life = 0.7, pool: pl = 'arrow', spin = 0, scale = 1 } = {}) => {
+  const arrowShot = (dx, dz, { speed = 28, dmg = 11, pierce = false, spread = 0, life = 0.7, pool: pl = 'arrow', spin = 0, scale = 1, quiet = false, hitKind = 'arrow' } = {}) => {
     const l = L(), mp = pl === 'knife' ? knifeInst : arrowInst, o = mp?.alloc(); if (!o) return;
     const a = ang(dx, dz) + spread, ux = Math.sin(a), uz = Math.cos(a), y = gY(tileAt(l.x, l.z), l.x, l.z) + 0.75;
     const px = l.x + ux * 0.5, pz = l.z + uz * 0.5;
     o.setAim(px, y, pz, px + ux, y, pz + uz, scale, 0);
-    shots.push({ o, inst: true, x: px, y, z: pz, ux, uz, vx: ux * speed, vz: uz * speed, t: 0, life, dmg, pierce, hit: new Set(), mine: true, spin, spinA: 0, scale, P: CUR, dm: H.dmg });
-    sfx.swish();
+    shots.push({ o, inst: true, x: px, y, z: pz, ux, uz, vx: ux * speed, vz: uz * speed, t: 0, life, dmg, pierce, hit: new Set(), mine: true, spin, spinA: 0, scale, P: CUR, dm: H.dmg, hitKind });
+    if (!quiet) sfx.swish({ x: l.x, z: l.z });
   };
   const hurtHero = (amt, src) => {
     if (H.dead || H.inv > 0 || R.over || R.ghost) return;
     const l = L(); if (H.v.dodge && Math.random() < H.v.dodge) { floater(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1.3, l.z, 'DODGE', '#9fd8ff', 1.2); puff(pos3(l.x, l.z, 0.8), { size: 0.6, grow: 1.4, life: 0.4, color: 0x6a58ff, mult: 2, rise: 0.2, a0: 0.35 }); return; }
     amt *= (H.v.taken || 1) * CUR.pm.taken; H.hp -= amt; R.taken += amt; stOf(CUR).taken += amt; H.calm = 0; H.hitT = 0.25;
-    if (CUR === P0 && !P0.ai) { vig.style.opacity = '1'; setTimeout(() => (vig.style.opacity = '0'), 180); shake(0.35); sfx.thud(); }
-    floater(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1.2, l.z, '-' + Math.round(amt), '#ff6a5a', 1.3);
+    const isMe = CUR === P0 && !P0.ai;
+    if (isMe) {
+      const pctHit = Math.min(1, 0.45 + (amt / Math.max(1, H.max)) * 2.4);
+      vig.style.opacity = String(pctHit.toFixed(2));
+      setTimeout(() => (vig.style.opacity = '0'), 240);
+      setEmissive(l.c.wrap, 0xff2236, 0.85);
+      setTimeout(() => setEmissive(l.c.wrap, 0, 0), 170);
+      shake(Math.min(0.45, 0.22 + pctHit * 0.2));
+      sfx.thud({ x: l.x, z: l.z });
+      floater(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1.5, l.z, `-${Math.round(amt)}`, '#ff2e44', 1.65, { dx: -26 });
+    } else {
+      floater(l.x, gY(tileAt(l.x, l.z), l.x, l.z) + 1.15, l.z, `-${Math.round(amt)}`, '#ff949e', 0.62, { alpha: 0.52 });
+    }
     if (H.lock <= 0 && !H.dash) { l.c.play('Hit_A', { once: true, fade: 0.05 }); l.was = 'act'; H.lock = 0.25; }
     if (H.hp <= 0) die();
   };
@@ -668,7 +719,7 @@ export const initCombat = (cx) => {
       ab: [
         { name: 'Frost Nova', key: 'Q', icon: 'nova', color: '#9fd8ff', cd: 8, range: 3.4, desc: 'A freezing ring that hurts and slows everything near you for 3 seconds.', auto: true, smart: () => mobsNear(L().x, L().z, 3.4).length >= 3, cast: () => { const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.6); after(0.2, () => { hitArea(l.x, l.z, 3.4, 13 * H.dmg, { slow: 0.4, slowT: 3 }); ring(pos3(l.x, l.z), { r: 3.4, color: 0x9fd8ff, life: 0.5, mult: 3 }); dome(pos3(l.x, l.z, 0), { r: 3.4, color: 0x9fd8ff, life: 0.4, mult: 2.5 }); coldMist(pos3(l.x, l.z), 3.4, 8); sfx.charm(); }); } },
         { name: 'Blink', key: 'E', icon: 'blink', color: '#c9a6ff', cd: 7, desc: 'Teleport a few steps the way you are heading.', auto: false, free: true, cast: () => { const l = L(); let dx = Math.sin(l.ry), dz = Math.cos(l.ry); lockAnim('Dodge_Forward', 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); let best = 0; for (let s = 0.5; s <= 5.5; s += 0.5) { if (roomAt(l.x + dx * s, l.z + dz * s, l.x, l.z)) best = s; else break; } l.x += dx * best; l.z += dz * best; H.inv = Math.max(H.inv, 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); sfx.whoosh(); } },
-        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 16, range: 8.5, desc: 'Call a meteor on a spot: burning rock shivers before it hits 1.1 seconds later.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3.1).length >= 3 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const X = tg.x + (tg.vx || 0) * 0.5, Z = tg.z + (tg.vz || 0) * 0.5, y = gY(tileAt(X, Z), X, Z); const ball = new THREE.Mesh(meteorGeo, meteorMat); ball.position.set(X - 4, y + 12, Z - 3); g.add(ball); let t = 0; telegraph(X, Z, 3.1, 1.1, () => {}, 'fire'); spawn({ update(dt) { t += dt; const k = Math.min(1, t / 1.1); ball.position.set(lerp(X - 4, X, k), lerp(y + 12, y, k * k), lerp(Z - 3, Z, k)); puff(ball.position, { size: 0.7, grow: 1.4, life: 0.5, color: 0xff8a30, fire: true, mult: 3, rise: 0.2, a0: 0.6 }); if (k >= 1) { g.remove(ball); explosion(V(X, y, Z), 1.0); scorch(V(X, y, Z), 2.8, 14); sfx.fire?.({ x: X, z: Z }); hitArea(X, Z, 3.1, 85 * H.dmg, { kb: 1.5, noCrit: true, hitKind: 'magic' }); return false; } return true; } }); (sfx.meteorFall || sfx.rumble)?.({ x0: X - 4, z0: Z - 3, x1: X, z1: Z, dur: 1.1 }); } },
+        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 16, range: 8.5, desc: 'Call a meteor on a spot: burning rock shivers before it hits 1.1 seconds later.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3.1).length >= 3 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const X = tg.x + (tg.vx || 0) * 0.5, Z = tg.z + (tg.vz || 0) * 0.5, y = gY(tileAt(X, Z), X, Z); const ball = new THREE.Mesh(meteorGeo, meteorMat); ball.position.set(X - 4, y + 12, Z - 3); g.add(ball); let t = 0; telegraph(X, Z, 3.1, 1.1, () => {}, 'friendly'); spawn({ update(dt) { t += dt; const k = Math.min(1, t / 1.1); ball.position.set(lerp(X - 4, X, k), lerp(y + 12, y, k * k), lerp(Z - 3, Z, k)); puff(ball.position, { size: 0.7, grow: 1.4, life: 0.5, color: 0xff8a30, fire: true, mult: 3, rise: 0.2, a0: 0.6 }); if (k >= 1) { g.remove(ball); explosion(V(X, y, Z), 1.0); scorch(V(X, y, Z), 2.8, 14); sfx.fire?.({ x: X, z: Z }); hitArea(X, Z, 3.1, 85 * H.dmg, { kb: 1.5, noCrit: true, hitKind: 'magic' }); return false; } return true; } }); (sfx.meteorFall || sfx.rumble)?.({ x0: X - 4, z0: Z - 3, x1: X, z1: Z, dur: 1.1 }); } },
       ],
     },
   };
@@ -971,7 +1022,8 @@ export const initCombat = (cx) => {
     }
     if (d <= m.d.rng + 0.3) { hurtHero(dmg, m); sparks(V(l.x, g0y(l) + 0.8, l.z), { n: 5, speed: 3, color: 0xff6a5a, mult: 5, life: 0.25 }); }
   };
-  const boltGeo = new THREE.SphereGeometry(0.2, 10, 8), boltMat = new THREE.MeshBasicMaterial({ color: 0xc98bff, toneMapped: false });
+  // Hostile enemy bolts are vivid crimson-red (never violet/blue like friendly Mage/Witch/Spark Mage bolts!)
+  const boltGeo = new THREE.SphereGeometry(0.24, 10, 8), boltMat = new THREE.MeshBasicMaterial({ color: 0xff263b, toneMapped: false });
   const boltMesh = () => { const o = new THREE.Mesh(boltGeo, boltMat); g.add(o); return o; };
   const slamFx = (sx, sz, r, boss = false) => {
     const y = gY(tileAt(sx, sz), sx, sz), p = V(sx, y, sz);
@@ -1368,11 +1420,20 @@ export const initCombat = (cx) => {
       c.font = '800 11px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(nm, x, y - bh - 5); c.fillStyle = rez ? '#9fffbf' : '#ffe9b0'; c.fillText(nm, x, y - bh - 5);
       c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - bh - 1.5, bw + 3, bh + 3); c.fillStyle = rez ? '#7dffa0' : '#ffb83a'; c.fillRect(x - bw / 2, y - bh, bw * f, bh);
     }
-    // damage numbers rise and fade
+    // damage numbers rise and fade (bold crimson off your hero = TO YOU; crisp white/gold = FROM YOU; subtle small = allies/towers)
     for (let i = floats.length - 1; i >= 0; i--) {
-      const f = floats[i]; f.t += dt; if (f.t > 0.9) { floats.splice(i, 1); continue; }
-      const [x, y, z] = sc2(f.x, f.y + f.t * 1.1, f.z, w, h); if (z > 1) continue;
-      const sz = (14 + 6 * f.k) * (f.t < 0.1 ? 0.6 + f.t * 4 : 1); c.font = `900 ${sz}px system-ui,sans-serif`; c.globalAlpha = 1 - Math.max(0, (f.t - 0.5) / 0.4); c.lineWidth = 4; c.strokeStyle = '#1b1020'; c.strokeText(f.text, x, y); c.fillStyle = f.color; c.fillText(f.text, x, y); c.globalAlpha = 1;
+      const f = floats[i]; f.t += dt; if (f.t > 0.92) { floats.splice(i, 1); continue; }
+      const [x, y, z] = sc2(f.x, f.y + f.t * 1.15, f.z, w, h); if (z > 1) continue;
+      const sx = x + (f.dx || 0) * (0.4 + f.t * 0.9);
+      const sz = (12 + 7 * f.k) * (f.t < 0.1 ? 0.65 + f.t * 4.2 : 1);
+      c.font = `900 ${sz}px system-ui,sans-serif`;
+      c.globalAlpha = (f.a ?? 1) * (1 - Math.max(0, (f.t - 0.5) / 0.42));
+      c.lineWidth = f.k >= 1.4 ? 5 : 3.5;
+      c.strokeStyle = '#120a18';
+      c.strokeText(f.text, sx, y);
+      c.fillStyle = f.color;
+      c.fillText(f.text, sx, y);
+      c.globalAlpha = 1;
     }
     // arrows at the screen edge for enemies you cannot see yet (omitted in high-cam all-bots spectate)
     if (R.allBots) return;
