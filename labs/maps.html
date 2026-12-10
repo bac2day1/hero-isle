@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map rules (Siege Lab)</title>
+<link rel="stylesheet" href="pitch.css">
+<link rel="stylesheet" href="pages.css">
+<style>
+.mapcv{width:100%;max-width:640px;margin:0 auto;border-radius:14px;touch-action:manipulation;background:#2f4b36}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:.82rem;font-weight:700;margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.chk{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.chk li{display:flex;gap:8px;align-items:flex-start;padding:7px 10px;border-radius:12px;background:var(--soft);font-size:.92rem}
+.chk li b.ok{color:var(--green)}.chk li b.no{color:var(--red)}
+.ctl{display:grid;gap:10px;margin-bottom:12px}
+.ctl .row input[type=number]{width:120px;font:inherit;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.req{display:grid;gap:6px;margin:8px 0;padding:0;list-style:none}
+.req li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 10px;border-radius:12px;background:var(--soft)}
+.req li.done{opacity:.55;text-decoration:line-through}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><span class="logo">⚔</span> Siege Lab</a>
+  <nav><a href="index.html">← Pitch</a><a href="modes.html">Modes</a><a href="fx.html">FX Lab</a><a href="atlas.html">Assets</a><a href="research.html">Research</a></nav>
+  <button id="theme" class="pill" aria-label="Switch light or dark theme">🌙 Dark</button>
+</header>
+<main class="pg">
+  <p class="eyebrow">Design pages · random but intelligent maps</p>
+  <h1>Maps that are random, but never unfair</h1>
+  <ul class="lead">
+    <li>Resources sit in <b>rings by phase</b>: easy ones early, rare ones late and hidden.</li>
+    <li>Every map is <b>checked by rules</b> before you play. Bad seeds are re-rolled.</li>
+    <li>Building needs <b>cleared space</b>: kill mobs, chop trees, mine rocks.</li>
+  </ul>
+  <nav class="pg-nav"><a href="#gen">1 · Map generator</a><a href="#rules">2 · The rules</a><a href="#clear">3 · Clear space to build</a></nav>
+
+  <section class="sec" id="gen">
+    <h2><span class="n">1</span> Try the map generator</h2>
+    <p class="tagline">Change the seed, mode or team size. Slide the minute to see what a team has found by then.</p>
+    <div class="cols">
+      <div class="viz"><canvas id="mapcv" class="mapcv" width="640" height="640" aria-label="Generated map"></canvas>
+        <div class="legend" id="legend"></div></div>
+      <div>
+        <div class="card ctl">
+          <div class="row"><span class="lbl" style="min-width:60px">Seed</span><input id="seed" type="number" value="7"><button class="pill go" id="reroll">🎲 New seed</button></div>
+          <div class="row"><button class="chip on" id="m-coop">Co-op (one base)</button><button class="chip" id="m-race">Race (two bases)</button></div>
+          <div><div class="lbl"><span>Players</span><b id="pl-val">4</b></div><input id="players" type="range" min="2" max="8" value="4"></div>
+          <div><div class="lbl"><span>Minute of the run</span><b id="min-val">30</b></div><input id="minute" type="range" min="0" max="30" value="30"></div>
+        </div>
+        <div class="card"><h3>Fairness checks <span class="tag" id="attempts"></span></h3><ul class="chk" id="checks"></ul></div>
+        <div class="kpi" id="found"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="rules">
+    <h2><span class="n">2</span> The placement rules</h2>
+    <div class="tbl-wrap card"><table class="tbl">
+      <thead><tr><th>Phase</th><th>Ring from base</th><th>Found by</th><th>What lives there</th><th>Rule</th></tr></thead>
+      <tbody>
+        <tr><td><b>1 · Scramble</b></td><td>38–58 tiles</td><td>~min 1–3</td><td>Timber, Stone (2 kinds guaranteed)</td><td>Two different kinds, in different directions, so teams can choose a spot.</td></tr>
+        <tr><td><b>2 · Foothold</b></td><td>60–150 tiles</td><td>min 4–12</td><td>Spare Timber/Stone, Iron mines</td><td>Each node within 85 tiles of another node: they can be shared.</td></tr>
+        <tr><td><b>3 · Expansion</b></td><td>160–225 tiles</td><td>min 13–20</td><td>Crystals, mob portals, guarded camps</td><td>Guarded by mobs and rocks. Never in water. Behind a choice (fight or detour).</td></tr>
+        <tr><td><b>4 · Late</b></td><td>230–280 tiles</td><td>min 20+</td><td>Relic shrines, boss portals</td><td>Rarest: 1–2 per map. Hidden until a hunting party scouts.</td></tr>
+      </tbody></table></div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>Safety rules (checked each time)</h3><ul>
+        <li>Never a mob portal within 55 tiles of a base.</li>
+        <li>Resources never spawn in water or inside rocks.</li>
+        <li>Every tier is, on average, farther than the one before.</li>
+        <li>If any check fails, the generator quietly re-rolls (shown as "attempts").</li>
+      </ul></div>
+      <div class="card warn"><h3>Race maps</h3><ul>
+        <li>Half the map is generated, then <b>mirrored</b>: both teams get identical distances.</li>
+        <li>A contested relic sits in the middle, so teams must meet eventually.</li>
+        <li>Mirrored portals mean the rival side starts quiet (the shield from the Modes page).</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="clear">
+    <h2><span class="n">3</span> Clear the space before you build</h2>
+    <p class="tagline">Tap the grass to place a building site. Then clear whatever is in the way.</p>
+    <div class="cols">
+      <div class="viz"><canvas id="clcv" width="560" height="360" class="mapcv" aria-label="Building site demo"></canvas>
+        <div class="row" style="margin-top:8px" id="bchips"></div></div>
+      <div class="card" id="clcard"></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>What blocks a site</h3>
+        <table class="tbl"><tbody>
+          <tr><td>🌲 Trees</td><td>Chop: 2 s each by a hero or bot. Gives Timber.</td></tr>
+          <tr><td>🌿 Grass, bushes</td><td>Walk over. Free.</td></tr>
+          <tr><td>🪨 Rocks</td><td>Need a pickaxe tower or a bomb. Gives Stone.</td></tr>
+          <tr><td>💀 Mobs</td><td>Kill every mob inside the site plus a 1 tile margin.</td></tr>
+          <tr><td>🟣 Corruption</td><td>Cleanse first (late eras).</td></tr>
+          <tr><td>🌊 Water, cliffs</td><td>Cannot build. Use a bridge or ramp.</td></tr>
+        </tbody></table></div>
+      <div class="card warn"><h3>Why this is good for the game</h3><ul>
+        <li>Choosing a base spot becomes a real decision: forests are cheap to clear but slow, open ground is fast but exposed.</li>
+        <li>Clearing is a job for the lull player or a helper bot.</li>
+        <li>Every tree chopped is also fuel for the juicy effects: chips, a thud, a camera nudge.</li>
+      </ul></div>
+    </div>
+  </section>
+</main>
+<script src="/public/page.js"></script>
+<script src="/labs/maps.js"></script>
+</body>
+</html>

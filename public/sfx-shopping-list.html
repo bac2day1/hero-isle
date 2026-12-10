@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle · Categorized &amp; Prioritized SFX Shopping List</title>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/jsm/"}}</script>
+<style>
+  :root{--bg:#f4f7fc;--card:#ffffff;--ink:#162038;--mut:#5a6786;--line:#d8e0f0;--chip:#eaf0fb;--p1:#d92b3a;--p2:#d07a00;--p3:#2c6dd6;--ok:#0f9d58;--acc:#1f6feb}
+  body.dark{--bg:#0b111e;--card:#141d31;--ink:#eaf2ff;--mut:#8b99b8;--line:#253350;--chip:#1c2842;--p1:#ff6675;--p2:#ffd257;--p3:#74b3ff;--ok:#7dffa0;--acc:#67c4ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14.5px/1.48 system-ui,Segoe UI,sans-serif}
+  .wrap{max-width:1240px;margin:0 auto;padding:24px 24px 64px}
+  header{display:flex;gap:14px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;margin-bottom:16px}
+  h1{margin:0;font-size:25px;letter-spacing:-.01em}
+  .sub{color:var(--mut);margin:4px 0 0}
+  .bar{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin:10px 0}
+  .grp{display:flex;gap:5px;flex-wrap:wrap;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:999px}
+  button{font:700 12.5px system-ui,sans-serif;color:var(--ink);background:var(--chip);border:1px solid transparent;border-radius:999px;padding:6px 13px;cursor:pointer}
+  button:hover{border-color:var(--acc)}
+  button.on{background:var(--ink);color:var(--bg)}
+  .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin:14px 0 18px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 15px}
+  .stat b{display:block;font-size:22px;line-height:1.15}
+  .stat span{font-size:12px;color:var(--mut)}
+  .stat.p1 b{color:var(--p1)}.stat.p2 b{color:var(--p2)}.stat.p3 b{color:var(--p3)}.stat.ok b{color:var(--ok)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+  .card{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;transition:transform .12s,box-shadow .15s}
+  .card.P1{border-left-color:var(--p1)}.card.P2{border-left-color:var(--p2)}.card.P3{border-left-color:var(--p3)}
+  .card.lit{box-shadow:0 0 0 2px var(--acc),0 10px 26px rgba(0,0,0,.18)}
+  .top{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .badge{font:800 11px system-ui;padding:2px 8px;border-radius:999px;background:var(--chip)}
+  .badge.P1{color:var(--p1)}.badge.P2{color:var(--p2)}.badge.P3{color:var(--p3)}
+  .cat{font:700 11px system-ui;color:var(--mut);background:var(--chip);padding:2px 9px;border-radius:999px}
+  .cost{margin-left:auto;font:700 12px ui-monospace,Consolas,monospace;color:var(--mut)}
+  h3{margin:0;font-size:15.5px;display:flex;align-items:center;gap:6px}
+  .why{margin:0;font-size:13px;color:var(--mut)}
+  .meta{font-size:12px;background:var(--chip);border-radius:10px;padding:8px 10px;color:var(--mut)}
+  .meta b{color:var(--ink)}
+  .prompt{font:500 12px ui-monospace,Consolas,monospace;color:var(--ink);margin-top:4px;word-break:break-word}
+  .pedit{display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:9px 10px;border-radius:10px;background:var(--bg);border:1.5px solid var(--p1)}
+  .pedit label{font:800 10.5px system-ui;color:var(--p1);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
+  .pedit textarea{width:100%;min-height:54px;overflow:hidden;resize:vertical;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12px/1.42 ui-monospace,Consolas,monospace}
+  .pedit textarea:focus{outline:2px solid var(--acc);border-color:var(--acc)}
+  .pctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font:700 11px system-ui;color:var(--mut)}
+  .pctrl span{display:inline-flex;align-items:center;gap:4px}
+  .pctrl input[type=range]{width:66px;accent-color:var(--acc)}
+  .pctrl select{padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 11px system-ui}
+  .ptip{font:600 10.5px system-ui;color:var(--mut)}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
+  .acts button.sel{background:var(--ok);color:#061a0e;border-color:var(--ok)}
+  .acts button.buy{background:var(--p1);color:#fff;border-color:var(--p1)}
+  .acts button.play{background:var(--acc);color:#fff;border-color:var(--acc)}
+  .summary{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .summary h2{margin:0 0 8px;font-size:16px}
+  .summary pre{margin:8px 0 0;padding:12px;border-radius:10px;background:var(--chip);overflow:auto;font:12px/1.45 ui-monospace,Consolas,monospace;max-height:260px}
+</style>
+</head>
+<body>
+<script type="module" src="/client/hero-nav.js"></script>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🔊 Hero Isle · Categorized &amp; Prioritized SFX Shopping List</h1>
+      <p class="sub">30 prioritized production audio slots organized by priority (P1–P3), category, layering recipe, and ElevenLabs credit estimates. <b>24 studio MP3s are now live in-game</b> (226 / 2,500 approved credits spent; click ▶ Preview to audition!).</p>
+    </div>
+    <div class="grp">
+      <button id="themeBtn">🌙 Dark Mode</button>
+      <button id="tourBtn">▶ Audition Visible</button>
+      <button id="copyBtn">📋 Copy List</button>
+      <button onclick="location.href='play.html'">⚔ Back to Game</button>
+    </div>
+  </header>
+
+  <div class="kpi" id="kpis"></div>
+
+  <div class="bar">
+    <div class="grp" id="prioBar"></div>
+    <div class="grp" id="catBar"></div>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="summary">
+    <h2>Shortlist &amp; Budget Summary (selected "Buy / Generate" slots)</h2>
+    <div id="sumLine" style="color:var(--mut);font-size:13px"></div>
+    <pre id="exportBox"></pre>
+  </div>
+</div>
+
+<script type="module">
+// Lightweight standalone WebAudio synth previewer (no Three.js canvas required)
+let ac = null;
+const ctx = () => ac ||= new (window.AudioContext || window.webkitAudioContext)();
+const tone = (f0, f1, dur = 0.25, type = 'triangle', g0 = 0.22) => {
+  const c = ctx(); if (c.state === 'suspended') c.resume();
+  const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+  g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.02);
+};
+const preview = {
+  swish: () => tone(520, 140, 0.2, 'sawtooth', 0.14),
+  twang: () => tone(640, 220, 0.18, 'triangle', 0.2),
+  hammer: () => tone(210, 65, 0.14, 'square', 0.22),
+  shatter: () => { tone(1200, 320, 0.15, 'sawtooth', 0.12); setTimeout(() => tone(860, 210, 0.14, 'triangle', 0.12), 50); },
+  shot: () => tone(780, 260, 0.12, 'triangle', 0.18),
+  boom: () => tone(130, 34, 0.48, 'sawtooth', 0.28),
+  thud: () => tone(160, 48, 0.22, 'sine', 0.3),
+  horn: () => { tone(146, 142, 0.9, 'sawtooth', 0.14); tone(220, 216, 0.9, 'triangle', 0.1); },
+  crack: () => tone(420, 95, 0.14, 'square', 0.18),
+  clank: () => { tone(1480, 920, 0.16, 'triangle', 0.16); tone(2100, 1500, 0.12, 'sine', 0.1); },
+  whoosh: () => tone(190, 880, 0.42, 'sine', 0.16),
+  zap: () => tone(1800, 340, 0.18, 'sawtooth', 0.14),
+  ice: () => { tone(2200, 1600, 0.25, 'sine', 0.14); setTimeout(() => tone(2800, 2000, 0.22, 'sine', 0.1), 60); },
+  fire: () => tone(360, 58, 0.55, 'sawtooth', 0.22),
+  charm: () => { [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, f * 1.02, 0.35, 'sine', 0.14), i * 65)); },
+  chime: () => { [587, 880, 1175].forEach((f, i) => setTimeout(() => tone(f, f, 0.3, 'triangle', 0.14), i * 55)); },
+  rumble: () => tone(85, 42, 0.7, 'sawtooth', 0.24),
+  coin: () => { tone(1318, 1760, 0.12, 'sine', 0.14); setTimeout(() => tone(1760, 2093, 0.16, 'sine', 0.12), 55); },
+  rise: () => tone(240, 1120, 0.75, 'triangle', 0.16),
+  whiz: () => tone(1400, 480, 0.12, 'sine', 0.14),
+  ping: () => tone(980, 1180, 0.12, 'sine', 0.14),
+  gong: () => { tone(196, 180, 0.75, 'triangle', 0.22); tone(293, 270, 0.6, 'sine', 0.12); },
+};
+
+const SLOTS = [
+  { id:'sword_swing', ico:'⚔️', name:'Melee Sword / Axe Swing (Fast Air Whoosh)', prio:'P1', cat:'Heroes & Combat', key:'swish', arch:'swish', dur:1.3, why:'3 fresh pure-air "fast woosh" takes at 30% influence — smooth blade air cut with zero metallic clang.', layer:'3 Round-Robin multi-takes + pitch jitter ±6%.', prompt:'fast woosh (1.3s · 30% prompt influence · 3 takes)' },
+  { id:'bow_release', ico:'🏹', name:'Bow String Release & Arrow Zip', prio:'P1', cat:'Heroes & Combat', key:'twang', arch:'twang', pan:1, dur:0.5, why:'Dry wooden bowstring twang + arrow feather zip (traveling L→R stereo pan when zoomed in).', layer:'Dry wood string snap; distinct from arrow land.', prompt:'Dry crisp wooden recurve bowstring release twang and fast feathered arrow zip flying through air, medieval foley, 0.5s' },
+  { id:'arrow_hit', ico:'🎯', name:'Arrow / Dagger Landing in Target', prio:'P1', cat:'Heroes & Combat', key:'arrowHit', arch:'hammer', dur:0.5, why:'Separate from sword hits — sharp feathered arrow thudding into bone & leather armor.', layer:'Variably pitched per hit, panned to target world position.', prompt:'Medieval arrow thudding sharply into dry bone and leather armor with crisp wooden shaft vibration, tight combat foley, 0.5s' },
+  { id:'blade_hit', ico:'🗡️', name:'Sword / Axe Melee Flesh & Bone Impact', prio:'P1', cat:'Heroes & Combat', key:'bladeHit', arch:'hammer', dur:0.5, why:'Weighty steel blade cleaving skeletal bone — zero stapler click.', layer:'Variably pitched per swing; panned to enemy world position.', prompt:'Heavy steel sword blade cleaving solidly into bone and leather armor, weighty physical flesh-and-bone slash impact, tight dry foley, 0.5s' },
+  { id:'skeleton_die', ico:'💀', name:'Skeleton Shatter / Defeat', prio:'P1', cat:'Heroes & Combat', key:'shatter', arch:'shatter', dur:0.6, why:'Rewarding brittle bone collapse for every skeleton kill.', layer:'3 multi-takes + pitch jitter.', prompt:'Crisp dry skeleton bones clattering and collapsing cleanly on stone ground, short satisfying pop, 0.6s' },
+  { id:'arrow_tower', ico:'🗼', name:'Arrow Tower Rapid Shot', prio:'P1', cat:'Towers & Castle', key:'shot', arch:'shot', pan:1, dur:0.5, why:'Mechanical wood-and-cord ballista snap; pans from tower toward target.', layer:'3 multi-takes + zoom-distance fade.', prompt:'Compact medieval wooden ballista tower firing a sharp bolt, clean mechanical snap, tight decay, 0.5s' },
+  { id:'cannon_blast', ico:'💣', name:'Cannon Tower Boom & Impact', prio:'P1', cat:'Towers & Castle', key:'boom', arch:'boom', dur:1.0, why:'Heavy AoE castle payoff that stays audible across the battlefield.', layer:'Punchy cannon thump + stone debris.', prompt:'Deep punchy medieval iron cannon fire with crisp explosive stone impact, weighty bass, clean tail, 1.0s' },
+  { id:'tower_place', ico:'🧱', name:'Wall & Tower Lock-In Thud', prio:'P1', cat:'Towers & Castle', key:'thud', arch:'thud', dur:0.7, why:'Sturdy heavy stone block dropping solidly into bedrock — no hollow rattle.', layer:'Heavy stone drop + solid timber lock.', prompt:'Heavy carved stone castle block dropping solidly onto bedrock with sturdy stone-on-stone lock-in thud, grounded weight, 0.7s' },
+  { id:'wave_horn', ico:'📯', name:'Wave Assault / Warlord Horn (Extended)', prio:'P1', cat:'Waves & Bosses', key:'horn', arch:'horn', dur:2.8, why:'Longer deep resonant Nordic war horn so waves feel unmistakable.', layer:'Global big-event cue (never muted by camera zoom).', prompt:'Deep resonant Nordic bronze war horn blast sustained boldly across a valley, warm brassy low swell with natural outdoor echo, 2.8s' },
+  { id:'boss_slam', ico:'🌋', name:'Boss Ground Slam + Outward Shockwave', prio:'P1', cat:'Waves & Bosses', key:'bossSlam', arch:'boom', dur:2.2, why:'Extended slam with seismic shockwave rippling outward across stone.', layer:'Global big-event cue.', prompt:'Colossal stone golem slamming fists into earth with deep bass impact followed by a rippling seismic shockwave rolling outward across stone, 2.2s' },
+  { id:'wood_chop', ico:'🪓', name:'Wood Chop (Axe Into Solid Oak)', prio:'P1', cat:'Economy & Loot', key:'hammer', arch:'hammer', dur:0.5, why:'Warm dull-sharp steel axe biting deep into solid oak timber — zero tinny metal.', layer:'Spatialized at the chopped tree.', prompt:'Heavy steel woodcutter axe chopping solidly into thick oak tree trunk, deep woody thwack and crisp timber fiber split, zero metallic ring, outdoor forest foley, 0.5s' },
+  { id:'stone_mine', ico:'⛏️', name:'Pickaxe Striking Hard Granite', prio:'P1', cat:'Economy & Loot', key:'clank', arch:'clank', dur:0.5, why:'Heavy steel pick striking hard granite rock face with dry stone chips.', layer:'Spatialized at the stone/ore node.', prompt:'Steel mining pickaxe striking hard solid granite boulder rock face, crisp heavy stone chip impact with dry pebble scatter, rugged quarry foley, 0.5s' },
+  { id:'beam_drop', ico:'⚡', name:'Hero Teleport Sky-Beam Descent', prio:'P1', cat:'Extraction & Finale', key:'whoosh', arch:'whoosh', dur:1.6, why:'Shimmery downward sky-beam whoosh as heroes drop through the clouds.', layer:'Paired with separate Beam Touchdown thud.', prompt:'Heroic arcane sky-beam descending rapidly through clouds, shimmering downward whoosh, 1.6s' },
+  { id:'beam_land', ico:'🦶', name:'Hero Drop-In Ground Touchdown', prio:'P1', cat:'Extraction & Finale', key:'beamLand', arch:'thud', dur:0.6, why:'Separate light heroic landing thud when boots touch island grass.', layer:'Played on exact touchdown frame.', prompt:'Armored medieval hero landing lightly on grass and earth with a crisp grounded boot touchdown thud and soft dust puff, 0.6s' },
+
+  { id:'arcane_bolt', ico:'✨', name:'Electric / Arcane Spell Bolt', prio:'P2', cat:'Heroes & Combat', key:'zap', arch:'zap', pan:1, dur:0.6, why:'Pure electric plasma crackle — zero metal-on-metal clank.', layer:'Travels L→R from mage staff to target.', prompt:'Pure magical electric lightning spell crackle and arcane plasma spark whoosh, high-voltage fantasy magic energy, zero metallic clang, 0.6s' },
+  { id:'shield_bash', ico:'🛡️', name:'Knight Heavy Shield Slam & Bash', prio:'P2', cat:'Heroes & Combat', key:'crack', arch:'crack', dur:0.9, why:'Weighty concussive iron-and-oak shield body slam instead of a thin tink.', layer:'Deep concussive stun punch.', prompt:'Heavy medieval oak and iron kite shield slamming forcefully into an enemy with deep concussive body impact, blunt wooden thump and low iron shudder, 0.9s' },
+  { id:'frost_nova', ico:'❄️', name:'Frost Nova (Ice & Snow Freeze)', prio:'P2', cat:'Heroes & Combat', key:'ice', arch:'ice', dur:1.0, why:'Real biting arctic wind, snow crunch, and crystalline ice-sheet flash freeze.', layer:'Spatialized at Frost Nova / Frost Tower.', prompt:'Flash-freezing burst of arctic winter wind, crunching snow and crystalline ice sheets cracking and freezing outward, chilly magical frost foley, 1.0s' },
+  { id:'meteor_fall', ico:'🌠', name:'Meteor Falling Sky Whistle (Stage 1)', prio:'P2', cat:'Heroes & Combat', key:'meteorFall', arch:'fire', pan:1, dur:1.2, why:'Separate blazing descending whistle before the meteor strikes.', layer:'Travels across stereo field into target spot.', prompt:'Blazing fiery meteor plummeting rapidly down through the sky with roaring flame whistle and rushing wind Doppler descend, 1.2s' },
+  { id:'meteor_strike', ico:'☄️', name:'Meteor Molten Explosion (Stage 2)', prio:'P2', cat:'Heroes & Combat', key:'fire', arch:'fire', dur:1.8, why:'Extended deep fiery magma detonation and crackling volcanic rumble.', layer:'Global big-event explosion.', prompt:'Massive blazing fiery meteor crashing into earth with deep rolling magma explosion, crackling roaring flames and volcanic bass tail, 1.8s' },
+  { id:'rally_cry', ico:'🎺', name:'Rally Cry / Ethereal Holy Aura', prio:'P2', cat:'Heroes & Combat', key:'charm', arch:'charm', dur:1.4, why:'Organic shimmering ethereal aura breath & warm angel harmonic — less synth.', layer:'Played on Rally Cry & Sanctuary Shrine heal pulse.', prompt:'Warm ethereal celestial healing aura swell, airy breathy harmonic shimmer with gentle angelic resonance, organic fantasy magic, not synthetic, 1.4s' },
+  { id:'tower_upgrade', ico:'🔨', name:'Tower Upgrade (Stone Rumble + Chime)', prio:'P2', cat:'Towers & Castle', key:'towerUpgrade', arch:'chime', dur:1.5, why:'Dedicated stone-rumble + rising magical chime for tower upgrades (keeps Level-Up harp separate!).', layer:'Frost→ice, Shrine→aura, Stone/Arrow/Cannon→tower_upgrade.', prompt:'Tower upgrade, magical rising chime with stone rumble, 1.5s' },
+  { id:'struct_ruin', ico:'🏚️', name:'Wall / Tower Boulder Collapse', prio:'P2', cat:'Towers & Castle', key:'ruin', arch:'ruin', dur:1.6, why:'Heavy stone castle boulders smashing onto boulders — no plastic tarp pebbles.', layer:'Heavy low-end rubble settle.', prompt:'Massive medieval stone fortress wall shattering as heavy stone boulders smash down onto boulders with deep rocky crunch and heavy rubble settle, 1.6s' },
+  { id:'boss_phase', ico:'🔥', name:'Colossal Boss Roar (Deep Bass + Reverb)', prio:'P2', cat:'Waves & Bosses', key:'rumble', arch:'rumble', dur:2.6, why:'Extended cavernous sub-bass titan roar echoing across the entire island.', layer:'Global big-event cue.', prompt:'Colossal ancient stone titan unleashing a deep cavernous sub-bass monstrous roar with heavy canyon reverb and grinding seismic granite rumble, 2.6s' },
+  { id:'portal_seal', ico:'🌀', name:'Portal Seal (Crumbling Stone + Air Vacuum)', prio:'P2', cat:'Waves & Bosses', key:'seal', arch:'seal', dur:2.0, why:'Heavy crumbling archway stone + rushing air sucked into a closing seal until locked shut.', layer:'Global strategic triumph cue.', prompt:'Heavy crumbling stone archway collapsing while rushing wind and air are sucked fiercely inward through a shrinking magical seal ending in a crisp airtight lock shut, 2.0s' },
+  { id:'xp_gem', ico:'💎', name:'XP Gem Pickup (Size-Pitched)', prio:'P2', cat:'Economy & Loot', key:'coin', arch:'coin', dur:0.5, why:'In-game pitch now scales by gem size (small=high bright plink, huge boss gem=deep resonant crystal!).', layer:'Try 8× Burst to hear size pitch variation.', prompt:'Delicate sparkling crystal gem pickup chime, bright clean glassy plink, short decay, 0.5s' },
+  { id:'level_up', ico:'⭐', name:'Team Level-Up Harp Chord', prio:'P2', cat:'Economy & Loot', key:'chime', arch:'chime', dur:1.4, why:'Reserved ONLY for true Team Level-Ups (removed from routine pickups & tower upgrades!).', layer:'Clean celebratory harp.', prompt:'Uplifting medieval fantasy level up fanfare, bright harp arpeggio with warm heroic chime, 1.4s' },
+  { id:'extract_charge', ico:'🛸', name:'Extraction Circle Pulsing Charge', prio:'P2', cat:'Extraction & Finale', key:'rise', arch:'rise', dur:2.0, why:'Building pulsing reverberation while heroes hold the extraction ring.', layer:'Separate from the ascendant sky launch.', prompt:'Building pulsing celestial energy reverberation charging steadily inside an extraction ring, warm resonant hum, 2.0s' },
+  { id:'extract_launch', ico:'🚀', name:'Extraction Sky-Beam Ascendant Launch', prio:'P2', cat:'Extraction & Finale', key:'launch', arch:'extract_charge', dur:2.0, why:'Distinct triumphant ascendant whoosh & radiant sky-beam lift on victory!', layer:'Played on exact Beam-Up takeoff.', prompt:'Triumphant ascendant celestial beam blasting skyward with radiant harmonic lift, soaring angelic whoosh and golden victory shimmer, 2.0s' },
+
+  { id:'dagger_fan', ico:'🔪', name:'Rogue Throwing Knives (Split)', prio:'P3', cat:'Heroes & Combat', key:'dagger', arch:'dagger_fan', pan:1, dur:0.5, why:'Dedicated Rogue throwing knife flick — now separate from Ninja shurikens & travels L→R!', layer:'Clean metallic flick + air slice.', prompt:'Sharp balanced steel throwing knife flicked cleanly through air with taut metallic zip and brisk air slice, dry combat foley, 0.5s' },
+  { id:'shuriken', ico:'✴️', name:'Ninja Spinning Shuriken Stars (Split)', prio:'P3', cat:'Heroes & Combat', key:'shuriken', arch:'dagger_fan', pan:1, dur:0.5, why:'Dedicated Ninja spinning star whirr — distinct from Rogue knives & pans L→R across screen!', layer:'High-RPM spinning blade flutter.', prompt:'Three sharp steel ninja shuriken throwing stars spinning rapidly through the air with high-speed metallic whirr and crisp fluttering air slices, dry foley, 0.5s' },
+  { id:'deposit_clunk', ico:'📦', name:'Resource Bundle Drop Into Supply Bin', prio:'P3', cat:'Economy & Loot', key:'deposit', arch:'thud', dur:0.8, why:'Half-dozen oak logs & quarry stones tumbling into a wooden supply depot bin (not a single brick).', layer:'Multi-piece foley cascade.', prompt:'Half a dozen cut oak logs and rough stones tumbling and clattering together into a sturdy wooden supply depot bin, cascading multi-piece wood and stone foley, 0.8s' },
+  { id:'chest_open', ico:'🎁', name:'Treasure Chest Iron Latch & Lid (Stage 1)', prio:'P3', cat:'Economy & Loot', key:'chest', arch:'chest_open', dur:0.8, why:'Separate chest unlock/creak — loot gem chime fires 0.32s later as Stage 2!', layer:'Iron clasp pop + oak lid creak.', prompt:'Heavy medieval iron treasure chest clasp unlocking with a crisp metallic latch pop and sturdy oak wooden lid creaking open, dry foley only, no chimes, 0.8s' },
+  { id:'squad_order', ico:'🚩', name:'Squad Command Order (Flagpole Plant)', prio:'P3', cat:'UI & Squad', key:'squadFlag', arch:'ping', dur:0.7, why:'Crisp wooden war-banner flagpole thrusting firmly into earth with cloth snap!', layer:'Played on F1–F5 squad orders.', prompt:'Sturdy wooden war-banner flagpole thrust firmly into packed earth with a crisp grounded stake thud and brisk canvas banner snap, medieval tactics foley, 0.7s' },
+  { id:'hero_down', ico:'💔', name:'Teammate Downed Bronze Bell', prio:'P3', cat:'UI & Squad', key:'gong', arch:'gong', dur:1.0, why:'Solemn bronze toll when a teammate falls.', layer:'Global awareness cue.', prompt:'Solemn low bronze bell toll alerting that an ally hero has fallen in battle, clean dramatic resonance, 1.0s' },
+  { id:'ui_click', ico:'🖱️', name:'Tactile UI Menu Tap', prio:'P3', cat:'UI & Squad', key:'ping', arch:'ping', dur:0.5, why:'Subtle wood-ceramic click across menus.', layer:'Dry UI feedback.', prompt:'Subtle premium tactile UI button tap, smooth refined wood-ceramic click, ultra clean, 0.5s' },
+
+  { id:'amb_ocean', ico:'🌊', name:'Ocean Waves & Coastal Surf (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambOcean', loop:1, dur:8.0, why:'Fades in smoothly as the camera glides near the island shoreline & softens inland.', layer:'Seamless 8s stereo-panned ambient bed; ducks softly in combat.', prompt:'Gentle coastal ocean waves rolling softly onto a rocky island shore, soothing rhythmic sea surf, peaceful outdoor nature ambience, seamless loop' },
+  { id:'amb_river', ico:'🏞️', name:'Babbling River & Bridges (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambRiver', loop:1, dur:8.0, why:'Crossfades smoothly as the camera passes over rivers and bridges with left/right stereo pan.', layer:'Seamless 8s stereo-panned ambient bed; sharpest when zoomed in.', prompt:'Clear babbling mountain river flowing smoothly over smooth stones, gentle rippling stream water, calm outdoor nature ambience, seamless loop' },
+  { id:'amb_forest', ico:'🌲', name:'Forest Wind & Rustling Pines (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambForest', loop:1, dur:8.0, why:'Warm breeze rustling pine & oak leaves with faint distant birds when near woods.', layer:'Seamless 8s stereo-panned ambient bed.', prompt:'Soft breeze rustling gently through tall pine and oak forest leaves with faint distant woodland birds, calm outdoor forest ambience, seamless loop' },
+  { id:'amb_mountain', ico:'⛰️', name:'Mountain Ridge & High-Altitude Wind (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambMountain', loop:1, dur:8.0, why:'Cool alpine breeze that swells over cliffs, snow peaks, and zoomed-out overviews.', layer:'Seamless 8s ambient bed that opens up when zooming out.', prompt:'Cool open mountain ridge wind drifting softly across rocky granite cliffs and high alpine peaks, airy atmospheric breeze, seamless loop' },
+  { id:'amb_portal', ico:'🌀', name:'Dark Portal & Boss Crater Hum (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambPortal', loop:1, dur:8.0, why:'Ominous arcane rift resonance when hovering near unsealed portals or the Raid Boss crater.', layer:'Seamless 8s stereo-panned bed; vanishes when portals are sealed.', prompt:'Subtle eerie dark arcane portal hum with low ethereal void resonance and soft crystalline whisper, ominous fantasy rift ambience, seamless loop' },
+];
+
+const KEY = 'hi_sfx_shop_v3', TH = 'hi_sfx_theme';
+const rawSaved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('hi_sfx_shop_v2') || '{}'); } catch { return {}; } })();
+const saved = {};
+for (const s of SLOTS) {
+  const prev = rawSaved[s.id];
+  if (prev && typeof prev === 'object') {
+    saved[s.id] = {
+      status: prev.status || 'keep',
+      prompt: typeof prev.prompt === 'string' && prev.prompt.trim() ? prev.prompt : s.prompt,
+      dur: Number(prev.dur) || s.dur,
+      influence: Number(prev.influence) || 0.3,
+      takes: Number(prev.takes) || 1,
+    };
+  } else {
+    saved[s.id] = { status: prev === 'buy' ? 'buy' : 'keep', prompt: s.prompt, dur: s.dur, influence: 0.3, takes: 1 };
+  }
+}
+
+let syncNote = 'Syncing picks & custom prompts to local server…', syncTimer = null;
+const syncToServer = () => {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    fetch('./api/sfx-picks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        syncNote = d?.ok ? `✓ Synced ${d.count} slots & custom prompts to pitch/data/sfx-picks.json (Copilot reads your exact prompts!)` : 'Local browser only (server offline)';
+        const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote;
+      })
+      .catch(() => { syncNote = 'Local browser only (use Copy List to share)'; const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote; });
+  }, 180);
+};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} syncToServer(); };
+syncToServer();
+
+let prio = 'ALL', cat = 'ALL', tour = null;
+const cats = ['ALL', ...new Set(SLOTS.map((s) => s.cat))];
+const prios = ['ALL', 'P1', 'P2', 'P3'];
+const cr = (s) => {
+  const cfg = saved[s.id] || { dur: s.dur, takes: 1 };
+  return Math.round((cfg.dur || s.dur) * 12 * (cfg.takes || 1)); // real ElevenLabs ~10-13 cr/sec actual billing!
+};
+
+const FILE_MAP = {
+  rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
+  chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
+  bladeHit: 'blade_hit', meteorFall: 'meteor_fall', bossSlam: 'boss_slam', beamLand: 'beam_land',
+  deposit: 'deposit', squadFlag: 'squad_flag', towerUpgrade: 'tower_upgrade',
+  ambOcean: 'amb_ocean', ambRiver: 'amb_river', ambForest: 'amb_forest', ambMountain: 'amb_mountain', ambPortal: 'amb_portal',
+};
+const MULTI_TAKES = {
+  shot: ['shot', 'shot_2', 'shot_3'],
+  swish: ['swish', 'swish_2', 'swish_3'],
+  twang: ['twang', 'twang_2', 'twang_3', 'twang_4'],
+  thud: ['thud', 'thud_2', 'thud_3', 'thud_4'],
+  clank: ['clank', 'clank_2'],
+  meteorFall: ['meteor_fall', 'meteor_fall_2'],
+  towerUpgrade: ['tower_upgrade', 'tower_upgrade_2'],
+  dagger: ['dagger_fan', 'dagger_fan_2'],
+  shuriken: ['shuriken', 'shuriken_2'],
+};
+const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','launch','seal','ruin','chest','dagger','shuriken','arrowHit','bladeHit','meteorFall','bossSlam','beamLand','deposit','squadFlag','towerUpgrade','ambOcean','ambRiver','ambForest','ambMountain','ambPortal']);
+const PENTA = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
+const BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
+let testCtx = null, lastB = -1;
+const decoded = new Map();
+const getBuf = async (key, stepIdx = 0, fromArchive = false, archName = '') => {
+  const files = fromArchive ? [archName || FILE_MAP[key] || key] : (MULTI_TAKES[key] || [FILE_MAP[key] || key]);
+  const fn = files[Math.abs(stepIdx) % files.length];
+  const cacheKey = (fromArchive ? 'archive/' : '') + fn;
+  if (decoded.has(cacheKey)) return decoded.get(cacheKey);
+  testCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (testCtx.state === 'suspended') await testCtx.resume();
+  const r = await fetch(`assets/audio/sfx/${cacheKey}.mp3`);
+  if (!r.ok) return null;
+  const buf = await testCtx.decodeAudioData(await r.arrayBuffer());
+  decoded.set(cacheKey, buf);
+  return buf;
+};
+const playOneVaried = async (s, stepIdx = -1, opts = {}) => {
+  if (!REAL_MP3.has(s.key)) { preview[s.key]?.(); return; }
+  const buf = await getBuf(s.key, Math.max(0, stepIdx), !!opts.archive, s.arch || '').catch(() => null);
+  if (!buf) { preview[s.key]?.(); return; }
+  const src = testCtx.createBufferSource(), flt = testCtx.createBiquadFilter(), g = testCtx.createGain(), pan = testCtx.createStereoPanner();
+  src.buffer = buf;
+  if (s.key === 'coin' && stepIdx >= 0) {
+    // Demonstrate size-based gem pitch (tiny high gem -> huge deep boss gem!)
+    const sizes = [1.26, 1.16, 1.08, 1.0, 0.93, 0.87, 0.82, 0.76];
+    src.playbackRate.value = sizes[stepIdx % sizes.length];
+  } else if (s.key === 'ping' && stepIdx >= 0) {
+    src.playbackRate.value = PENTA[stepIdx % PENTA.length];
+  } else if (stepIdx >= 0) {
+    let b = Math.floor(Math.random() * 3); if (b === lastB) b = (b + 1) % 3; lastB = b;
+    src.playbackRate.value = BANDS[b][0] + Math.random() * (BANDS[b][1] - BANDS[b][0]);
+  }
+  flt.type = 'lowpass';
+  flt.frequency.value = stepIdx >= 0 ? Math.max(2600, 7200 - stepIdx * 380 + (Math.random() - 0.5) * 1400) : 12000;
+  g.gain.value = stepIdx > 2 ? Math.max(0.45, Math.pow(0.87, stepIdx - 2)) : 0.95;
+  const t0 = testCtx.currentTime;
+  if (opts.panSweep) {
+    pan.pan.setValueAtTime(-0.92, t0);
+    pan.pan.linearRampToValueAtTime(0.92, t0 + Math.max(0.25, Math.min(1.1, buf.duration * 0.9)));
+  } else {
+    pan.pan.value = stepIdx >= 0 ? (Math.random() * 0.8 - 0.4) : 0;
+  }
+  src.connect(flt); flt.connect(g); g.connect(pan); pan.connect(testCtx.destination);
+  src.start();
+};
+const slotClickIdx = {}, activeLoops = {};
+const toggleLoop = async (s, btn) => {
+  if (activeLoops[s.id]) {
+    try { activeLoops[s.id].stop(); } catch {}
+    delete activeLoops[s.id];
+    if (btn) btn.textContent = '▶ Loop';
+    document.getElementById('slot-' + s.id)?.classList.remove('lit');
+    return;
+  }
+  const buf = await getBuf(s.key, 0).catch(() => null);
+  if (!buf) return;
+  const src = testCtx.createBufferSource(), g = testCtx.createGain();
+  src.buffer = buf; src.loop = true; g.gain.value = 0.72;
+  src.connect(g); g.connect(testCtx.destination);
+  src.start();
+  activeLoops[s.id] = src;
+  if (btn) btn.textContent = '■ Stop';
+  document.getElementById('slot-' + s.id)?.classList.add('lit');
+};
+const playSlot = (s, opts = {}) => {
+  const step = opts.archive ? -1 : ((slotClickIdx[s.id] = (slotClickIdx[s.id] ?? -1) + 1));
+  playOneVaried(s, opts.archive ? -1 : step, opts);
+  const el = document.getElementById('slot-' + s.id);
+  if (el) { el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 520); }
+};
+const playBurst = (s) => {
+  const el = document.getElementById('slot-' + s.id);
+  for (let i = 0; i < 8; i++) {
+    setTimeout(() => {
+      playOneVaried(s, i);
+      if (el) { el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 120); }
+    }, i * 165);
+  }
+};
+
+const escHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const refreshExport = () => {
+  const buyList = SLOTS.filter((s) => saved[s.id].status === 'buy');
+  const cartCr = buyList.reduce((a, s) => a + cr(s), 0);
+  const kpiBuy = document.getElementById('kpiBuy');
+  if (kpiBuy) kpiBuy.innerHTML = `<b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span>`;
+  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>58 studio MP3s live (including 21 user-curated takes + 5 seamless Biome Ambience loops!) + archived previous takes in <code>assets/audio/sfx/archive/</code> (1,348 / 2,500 approved credits spent · 1,152 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
+  document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id].status !== 'buy').map((s) => s.id).join(', ') + `\n\nREGEN WITH YOUR CUSTOM PROMPTS (${buyList.length}):\n` + (buyList.map((s) => {
+    const c = saved[s.id];
+    return `[${s.prio}] ${s.id} — ${s.name} (${c.dur}s · ${Math.round(c.influence * 100)}% influence · ${c.takes}× take${c.takes > 1 ? 's' : ''})\n  Prompt: ${c.prompt}`;
+  }).join('\n') || 'None — click 🛒 Regen on any card to customize its prompt, duration & influence!');
+};
+
+const render = () => {
+  const vis = SLOTS.filter((s) => (prio === 'ALL' || s.prio === prio) && (cat === 'ALL' || s.cat === cat));
+  const buyList = SLOTS.filter((s) => saved[s.id].status === 'buy');
+  const p1Cr = SLOTS.filter((s) => s.prio === 'P1').reduce((a, s) => a + cr(s), 0);
+  const allCr = SLOTS.reduce((a, s) => a + cr(s), 0);
+  const cartCr = buyList.reduce((a, s) => a + cr(s), 0);
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="stat p1"><b>${SLOTS.filter((s) => s.prio === 'P1').length}</b><span>P1 Must-Have (~${p1Cr} cr)</span></div>
+    <div class="stat p2"><b>${SLOTS.filter((s) => s.prio === 'P2').length}</b><span>P2 High-Impact</span></div>
+    <div class="stat p3"><b>${SLOTS.filter((s) => s.prio === 'P3').length}</b><span>P3 Polish</span></div>
+    <div class="stat ok" id="kpiBuy"><b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span></div>
+    <div class="stat"><b>1,152 cr</b><span>Remaining Approved Budget (of 2,500)</span></div>`;
+
+  document.getElementById('prioBar').innerHTML = prios.map((p) => `<button class="${prio === p ? 'on' : ''}" data-p="${p}">${p === 'ALL' ? 'All Priorities' : p}</button>`).join('');
+  document.getElementById('catBar').innerHTML = cats.map((c) => `<button class="${cat === c ? 'on' : ''}" data-c="${c}">${c === 'ALL' ? 'All Categories' : c}</button>`).join('');
+  document.querySelectorAll('#prioBar button').forEach((b) => (b.onclick = () => { prio = b.dataset.p; render(); }));
+  document.querySelectorAll('#catBar button').forEach((b) => (b.onclick = () => { cat = b.dataset.c; render(); }));
+
+  document.getElementById('grid').innerHTML = vis.map((s) => {
+    const cfg = saved[s.id];
+    const isBuy = cfg.status === 'buy';
+    return `<article class="card ${s.prio}" id="slot-${s.id}">
+      <div class="top"><span class="badge ${s.prio}">${s.prio}</span><span class="cat">${s.cat}</span><span class="cost" id="cost-${s.id}">${cfg.dur}s · ~${cr(s)} cr</span></div>
+      <h3><span>${s.ico}</span><span>${s.name}</span></h3>
+      <p class="why">${s.why}</p>
+      <div class="meta"><b>Layering:</b> ${s.layer}${isBuy ? '' : `<div class="prompt">Prompt: "${escHtml(cfg.prompt)}"</div>`}</div>
+      ${isBuy ? `<div class="pedit">
+        <label><span>✏️ YOUR REGEN PROMPT</span><button type="button" data-reset="${s.id}" style="padding:2px 8px;font-size:10.5px">↺ Default</button></label>
+        <textarea data-pr="${s.id}" placeholder="e.g. fast woosh">${escHtml(cfg.prompt)}</textarea>
+        <div class="pctrl">
+          <span>⏱ <input type="range" min="0.5" max="5.0" step="0.1" value="${cfg.dur}" data-dur="${s.id}"><b id="dval-${s.id}">${cfg.dur}s</b></span>
+          <span>🎛 <input type="range" min="10" max="100" step="5" value="${Math.round(cfg.influence * 100)}" data-inf="${s.id}"><b id="ival-${s.id}">${Math.round(cfg.influence * 100)}%</b></span>
+          <span>Takes <select data-tk="${s.id}"><option value="1" ${cfg.takes === 1 ? 'selected' : ''}>1×</option><option value="3" ${cfg.takes === 3 ? 'selected' : ''}>3×</option></select></span>
+        </div>
+        <div class="ptip">💡 Tip: Short, positive words work best (e.g. <b>"fast woosh"</b> at <b>30%</b>). Avoid "no/zero clang" — audio AI hears "clang"!</div>
+      </div>` : ''}
+      <div class="acts">
+        ${s.loop ? `<button class="play" data-loop="${s.id}">${activeLoops[s.id] ? '■ Stop' : '▶ Loop'}</button>` : `<button class="play" data-play="${s.id}">▶ New</button>`}
+        ${s.arch ? `<button data-prev="${s.id}" title="Play archived previous take for A/B comparison">🔁 Prev</button>` : ''}
+        ${s.pan ? `<button data-pan="${s.id}" title="Hear left-to-right stereo projectile travel!">🎧 Pan L→R</button>` : ''}
+        ${!s.loop ? `<button data-burst="${s.id}" title="Hear 8 rapid hits with Round-Robin multi-takes, pitch cycling & density ducking!">🎛 8× Burst</button>` : ''}
+        <button class="${isBuy ? 'buy' : ''}" data-set="${s.id}:buy">🛒 Regen</button>
+        <button class="${!isBuy ? 'sel' : ''}" data-set="${s.id}:keep">✓ Keep</button>
+      </div>
+    </article>`;
+  }).join('');
+
+  document.querySelectorAll('[data-play]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.play))));
+  document.querySelectorAll('[data-loop]').forEach((b) => (b.onclick = () => toggleLoop(SLOTS.find((x) => x.id === b.dataset.loop), b)));
+  document.querySelectorAll('[data-prev]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.prev), { archive: true })));
+  document.querySelectorAll('[data-pan]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.pan), { panSweep: true })));
+  document.querySelectorAll('[data-burst]').forEach((b) => (b.onclick = () => playBurst(SLOTS.find((x) => x.id === b.dataset.burst))));
+  document.querySelectorAll('[data-set]').forEach((b) => (b.onclick = () => {
+    const [id, v] = b.dataset.set.split(':');
+    saved[id].status = v;
+    save(); render();
+    if (v === 'buy') document.querySelector(`textarea[data-pr="${id}"]`)?.focus();
+  }));
+  document.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = () => {
+    const s = SLOTS.find((x) => x.id === b.dataset.reset);
+    if (!s) return;
+    saved[s.id].prompt = s.prompt; saved[s.id].dur = s.dur; saved[s.id].influence = 0.3; saved[s.id].takes = 1;
+    save(); render();
+  }));
+  const autoFit = (ta) => { if (!ta) return; ta.style.height = 'auto'; ta.style.height = Math.max(54, ta.scrollHeight + 4) + 'px'; };
+  document.querySelectorAll('textarea[data-pr]').forEach((ta) => {
+    autoFit(ta);
+    ta.oninput = () => {
+      autoFit(ta);
+      saved[ta.dataset.pr].prompt = ta.value;
+      save(); refreshExport();
+    };
+  });
+  document.querySelectorAll('input[data-dur]').forEach((inp) => (inp.oninput = () => {
+    const id = inp.dataset.dur, s = SLOTS.find((x) => x.id === id);
+    saved[id].dur = Number(inp.value);
+    const dv = document.getElementById('dval-' + id); if (dv) dv.textContent = saved[id].dur.toFixed(1) + 's';
+    const cv = document.getElementById('cost-' + id); if (cv && s) cv.textContent = `${saved[id].dur.toFixed(1)}s · ~${cr(s)} cr`;
+    save(); refreshExport();
+  }));
+  document.querySelectorAll('input[data-inf]').forEach((inp) => (inp.oninput = () => {
+    const id = inp.dataset.inf;
+    saved[id].influence = Number(inp.value) / 100;
+    const iv = document.getElementById('ival-' + id); if (iv) iv.textContent = Math.round(saved[id].influence * 100) + '%';
+    save(); refreshExport();
+  }));
+  document.querySelectorAll('select[data-tk]').forEach((sel) => (sel.onchange = () => {
+    const id = sel.dataset.tk, s = SLOTS.find((x) => x.id === id);
+    saved[id].takes = Number(sel.value) || 1;
+    const cv = document.getElementById('cost-' + id); if (cv && s) cv.textContent = `${saved[id].dur.toFixed(1)}s · ~${cr(s)} cr`;
+    save(); refreshExport();
+  }));
+
+  refreshExport();
+};
+
+const themeBtn = document.getElementById('themeBtn');
+const applyTheme = (dark) => { document.body.classList.toggle('dark', dark); themeBtn.textContent = dark ? '☀ Light Mode' : '🌙 Dark Mode'; try { localStorage.setItem(TH, dark ? 'dark' : 'light'); } catch {} };
+applyTheme(localStorage.getItem(TH) === 'dark');
+themeBtn.onclick = () => applyTheme(!document.body.classList.contains('dark'));
+
+const tourBtn = document.getElementById('tourBtn');
+tourBtn.onclick = () => {
+  if (tour) { clearInterval(tour); tour = null; tourBtn.textContent = '▶ Audition Visible'; return; }
+  const vis = SLOTS.filter((s) => (prio === 'ALL' || s.prio === prio) && (cat === 'ALL' || s.cat === cat));
+  let i = 0; tourBtn.textContent = '■ Stop Audition';
+  if (vis[0]) playSlot(vis[0]);
+  tour = setInterval(() => { i++; if (i >= vis.length) { clearInterval(tour); tour = null; tourBtn.textContent = '▶ Audition Visible'; return; } playSlot(vis[i]); }, 950);
+};
+document.getElementById('copyBtn').onclick = () => navigator.clipboard?.writeText(document.getElementById('exportBox').textContent);
+
+render();
+</script>
+</body>
+</html>

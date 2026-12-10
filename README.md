@@ -2,7 +2,7 @@
 
 **Co-op 3D Island Survival Tower Defense for 1–8 Players** — built on Three.js, KayKit stylized medieval-fantasy assets, 24 bespoke studio SFX, smart fog-honest AI teammates, and a dedicated **120 Hz LAN / 30 Hz Internet** authoritative Node.js server.
 
-![Hero Isle Battle HUD](pitch/assets/screenshots/hero-battle.png)
+![Hero Isle Battle HUD](assets/screenshots/hero-battle.png)
 
 ---
 
@@ -22,7 +22,7 @@
 
 | Live Battlefield Homepage | Hero Picker & Difficulty |
 |---|---|
-| ![Hero Isle Homepage](pitch/assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Picker](pitch/assets/screenshots/hero-picker.png) |
+| ![Hero Isle Homepage](assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Picker](assets/screenshots/hero-picker.png) |
 
 ---
 
@@ -35,28 +35,27 @@
 
 **Windows (1-click):**
 ```bat
-pitch\start-lan.bat
+start-lan.bat
 ```
 
 **macOS / Linux:**
 ```bash
-chmod +x pitch/start-lan.sh
-./pitch/start-lan.sh
+chmod +x start-lan.sh
+./start-lan.sh
 ```
 
 **Manual:**
 ```bash
-cd pitch
 npm install
-HOST=0.0.0.0 PORT=8095 node serve.mjs
+HOST=0.0.0.0 PORT=8095 npm start
 ```
 
 ### 2. Join from Any Browser on Your LAN
 1. Open **`http://localhost:8095/play.html`** on the host machine (or **`http://localhost:8095/`** for the Showcase hub).
-2. Click **⚔ Start a Run → ⚡ Host Dedicated Game**.
-3. Copy the one-click **LAN Invite Link** (auto-detected via `/api/lan`, e.g. `http://192.168.1.42:8095/play.html?join=ABCD`) and send it to friends on your Wi-Fi / LAN — zero client install required!
+2. Click **⚔ Start a Run → 🏠 Host Room** (LAN 120Hz or Internet 30Hz).
+3. Copy the one-click **LAN Invite Link** (e.g. `http://192.168.1.42:8095/play.html?join=ABCD`) and send it to friends on your Wi-Fi / LAN — zero client install required!
 
-### Optional Configuration (`pitch/.env`)
+### Optional Configuration (`.env`)
 ```env
 PORT=8095
 HOST=0.0.0.0
@@ -68,17 +67,37 @@ DEDICATED=1
 
 ---
 
+## 📁 Project Structure
+
+```
+hero-isle/
+├── server/     # Dedicated 120 Hz LAN / 30 Hz Internet server + WebAuthn accounts
+├── sim/        # Shared headless deterministic simulation (world-gen, combat, flow)
+├── client/     # Modular 3D game client (Three.js VAT crowd engine, combat, UI, lobby)
+├── public/     # Player entry points (play.html, index.html, lan-readiness.html, sfx-shopping-list.html)
+├── labs/       # FX Lab & interactive design showcases
+├── archive/    # Historical pitch & dev harnesses
+├── assets/     # KayKit 3D models, textures, spatial SFX & biome ambience
+├── vendor/     # Three.js & addons
+├── tools/      # Headless balance & pacing simulators
+└── tests/      # 40 automated tests (npm test)
+```
+
+---
+
 ## 🎮 Controls
 
 | Key | Action |
 |---|---|
 | `WASD` / `Click` | Move hero (auto-attacks nearest target) |
 | `Q` / `E` / `R` | Cast Hero Abilities (`T` toggles auto-cast) |
-| `F` | Harvest resource node · Build site · Open chest · Seal portal |
-| `B` | Place Command Post / Open Castle Build menu |
+| `F` | Harvest resource node · Build site · Open chest · Seal portal (8s ritual + Hyper-Spawn) |
+| `B` | Place Command Post / Open Castle Build & Base Upgrades |
+| `P` / `V` / `C` | Perks (`P`) · Battle Gadgets (`V`, quick-use `6–0`) · Helper Bots (`C`) |
+| `Y` | **Squad Recall** — beams all living AI teammates to your side (2:00 cooldown) |
 | `G` | Drop carried resources |
+| `L` | Toggle Compact / Expanded Party & Objectives Frame |
 | `F1–F5` | Command AI Squad (`Auto` · `Focus` · `Defend` · `Gather` · `Rally`) |
-| `N` / `V` | Open Perks (`N`) · Crafting Workshop (`V`) |
 | `M` | Toggle Full Island Map |
 | `Drag` / `Wheel` | Orbit camera / Zoom |
 
@@ -88,35 +107,31 @@ DEDICATED=1
 
 When the server is running (`http://localhost:8095`), explore the full producer & engineering suite:
 
-- **Showcase Landing Page:** `http://localhost:8095/index.html`
 - **Play Hero Isle:** `http://localhost:8095/play.html`
-- **Morning Producer Report:** `http://localhost:8095/morning-report.html`
-- **120 Hz Stress & Balance Lab:** `http://localhost:8095/balance-calibration.html`
-- **24-SFX Audio Audition Studio:** `http://localhost:8095/sfx-shopping-list.html`
-- **Dedicated Server Architecture:** `http://localhost:8095/architecture-plan.html`
-- **Security & Code Audit Report:** `http://localhost:8095/audit-report.html`
+- **LAN Readiness & Overnight Audit Report:** `http://localhost:8095/lan-readiness.html`
+- **Showcase Landing Page:** `http://localhost:8095/index.html`
+- **58-SFX & Biome Audio Studio:** `http://localhost:8095/sfx-shopping-list.html`
+- **Championship Debrief & Showcase Lab:** `http://localhost:8095/showcase-lab.html`
+- **FX Lab:** `http://localhost:8095/fx.html`
 
 ---
 
 ## 🧪 Automated Testing & Balance Calibration
 
-Run the full 35-test automated suite (WebAuthn Passkeys, security hardening, netcode delta/reconciliation, 120 Hz dedicated server, True TD maze pathing, and ≥50% boss squad checks):
+Run the full 40-test automated suite (WebAuthn Passkeys, security hardening, netcode delta/reconciliation, 120 Hz dedicated server, True TD maze pathing, and ≥50% boss squad checks):
 
 ```bash
-cd pitch
-node --test auth.test.mjs sim.test.mjs server-sim.test.mjs netcode.test.mjs relay.test.mjs
+npm test
 ```
 
 Run the 14-scenario 20-minute Novice / Pro / Strife balance simulator:
 
 ```bash
-cd pitch
 node tools/sim-20min.mjs
 ```
 
 Run the 120 Hz crowd stress benchmark (up to 3,000 mobs + 300 active towers):
 
 ```bash
-cd pitch
 node tools/calibrate-balance.mjs
 ```

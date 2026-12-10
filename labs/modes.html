@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mode designs (Siege Lab)</title>
+<link rel="stylesheet" href="pitch.css">
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html"><span class="logo">⚔</span> Siege Lab</a>
+  <nav><a href="index.html">← Pitch</a><a href="fx.html">FX Lab</a><a href="maps.html">Maps</a><a href="atlas.html">Assets</a><a href="research.html">Research</a></nav>
+  <button id="theme" class="pill" aria-label="Switch light or dark theme">🌙 Dark</button>
+</header>
+<main class="pg">
+  <p class="eyebrow">Design pages · your 6 mode ideas</p>
+  <h1>How each mode actually plays</h1>
+  <ul class="lead">
+    <li>Everything here is <b>clickable</b>: step through eras, drag sliders, tap seats.</li>
+    <li>Each mode has: the loop, what keeps it fresh, what can go wrong.</li>
+    <li>All six share one core: the 2–8 player co-op fort.</li>
+  </ul>
+  <nav class="pg-nav">
+    <a href="#coop">1 · Co-op late game</a><a href="#race">2 · Rival-facing race</a><a href="#portal">3 · Portal sabotage</a>
+    <a href="#betray">4 · Betrayal extract</a><a href="#royale">5 · Royale pacts</a><a href="#overlord">6 · Overlord</a><a href="#order">Build order</a>
+  </nav>
+
+  <section class="sec" id="coop">
+    <h2><span class="n">1</span> Co-op for 2–8: a late game that isn't "chain nukes"</h2>
+    <p class="tagline">Every era changes the <em>rules</em>, not just the numbers.</p>
+    <div class="chips" id="eras"></div>
+    <div class="cols">
+      <div class="card" id="era-card"></div>
+      <div class="viz"><svg id="era-chart" viewBox="0 0 420 220" role="img" aria-label="Threat and player options by era"></svg>
+        <div class="kpi"><span>▲ Red = how hard the horde hits</span><span>▲ Blue = new things you can do</span></div></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>Why it never becomes "bigger numbers"</h3><ul>
+        <li><b>Mobs change how they fight</b>: diggers go under walls, banner carriers buff, shield mobs need lightning.</li>
+        <li><b>The map fights back</b>: corruption creeps out of portals and eats land. You must push it back.</li>
+        <li><b>Your fort moves</b>: ore runs dry, so you relocate or build a second base.</li>
+        <li><b>Heroes evolve</b> into a second form with new verbs (not just stat boosts).</li>
+        <li><b>Power lines</b>: link towers like Mini Metro stations to unlock chain bonuses.</li>
+      </ul></div>
+      <div class="card warn"><h3>Watch out</h3><ul>
+        <li>Era 4+ needs ~12 distinct mob behaviours. Start with 5, reuse skins.</li>
+        <li>Corruption must be readable on a busy screen: dark purple ground, glowing edge.</li>
+        <li>Relocating must feel exciting, never punishing: give a free "moving day" lull.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="race">
+    <h2><span class="n">2</span> Same-seed race → fortify the rival-facing side</h2>
+    <p class="tagline">At first the rival is your shield. Later they are your target.</p>
+    <div class="cols">
+      <div class="viz"><svg id="race-chart" viewBox="0 0 420 240" role="img" aria-label="Horde pressure by side over time"></svg>
+        <div class="lbl"><span>Match time</span><b id="race-t">0:00</b></div>
+        <input id="race-slider" type="range" min="0" max="100" value="10">
+        <div class="kpi" id="race-kpi"></div></div>
+      <div class="card" id="race-card"></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>How it works</h3><ul>
+        <li>Both squads get the <b>same random map</b>; rivals start on opposite edges (mirror spawn).</li>
+        <li>The horde heads for the <b>nearest fort</b>, so the rival side is empty of mobs: a natural shield.</li>
+        <li>When pressure drops, a <b>"the ebb" alarm</b> fires: your shielded flank is now your weakest wall.</li>
+        <li>Fortify with gates, watchtowers, trap fields and decoys. Then build siege and strike.</li>
+        <li>Win by <b>destroying the rival core</b> or being first to clear the boss portal.</li>
+      </ul></div>
+      <div class="card warn"><h3>Fairness checks</h3><ul>
+        <li>Same resources, same timing, mirrored distance to each node.</li>
+        <li>No-strike window until the ebb, so early rushes cannot ruin a run.</li>
+        <li>A "Rival radar" tells you how big their army is, but not where it is aimed.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="portal">
+    <h2><span class="n">3</span> Sabotage portals: pause, charm, even turn them helpful</h2>
+    <p class="tagline">Summoner, mage or witch classes get a spell that changes a portal for a while.</p>
+    <div class="cols">
+      <div class="viz"><svg id="portal-chart" viewBox="0 0 420 240" role="img" aria-label="Portal states"></svg></div>
+      <div class="card" id="portal-card"></div>
+    </div>
+    <div class="row" style="margin-top:12px"><a class="pill go" href="fx.html#portal">▶ See it live in the FX Lab</a></div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>Rules that keep it fair</h3><ul>
+        <li>Needs a <b>3 second channel</b> inside the portal's range: the caster is exposed.</li>
+        <li>Charm lasts <b>6–8 s</b>, pause <b>8–10 s</b>, then a visible backlash shockwave.</li>
+        <li>Each portal has a <b>resistance bar</b>: bosses' portals only pause, never charm.</li>
+        <li>Rivals can plant <b>ward stones</b> (a Shrine model) to block a spell.</li>
+      </ul></div>
+      <div class="card warn"><h3>Strategy it creates</h3><ul>
+        <li>Charm a portal near the rival: its mobs become <b>your free army</b> for 8 s.</li>
+        <li>Pause the portal nearest your weak side while you rebuild.</li>
+        <li>The caster must <b>choose between healing, bots and sabotage</b>: a real min/max choice.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="betray">
+    <h2><span class="n">4</span> Betrayal hour: the extract item</h2>
+    <p class="tagline">Beat the final boss together. Then it gets personal.</p>
+    <div class="cols">
+      <div class="card"><h3>Tap a step</h3><div class="stepper" id="betray-steps"></div></div>
+      <div class="viz"><svg id="betray-chart" viewBox="0 0 420 260" role="img" aria-label="Extraction map"></svg></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>Why it is hard to survive</h3><ul>
+        <li>After the boss dies the whole horde <b>rages and targets the carrier</b>.</li>
+        <li>The carrier is <b>slow, loud, and glowing</b> on everyone's map.</li>
+        <li>The exit (<b>Arch Gate</b>) opens far away, and closes after 3 minutes.</li>
+      </ul></div>
+      <div class="card warn"><h3>Betrayal is always optional</h3><ul>
+        <li>A pre-match switch: <b>"Friends only"</b> turns it off (everyone shares the prize).</li>
+        <li>Any carrier can <b>throw the relic</b> to a friend: a heroic save, never a trap.</li>
+        <li>The relic gives a cool run-long reward that carries into the next run (not pay-to-win).</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="royale">
+    <h2><span class="n">5</span> Shrinking-horde royale: team up, betray, or charter your own team</h2>
+    <p class="tagline">Tap seats to form pacts. Lines show where proxy battles will happen.</p>
+    <div class="cols">
+      <div class="viz"><svg id="roy-chart" viewBox="0 0 420 340" role="img" aria-label="Eight players around a ring"></svg>
+        <div class="row"><button class="pill" id="roy-solo">Everyone solo</button><button class="pill" id="roy-pairs">4 pairs</button><button class="pill" id="roy-two">2 teams of 4</button><button class="pill" id="roy-rand">Random pacts</button></div></div>
+      <div class="card" id="roy-card"></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>The three choices</h3><ul>
+        <li><b>Team up</b>: offer a pact; shared vision and a shared resource line.</li>
+        <li><b>Charter</b>: found a team with a banner; recruits join with a vote.</li>
+        <li><b>Betray</b>: break a pact for a one-time steal, but your reputation shows on the map.</li>
+      </ul></div>
+      <div class="card warn"><h3>Why it feels like a royale</h3><ul>
+        <li>The horde "tide" shrinks the safe ring so forts are pushed toward each other.</li>
+        <li>Proxy battles: charm a portal to send mobs at a rival instead of fighting directly.</li>
+        <li>Fallen forts drop loot and become <b>ruins</b> others can scavenge.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="overlord">
+    <h2><span class="n">6</span> Overlord: limited sight beyond the walls</h2>
+    <p class="tagline">Drag the sight slider. The Overlord only sees weak spots close to your walls.</p>
+    <div class="cols">
+      <div class="viz"><svg id="ov-chart" viewBox="0 0 420 330" role="img" aria-label="Overlord view of a fort"></svg>
+        <div class="lbl"><span>Overlord sight beyond the walls</span><b id="ov-val">3 tiles</b></div>
+        <input id="ov-slider" type="range" min="1" max="6" value="3">
+        <div class="row" style="margin-top:8px"><button class="pill" id="ov-decoy">Place a decoy gap</button><button class="pill" id="ov-ward">Blind the overlord (ward)</button><button class="pill go" id="ov-summon">Summon at a weak spot</button></div>
+        <div class="kpi" id="ov-kpi"></div></div>
+      <div class="card" id="ov-card"></div>
+    </div>
+    <div class="cols" style="margin-top:16px">
+      <div class="card good"><h3>Why it is fun on both sides</h3><ul>
+        <li>The Overlord <b>scouts for gaps</b>, then spends Dread energy to summon exactly there.</li>
+        <li>Defenders fight back with <b>decoys, wards, patrols and repairs</b>.</li>
+        <li>The Overlord sees only a little (x tiles beyond walls): it cannot see inside, so it must guess.</li>
+      </ul></div>
+      <div class="card warn"><h3>Balance levers</h3><ul>
+        <li>Sight range, Dread income, and summon cooldown can all scale with team size.</li>
+        <li>The Overlord can never summon <b>inside</b> the walls.</li>
+        <li>A bot Overlord for solo practice teaches defenders to scout.</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section class="sec" id="order">
+    <h2>Suggested build order</h2>
+    <div class="cols">
+      <div class="card"><ul>
+        <li><b>1.</b> Co-op core with eras 1–3 (the heart of everything).</li>
+        <li><b>2.</b> Portal charm/pause (small, and a showcase for the FX).</li>
+        <li><b>3.</b> Same-seed race with the ebb alarm.</li>
+        <li><b>4.</b> Betrayal extract as a switch on any co-op run.</li>
+        <li><b>5.</b> Overlord (reuses portal tech).</li>
+        <li><b>6.</b> Royale pacts (needs the most netcode and balance).</li>
+      </ul></div>
+      <div class="card warn"><h3>Open questions for you</h3><ul>
+        <li>Should the Overlord be a human only, or can a bot do it?</li>
+        <li>How harsh should betrayal's reputation penalty be?</li>
+        <li>Is a 4-era run (25 min) or 6-era run (45 min) the target?</li>
+      </ul></div>
+    </div>
+  </section>
+</main>
+<script src="/public/page.js"></script>
+<script src="/labs/modes.js"></script>
+</body>
+</html>

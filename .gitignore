@@ -2,7 +2,7 @@
 .env.*
 !.env.example
 node_modules/
-pitch/node_modules/
+data/
 .DS_Store
 Thumbs.db
 *.log
