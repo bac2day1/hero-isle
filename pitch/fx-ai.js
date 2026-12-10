@@ -10,8 +10,10 @@ const METALS = ['copper', 'iron', 'silver', 'gold'];
 const AUTO_KEY = 'hi_bot_autonomy';
 export const AUTONOMY_PRESETS = {
   full: { label: 'Full Autonomy', harvest: true, build: true, helpers: true, craft: true, hunt: true },
+  guard: { label: 'Base Guard', harvest: true, build: true, helpers: true, craft: true, hunt: false },
   nobuild: { label: 'No Build', harvest: true, build: false, helpers: true, craft: true, hunt: true },
-  harvest: { label: 'Combat + Harvest', harvest: true, build: false, helpers: false, craft: false, hunt: false },
+  harvest: { label: 'Gatherers', harvest: true, build: false, helpers: false, craft: false, hunt: false },
+  follow: { label: 'Escort Only', harvest: false, build: false, helpers: false, craft: false, hunt: false },
   combat: { label: 'Combat Only', harvest: false, build: false, helpers: false, craft: false, hunt: false },
 };
 const loadAutonomy = () => {

@@ -24,8 +24,8 @@ export const hot = (c, m = 1) => new THREE.Color(c).multiplyScalar(m);
 
 // ---------- 4K / 144Hz graphics presets (matching laser-league's proven LAN 4K setup + Phase 4 dynamic 4K scale) ----------
 export const GFX_PRESETS = {
-  comp:  { label: '⚡ 144Hz MAX', dpr: 1.0, bloomDiv: 2, direct: true,  shadow: 1024, shadowSkip: 2, dynRes: true },
-  high:  { label: '✨ 4K High',   dpr: 1.5, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1, dynRes: true },
+  comp:  { label: '⚡ 144Hz MAX', dpr: 1.0, bloomDiv: 2, direct: true,  shadow: 1024, shadowSkip: 4, dynRes: true },
+  high:  { label: '✨ 4K High',   dpr: 1.5, bloomDiv: 2, direct: false, shadow: 1024, shadowSkip: 3, dynRes: true },
   ultra: { label: '💎 Ultra',     dpr: 2.0, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1, dynRes: false },
 };
 let gfxName = (() => { try { const v = localStorage.getItem('hi-gfx'); return GFX_PRESETS[v] ? v : 'high'; } catch { return 'high'; } })();

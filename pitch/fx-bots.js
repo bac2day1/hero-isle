@@ -12,10 +12,16 @@ export const MAX_BOTS = 6;
 const BOT_HP = 60;
 const FILES = ['Helper_A.glb', 'Engineer.glb', 'Farmer_A.glb', 'Helper_B.glb', 'Farmer_B.glb', 'Robot_One.glb'];
 const METAL = ['copper', 'iron', 'silver', 'gold'];
+export const RES_ORDER_KEYS = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold', 'gems'];
 export const ORDERS = [
-  { id: 'wood', icon: '🪓', name: 'Chop wood', ord: { role: 'harvest', pref: 'wood', left: 3 } },
-  { id: 'stone', icon: '⛏️', name: 'Mine stone', ord: { role: 'harvest', pref: 'stone', left: 3 } },
-  { id: 'ore', icon: '🪙', name: 'Mine ore', ord: { role: 'harvest', pref: 'ore', left: 3 } },
+  { id: 'wood', icon: '🪓', name: 'Chop Wood', ord: { role: 'harvest', pref: 'wood', left: 3 } },
+  { id: 'stone', icon: '⛏️', name: 'Mine Stone', ord: { role: 'harvest', pref: 'stone', left: 3 } },
+  { id: 'copper', icon: '🟠', name: 'Mine Copper', ord: { role: 'harvest', pref: 'copper', left: 3 } },
+  { id: 'iron', icon: '🔷', name: 'Mine Iron', ord: { role: 'harvest', pref: 'iron', left: 3 } },
+  { id: 'silver', icon: '⚪', name: 'Mine Silver', ord: { role: 'harvest', pref: 'silver', left: 3 } },
+  { id: 'gold', icon: '🟡', name: 'Mine Gold', ord: { role: 'harvest', pref: 'gold', left: 3 } },
+  { id: 'res_gems', icon: '💜', name: 'Mine Gems', ord: { role: 'harvest', pref: 'gems', left: 3 } },
+  { id: 'ore', icon: '🪙', name: 'Any Ore', ord: { role: 'harvest', pref: 'ore', left: 3 } },
   { id: 'gems', icon: '💎', name: 'XP Gems', ord: { role: 'gems', left: Infinity } },
   { id: 'build', icon: '🔨', name: 'Build sites', ord: { role: 'build', left: 2 } },
   { id: 'repair', icon: '🔧', name: 'Repair', ord: { role: 'repair', left: 3 } },
@@ -23,13 +29,14 @@ export const ORDERS = [
   { id: 'defend', icon: '🛡️', name: 'Defend here', ord: { role: 'defend', left: Infinity } },
   { id: 'auto', icon: '🤖', name: 'Auto', ord: { role: 'auto', left: Infinity } },
 ];
+const TASK_ORDER_IDS = ['gems', 'build', 'repair', 'follow', 'defend', 'auto'];
 const ICON = { harvest: '⛏️', gems: '💎', build: '🔨', repair: '🔧', follow: '🧭', defend: '🛡️', auto: '🤖' };
 export const botCost = (n) => { const c = { wood: 8 + 4 * n, stone: 4 + 3 * n }; if (n >= 2) c.copper = n - 1; return c; };
 const auto = () => ({ role: 'auto', left: Infinity });
 const key = (t) => t.q + ',' + t.r;
 
 export const initBots = (cx) => {
-  const { ui, css, toast, addChip, getLeader, active, tileAt, gY, getW, makeBot } = cx;
+  const { ui, css, toast, addChip, iconSvg, getLeader, active, tileAt, gY, getW, makeBot } = cx;
   const C = () => cx.combat(), EC = () => cx.econ(), BD = () => cx.build();
   const bots = [], pool = [], listeners = [], chips = [], black = new WeakMap();
   let gen = 0, wheelOpen = false, wheelKey = '', buying = 0, nextId = 0, sel = 0; // sel: the bot id the wheel commands (0 = whichever bot fits best)
@@ -55,16 +62,20 @@ export const initBots = (cx) => {
   .bt-r:hover{border-color:#6fe3d6}.bt-r.sel{border-color:#ffd34d;background:rgba(60,48,10,.95)}.bt-r.dead{opacity:.45}
   .bt-r b{color:#6fe3d6}.bt-r.sel b{color:#ffd34d}.bt-r small{opacity:.75;font-weight:700}
   .bt-r u{display:inline-block;width:24px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden;vertical-align:middle}.bt-r u i{display:block;height:100%;background:#7dffa0}
+  .bt-sec{font:800 9.5px system-ui;letter-spacing:.07em;text-transform:uppercase;color:#8fa3c7;margin-top:2px}
   .bt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
   .bt-o.ord{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#eaf2ff;font:700 11px system-ui;cursor:pointer;text-align:left}
-  .bt-o.ord:hover{border-color:#6fe3d6;background:rgba(111,227,214,.14)}.bt-o.ord b{font-size:15px;line-height:1}.bt-o.ord i{font:800 9.5px ui-monospace,monospace;opacity:.6;font-style:normal;margin-left:auto}
+  .bt-o.ord:hover{border-color:#6fe3d6;background:rgba(111,227,214,.14)}.bt-o.ord b{font-size:15px;line-height:1;display:inline-flex;align-items:center}.bt-o.ord i{font:800 9.5px ui-monospace,monospace;opacity:.65;font-style:normal;margin-left:auto}
+  .bt-o.res{border-color:color-mix(in srgb,var(--rc,#6fe3d6) 40%,rgba(255,255,255,.14));background:color-mix(in srgb,var(--rc,#6fe3d6) 10%,rgba(255,255,255,.04))}
+  .bt-o.res:hover{border-color:var(--rc,#6fe3d6);background:color-mix(in srgb,var(--rc,#6fe3d6) 22%,rgba(14,22,40,.9))}
   .bt-hp{display:block;height:4px;margin:2px -3px 1px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.bt-hp i{display:block;height:100%;background:#7dffa0}
   .bt-st{font:600 10.5px system-ui;color:#9eb0d0;text-align:center}`;
   const wheel = document.createElement('div'); wheel.className = 'wx hi-drawer bt-wheel'; ui.appendChild(wheel);
   const tab = document.createElement('div'); tab.className = 'wx bt-tab'; tab.title = 'Helper Bots (C) — hire worker bots to chop, mine, build & repair'; (cx.tray || ui).appendChild(tab); tab.onclick = (e) => { e.stopPropagation(); setWheel(!wheelOpen); };
   const costTxt = (c) => Object.keys(c).map((k) => `${c[k]} ${RES[k].name.toLowerCase()}`).join(', ');
-  wheel.innerHTML = `<div class="bt-hd"><span>🤖 HELPER BOTS</span><span data-x="1">C · Esc ✕</span></div><button class="bt-o buy" data-o="buy"></button><div class="bt-ros"></div><div class="bt-grid">${ORDERS.map((o, i) => `<button class="bt-o ord" data-o="${o.id}"><b>${o.icon}</b><span>${o.name}</span><i>${i + 1}</i></button>`).join('')}</div><div class="bt-st"></div>`;
-  const buyBtn = wheel.querySelector('.buy'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros');
+  const taskOrders = TASK_ORDER_IDS.map((id) => ORDERS.find((o) => o.id === id)).filter(Boolean);
+  wheel.innerHTML = `<div class="bt-hd"><span>🤖 HELPER BOTS</span><span data-x="1">C · Esc ✕</span></div><button class="bt-o buy" data-o="buy"></button><div class="bt-ros"></div><div class="bt-sec">⛏️ Found Resources</div><div class="bt-grid bt-rgrid"></div><div class="bt-sec">⚙️ Base &amp; Squad Orders</div><div class="bt-grid">${taskOrders.map((o, i) => `<button class="bt-o ord" data-o="${o.id}"><b>${o.icon}</b><span>${o.name}</span><i>${i + 1}</i></button>`).join('')}</div><div class="bt-st"></div>`;
+  const buyBtn = wheel.querySelector('.buy'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros'), rGrid = wheel.querySelector('.bt-rgrid');
   wheel.addEventListener('click', (e) => {
     e.stopPropagation();
     if (e.target.closest('[data-x]')) { setWheel(false); return; }
@@ -77,10 +88,24 @@ export const initBots = (cx) => {
   const paintWheel = () => {
     const n = bots.length, c = botCost(n), full = n >= MAX_BOTS, ok = !full && EC()?.canPay(c);
     if (sel && !bots.some((b) => b.id === sel && b.state !== 'dead')) sel = 0;
-    const k = n + '|' + ok + '|' + sel + '|' + bots.map((b) => b.id + b.ord.role + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join(); if (k === wheelKey) return; wheelKey = k;
+    const foundCounts = {};
+    for (const e of EC()?.nodes?.() || []) {
+      const rk = e.node?.kind;
+      if (rk && (e.node?.amount || 0) > 0) foundCounts[rk] = (foundCounts[rk] || 0) + 1;
+    }
+    const foundList = RES_ORDER_KEYS.filter((rk) => foundCounts[rk] > 0);
+    const k = n + '|' + ok + '|' + sel + '|' + foundList.map((rk) => rk + ':' + foundCounts[rk]).join(',') + '|' + bots.map((b) => b.id + b.ord.role + (b.ord.pref || '') + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join();
+    if (k === wheelKey) return; wheelKey = k;
     buyBtn.classList.toggle('no', !ok);
     buyBtn.innerHTML = full ? `<span><b>🤖 Max Bots Reached (${n}/${MAX_BOTS})</b></span>` : `<span><b>➕ Hire Helper Bot (${n}/${MAX_BOTS})</b><small>${costTxt(c)}</small></span><span style="font:800 10px ui-monospace;opacity:.75">9</span>`;
     rosEl.innerHTML = n ? `<button class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>All</button>` + bots.map((b) => `<button class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}"><b>#${b.id}</b>${ICON[b.ord.role]}<u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`).join('') : '';
+    rGrid.innerHTML = foundList.length
+      ? foundList.map((rk) => {
+          const oid = rk === 'gems' ? 'res_gems' : rk, meta = RES[rk] || { name: rk, color: '#6fe3d6' };
+          const ico = iconSvg ? iconSvg(rk, meta.color, 14) : '⛏️';
+          return `<button class="bt-o ord res" data-o="${oid}" style="--rc:${meta.color}"><b>${ico}</b><span>${meta.name}</span><i>${foundCounts[rk]}</i></button>`;
+        }).join('')
+      : '<div style="grid-column:1/-1;opacity:.65;font-size:10.5px;padding:4px 2px">Explore the island to reveal deposits!</div>';
     stEl.textContent = n ? `${sel ? 'Commanding Bot #' + sel : 'Commanding All ' + n + ' Bots'} · Shift-click queues` : 'Hire a helper bot above to automate gathering & repairs';
   };
   const setWheel = (on) => {
@@ -389,7 +414,7 @@ export const initBots = (cx) => {
     if (step) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) stepSel(step); return; }
     const m = /^Digit([1-9])$/.exec(e.code); if (!m) return;
     e.preventDefault(); e.stopImmediatePropagation(); if (e.repeat) return;
-    const n = +m[1]; if (n === 9) buy(); else { order(ORDERS[n - 1]?.id, { queue: e.shiftKey }); if (!e.shiftKey) setWheel(false); }
+    const n = +m[1]; if (n === 9) buy(); else { order(TASK_ORDER_IDS[n - 1], { queue: e.shiftKey }); if (!e.shiftKey) setWheel(false); }
   }, true);
 
   const reset = () => {

@@ -6,6 +6,7 @@ import { earthReady, tremble, blob, spike, eruptField, setSchool } from './fx-ea
 import { lightColumn } from './fx-kit.js';
 import { entomb } from './fx-grave.js';
 import { ROSTER, CLASSES, createStudio, heroIconImg, heroIconSvg } from './fx-heroes.js';
+import { createLobby } from './fx-lobby.js';
 import { DIRS, canStep, isWalkable, hexDist, RES } from './world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
@@ -1681,65 +1682,34 @@ ${DEBRIEF_CSS}
     },
   });
 
-  // ------------------------------------------------------------------ choosing a class and starting / ending a run
+  // ------------------------------------------------------------------ choosing a class and starting / ending a run (Opus AAA New Game & Room Lobby)
   let studio = null, pickSel = null;
-  const getStudio = () => { if (!studio) { studio = createStudio(); studio.onReady((f) => { const t = cardEl.querySelector(`.pk-tile[data-f="${f}"]`); if (t) { t.classList.remove('wait'); t.querySelector('img').src = studio.url(f); } if (R.picking && pickSel === f) studio.show(f); }); } return studio; };
-  setTimeout(() => getStudio().prep(), 6000); // warm the portraits in the background so the picker is already full when it opens
-  const closePicker = () => { cardEl.style.display = 'none'; R.picking = false; ui.classList.remove('cb-picking'); studio?.stop(); };
+  const getStudio = () => { if (!studio) { studio = createStudio(); studio.onReady((f) => { const t = document.querySelector(`.lb-tile[data-f="${f}"], .pk-tile[data-f="${f}"]`); if (t) { t.classList.remove('wait'); const im = t.querySelector('img'); if (im) im.src = studio.url(f); } if (R.picking && pickSel === f) studio.show(f); }); } return studio; };
+  setTimeout(() => getStudio().prep(), 6000); // warm the portraits in the background so the lobby is already full when it opens
   const abRows = (r) => { const k = KITS[r.cls], v = VAR[r.file] || {}, b = v.basic || k.basic; return [{ ...b, key: 'AUTO', color: r.color }, ...k.ab.map((a, i) => v.ab?.[i] || a)]; };
+  const abMeta = (r, a, idx) => {
+    const v = VAR[r.file] || {};
+    const cd = idx === 0 ? `${a.cd}s` : `${(a.cd * (v.abCd ? v.abCd[idx - 1] : 1)).toFixed(1).replace(/\.0$/, '')}s CD`;
+    return `${cd}${a.range ? ` · ${a.range}u` : ''}`;
+  };
+  const closePicker = () => { cardEl.style.display = 'none'; R.picking = false; ui.classList.remove('cb-picking'); lobby.close(); studio?.stop(); };
+  const lobby = createLobby({
+    ui, css, ROSTER, CLASSES, heroIconSvg, getStudio, abRows, abMeta, svg, DIFF_LIST, sfx,
+    getNet: () => window.__net,
+    getState: () => ({ diff: R.diff, team: R.team, look: R.look, autonomy, on: R.on, picking: R.picking }),
+    setDiff: (d) => { R.diff = d; },
+    setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },
+    setAutonomyPreset,
+    setLook: (c, f) => { R.look[c] = f; pickSel = f; },
+    onStart: ({ cls, botFiles }) => startRun(cls, { botFiles }),
+    onCancel: () => { closePicker(); if (window.__PLAY && !R.on) window.__attract?.start(); },
+  });
+  window.__lobby = lobby;
   const showPicker = () => {
-    R.picking = true; cardEl.style.display = 'block'; cardEl.className = 'cb cb-card pk'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflowY = ''; ui.classList.add('cb-picking');
-    const st = getStudio(); st.prep(); pickSel ||= R.look.Knight || ROSTER[0].file;
-    const tile = (r) => `<div class="pk-tile ${r.file === pickSel ? 'on' : ''} ${st.ready(r.file) ? '' : 'wait'}" data-f="${r.file}" style="--c:${r.color}"><span class="pk-ico">${heroIconSvg(r, 40)}</span><img alt="" src="${st.url(r.file)}"><b>${r.label}</b></div>`;
-    const autoPreset = autonomy.build && autonomy.hunt ? 'full' : autonomy.build ? 'guard' : autonomy.harvest && !autonomy.build ? 'harvest' : 'follow';
-    cardEl.innerHTML = `<div class="pk-top"><h3>Choose your hero</h3><div class="cb-len"><span class="pk-tm" style="color:#7dffa0">Open-Ended Expedition · Extract to Win</span><span class="pk-tm">Mode</span>${DIFF_LIST.map((d) => `<button class="cb-btn ${R.diff === d.id ? '' : 'alt'}" data-diff="${d.id}" title="${d.tip}">${d.ico} ${d.label}</button>`).join('')}${window.__PLAY ? '<span class="pk-tm">Squad</span>' + [[1, 'Solo'], [2, '2x'], [4, '4x'], [6, '6x'], [8, '8x']].map(([n, l]) => `<button class="cb-btn ${R.team === n ? '' : 'alt'}" data-team="${n}">${l}</button>`).join('') : ''}</div></div>
-      ${window.__PLAY ? `<div class="pk-sub">${R.team > 1 ? `<span class="pk-tm">AI Bots (${R.team - 1})</span>${[['full', 'Full Autonomy'], ['guard', 'Guard Base'], ['harvest', 'Harvest Only'], ['follow', 'Follow Only']].map(([k, l]) => `<button class="cb-btn ${autoPreset === k ? '' : 'alt'}" data-auto="${k}">${l}</button>`).join('')}` : ''}<button class="cb-btn" id="pk-online" style="margin-left:auto">🌐 Host / Join LAN</button></div>` : ''}
-      <div class="pk-main"><div class="pk-roster">${CLASSES.map((c) => `<div class="pk-cls" style="--c:${KITS[c].color}"><h4>${c}<em>${KITS[c].role}</em></h4><div class="pk-tiles">${ROSTER.filter((r) => r.cls === c).map(tile).join('')}</div></div>`).join('')}</div>
-      <div class="pk-detail"><div class="pk-left"><div class="pk-view"></div><div class="pk-reel"><div class="rl-cv"></div><div class="rl-cap"></div><div class="rl-live"><i></i>ABILITY REEL</div></div></div><div class="pk-info"></div></div></div>
-      <div class="pk-bot"><button class="cb-btn alt" id="pk-no">Not yet</button><button class="cb-btn go" id="pk-go"></button></div>`;
-    const view = cardEl.querySelector('.pk-view'), info = cardEl.querySelector('.pk-info'), det = cardEl.querySelector('.pk-detail'), reelEl = cardEl.querySelector('.pk-reel'), cap = cardEl.querySelector('.rl-cap'); view.appendChild(st.canvas); cardEl.querySelector('.rl-cv').appendChild(st.reel.canvas);
-    st.reel.onBeat = (i) => {
-      const r = ROSTER.find((x) => x.file === pickSel), a = abRows(r)[i]; if (!a) return;
-      cap.innerHTML = `<span class="rl-k" style="background:${i ? a.color : r.color}">${i ? a.key : 'AUTO'}</span><b>${a.name}</b>`;
-      cardEl.querySelectorAll('.pk-ab div').forEach((d, j) => d.classList.toggle('hot', j === i));
-      reelEl.querySelectorAll('.rl-p i').forEach((p, j) => p.classList.toggle('on', j <= i));
-    };
-    reelEl.insertAdjacentHTML('beforeend', '<div class="rl-p"><i></i><i></i><i></i><i></i></div>');
-    const detail = () => {
-      const r = ROSTER.find((x) => x.file === pickSel), k = KITS[r.cls], v = VAR[r.file] || {};
-      det.style.setProperty('--c', r.color); info.style.setProperty('--c', r.color); view.style.setProperty('--c', r.color); reelEl.style.setProperty('--c', r.color);
-      const pips = (n) => `<span class="pk-pips">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
-      const metaOf = (a, idx) => {
-        const cd = idx === 0 ? `${a.cd}s` : `${(a.cd * (v.abCd ? v.abCd[idx - 1] : 1)).toFixed(1).replace(/\.0$/, '')}s CD`;
-        const rng = a.range ? ` · ${a.range}u` : '';
-        return `<span class="meta">${cd}${rng}</span>`;
-      };
-      info.innerHTML = `<div class="cl">${r.cls} · ${k.role}${r.peak ? `<span class="pk-peak">${r.peak}</span>` : ''}</div><h2 style="display:flex;align-items:center;gap:8px">${heroIconSvg(r, 44)}<span>${r.label}<small>${r.title}</small></span></h2><p>${r.tag}</p>
-        <div class="pk-pass">${svg(r.passive.icon, r.color)}<div><b>${r.passive.name} <span style="opacity:.6;font-weight:600">· passive</span></b><span>${r.passive.desc}</span></div></div>
-        <div class="pk-stats">${['Health', 'Power', 'Speed', 'Reach'].map((n, i) => `<span>${n}</span>${pips(r.stats[i])}`).join('')}</div>
-        <div class="pk-ab">${abRows(r).map((a, idx) => `<div style="--c:${a.color}">${svg(a.icon, a.color)}<span><b>${a.name}<em>${a.key}</em>${metaOf(a, idx)}</b>${a.desc}</span></div>`).join('')}</div>
-        <div class="pk-kill"><b>When enemies fall:</b> ${r.kill}</div>`;
-      cardEl.querySelector('#pk-go').textContent = `Deploy ${r.label} (${R.team}x squad)`; cardEl.querySelector('#pk-go').style.background = r.color;
-      if (st.ready(r.file)) st.show(r.file);
-    };
-    cardEl.querySelectorAll('.pk-tile').forEach((e) => e.addEventListener('click', () => { pickSel = e.dataset.f; cardEl.querySelectorAll('.pk-tile').forEach((t) => t.classList.toggle('on', t === e)); sfx.ping(1.2); detail(); }));
-    cardEl.querySelectorAll('[data-len]').forEach((e) => e.addEventListener('click', () => { R.len = +e.dataset.len; showPicker(); }));
-    cardEl.querySelectorAll('[data-diff]').forEach((e) => e.addEventListener('click', () => { R.diff = e.dataset.diff; showPicker(); }));
-    cardEl.querySelectorAll('[data-team]').forEach((e) => e.addEventListener('click', () => { R.team = +e.dataset.team; showPicker(); }));
-    cardEl.querySelectorAll('[data-auto]').forEach((e) => e.addEventListener('click', () => { setAutonomyPreset(e.dataset.auto); showPicker(); }));
-    cardEl.querySelector('#pk-go').addEventListener('click', () => { const r = ROSTER.find((x) => x.file === pickSel); R.look[r.cls] = r.file; startRun(r.cls); });
-    cardEl.querySelector('#pk-no').addEventListener('click', () => { closePicker(); if (window.__PLAY && !R.on && window.__attract) window.__attract.start(); });
-    cardEl.querySelector('#pk-online')?.addEventListener('click', () => window.__net?.open());
-    detail(); st.start(); fitCard(); setTimeout(fitCard, 250);
+    R.picking = true; cardEl.style.display = 'none'; ui.classList.add('cb-picking');
+    lobby.open();
   };
-  // small screens (phones): shrink the picker to the screen width and let it scroll up and down if it is still taller
-  const fitCard = () => {
-    if (cardEl.style.display === 'none' || !cardEl.classList.contains('pk')) return;
-    const r = stage.getBoundingClientRect(), W = r.width, DES = 1000;
-    cardEl.style.maxHeight = ''; cardEl.style.overflowY = ''; cardEl.style.width = W < DES + 12 && W >= 600 ? DES + 'px' : ''; cardEl.style.maxWidth = W < DES + 12 && W >= 600 ? 'none' : '';
-    const s = W < DES + 12 && W >= 600 ? (W - 12) / DES : 1;
-    cardEl.style.transform = `translate(-50%,-50%) scale(${s})`; cardEl.style.maxHeight = (r.height - 12) / s + 'px'; cardEl.style.overflowY = 'auto';
-  };
+  const fitCard = () => {};
   window.addEventListener('resize', fitCard);
   // The run opens like the Moments "team drops in" beat: a light column draws a line from the sky, the hero falls down it and lands with a shock ring.
   const intro = { on: false, t: 0, y: 0, vy: 0, gy: 0, col: null, tr: null };
@@ -1748,6 +1718,39 @@ ${DEBRIEF_CSS}
     const l = L(), p = pos3(l.x, l.z, 0); intro.col ||= lightColumn(g, { color: 0xbfe6ff, r: 0.5, h: 24, gain: 0.45 });
     intro.col.g.position.copy(p); intro.col.k = 0; intro.gy = p.y; intro.y = p.y + 20; intro.vy = 0; intro.t = 0; intro.on = true; H.lock = 99; H.inv = 4; l.was = 'act';
     l.c.wrap.visible = false; l.c.play('Jump_Idle', { fade: 0 }); sfx.rumble();
+    // Drop EVERY squadmate down in staggered light beams so an 8-hero party lands with 8 booming staggered thuds!
+    players.slice(1).forEach((P, idx) => {
+      const e = posOf(P); if (!e) return;
+      const gy = gY(tileAt(e.x, e.z), e.x, e.z), colHex = new THREE.Color(heroInfo(P).color).getHex();
+      P.lifting = true; e.c.wrap.visible = false; e.c.wrap.position.set(e.x, gy + 22, e.z);
+      afterCore(0.55 + (idx + 1) * 0.13, () => {
+        if (!R.on) { P.lifting = false; return; }
+        const beam = lightColumn(g, { color: colHex, r: 0.46, h: 24, pos: V(e.x, gy, e.z), gain: 0.48 });
+        beam.k = 0; e.c.wrap.visible = true; e.c.play('Jump_Idle', { fade: 0.04 });
+        sfx.whoosh?.({ x: e.x, z: e.z });
+        let y = 22, vy = 8, landed = false, fade = 0;
+        spawnCore({
+          update(dt) {
+            if (!R.on) { beam.k = 0; g.remove(beam.g); P.lifting = false; return false; }
+            if (!landed) {
+              vy += 74 * dt; y -= vy * dt; beam.k = Math.min(1, beam.k + dt * 7);
+              if (y <= 0) {
+                landed = true; P.lifting = false; e.c.wrap.position.set(e.x, gy, e.z);
+                e.c.play('Jump_Land', { once: true, fade: 0.04 });
+                ring(V(e.x, gy + 0.12, e.z), { r: 2.6, color: colHex, life: 0.55, mult: 3 });
+                puff(V(e.x, gy + 0.2, e.z), { size: 0.85, grow: 1.9, life: 0.85, color: 0x8a8070, rise: 0.45, a0: 0.4 });
+                debris(V(e.x, gy + 0.1, e.z), { n: 6, speed: 4, size: 0.09 });
+                (sfx.beamLand || sfx.thud)?.({ x: e.x, z: e.z });
+              } else e.c.wrap.position.set(e.x, gy + y, e.z);
+            } else {
+              fade += dt; beam.k = Math.max(0, 1 - fade / 0.75);
+              if (fade >= 0.75) { g.remove(beam.g); return false; }
+            }
+            return true;
+          },
+        });
+      });
+    });
   };
   const introOff = () => {
     if (!intro.on) return;
@@ -1809,10 +1812,18 @@ ${DEBRIEF_CSS}
       if (!drop) break; dropAlly(drop);
     }
     while (players.filter((p) => p.ai).length < want) {
-      const have = players.map((p) => p.H.kit?.name).filter(Boolean), haveF = players.map((p) => p.ent?.file || R.look[p.H.name]);
-      const order = ['Knight', 'Mage', 'Ranger'].sort((a, b) => players.filter((p) => p.H.name === a).length - players.filter((p) => p.H.name === b).length);
-      const pool_ = ROSTER.filter((r) => r.cls === order[0] && !haveF.includes(r.file)); const r = (pool_.length ? pool_ : ROSTER.filter((x) => x.cls === order[0]))[Math.floor(Math.random() * (pool_.length || 1))];
-      if (!await addAlly(r.file)) break; void have;
+      const haveF = players.map((p) => p.ent?.file || R.look[p.H.name]).filter(Boolean);
+      // Respect the exact unique bot hero files chosen in the New Game Lobby first!
+      const chosenFile = (R.botFiles || []).find((f) => f && !haveF.includes(f) && ROSTER.some((x) => x.file === f));
+      let r = chosenFile ? ROSTER.find((x) => x.file === chosenFile) : null;
+      if (!r) {
+        const order = ['Knight', 'Mage', 'Ranger'].sort((a, b) => players.filter((p) => p.H.name === a).length - players.filter((p) => p.H.name === b).length);
+        const pool_ = ROSTER.filter((x) => x.cls === order[0] && !haveF.includes(x.file));
+        const anyFree = ROSTER.filter((x) => !haveF.includes(x.file));
+        const pickFrom = pool_.length ? pool_ : (anyFree.length ? anyFree : ROSTER);
+        r = pickFrom[Math.floor(Math.random() * pickFrom.length)];
+      }
+      if (!await addAlly(r.file)) break;
     }
   };
   // ------------------------------------------------------------------ bot heroes: teammates with game sense and smooth movement
@@ -2031,7 +2042,13 @@ ${DEBRIEF_CSS}
 
     // ---- foe: threat-weighted target selection with squad focus-fire & danger-aware scout retreat
     const leash = B.mode === 'defend' ? 15 : (B.huntGoal ? 16 : 12);
-    const scary = !B.mode?.startsWith('defend') ? isTooScary(P, l, live, players, posOf, awakeM) : null;
+    const scaryNow = !B.mode?.startsWith('defend') ? isTooScary(P, l, live, players, posOf, awakeM) : null;
+    if (scaryNow) { B.scary = scaryNow; B.scaryT = 2.4; }
+    else if (B.scaryT > 0) {
+      B.scaryT -= dt;
+      if (!B.scary || B.scary.state === 'dead' || dist(B.scary.x, B.scary.z, l.x, l.z) > 15) { B.scary = null; B.scaryT = 0; }
+    } else B.scary = null;
+    const scary = B.scary;
     if (B.foe && (!awakeM(B.foe) || dist(B.foe.x, B.foe.z, l.x, l.z) - B.foe.rad > leash + 4)) B.foe = null;
     if ((B.ft -= dt) <= 0) {
       B.ft = B.foe ? 0.35 : 0.14;
@@ -2070,14 +2087,17 @@ ${DEBRIEF_CSS}
     const pIdx = Math.max(0, players.indexOf(P));
     const slotAng = (pIdx / Math.max(2, players.length)) * 6.2832 + 0.5;
     const station = () => {
-      const basePt = B.st || { x: hub.x + Math.cos(slotAng) * 2.5, z: hub.z + Math.sin(slotAng) * 2.5 };
-      tx = basePt.x; tz = basePt.z; stop = 1.15;
-      const d = dd(tx, tz);
-      if (B.rest) { if (d > 2.9) B.rest = false; } else if (d < 1.25) B.rest = true;
+      const basePt = B.st || { x: hub.x + Math.cos(slotAng) * 2.8, z: hub.z + Math.sin(slotAng) * 2.8 };
+      tx = basePt.x; tz = basePt.z; stop = 1.35;
+      const d = dd(tx, tz), dHub = dd(hub.x, hub.z);
+      // Wide arrival hysteresis + calm bubble around the player so wingmen never micro-step or jitter when you nudge!
+      if (B.rest) { if (d > 3.6 && (!away || dHub > 5.8)) B.rest = false; }
+      else if (d < 1.45 || (away && dHub < 4.4)) B.rest = true;
       go = !B.rest;
     };
 
     const bolt = !danger && !B.work && B.mode !== 'sealing' ? findBoltDodge(l.x, l.z, shots) : null;
+    const activeSeal = window.__hunt?.sealingPortal?.();
     if (danger) {
       const esc = bestEscapeDir(l.x, l.z, danger.sx, danger.sz, live, base, roomAt, 3.0, awakeM);
       if (esc) { tx = l.x + esc[0] * 3.5; tz = l.z + esc[1] * 3.5; flee = true; go = true; stop = 0; status = 'Dodging slam!'; }
@@ -2086,11 +2106,15 @@ ${DEBRIEF_CSS}
       tx = l.x + bolt[0] * 2.5; tz = l.z + bolt[1] * 2.5; flee = true; go = true; stop = 0; status = 'Sidestepping bolt';
     } else if (B.mode === 'sealing') {
       go = false; status = cmd?.label || 'Sealing portal';
+    } else if (activeSeal && dd(activeSeal.x, activeSeal.z) > 6.5 && !B.retreat) {
+      // Automatically rally to defend the player whenever a Portal Sealing Hyper-Spawn is active!
+      tx = activeSeal.x + Math.cos(slotAng) * 3.6; tz = activeSeal.z + Math.sin(slotAng) * 3.6;
+      stop = 2.0; go = true; status = 'Defending Portal Seal!';
     } else if (scary) {
-      // Disengage from an overwhelming Mini-Boss / Boss / Tier 3+ camp back toward base
-      tx = base.x; tz = base.z; stop = 2.4; go = dd(tx, tz) > stop; status = `Retreating from ${scary.name}!`;
+      // Disengage from an overwhelming Mini-Boss / Boss / Tier 3+ camp back toward base (committed with 2.4s hysteresis!)
+      tx = base.x; tz = base.z; stop = 2.8; go = dd(tx, tz) > stop; status = `Retreating from ${scary.name}!`;
     } else if (B.retreat) {
-      tx = base.x; tz = base.z; stop = 2.0; go = dd(tx, tz) > stop; status = 'Regrouping to heal';
+      tx = base.x; tz = base.z; stop = 2.4; go = dd(tx, tz) > stop; status = 'Regrouping to heal';
     } else if (B.work) {
       go = false; status = `${TOOL[B.work.e.node.kind].verb} ${RES[B.work.e.node.kind].name}`;
     } else if (B.carry) {
@@ -2098,20 +2122,20 @@ ${DEBRIEF_CSS}
       else { tx = postObj.t.x; tz = postObj.t.z; stop = 1.9; go = true; arrive = 'deliver'; status = `Delivering ${RES[B.carry.kind].name}`; }
     } else if (B.mode === 'rez' && B.rezFor) {
       station(); status = `Reviving ${B.rezFor.H.name}`;
-    } else if ((!foe || fd > 5.0) && !B.carry && window.__hunt?.chests && (() => {
+    } else if ((!foe || fd > 6.0) && !B.flee && !B.carry && window.__hunt?.chests && (() => {
       const ch = window.__hunt.chests().find((q) => !q.opened && dd(q.x, q.z) < 13);
       if (!ch) return false;
       if (dd(ch.x, ch.z) < 2.2) { window.__hunt.openChest(ch, null, P); return true; }
       tx = ch.x; tz = ch.z; stop = 1.4; go = true; status = 'Opening treasure chest'; return true;
     })()) {
       // AI hero detours cleanly to loot nearby discovered treasure chests for the whole team!
-    } else if (((!foe || fd > 3.2) || gems.some((gm) => gm.st >= 1 && gm.t > 14 && dd(gm.x, gm.z) < 12)) && findNearbyGem(l, gems, 18)) {
-      // Actively sweep up dropped XP gems (especially aging/expiring gems!) before they vanish — hero still auto-attacks while sweeping!
+    } else if (!B.flee && (!foe || fd > 5.5) && findNearbyGem(l, gems, 18)) {
+      // Sweep up dropped XP gems when not actively kiting/brawling (prevents tug-of-war jitter between gem pickup and kiting!)
       const gm = findNearbyGem(l, gems, 18);
       tx = gm.x; tz = gm.z; stop = 0.45; go = true; status = 'Collecting XP gems';
     } else if (foe) {
-      // Smart 12-direction kiting for ranged bots (even vs elites!)
-      if (!melee) { if (!B.flee && fd < 3.4) B.flee = true; else if (B.flee && fd > 5.0) B.flee = false; } else B.flee = false;
+      // Smart 12-direction kiting for ranged bots with wide hysteresis (3.2u..5.6u) so they never oscillate!
+      if (!melee) { if (!B.flee && fd < 3.2) B.flee = true; else if (B.flee && fd > 5.6) B.flee = false; } else B.flee = false;
       if (B.flee) {
         const esc = bestEscapeDir(l.x, l.z, foe.x, foe.z, live, base, roomAt, 2.8, awakeM);
         if (esc) { tx = l.x + esc[0] * 3.0; tz = l.z + esc[1] * 3.0; } else { tx = l.x + (l.x - foe.x); tz = l.z + (l.z - foe.z); }
@@ -2121,7 +2145,7 @@ ${DEBRIEF_CSS}
       } else {
         tx = foe.x; tz = foe.z; stop = melee ? Math.min(range, 1.4) * 0.78 + foe.rad : range * 0.78 + foe.rad;
         const dFoe = dd(tx, tz);
-        if (B.atFoe) { if (dFoe > stop + 0.65) B.atFoe = false; } else if (dFoe <= stop) B.atFoe = true;
+        if (B.atFoe) { if (dFoe > stop + 0.95) B.atFoe = false; } else if (dFoe <= stop) B.atFoe = true;
         go = !B.atFoe; status = `Fighting ${foe.name}`;
       }
     } else if (B.task === 'harvest' && B.node && B.node.node.amount > 0) {
@@ -2151,24 +2175,28 @@ ${DEBRIEF_CSS}
       const d = dd(tx, tz), [dx, dz] = flee ? [tx - l.x, tz - l.z] : aim(B, l, tx, tz), n = Math.hypot(dx, dz);
       if (n > 1e-3) { ux = dx / n; uz = dz / n; want = spd0 * (flee ? 1.05 : clamp((d - stop) / 1.4, 0.35, 1)) * (1 + clamp((d - 5) / 12, 0, 0.3)); }
     }
-    const k1 = 1 - Math.exp(-dt * (want > B.sp ? 10 : 14));
+    const k1 = 1 - Math.exp(-dt * (want > B.sp ? 8 : 13));
     B.vx += (ux * want - B.vx) * k1; B.vz += (uz * want - B.vz) * k1; B.sp = Math.hypot(B.vx, B.vz);
-    if (B.sp > 0.3) {
+    // Clean stopping deadzone eliminates micro-slide jitter when coming to a halt
+    if (!go && B.sp < 0.55) { B.vx = 0; B.vz = 0; B.sp = 0; }
+    if (B.sp > 0.35) {
       if (moveMob(l, B.vx, B.vz, B.sp, dt, true)) B.blk = 0;
-      else { B.vx *= 0.6; B.vz *= 0.6; if ((B.blk += dt) > 1.2) { B.blk = 0; B.nav = null; B.lost = true; B.t = 0; } }
+      else { B.vx *= 0.45; B.vz *= 0.45; if ((B.blk += dt) > 1.2) { B.blk = 0; B.nav = null; B.lost = true; B.t = 0; } }
     }
-    l.moving = B.sp > (l.was === 'Running_A' ? 0.75 : 1.25);
+    l.moving = B.sp > (l.was === 'Running_A' ? 0.85 : 1.4);
+    // Never fight attack-facing during a swing/cast (stops 180-degree spin jitter while kiting!)
+    const atkFacing = l.face && l.face.t > 0;
     if (B.work) l.ry = ang(B.work.e.t.x - l.x, B.work.e.t.z - l.z);
     else if (B.task === 'build_site' && !go && cmd?.target) l.ry = ang(cmd.target.x - l.x, cmd.target.z - l.z);
-    else if (B.sp > 1.35) l.ry = ang(B.vx, B.vz);
-    else if (foe && !B.carry) l.ry = ang(foe.x - l.x, foe.z - l.z);
+    else if (!atkFacing && B.sp > 1.75) l.ry = ang(B.vx, B.vz);
+    else if (!atkFacing && foe && !B.carry) l.ry = ang(foe.x - l.x, foe.z - l.z);
   };
   const animAlly = (P, dt) => {
     const l = posOf(P), B = P.brain; if (!l) return;
     const w = l.c.wrap;
     if (!H.dead && !w.userData.tomb) { if (!w.visible) w.visible = true; if (l.c.mixer.sleep) l.c.mixer.sleep = false; }
     w.position.set(l.x, w.userData.tomb ? w.position.y : lerp(w.position.y, gY(tileAt(l.x, l.z), l.x, l.z), 0.3), l.z);
-    const da = adiff(l.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 12);
+    const da = adiff(l.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 8.5);
     if (B.prop) { B.prop.position.set(l.x + Math.sin(l.ry) * 0.34, w.position.y + 0.62, l.z + Math.cos(l.ry) * 0.34); B.prop.rotation.y = l.ry; }
     if (!H.dead && H.lock <= 0 && !H.dash) {
       const buildingNow = B.task === 'build_site' && !l.moving;
@@ -2179,7 +2207,7 @@ ${DEBRIEF_CSS}
   const mobTarget = (m) => { let b = null, bd = 1e9; for (const P of players) { if (P.extracted || P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = (e.x - m.x) ** 2 + (e.z - m.z) ** 2; if (d < bd) { bd = d; b = P; } } return b || players.find((p) => !p.extracted) || P0; };
   const startRun = async (name, o = {}) => {
     document.activeElement?.blur?.();
-    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
+    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; R.botFiles = [...(o.botFiles ?? (R.allBots ? [] : lobby.getBotFiles?.() ?? []))]; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
     setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
     teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.len = RAID_PACE_SEC; R.t = 0; R.towerDmg = 0; R.towerKills = 0; R.mut = null; R.lastMut = ''; R.event = null; R.lastEv = ''; R.nextEvAt = 155; R.adapt = 1; R.gemsMissed = 0; R.capWarned = {}; R.milestones = { postBuilt: null, postTier2: null, postTier3: null, firstMini: null, bossEngage: null, bossP2: null, bossP3: null, bossP4: null, bossDead: null }; R.bossDeaths = {}; dir.next = 1.5; dir.lord = 480; dir.n = 0; R.over = false; R.endless = true; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
@@ -2223,7 +2251,7 @@ ${DEBRIEF_CSS}
                 flash(V(d.x, d.gy + 0.8, d.z), { color: 0xbfe6ff, k: 10, life: 0.3, dist: 7 });
                 puff(V(d.x, d.gy + 0.2, d.z), { size: 1.0, grow: 2.3, life: 1.0, color: 0x9aa4b8, rise: 0.5, a0: 0.45 });
                 debris(V(d.x, d.gy + 0.1, d.z), { n: 8, speed: 4.5, size: 0.1 });
-                sfx.thud?.();
+                (sfx.beamLand || sfx.thud)?.({ x: d.x, z: d.z });
                 if (++landed >= dropList.length) {
                   cx.releaseFog?.();
                   sfx.boom?.(0.35);
@@ -2748,23 +2776,35 @@ ${DEBRIEF_CSS}
     get on() { return R.on; }, get dead() { return H.dead; }, get extracted() { return !!P0.extracted; }, get frozen() { return intro.on || emerge.on; }, get recallCd() { return recallCd; }, recallBots, onLocalExtracted, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); },     mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r),
     spawnPortalGuards: (e) => {
       if (!e || e.closed || R.ghost) return;
-      const n1 = 8 + players.length * 2;
-      const n2 = 6 + players.length * 2;
-      const n3 = 4 + players.length;
-      const total = n1 + n2 + n3 + 1;
-      sfx.horn?.();
-      banner('🌀 PORTAL BREACH!', '#c98bff', `Massive Guardian Surge (${total} enemies + Portal Warden) — HOLD & SEAL!`);
+      // Relentless 4-burst HYPER-SPAWN straight out of THIS portal while the 8s seal ritual runs!
+      const n1 = 10 + players.length * 2;
+      const n2 = 9 + players.length * 2;
+      const n3 = 8 + players.length * 2;
+      const n4 = 6 + players.length;
+      const total = n1 + n2 + n3 + n4 + 1;
+      const px = e.t.x, pz = e.t.z, py = gY(e.t, px, pz);
+      sfx.horn?.(); shake(0.5);
+      ring(V(px, py + 0.16, pz), { r: 6.8, color: 0xc070ff, life: 0.9, mult: 3 });
+      flash(V(px, py + 2.2, pz), { color: 0xd060ff, k: 24, life: 0.5, dist: 14 });
+      banner('🌀 PORTAL HYPER-SPAWN!', '#d896ff', `${total} guardians + Portal Warden erupting — HOLD THE 7.5u CIRCLE!`);
       for (let i = 0; i < n1; i++) spawnAt(e, i % 3 === 0 ? 'rogue' : 'warrior');
-      afterCore(2.0, () => {
+      afterCore(1.8, () => {
         if (!R.on || R.over || e.closed) return;
+        ring(V(px, py + 0.16, pz), { r: 5.5, color: 0xff4a8a, life: 0.7, mult: 3 });
         for (let i = 0; i < n2; i++) spawnAt(e, i % 2 === 0 ? 'mage' : 'warrior');
       });
-      afterCore(4.0, () => {
+      afterCore(3.7, () => {
         if (!R.on || R.over || e.closed) return;
+        sfx.horn?.();
+        ring(V(px, py + 0.16, pz), { r: 6.2, color: 0xff3a5a, life: 0.8, mult: 3 });
         spawnAt(e, 'warlord');
         for (let i = 0; i < n3; i++) spawnAt(e, i % 2 === 0 ? 'rogue' : 'warrior');
       });
-      toast(`<b>🌀 MASSIVE PORTAL SURGE!</b> · ${total} guardians + Warden pouring out — squad hold the line!`, '#c98bff');
+      afterCore(5.8, () => {
+        if (!R.on || R.over || e.closed) return;
+        for (let i = 0; i < n4; i++) spawnAt(e, i % 3 === 0 ? 'mage' : 'rogue');
+      });
+      toast(`<b>🌀 PORTAL HYPER-SPAWN!</b> · ${total} enemies + Warden pouring out — survive inside the purple circle for 8s!`, '#d896ff');
     },
     busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),

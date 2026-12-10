@@ -230,7 +230,7 @@ export const initNet = (cx) => {
     if (!S.host || S.phase !== 'lobby') return;
     if (S.dedicated) { send({ t: 'start' }); return; }
     S.phase = 'loading'; S.ready.clear(); S.seed = Math.floor(1000 + Math.random() * 9000); render();
-    const guests = S.players.filter((p) => p.id !== S.id), R = C().run; R.len = S.len; R.team = Math.max(4, Math.min(8, S.players.length));
+    const guests = S.players.filter((p) => p.id !== S.id), R = C().run; R.len = S.len; R.team = Math.max(R.team || 4, Math.min(8, S.players.length));
     toPlayers({ t: 'prep', seed: S.seed, len: S.len });
     await N().loadSeed(S.seed);
     const t0 = performance.now(); while (guests.some((p) => !S.ready.has(p.id)) && performance.now() - t0 < 25000) await new Promise((r) => setTimeout(r, 100));
@@ -287,6 +287,7 @@ export const initNet = (cx) => {
   const portrait = (f) => N().portrait(f);
   const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}">${heroIconSvg(r.file, 20, r.color)}<b>${r.label}</b><small>${r.cls}</small></div>`).join('');
   const render = () => {
+    window.__lobby?.syncNet?.();
     if (!el.classList.contains('on')) return;
     if (S.phase === 'off') {
       const link = new URLSearchParams(location.search).get('join') || '';
@@ -348,8 +349,20 @@ export const initNet = (cx) => {
     }
   }, true);
 
+  const pick = (f) => {
+    if (!heroOf(f)) return;
+    S.pick = f;
+    if (simHost()) { S.picks[S.id] = f; bcastLobby(); }
+    else send({ t: 'pick', f, to: 'host' });
+    render();
+  };
+  const setNetMode = (mode) => {
+    S.netMode = mode === 'internet' ? 'internet' : 'lan';
+    if (S.dedicated || S.host) send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff });
+    render();
+  };
   const setSimLatency = (ms) => { S.simPing = Math.max(0, Math.min(300, Number(ms) || 0)); N().setPing?.(S.ping + S.simPing); return S.simPing; };
-  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
+  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, pick, setNetMode, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
   window.__net = api;
   return api;
 };

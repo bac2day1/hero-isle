@@ -149,7 +149,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
   };
   const blur = () => {
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 2; pass++) {
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = j * N + i; tmp[p] = (tg[j * N + Math.max(0, i - 1)] + 2 * tg[p] + tg[j * N + Math.min(N - 1, i + 1)]) * 0.25; }
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = j * N + i; tg[p] = (tmp[Math.max(0, j - 1) * N + i] + 2 * tmp[p] + tmp[Math.min(N - 1, j + 1) * N + i]) * 0.25; }
     }
@@ -159,7 +159,13 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     for (let p = 0; p < N * N; p++) tg[p] = pixHex[p] >= 0 ? visHex[pixHex[p]] : 0;
     blur();
   };
+  let maskAcc = 0;
   const updateMask = (dt, viewers, settle) => {
+    if (!settle) {
+      maskAcc += dt;
+      if (maskAcc < 0.065) return false;
+      dt = maskAcc; maskAcc = 0;
+    } else maskAcc = 0;
     if (hold) viewers = [];
     const key = viewers.map((v) => v.q + ',' + v.r + ',' + v.rad).join('|');
     if (key !== lastKey) { lastKey = key; retarget(viewers); }
@@ -175,6 +181,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     for (let p = 0; p < N * N; p++) { if (Rf[p] > Gf[p]) Gf[p] = Rf[p]; if (revealAll) Gf[p] = 1; data[p * 4] = Rf[p] * 255; data[p * 4 + 1] = Gf[p] * 255; data[p * 4 + 3] = 255; }
     fogTex.needsUpdate = true;
+    return true;
   };
 
   // ------------------------------------------------------------------ instancing helpers
@@ -429,7 +436,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     const im = new THREE.InstancedMesh(boxGeo, bridgeMat, parts.length), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), zAx = new THREE.Vector3(0, 0, 1);
     parts.forEach((p, i) => { qa.setFromAxisAngle(_y, p.yaw); qb.setFromAxisAngle(zAx, p.pitch); qa.multiply(qb); _m.compose(_p.set(p.x, p.y, p.z), qa, _s.set(p.sx, p.sy, p.sz)); im.setMatrixAt(i, _m); im.setColorAt(i, p.col); });
-    im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true; terrain.add(im);
+    im.computeBoundingSphere(); im.boundingSphere.radius += 2; im.frustumCulled = true; im.castShadow = true; im.receiveShadow = true; terrain.add(im);
   };
 
   // Cliff edges: wherever two neighbouring tiles stand at different heights (and no ramp joins them) the party cannot step across.
@@ -461,10 +468,10 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (!parts.length) return;
     const im = new THREE.InstancedMesh(boxGeo, lipMat, parts.length), q = new THREE.Quaternion();
     parts.forEach((p, i) => { q.setFromAxisAngle(_y, p.yaw); _m.compose(_p.set(p.x, p.y, p.z), q, _s.set(p.sx, p.sy, p.sz)); im.setMatrixAt(i, _m); im.setColorAt(i, p.col); });
-    im.frustumCulled = false; im.receiveShadow = true; terrain.add(im);
+    im.computeBoundingSphere(); im.boundingSphere.radius += 2; im.frustumCulled = true; im.receiveShadow = true; terrain.add(im);
     const sm = new THREE.InstancedMesh(shadowGeo, shadowMat, shades.length);
     shades.forEach((p, i) => { q.setFromAxisAngle(_y, p.yaw); _m.compose(_p.set(p.x, p.y, p.z), q, _s.set(1.1, 1, 1.7)); sm.setMatrixAt(i, _m); });
-    sm.frustumCulled = false; sm.renderOrder = 2; terrain.add(sm);
+    sm.computeBoundingSphere(); sm.boundingSphere.radius += 2; sm.frustumCulled = true; sm.renderOrder = 2; terrain.add(sm);
   };
   const at2 = (W, t, k) => W.map.get((t.q + DIRS[k][0]) + ',' + (t.r + DIRS[k][1]));
 
@@ -535,15 +542,15 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
         const it = add('hex_water.gltf', 2 * q + r, 0, 1.7320508 * r, 1, 0); it.col = new THREE.Color(0.97, 0.97, 0.97);
       }
     }
-    await batch(items, terrain, { cast: (f) => /tree|mountain|hills|Stone|Wood|rock/.test(f) });
+    await batch(items, terrain, { chunk: 26, cast: (f) => /Wood/.test(f) });
     buildBridges(bridges); buildCliffs(W.tiles, W);
     if (my !== gen) return;
 
-    // clouds over everything unexplored
+    // clouds over everything unexplored (chunked 26x26 so off-screen clouds are frustum-culled with low draw-call count!)
     const cl = [];
     for (const t of W.tiles) { const ci = { file: pick(['cloud_big.gltf', 'cloud_big.gltf', 'cloud_small.gltf']), x: t.x + rand(-0.5, 0.5), y: 1.5 + t.y + rng() * 0.4, z: t.z + rand(-0.4, 0.4), s: 0.78 + rng() * 0.22, ry: rng() * 6.28, t, base: 0, cur: 1 }; ci.base = ci.s; ci.y0 = ci.y; cl.push(ci); }
-    await batch(cl, terrain, { plain: (m) => new THREE.MeshStandardMaterial({ color: 0xe4ecff, emissive: 0x3a4666, roughness: 1, flatShading: true, fog: true }) });
-    terrain.children.forEach((c) => { if (cl.some((it) => it.refs.some((r) => r.im === c))) { c.castShadow = false; c.receiveShadow = false; } });
+    const cloudMeshes = await batch(cl, terrain, { chunk: 26, plain: (m) => new THREE.MeshStandardMaterial({ color: 0xe4ecff, emissive: 0x3a4666, roughness: 1, flatShading: true, fog: true }) });
+    for (const c of cloudMeshes) { c.castShadow = false; c.receiveShadow = false; }
     cloudItems = cl;
 
     // things you can find
@@ -824,14 +831,16 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     { const cx = camera.position.x, cz = camera.position.z; let top = 0; // tall peaks are solid: lift the view over them instead of cutting through
       for (const [ox, oz] of [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const mt = tileAt(cx + ox, cz + oz); if (mt && mt.type === 'mountain') top = Math.max(top, 0.9 + 2.1 * (0.85 + (mt.elev || 0) * 1.25) * (ox || oz ? 0.8 : 1)); }
       if (camera.position.y < top) { const up = top - camera.position.y; camera.position.y += up; controls.target.y += up; } }
-    updateMask(dt, viewers(), false); if (miniOn) drawView(dt);
+    if (updateMask(dt, viewers(), false)) {
+      for (const it of cloudItems) {
+        const k = knownAt(it.t.x, it.t.z), c = fogOn ? 1 - smooth(0.1, 0.85, k) : 0;
+        if (Math.abs(c - it.cur) > 0.003) { const y = it.y; it.y = it.y0 + (1 - c) * 2.2; setItem(it, Math.max(0.0001, c)); it.y = y; it.cur = c; }
+      }
+    }
+    if (miniOn) drawView(dt);
     sfx.setListener?.(camera.position, controls.target);
     const sfx_x = window.__attract?.active() ? controls.target.x : leader.x, sfx_z = window.__attract?.active() ? controls.target.z : leader.z;
     sun.position.set(sfx_x - 8, 22, sfx_z + 10); sun.target.position.set(sfx_x, 0, sfx_z); sun.target.updateMatrixWorld();
-    for (const it of cloudItems) {
-      const k = knownAt(it.t.x, it.t.z), c = fogOn ? 1 - smooth(0.1, 0.85, k) : 0;
-      if (Math.abs(c - it.cur) > 0.003) { const y = it.y; it.y = it.y0 + (1 - c) * 2.2; setItem(it, Math.max(0.0001, c)); it.y = y; it.cur = c; }
-    }
     for (const e of ents) if (e.ship) {
       const sh = e.ship, u = (clock + sh.off) % 26, ease = (k) => k * k * (3 - 2 * k), A = sh.f, B = sh.b; let x = A.x, z = A.z, hd = Math.atan2(B.x - A.x, B.z - A.z), mv = false;
       if (u < 9) { const k = ease(u / 9); x = lerp(A.x, B.x, k); z = lerp(A.z, B.z, k); mv = k < 0.97; } else if (u < 16) { x = B.x; z = B.z; hd = Math.atan2(sh.l.x - B.x, sh.l.z - B.z); }
@@ -1409,7 +1418,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   upg = initUpgrades({ things, toast, ui, tray, css, combat: () => combat, econ: () => econ, build: () => build, iconSvg, getLeader: () => leader, active: () => g.visible && !!W, tileAt, gY });
   window.__upg = upg;
   bots = initBots({
-    things, toast, ui, tray, css, addChip, combat: () => combat, econ: () => econ, build: () => build, getLeader: () => leader, getW: () => W, active: () => g.visible && !!W, tileAt, gY, inst, patchObj,
+    things, toast, ui, tray, css, addChip, iconSvg, combat: () => combat, econ: () => econ, build: () => build, getLeader: () => leader, getW: () => W, active: () => g.visible && !!W, tileAt, gY, inst, patchObj,
     makeBot: async (file) => { const c = await char(file, 0.82); g.add(c.wrap); c.play('Idle_A'); return c; },
   });
   window.__bots = bots;
