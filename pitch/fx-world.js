@@ -668,7 +668,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (combat?.dead || combat?.frozen) { keyV.set(0, 0, 0); if (path.length) cancelWalk(); }
     if (keyV.x || keyV.z) {
       if (path.length) cancelWalk();
-      camFwd.set(controls.target.x - camera.position.x, 0, controls.target.z - camera.position.z).normalize();
+      camFwd.set(controls.target.x - camera.position.x, 0, controls.target.z - camera.position.z);
+      if (camFwd.lengthSq() < 1e-4) camFwd.set(0, 0, -1); else camFwd.normalize();
       const dx = camFwd.x * keyV.z - camFwd.z * keyV.x, dz = camFwd.z * keyV.z + camFwd.x * keyV.x, dl = Math.hypot(dx, dz) || 1, st = SPEED * 1.2 * speedMul * slowMul * heroSpd * dt / dl;
       const mv = slideMove(leader.x, leader.z, dx, dz, st * dl, leader) || unstick(leader.x, leader.z);
       if (mv) { const [mx, mz] = mv; mvA = Math.atan2(dx, dz); leader.ry = mvA; leader.x = mx; leader.z = mz; moved = true; keyMove = true; }
@@ -748,12 +749,24 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // ------------------------------------------------------------------ per-frame
   const camDelta = V(); let lastLx = 0, lastLz = 0, slow = 0, acc = 0, miniN = 0;
   // Camera modes: hero cam (default) stays on the leader with limited turn / tilt / zoom; free camera (dev button) roams anywhere; reveal-map and live bot spectate are also free.
-  const lockOn = () => !freeCam && !revealAll && !window.__attract?.active();
+  const lockOn = () => !freeCam && !revealAll && !window.__attract?.active() && !combat?.allBots?.();
   const applyCam = () => {
     const lk = lockOn();
-    controls.enablePan = !lk; controls.zoomToCursor = !lk; controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
-    controls.minDistance = lk ? 2.2 : 4; controls.maxDistance = lk ? 28 : revealAll ? 180 : 80;
-    controls.minPolarAngle = lk ? 0.15 : 0.1; controls.maxPolarAngle = lk ? 1.38 : revealAll ? Math.PI * 0.49 : 1.3;
+    controls.enablePan = !lk; controls.zoomToCursor = !lk;
+    controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    controls.mouseButtons.RIGHT = lk ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
+    controls.minDistance = lk ? 4.5 : 4; controls.maxDistance = lk ? 24 : revealAll ? 180 : 80;
+    controls.minPolarAngle = lk ? 0.22 : 0.1; controls.maxPolarAngle = lk ? 1.28 : revealAll ? Math.PI * 0.49 : 1.3;
+  };
+  const lockHeroCam = () => {
+    window.__attract?.stop?.();
+    freeCam = false; revealAll = false; fogOn = true;
+    scene.fog.near = 70; scene.fog.far = 190; camera.far = 220; camera.updateProjectionMatrix();
+    applyCam();
+    const lt = tileAt(leader.x, leader.z), ty = (lt ? groundY(lt, leader.x, leader.z) : 0) + 0.9;
+    controls.target.set(leader.x, ty, leader.z);
+    camera.position.set(leader.x, ty + 13, leader.z + 11);
+    controls.update();
   };
   const pv = V();
   onTick((dt, real) => {
@@ -761,11 +774,17 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     clock += dt * speedMul; flowU.uFlowT.value = clock; moveHeroes(dt);
     const cine = window.__attract?.pose(dt);
     if (cine) { camera.position.copy(cine.p); controls.target.copy(cine.t); }
-    else if (lockOn()) { // hero cam: the view is pinned to the leader's chest; the player can only turn, tilt and zoom around them
+    else if (lockOn()) { // hero cam: the view is pinned to the leader's chest; the player can only turn, tilt and zoom within [4.5..24u]
       const fp = combat?.camFocus?.() || null, fx = fp ? fp.x : leader.x, fz = fp ? fp.z : leader.z, pan = fp ? Math.min(1, dt * 3) : 1; // while down, the view glides to the Command Post so you watch the fight there
       const lt = tileAt(fx, fz), ty = (lt ? groundY(lt, fx, fz) : 0) + 0.9, T = controls.target;
       const ex = (fx - T.x) * pan, ey = (ty - T.y) * Math.min(1, dt * 8), ez = (fz - T.z) * pan;
       camera.position.x += ex; camera.position.y += ey; camera.position.z += ez; T.x += ex; T.y += ey; T.z += ez;
+      // Enforce bounded hero zoom-out (never stays stuck out at spectate/god distance)
+      const distNow = camera.position.distanceTo(T);
+      if (distNow > 24.5) {
+        pv.copy(camera.position).sub(T).setLength(24);
+        camera.position.copy(T).add(pv);
+      }
     }
     lastLx = leader.x; lastLz = leader.z;
     { const tx = controls.target.x, tz = controls.target.z, d = Math.hypot(tx, tz); // zooming toward open sea must not carry the view off the island
@@ -1236,7 +1255,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; },
     setLeader: (name) => { const i = HERO.findIndex((h) => h.name === name); if (i > 0) HERO.unshift(...HERO.splice(i, 1)); leader = HERO[0]; HERO.forEach((h, k) => { h.c.wrap.visible = !k; h.was = null; h.lv = 0; }); },
     party: () => { HERO.forEach((h) => { h.c.wrap.visible = true; h.was = null; }); },
-    makeHero, dropHero,
+    makeHero, dropHero, lockHeroCam,
     setKeys: (t) => showKeys(t),
     fresh: () => newWorld(seed), newSeed: (s) => { token++; cancelWalk(); return newWorld(s); }, seed: () => seed,
   });

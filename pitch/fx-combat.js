@@ -2095,8 +2095,10 @@ ${DEBRIEF_CSS}
         });
       }
     } else {
+      document.body.classList.add('in-run');
+      cx.lockHeroCam?.();
       cx.releaseFog?.();
-      setKeys('WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map');
+      setKeys('WASD move · Q E R cast · F harvest · B build · P perks · V gadgets · C bots · L squad · M map');
       summonIn();
     }
   };
