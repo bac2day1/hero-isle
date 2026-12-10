@@ -102,4 +102,4 @@ export const pickMobType = (prog, rng = Math.random) => {
 export const waveGapFor = (len) => (len <= 300 ? 24 : 46);
 export const waveMobCount = (waveN, pressure) => Math.max(6, Math.round((10 + 7.2 * waveN) * Math.min(pressure, 3.8)));
 export const waveCrowdCap = (prog, pressure) => Math.round((62 + 88 * Math.min(prog, 1)) * Math.min(pressure, 3.6));
-export const trickleRate = (prog, pressure) => (0.34 + 1.28 * Math.min(prog, 1.6)) * pressure;
+export const trickleRate = (prog, pressure) => (0.44 + 1.55 * Math.min(prog, 1.6)) * pressure;

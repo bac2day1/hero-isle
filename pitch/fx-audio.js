@@ -204,7 +204,7 @@ const allow = (k) => {
 //  5) Multi-Take Round-Robin Pool support (if <key>_2.mp3 / _3.mp3 exist alongside <key>.mp3)
 const SAMPLE_FILE = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open', dagger: 'dagger_fan' };
 const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'seal', 'ruin', 'chest', 'dagger']);
-const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.85, gong: 0.85, rise: 0.86, seal: 0.88, ruin: 0.82, chest: 0.78, dagger: 0.58, chime: 0.78, charm: 0.76, whoosh: 0.76, shatter: 0.68, thud: 0.72, shot: 0.56, hammer: 0.58, swish: 0.56, twang: 0.6, clank: 0.62, crack: 0.64, zap: 0.58, ice: 0.7, coin: 0.52, ping: 0.55 };
+const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.88, gong: 0.85, rise: 0.86, seal: 0.90, ruin: 0.86, chest: 0.80, dagger: 0.60, chime: 0.78, charm: 0.82, whoosh: 0.76, shatter: 0.72, thud: 0.78, shot: 0.56, hammer: 0.88, swish: 0.62, twang: 0.64, clank: 0.68, crack: 0.72, zap: 0.62, ice: 0.76, coin: 0.52, ping: 0.60 };
 const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap', 'dagger']);
 const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'seal', 'chest']);
 const PENTA_SCALE = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];

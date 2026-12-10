@@ -360,23 +360,27 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     return `Wave ${WV.n} · ${from}${q} · next ${fmt(Math.max(0, WV.at - R.t))}`;
   };
   const spawnAtPortal = (p, type, o = {}) => {
-    const a = rand(0, 6.28), r = rand(0.3, 1.1);
-    return addMob(type, p.t.x + Math.cos(a) * r, p.t.z + Math.sin(a) * r, { ...o, ry: ang(-p.t.x, -p.t.z) });
+    let sx = p.t.x, sz = p.t.z;
+    for (let tries = 0; tries < 6; tries++) {
+      const a = rand(0, 6.283), r = rand(1.4, 5.2);
+      const cx0 = p.t.x + Math.cos(a) * r, cz0 = p.t.z + Math.sin(a) * r;
+      if (walkAt(cx0, cz0)) { sx = cx0; sz = cz0; break; }
+    }
+    return addMob(type, sx, sz, { ...o, ry: ang(-sx, -sz) });
   };
   const startWave = (P) => {
     const n = ++WV.n;
     const pool2 = P.slice().sort(() => Math.random() - 0.5);
-    const k = Math.max(1, Math.min(pool2.length - (P.length > 1 ? 1 : 0), 1 + Math.floor((n - 1) / 2), 3));
+    const k = Math.max(1, Math.min(pool2.length, 2 + Math.floor(n / 2), 6));
     WV.lanes = pool2.slice(0, k);
-    const rest = P.filter((p) => !WV.lanes.includes(p));
-    WV.quiet = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
-    for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; }
+    WV.quiet = null;
+    for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = false; }
     const avgHp = players.reduce((s, q) => s + (q.H.dead ? 0 : q.H.hp / Math.max(1, q.H.max)), 0) / Math.max(1, players.length);
     const postHp = post ? post.hp / Math.max(1, post.max) : 1;
     R.adapt = calcAdaptiveMul({ avgHeroHpRatio: avgHp, postHpRatio: postHp, recentDeaths: Math.min(4, R.deaths), killRate: R.kills / Math.max(15, R.t) });
     R.mut = pickWaveMutator(n, R.lastMut);
     if (R.mut) R.lastMut = R.mut.id;
-    WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * diffCfg.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + waveGapFor(R.len);
+    WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * diffCfg.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + Math.max(24, Math.round(waveGapFor(R.len) * 0.80));
     let lord = false;
     if (n % 2 === 0 && n >= 2 && WV.lanes[0]) {
       const lordHp = Math.round((MOB.warlord.hp + 120 * R.lords) * Math.max(0.55, Math.min(1.6, pressure())));

@@ -265,7 +265,7 @@ const render = () => {
   document.querySelectorAll('[data-burst]').forEach((b) => (b.onclick = () => playBurst(SLOTS.find((x) => x.id === b.dataset.burst))));
   document.querySelectorAll('[data-set]').forEach((b) => (b.onclick = () => { const [id, v] = b.dataset.set.split(':'); saved[id] = v; save(); render(); }));
 
-  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>24 studio ElevenLabs MP3s live in-game (226 / 2,500 approved credits spent · 2,274 remaining). ${buyList.length} slots marked Buy/Regen · ${SLOTS.length - buyList.length} marked Keep.`;
+  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>33 studio ElevenLabs MP3s live (25 unique slots + 8 Round-Robin multi-takes · 464 / 2,500 approved credits spent · 2,036 remaining). ${buyList.length} marked Buy/Regen · ${SLOTS.length - buyList.length} marked Keep.`;
   document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id] !== 'buy').map((s) => s.id).join(', ') + `\n\nBUY / REGEN (${buyList.length}):\n` + (buyList.map((s) => `[${s.prio}] ${s.id} — ${s.name} (${s.dur}s)\n  Prompt: ${s.prompt}`).join('\n') || 'None');
 };
 

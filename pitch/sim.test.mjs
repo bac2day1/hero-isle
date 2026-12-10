@@ -291,5 +291,17 @@ test('Team Tactical Debrief diagnoses root causes (Cataclysm, Unsoaked Meteor, N
   assert.equal(noTw.gemLossPct, 40);
 });
 
+test('Grand Isle (R=25) generates 6 perimeter portals, >=4 mini-bosses, open boss crater & scaled finite resources', () => {
+  const W = generate(4242);
+  assert.equal(W.R, 25);
+  assert.ok(W.portals.length >= 6, `expected >=6 perimeter portals, got ${W.portals.length}`);
+  assert.ok(W.minis.length >= 4, `expected >=4 mini-bosses, got ${W.minis.length}`);
+  assert.ok(W.nodes.length >= 26, `expected scaled finite resource veins, got ${W.nodes.length}`);
+  assert.ok(W.boss, 'Grand Isle has a Boss Lair');
+  const bt = W.map.get(`${W.boss.q},${W.boss.r}`);
+  const openArenaNbrs = W.nb(bt).filter((n) => isWalkable(n) && n.lv === 0).length;
+  assert.ok(openArenaNbrs >= 4, `expected wide flat Raid Boss crater arena, got ${openArenaNbrs} open neighbors`);
+});
+
 
 

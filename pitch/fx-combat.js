@@ -1070,17 +1070,30 @@ export const initCombat = (cx) => {
   // ------------------------------------------------------------------ the director: what comes out of the portals and when
   const portals = () => getEnts().filter((e) => e.kind === 'portal' && !e.closed);
   const pickType = () => pickMobType(prog());
-  const spawnAt = (p, type, o = {}) => { const a = rand(0, 6.28), r = rand(0.3, 1.1); const m = addMob(type, p.t.x + Math.cos(a) * r, p.t.z + Math.sin(a) * r, o); if (m) { m.ry = ang(-p.t.x, -p.t.z); puff(pos3(p.t.x, p.t.z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); } return m; };
-  // Waves: frequent, escalating assaults that keep 75-80% of the squad defending while one quiet lane opens a brief scouting window.
-  const WV = { n: 0, at: 24, lanes: [], quiet: null, left: 0, acc: 0, k: 0 };
+  // Flank Fan-Out Spawning: scatter mobs across a wide 2.0-5.4u walkable flanking arc around the portal
+  // instead of single-file conga lines so waves wrap around outer towers from every angle!
+  const spawnAt = (p, type, o = {}) => {
+    let sx = p.t.x, sz = p.t.z;
+    for (let tries = 0; tries < 6; tries++) {
+      const a = rand(0, 6.283), r = rand(1.4, 5.2);
+      const cx0 = p.t.x + Math.cos(a) * r, cz0 = p.t.z + Math.sin(a) * r;
+      if (walkAt(cx0, cz0)) { sx = cx0; sz = cz0; break; }
+    }
+    const m = addMob(type, sx, sz, o);
+    if (m) { m.ry = ang(-sx, -sz); puff(pos3(sx, sz, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); }
+    return m;
+  };
+  // Waves: 360° multi-angle overlapping assaults with NO silent lulls — ALL open portals keep trickling between crescendos!
+  const WV = { n: 0, at: 20, lanes: [], quiet: null, left: 0, acc: 0, k: 0 };
   const wl = []; const wemit = (type, d) => { for (const f of wl) f(type, d); };
-  const waveGap = () => waveGapFor(R.len);
-  const waveReset = () => { WV.n = 0; WV.at = R.len <= 300 ? 22 : 42; WV.lanes = []; WV.quiet = null; WV.left = 0; WV.acc = 0; WV.k = 0; for (const p of portals()) { p.assault = false; p.quiet = false; } };
+  const waveGap = () => Math.max(24, Math.round(waveGapFor(R.len) * 0.80));
+  const waveReset = () => { WV.n = 0; WV.at = 28; WV.lanes = []; WV.quiet = null; WV.left = 0; WV.acc = 0; WV.k = 0; for (const p of portals()) { p.assault = false; p.quiet = false; } };
   const startWave = (P) => {
     const n = ++WV.n, ok = P.filter((p) => nearHero(p.t.x, p.t.z, false).d > 12), pool2 = (ok.length ? ok : P).slice().sort(() => Math.random() - 0.5);
-    const k = Math.max(1, Math.min(pool2.length - (P.length > 1 ? 1 : 0), 1 + Math.floor((n - 1) / 2), 3));
-    WV.lanes = pool2.slice(0, k); const rest = P.filter((p) => !WV.lanes.includes(p)); WV.quiet = rest.length ? rest[Math.floor(Math.random() * rest.length)] : null;
-    for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; }
+    // Escalate from 2 simultaneous compass fronts -> 4-6 fronts (360° surround!) — sealing portals is how teams earn relief!
+    const k = Math.max(1, Math.min(pool2.length, 2 + Math.floor(n / 2), 6));
+    WV.lanes = pool2.slice(0, k); WV.quiet = null;
+    for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = false; }
     // Roll a wave mutator (Wave 2+) and refresh Adaptive Director so 2-8 player novice & pro squads stay thrilled
     const avgHp = players.reduce((s, q) => s + (q.H.dead ? 0 : q.H.hp / Math.max(1, q.H.max)), 0) / Math.max(1, players.length);
     const postHp = structs[0] ? structs[0].hp / Math.max(1, structs[0].max) : 1;

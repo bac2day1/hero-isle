@@ -1269,7 +1269,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     blurb: 'A big random map (about four times the old size) with rivers, bridges, hills and mountains the party cannot cross, and fog of war. Walk with WASD or the arrow keys, or click the ground. Toggle the minimap with M.',
     cam: [[0, 8, 7], [0, 1, 0]],
     enter: async () => {
-      scene.fog.near = 70; scene.fog.far = 190; camera.far = 220; camera.updateProjectionMatrix();       freeCam = false; applyCam();
+      scene.fog.near = 90; scene.fog.far = 240; camera.far = 280; camera.updateProjectionMatrix();       freeCam = false; applyCam();
       Object.assign(sun.shadow.camera, { left: -15, right: 15, top: 15, bottom: -15, near: 1, far: 60 }); sun.shadow.camera.updateProjectionMatrix();
       ui.style.display = 'block'; if (!W) await newWorld(seed); lastLx = leader.x; lastLz = leader.z;
       if (window.__PLAY) {

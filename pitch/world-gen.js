@@ -403,7 +403,7 @@ const build = (seed, R) => {
   const aw = angOf(wt.q, wt.r), as = aw + (rng() < 0.5 ? 1 : -1) * (2.0 + rng() * 0.9);
   const st = pick({ dMin: 4, dMax: 7, rules: [(t) => angDiff(angOf(t.q, t.r), as) < 0.5, (t) => angDiff(angOf(t.q, t.r), aw) > 1.5] });
   settle(st, 'grass'); addNode('stone', st, 42);
-  for (let i = 0; i < 4; i++) { const t = pick({ dMin: 5, dMax: 13, rules: [far(ofKind('stone'), 4)] }); if (t) { settle(t, 'grass'); addNode('stone', t, 75); } }
+  for (let i = 0; i < 6; i++) { const t = pick({ dMin: 5, dMax: 16, rules: [far(ofKind('stone'), 4)] }); if (t) { settle(t, 'grass'); addNode('stone', t, 75); } }
   const woodOut = () => {
     const seenW = new Set();
     for (const t0 of tiles.filter((t) => t.type === 'forest')) {
@@ -418,43 +418,53 @@ const build = (seed, R) => {
     }
   };
   woodOut();
-  for (let i = 0; ofKind('wood').length < 5 && i < 6; i++) {
-    const t = pick({ dMin: 6, dMax: 14, rules: [far(ofKind('wood'), 4), (x) => x.lv === 0] });
+  for (let i = 0; ofKind('wood').length < 7 && i < 10; i++) {
+    const t = pick({ dMin: 6, dMax: 17, rules: [far(ofKind('wood'), 4), (x) => x.lv === 0] });
     if (t) { t.type = 'forest'; for (const n of shuffle(nb(t))) if (free(n) && n.lv === 0 && isWalkable(n) && n.type !== 'bridge' && !n.shore && n.d > START_R && rng() < 0.6) n.type = 'forest'; addNode('wood', t, 80); }
   }
-  // ---- 5b. tier 2: copper and iron beside the foothills, a short trip from a tier 1 node so the two chains feed each other
+  // ---- 5b. tier 2: copper and iron beside the foothills, scaled up for Grand Isle expansion
   for (const [kind, anchor] of [['copper', 'stone'], ['iron', 'wood']]) {
-    for (let i = 0; i < 4; i++) {
-      const t = pick({ dMin: 8, dMax: 14, rules: [near(ofKind(anchor), 7), far(ofKind('copper', 'iron'), 4)], prefer: (x) => mountainSide(x) * 0.35 });
+    for (let i = 0; i < 6; i++) {
+      const t = pick({ dMin: 9, dMax: 17, rules: [near(ofKind(anchor), 8), far(ofKind('copper', 'iron'), 4)], prefer: (x) => mountainSide(x) * 0.35 });
       if (t) { settle(t, 'grass'); addNode(kind, t, 60); }
     }
   }
-  // ---- 5c. tier 3: silver and gold tucked against a mountain, a long way out
-  for (const kind of ['silver', 'silver', 'silver', 'gold', 'gold', 'gold']) {
-    const t = pick({ dMin: 12, dMax: R - 2, rules: [far(ofKind('silver', 'gold'), 5), near(ofKind('copper', 'iron'), 9)], prefer: (x) => mountainSide(x) * 0.5 });
+  // ---- 5c. tier 3: silver and gold tucked against outer mountains
+  for (const kind of ['silver', 'silver', 'silver', 'silver', 'gold', 'gold', 'gold', 'gold']) {
+    const t = pick({ dMin: 14, dMax: R - 2, rules: [far(ofKind('silver', 'gold'), 5), near(ofKind('copper', 'iron'), 10)], prefer: (x) => mountainSide(x) * 0.5 });
     if (t) {
       settle(t, 'grass');
       if (!mountainSide(t)) for (const n of shuffle(nb(t))) if (n.d > t.d && free(n) && n.type !== 'water' && n.type !== 'bridge' && !n.coast && n.d > START_R + 2 && !nb(n).some((m) => m.ramp)) { n.type = 'mountain'; n.lv = 2; break; }
-      addNode(kind, t, 30);
+      addNode(kind, t, 32);
     }
   }
   // ---- 5d. tier 4: gems, the rarest, at the very edge
-  for (let i = 0; i < 3; i++) { const t = pick({ dMin: R - 3, dMax: R - 2, rules: [far(ofKind('gems'), 10)], prefer: (x) => x.d * 0.08 }); if (t) { settle(t, 'grass'); addNode('gems', t, 12); } }
-  // ---- spawn portals: anywhere around the start (never near it), but apart from each other so every side of the fort has to watch for one
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4; i++) { const t = pick({ dMin: R - 4, dMax: R - 2, rules: [far(ofKind('gems'), 10)], prefer: (x) => x.d * 0.08 }); if (t) { settle(t, 'grass'); addNode('gems', t, 14); } }
+  // ---- spawn portals: 6 perimeter portals ringing the island across 360° so attacks come from every angle!
+  for (let i = 0; i < 6; i++) {
     let t = null;
-    for (const gap of [1.0, 0.8, 0.6]) {
-      t = pick({ dMin: 11, dMax: R - 2, rules: [(x) => portals.every((p) => angDiff(angOf(x.q, x.r), angOf(p.q, p.r)) >= gap && hexDist(x.q, x.r, p.q, p.r) >= 8), far(nodes, 4), (x) => x.type !== 'mountain'], prefer: (x) => x.d * 0.03 });
+    for (const gap of [0.78, 0.62, 0.48]) {
+      t = pick({ dMin: 13, dMax: R - 2, rules: [(x) => portals.every((p) => angDiff(angOf(x.q, x.r), angOf(p.q, p.r)) >= gap && hexDist(x.q, x.r, p.q, p.r) >= 8), far(nodes, 3), (x) => x.type !== 'mountain'], prefer: (x) => x.d * 0.03 });
       if (t) break;
     }
     if (t) { settle(t, 'grass'); t.portal = { id: portals.length, q: t.q, r: t.r }; portals.push(t.portal); }
   }
-  // ---- boss lair: the far end of the map from the start, away from the portals
-  const bt = pick({ dMin: R - 4, dMax: R - 2, rules: [far(nodes, 4), (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) > 5), (x) => x.type !== 'mountain'], prefer: (x) => x.d * 0.05 });
-  let boss = null; if (bt) { settle(bt, 'grass'); bt.boss = true; boss = { q: bt.q, r: bt.r }; }
-  // ---- mini-boss lairs in the middle ground
-  for (let i = 0; i < 3; i++) {
-    const t = pick({ dMin: 9, dMax: 14, rules: [far(nodes, 3), far(minis, 9), (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) > 4), (x) => !boss || hexDist(x.q, x.r, boss.q, boss.r) > 8, (x) => x.type !== 'mountain'] });
+  // ---- boss lair: wide open raid arena at the far end of Grand Isle (flattens surrounding pocket for 8-hero WoW mechanics!)
+  const bt = pick({ dMin: R - 5, dMax: R - 2, rules: [far(nodes, 4), (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) > 5), (x) => x.type !== 'mountain'], prefer: (x) => x.d * 0.05 });
+  let boss = null;
+  if (bt) {
+    settle(bt, 'grass'); bt.lv = 0; bt.boss = true; boss = { q: bt.q, r: bt.r };
+    // Carve an open 2-hex-radius boss raid plateau so Pillars, Meteor Soaks & Rotating Lava Fissures have generous room
+    for (const n of nb(bt)) {
+      if (n.type !== 'water' && !n.node && !n.portal) { n.type = 'grass'; n.lv = 0; n.ramp = null; }
+      for (const n2 of nb(n)) {
+        if (n2 !== bt && n2.type === 'forest' && !n2.node && !n2.portal && rng() < 0.75) n2.type = 'grass';
+      }
+    }
+  }
+  // ---- 5 mini-boss strongholds spread across the middle & outer rings
+  for (let i = 0; i < 5; i++) {
+    const t = pick({ dMin: 10, dMax: Math.min(R - 4, 18), rules: [far(nodes, 3), far(minis, 8), (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) > 4), (x) => !boss || hexDist(x.q, x.r, boss.q, boss.r) > 7, (x) => x.type !== 'mountain'] });
     if (t) { settle(t, 'grass'); t.mini = { q: t.q, r: t.r, id: minis.length }; minis.push(t.mini); }
   }
   // ---- guard camps beside the better resources, bigger the rarer
@@ -462,8 +472,8 @@ const build = (seed, R) => {
     const c = shuffle(nb(map.get(n.q + ',' + n.r))).find((t) => isWalkable(t) && free(t) && t.type !== 'bridge' && t.type !== 'forest' && !t.coast && t.d > START_R + 2);
     if (c) { c.camp = { q: c.q, r: c.r, n: n.tier === 2 ? 2 : n.tier === 3 ? 3 : 4, tier: n.tier }; camps.push(c.camp); }
   }
-  // ---- supply chests hidden in the middle distance
-  for (let i = 0; i < 8; i++) { const t = pick({ dMin: 6, dMax: R - 2, rules: [far(pois, 6)], types: ['grass'] }); if (t) { t.poi = { kind: 'chest', q: t.q, r: t.r, tier: t.d > 12 ? 2 : 1 }; pois.push(t.poi); } }
+  // ---- 12 supply chests hidden across the larger island
+  for (let i = 0; i < 12; i++) { const t = pick({ dMin: 6, dMax: R - 2, rules: [far(pois, 6)], types: ['grass'] }); if (t) { t.poi = { kind: 'chest', q: t.q, r: t.r, tier: t.d > 14 ? 2 : 1 }; pois.push(t.poi); } }
 
   // ---- 6. repair: no dead ends. Every walkable hex must keep two ways in and out (losing any single hex may not cut anything off).
   // The finder looks for such choke points, then tries small fixes near the worst one (another ramp, another bridge, lowering a plateau
@@ -720,16 +730,16 @@ const validate = (w) => {
     { ok: cnt[0] > cnt[1] && cnt[1] > cnt[2] && cnt[2] > cnt[3] && cnt[3] >= 1, label: 'Rarer finds are fewer', detail: cnt.join(' > ') + ' nodes per tier' },
     { ok: byTier(2).every((n) => w.nodes.some((o) => o.tier === 1 && hexDist(o.q, o.r, n.q, n.r) <= 8)), label: 'Tier 2 sits near tier 1', detail: 'copper and iron are a short trip from the starters' },
     { ok: rare.length > 0 && rare.filter(mtn).length / rare.length >= 0.7, label: 'Rare finds are tucked away', detail: 'behind rock or trees, so scouts have to look' },
-    { ok: w.portals.length === 4 && Math.min(...pAng) > 0.55 && w.portals.every((p) => hexDist(0, 0, p.q, p.r) >= 10), label: 'Portals ring the start (not on a grid)', detail: `${w.portals.length} portals, never near the start, never stacked on one side` },
+    { ok: w.portals.length >= 6 && Math.min(...pAng) > 0.42 && w.portals.every((p) => hexDist(0, 0, p.q, p.r) >= 11), label: 'Portals ring the start (360° surround)', detail: `${w.portals.length} perimeter portals across all compass bearings` },
     { ok: !!w.boss, label: 'A boss lair at the far edge', detail: w.boss ? `${hexDist(0, 0, w.boss.q, w.boss.r)} hexes out` : 'missing' },
-    { ok: w.minis.length === 3, label: 'Mini-boss lairs guard the middle ground', detail: w.minis.map((m) => hexDist(0, 0, m.q, m.r)).join(', ') + ' hexes out' },
+    { ok: w.minis.length >= 4, label: 'Mini-boss strongholds guard the outer rings', detail: w.minis.map((m) => hexDist(0, 0, m.q, m.r)).join(', ') + ' hexes out' },
     { ok: w.rivers.length >= 2 && snowy === w.rivers.length && crossings >= w.rivers.length * 2, label: 'Rivers run from the snow to the sea, with bridges', detail: `${w.rivers.length} rivers, ${crossings} bridges` },
     { ok: w.ships.length >= 2, label: 'Ships can land raiders on the coast', detail: `${w.ships.length} berths` },
     { ok: openNear >= 20, label: 'Room to build at the start', detail: openNear + ' open grass hexes nearby' },
   ];
 };
 
-export const generate = (seed, { R = 20 } = {}) => {
+export const generate = (seed, { R = 25 } = {}) => {
   let w = null; const retries = [];
   for (let attempt = 0; attempt < 60; attempt++) {
     try { w = build(((seed * 7919 + attempt * 104729) >>> 0) || 1, R); } catch (e) { w = null; continue; }
