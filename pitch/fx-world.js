@@ -992,48 +992,82 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     oc.putImageData(img, 0, 0);
     c.globalAlpha = 1; c.clearRect(0, 0, 520, 450); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.filter = 'blur(5px)'; c.drawImage(off, 0, 0, 520, 450); c.filter = 'none';
     c.globalAlpha = 1; c.lineWidth = 2.5; c.strokeStyle = 'rgba(10,16,28,.9)';
-    // Decluttered tactical minimap: show ONLY Portals, Mini-Bosses, Raid Boss, Chests & small rare-ore pips (no Wood/Stone/Ruin/Camp spam!)
-    const RARE_ORE = new Set(['copper', 'iron', 'silver', 'gold']);
+    // Clean, prioritized tactical minimap:
+    // 1) Found Resources (tiny subtle pips for Wood/Stone, crisp pips for Ores/Gems — gone when exhausted)
+    // 2) Found Chests (until opened)
+    // 3) Found Portals (bright purple/red = open, dimmed grey = sealed)
+    // 4) Found Mini-Bosses & Raid Boss (until defeated)
+    // 5) Base/Mobs/Bots -> and finally YOUR TEAM drawn LAST on the very top layer!
+    const COMMON_RES = new Set(['wood', 'stone']);
     for (const e of ents) {
-      if ((!revealAll && !e.found) || e.opened || e.closed) continue;
+      if (!revealAll && !e.found) continue;
       if (e.kind === 'node') {
-        if (!e.node || e.node.amount <= 0 || !RARE_ORE.has(e.node.kind)) continue;
-        const X = mxp(e.t.x), Y = myp(e.t.z);
-        c.fillStyle = e.color; c.beginPath(); c.arc(X, Y, 6.5, 0, 6.3); c.fill(); c.stroke();
+        if (!e.node || e.node.amount <= 0) continue;
+        const X = mxp(e.t.x), Y = myp(e.t.z), common = COMMON_RES.has(e.node.kind);
+        c.globalAlpha = common ? 0.65 : 0.92;
+        c.fillStyle = e.color; c.lineWidth = common ? 1.5 : 2.2;
+        c.beginPath(); c.arc(X, Y, common ? 4.5 : 6, 0, 6.3); c.fill(); c.stroke();
         continue;
       }
       if (e.kind === 'ruin' || e.kind === 'camp' || e.kind === 'ship') continue;
-      const X = mxp(e.t.x), Y = myp(e.t.z), r = e.kind === 'boss' ? 13 : e.kind === 'portal' ? 11 : e.kind === 'mini' ? 10 : 7;
-      c.fillStyle = e.color; c.beginPath();
-      if (e.kind === 'portal') { c.fillStyle = e.assault ? '#ff3a2a' : '#c070ff'; c.moveTo(X, Y - r); c.lineTo(X + r, Y); c.lineTo(X, Y + r); c.lineTo(X - r, Y); c.closePath(); }
-      else if (e.kind === 'mini') { c.fillStyle = '#ff923a'; c.moveTo(X, Y - r); c.lineTo(X + r, Y + r * 0.85); c.lineTo(X - r, Y + r * 0.85); c.closePath(); }
-      else if (e.kind === 'boss') { c.fillStyle = '#ff3040'; c.rect(X - r * 0.8, Y - r * 0.8, r * 1.6, r * 1.6); }
-      else if (e.kind === 'chest') { c.fillStyle = '#ffd34d'; c.arc(X, Y, r, 0, 6.3); }
-      else continue;
-      c.fill(); c.stroke();
+      if (e.kind === 'chest') {
+        if (e.opened) continue;
+        const X = mxp(e.t.x), Y = myp(e.t.z);
+        c.globalAlpha = 1; c.fillStyle = '#ffd34d'; c.lineWidth = 2.2;
+        c.beginPath(); c.rect(X - 5.5, Y - 5.5, 11, 11); c.fill(); c.stroke();
+        continue;
+      }
+      if (e.kind === 'portal') {
+        const X = mxp(e.t.x), Y = myp(e.t.z), r = e.closed ? 8.5 : 11.5;
+        c.globalAlpha = e.closed ? 0.55 : 1;
+        c.fillStyle = e.closed ? '#64748b' : e.assault ? '#ff3a2a' : '#c070ff';
+        c.lineWidth = 2.5;
+        c.beginPath(); c.moveTo(X, Y - r); c.lineTo(X + r, Y); c.lineTo(X, Y + r); c.lineTo(X - r, Y); c.closePath();
+        c.fill(); c.stroke();
+        if (e.closed) {
+          c.strokeStyle = '#cbd5e1'; c.lineWidth = 2;
+          c.beginPath(); c.moveTo(X - 4, Y); c.lineTo(X - 1, Y + 3); c.lineTo(X + 4.5, Y - 3.5); c.stroke();
+          c.strokeStyle = 'rgba(10,16,28,.9)';
+        }
+        continue;
+      }
+      if (e.kind === 'mini' || e.kind === 'boss') {
+        if (e.cleared) continue;
+        const X = mxp(e.t.x), Y = myp(e.t.z), r = e.kind === 'boss' ? 14 : 11;
+        c.globalAlpha = 1; c.lineWidth = 2.8;
+        c.beginPath();
+        if (e.kind === 'mini') { c.fillStyle = '#ff923a'; c.moveTo(X, Y - r); c.lineTo(X + r, Y + r * 0.85); c.lineTo(X - r, Y + r * 0.85); c.closePath(); }
+        else { c.fillStyle = '#ff2a3c'; c.rect(X - r * 0.8, Y - r * 0.8, r * 1.6, r * 1.6); }
+        c.fill(); c.stroke();
+      }
     }
-    // High-contrast hero & teammate markers + pulsing red SOS rings for downed or low-HP allies!
+    c.globalAlpha = 1;
+    // Draw enemies, Command Post, buildings & helper bots underneath your team
+    combat?.mini(c, mxp, myp); econ?.mini(c, mxp, myp); build?.mini(c, mxp, myp); bots?.mini(c, mxp, myp);
+    // MOST IMPORTANT LAYER (drawn LAST so nothing ever covers your squad!): YOU + Teammates + pulsing SOS alerts!
     const playersList = combat?.players || [];
     if (playersList.length) {
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
       playersList.forEach((P, idx) => {
         const h = P.host ? leader : P.ent;
         if (!h || h.gone) return;
-        const X = mxp(h.x), Y = myp(h.z);
+        const X = mxp(h.x), Y = myp(h.z), isMe = idx === 0 && !P.ai;
         const low = !P.H.dead && P.H.hp < P.H.max * 0.35;
         if (P.H.dead || low) {
-          c.strokeStyle = P.H.dead ? `rgba(255,60,60,${0.55 + 0.45 * pulse})` : `rgba(255,184,58,${0.5 + 0.45 * pulse})`;
-          c.lineWidth = 4;
-          c.beginPath(); c.arc(X, Y, (P.H.dead ? 16 : 13) + pulse * 6, 0, 6.3); c.stroke();
+          c.strokeStyle = P.H.dead ? `rgba(255,60,60,${0.6 + 0.4 * pulse})` : `rgba(255,184,58,${0.55 + 0.45 * pulse})`;
+          c.lineWidth = 4.5;
+          c.beginPath(); c.arc(X, Y, (P.H.dead ? 17 : 14) + pulse * 6, 0, 6.3); c.stroke();
         }
-        c.fillStyle = idx === 0 && !P.ai ? '#ffe14d' : (P.H.dead ? '#ff4a4a' : (P.H.kit?.color || '#7fd4ff'));
-        c.strokeStyle = '#08101e'; c.lineWidth = 3.5;
-        c.beginPath(); c.arc(X, Y, idx === 0 && !P.ai ? 10 : 8.5, 0, 6.3); c.fill(); c.stroke();
+        // Bold dark outer halo + bright class fill + crisp white inner ring so teammates pop over any terrain!
+        c.fillStyle = isMe ? '#ffe14d' : (P.H.dead ? '#ff3b4a' : (P.H.kit?.color || '#7fd4ff'));
+        c.strokeStyle = '#050914'; c.lineWidth = 4.5;
+        c.beginPath(); c.arc(X, Y, isMe ? 12 : 10, 0, 6.3); c.fill(); c.stroke();
+        c.strokeStyle = '#ffffff'; c.lineWidth = isMe ? 2.6 : 1.8;
+        c.beginPath(); c.arc(X, Y, isMe ? 12 : 10, 0, 6.3); c.stroke();
       });
     } else {
-      HERO.concat(ALLY).forEach((h, i) => { if (!h.c.wrap.visible || h.gone) return; c.fillStyle = h.ally ? '#7fd4ff' : i ? '#fff' : '#ffe14d'; c.strokeStyle = '#000'; c.beginPath(); c.arc(mxp(h.x), myp(h.z), i && !h.ally ? 6 : h.ally ? 7 : 9, 0, 6.3); c.fill(); c.stroke(); });
+      HERO.concat(ALLY).forEach((h, i) => { if (!h.c.wrap.visible || h.gone) return; c.fillStyle = h.ally ? '#7fd4ff' : i ? '#fff' : '#ffe14d'; c.strokeStyle = '#000'; c.beginPath(); c.arc(mxp(h.x), myp(h.z), i && !h.ally ? 7 : h.ally ? 9 : 11, 0, 6.3); c.fill(); c.stroke(); });
     }
-    combat?.mini(c, mxp, myp); econ?.mini(c, mxp, myp); build?.mini(c, mxp, myp); bots?.mini(c, mxp, myp);
   };
   const toggleMini = () => { miniOn = !miniOn; miniEl.style.display = miniOn ? 'block' : 'none'; if (miniOn) drawMini(); };
   const _vd = V(), VCORN = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
