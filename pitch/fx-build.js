@@ -34,7 +34,7 @@ export const initBuild = (cx) => {
   const hitMob = (m, d, o) => { if (!guest()) C()?.towerHit(m, d, o); };
 
   css.textContent += `
-  .bd-pal{right:10px;bottom:40px;width:214px;background:rgba(12,18,30,.9);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:3}
+  .bd-pal{left:12px;bottom:56px;width:228px;background:rgba(12,18,30,.94);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:7;backdrop-filter:blur(8px)}
   .bd-pal h4{margin:0 2px 2px;font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#9fd8ff;display:flex;justify-content:space-between}.bd-pal h4 span{opacity:.6;font-weight:600}
   .bd-card{display:grid;grid-template-columns:30px 1fr;gap:1px 8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.06);border:2px solid transparent;cursor:pointer;font:600 12px system-ui,sans-serif}
   .bd-card.sel{border-color:#ffd34d;background:rgba(255,211,77,.12)}.bd-card.no{opacity:.55}.bd-card:hover{background:rgba(255,255,255,.12)}
@@ -49,7 +49,7 @@ export const initBuild = (cx) => {
   .bd-ctx em{font-style:normal;opacity:.7;font-weight:600}.bd-ctx .a{display:inline-flex;align-items:center;gap:2px}.bd-ctx .a i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:2px}
   .bd-ctx kbd{background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px;font:800 9px system-ui,sans-serif;margin-right:2px}.bd-ctx .no{opacity:.45}`;
   const pal = document.createElement('div'); pal.className = 'wx bd-pal'; ui.appendChild(pal);
-  const tab = document.createElement('div'); tab.className = 'wx bd-tab'; tab.textContent = '🔨 Build · B'; ui.appendChild(tab);
+  const tab = document.createElement('div'); tab.className = 'wx bd-tab'; tab.textContent = '🔨 Build · B'; (cx.tray || ui).appendChild(tab);
   tab.onclick = (e) => { e.stopPropagation(); setOpen(true); };
 
   // ---------------------------------------------------------------- shared helpers
@@ -89,6 +89,7 @@ export const initBuild = (cx) => {
     if (!t) return 'Point at the ground';
     if (t.solid) return 'Something is built here';
     if (!isWalkable(t) || t.type === 'bridge') return 'Needs dry, flat ground';
+    if (nbrs(t).some((n) => n.type === 'bridge')) return 'Leave bridge approaches clear (no building next to bridges)';
     if (t.ramp || (t.type !== 'grass' && t.type !== 'forest' && t.type !== 'hill')) return 'Needs flat grass, forest or raised ground (not a ramp)';
     if (t.node || t.portal || t.camp || t.poi || t.scenery || t.boss || t.mini) return 'Something is already here';
     if (!getW().flood.dist.has(t.q + ',' + t.r)) return 'Your team cannot reach this spot';

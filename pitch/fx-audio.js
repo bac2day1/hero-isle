@@ -188,23 +188,25 @@ const defs = {
 // weights: how much each sound pushes the "battle intensity" used by the auto music
 const W = { boom: 1, shot: 0.6, thud: 0.4, zap: 0.5, crack: 0.4, bolt: 0.5, twang: 0.3, shatter: 0.7, fire: 0.4, hammer: 0.15, clank: 0.3, ice: 0.3, whiz: 0.1, swish: 0.25, rumble: 0.3, gong: 0.3, horn: 0.6, seal: 0.7, ruin: 0.6, rise: 0.8 };
 let energy = 0;
-// voice governor: many simultaneous hits used to stack into static, so cap how many sounds start per instant
-const recent = [], last = {}, COOL = { boom: 0.12, shot: 0.06, crack: 0.05, thud: 0.05, zap: 0.06, bolt: 0.06, twang: 0.05, whiz: 0.08, swish: 0.07, shatter: 0.06, fire: 0.1, ping: 0.05, coin: 0.04, clank: 0.06, hammer: 0.07 };
+// AAA Audio Mix Governor: keep Heroic Milestones (Horn, Level-Up Harp, Gong, Boss Boom, Portal Seal) crisp & iconic,
+// while heavily governing & softening rapid combat/tower/harvest foley so dense 200-mob battles NEVER sound annoying!
+const recent = [], last = {}, COOL = { boom: 0.22, shot: 0.16, crack: 0.18, thud: 0.18, zap: 0.16, bolt: 0.16, twang: 0.15, whiz: 0.18, swish: 0.16, dagger: 0.16, shatter: 0.15, fire: 0.24, ping: 0.10, coin: 0.11, clank: 0.18, hammer: 0.18 };
 const allow = (k) => {
-  const now = performance.now() / 1000; while (recent.length && now - recent[0] > 0.12) recent.shift();
-  if (recent.length >= 7 || now - (last[k] ?? -9) < (COOL[k] ?? 0.03)) return false;
+  const now = performance.now() / 1000;
+  if (ICONIC_KEYS.has(k)) {
+    if (now - (last[k] ?? -9) < 0.12) return false;
+    last[k] = now; return true;
+  }
+  while (recent.length && now - recent[0] > 0.18) recent.shift();
+  if (recent.length >= 3 || now - (last[k] ?? -9) < (COOL[k] ?? 0.08)) return false;
   last[k] = now; recent.push(now); return true;
 };
-// Real mastered ElevenLabs medieval-fantasy SFX bank (24 studio MP3s in assets/audio/sfx/*.mp3), played through sfxBus
-// with AAA Anti-Repetition & Anti-Fatigue processing:
-//  1) Pitch-Band No-Repeat Cycling (±15-18% across Low/Mid/High bands; never repeats same band back-to-back)
-//  2) Musical D-Minor Pentatonic Escalation for rapid XP Gem / Coin pickups
-//  3) Per-Hit Timbre Lowpass Tilt + Micro-Gain + Wide Stereo Panning
-//  4) Density Fatigue Ducking (auto-softens volume & treble when rapid hits stack >2x in 0.65s)
-//  5) Multi-Take Round-Robin Pool support (if <key>_2.mp3 / _3.mp3 exist alongside <key>.mp3)
+// Real mastered ElevenLabs medieval-fantasy SFX bank (33 studio MP3s) with AAA Anti-Repetition & Anti-Fatigue mix:
 const SAMPLE_FILE = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open', dagger: 'dagger_fan' };
 const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'seal', 'ruin', 'chest', 'dagger']);
-const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.88, gong: 0.85, rise: 0.86, seal: 0.90, ruin: 0.86, chest: 0.80, dagger: 0.60, chime: 0.78, charm: 0.82, whoosh: 0.76, shatter: 0.72, thud: 0.78, shot: 0.56, hammer: 0.88, swish: 0.62, twang: 0.64, clank: 0.68, crack: 0.72, zap: 0.62, ice: 0.76, coin: 0.52, ping: 0.60 };
+// Mix Hierarchy: Iconic cues (horn, level-up chime, gong, charm, boom, seal, chest) stay rich & loud (0.78-0.92);
+// Rapid combat & harvest foley sits softly in the mix (0.20-0.36) so long battles feel pleasant and atmospheric!
+const SAMPLE_GAIN = { boom: 0.84, horn: 0.90, rumble: 0.78, fire: 0.68, gong: 0.86, rise: 0.82, seal: 0.86, ruin: 0.72, chest: 0.78, chime: 0.86, charm: 0.78, whoosh: 0.42, shatter: 0.26, thud: 0.32, shot: 0.20, hammer: 0.38, swish: 0.24, twang: 0.24, dagger: 0.22, clank: 0.28, crack: 0.30, zap: 0.24, ice: 0.46, coin: 0.24, ping: 0.42 };
 const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap', 'dagger']);
 const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'seal', 'chest']);
 const PENTA_SCALE = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];

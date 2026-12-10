@@ -308,12 +308,12 @@ export const initEconomy = (cx) => {
 
   // ---------------------------------------------------------------- every frame
   const goal = () => {
-    const c = C();
-    if (E.carry) return ['#ffb83a', `<b>Carrying ${E.carry.n} ${RES[E.carry.kind].name}</b><u>You can't fight while carrying. ${E.post ? 'Walk it to the Command Post.' : 'Press B to choose a Command Post spot to carry it to.'}</u>`];
-    if (!E.post) return ['#ffd34d', `<b>🏰 Step 1 · Place Command Post</b> <button class="ec-btn" id="ec-b">Place · B</button>`];
+    if (E.carry) return ['#ffb83a', `<b>Carrying ${E.carry.n} ${RES[E.carry.kind].name}</b>`];
+    if (!E.post) return ['#ffd34d', `<b>🏰 Place Command Post</b> <button class="ec-btn" id="ec-b">Place · B</button>`];
     if (siteReady()) return ['#ffd34d', `<b>🏰 Command Post ready!</b> <button class="ec-btn" id="ec-build">Build · F</button>`];
-    if (!E.post.built) return ['#9fd8ff', `<b>Step 2 · Stock the site</b> ${siteHtml()}<u>Click a wood or stone deposit, harvest it (F), then carry it to the site.</u>`];
-    return (cx.coach && cx.coach()) || ['#7dffa0', `<b>Command Post up</b><u>Keep stocking it: click a deposit or press F to harvest. Press <b>B</b> to build walls and towers.</u>`];
+    if (!E.post.built) return ['#9fd8ff', `<b>Stock Command Post</b> ${siteHtml()}`];
+    // Once Command Post is built, stay out of the player's way — no ever-present flashing banner!
+    return null;
   };
   // a bobbing arrow over the next thing to walk to
   const nextTarget = () => {
@@ -353,13 +353,19 @@ export const initEconomy = (cx) => {
     if (carryO && E.carry) { carryO.position.set(l.x + Math.sin(l.ry) * 0.34, l.c.wrap.position.y + 0.62, l.z + Math.cos(l.ry) * 0.34); carryO.rotation.y = l.ry; }
     if (chipCarry) chipCarry.pos.set(l.x, l.c.wrap.position.y + 1.7, l.z);
     if (E.carry && nearPost() && !building && !(c?.dead)) deposit();
-    // goal banner
-    const [col, html] = goal(), key = col + html + (E.placing ? why : '');
-    if (key !== goalKey) {
-      goalKey = key; goalEl.style.setProperty('--c', col); goalEl.innerHTML = E.placing ? `<b>Place the Command Post</b><u>${why ? `<span style="color:#ff8a7a">${why}</span>` : 'Click to place it here.'} · Esc cancels</u>` : html;
-      goalEl.classList.remove('flash'); void goalEl.offsetWidth; goalEl.classList.add('flash');
-      const b = goalEl.querySelector('#ec-b'); if (b) b.onclick = (ev) => { ev.stopPropagation(); startPlacing(); };
-      const bb = goalEl.querySelector('#ec-build'); if (bb) bb.onclick = (ev) => { ev.stopPropagation(); buildPost(); };
+    // goal banner (only shown during Command Post setup or while carrying — hidden cleanly once Post is built!)
+    const g0 = goal();
+    if (!g0 && !E.placing) {
+      goalEl.style.display = 'none';
+      goalKey = '';
+    } else {
+      goalEl.style.display = '';
+      const [col, html] = g0 || ['#ffd34d', ''], key = col + html + (E.placing ? why : '');
+      if (key !== goalKey) {
+        goalKey = key; goalEl.style.setProperty('--c', col); goalEl.innerHTML = E.placing ? `<b>Place Command Post</b> ${why ? `<span style="color:#ff8a7a">${why}</span>` : 'Click flat ground · Esc'}` : html;
+        const b = goalEl.querySelector('#ec-b'); if (b) b.onclick = (ev) => { ev.stopPropagation(); startPlacing(); };
+        const bb = goalEl.querySelector('#ec-build'); if (bb) bb.onclick = (ev) => { ev.stopPropagation(); buildPost(); };
+      }
     }
     const nt = E.placing || building ? null : nextTarget();
     if (nt) {

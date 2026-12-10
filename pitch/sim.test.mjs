@@ -10,8 +10,8 @@ import { createGrid } from './fx-spatial.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from './fx-ai.js';
 import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTeamScale } from './sim/mutators.js';
 import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActStatus } from './sim/progression.js';
-import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak } from './sim/raid-math.js';
-import { analyzeDebrief } from './fx-debrief.js';
+import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from './sim/raid-math.js';
+import { analyzeDebrief, fmtK } from './fx-debrief.js';
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -301,6 +301,15 @@ test('Grand Isle (R=25) generates 6 perimeter portals, >=4 mini-bosses, open bos
   const bt = W.map.get(`${W.boss.q},${W.boss.r}`);
   const openArenaNbrs = W.nb(bt).filter((n) => isWalkable(n) && n.lv === 0).length;
   assert.ok(openArenaNbrs >= 4, `expected wide flat Raid Boss crater arena, got ${openArenaNbrs} open neighbors`);
+
+  // Enclosed-space Boss Crush math & Infographic short number formatting
+  assert.equal(fmtK(23400), '23.4k');
+  assert.equal(fmtK(1250000), '1.3M');
+  assert.equal(fmtK(1420), '1,420');
+  const tileAt = tileAtOf(W);
+  const encOpen = calcEnclosureRatio(W, tileAt, 0, 0, 7.5);
+  assert.ok(encOpen >= 0 && encOpen <= 1, 'calcEnclosureRatio returns bounded [0,1] ratio');
+  assert.ok(raidBossHpFor(8, 20) >= 2000000, 'Lv 20 8x Raid Boss has multi-million HP for 3-5m encounter');
 });
 
 

@@ -1,19 +1,22 @@
-// 4-Phase WoW-Style Raid Boss Controller for Hero Isle ("The Obsidian Colossus").
-// 100% physical 3D FX Lab art & telegraphs (zero flat circles):
-//   P1 (100-75%): Seismic Frontal Cleave + 3D Obsidian Pillar Eruptions (pillars stay standing as cover)
-//   P2 (75-50%):  Line-of-Sight Cataclysm (hide behind pillars!) + Runic Warden adds
-//   P3 (50-25%):  Runic Shield (80% DR) + 3 Destructible Power Crystals + Astral Meteor Soak (stack >=50% squad)
-//   P4 (25-0%):   Rotating Magma Fissure Lanes + Molten Overdrive burn!
-import { THREE, V, rand, inst, sparks, debris, puff, ring, dome, flash, shake, scorch, lightning, sfx, setEmissive } from './fx-core.js';
-import { setSchool, tremble, spike, eruptField, blob } from './fx-earth.js';
+// AAA 4-Phase WoW-Style Raid Boss Controller for Hero Isle ("The Obsidian Colossus").
+// 100% Physical FX Lab Art & Telegraphs (ZERO wireframe spheres or flat boxes!):
+//   - Enclosed-Space Punishment: Fighting in cramped cliffs/walls triggers Cave-In Reverberation (+75% crush + falling boulders) — kite boss to open ground!
+//   - Persistent 16s Volcanic Magma Pools: Every cleave/slam/unsoaked meteor scorches the floor with burning lava — forces continuous tank kiting!
+//   - P1 (100-75%): Lethal Seismic Frontal Cleave + 3D Obsidian Monolith Pillar Eruptions (stay standing as physical cover)
+//   - P2 (75-50%):  Lethal 92%-HP Line-of-Sight Cataclysm (hide behind pillars!) + Runic Warden adds
+//   - P3 (50-25%):  Physical Orbiting Runic Shield (82% DR + 1.2%/s Boss Heal!) + 3 Destructible Power Crystals + Lethal Astral Meteor Soak (stack >=50%)
+//   - P4 (25-0%):   Sweeping Erupting Volcanic Spike Fissures (physical earth spikes + molten plumes) + Molten Overdrive!
+import { THREE, V, rand, lerp, inst, sparks, debris, chunks, puff, ring, dome, flash, shake, scorch, lightning, sfx, setEmissive, poolGlow, flameBolt, explosion, trail } from './fx-core.js';
+import { setSchool, tremble, spike, eruptCone, eruptField, blob } from './fx-earth.js';
+import { lightColumn } from './fx-kit.js';
 import { dist } from './sim/combat-rules.js';
-import { isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak } from './sim/raid-math.js';
+import { isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from './sim/raid-math.js';
 
 export const initRaidBoss = (cx) => {
-  const { g, ui, css, tileAt, gY, walkAt, banner, toast, floater, spawnAtBoss, hurtHeroByBoss, hurtBossDirect, players, posOf } = cx;
+  const { g, ui, css, tileAt, gY, walkAt, getW, banner, toast, floater, spawnAtBoss, hurtHeroByBoss, players, posOf } = cx;
 
   css.textContent += `
-  .rb-mech{position:absolute;left:50%;top:96px;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:10px;
+  .rb-mech{position:absolute;left:50%;top:114px;transform:translateX(-50%);z-index:8;display:none;align-items:center;gap:10px;
     padding:6px 16px;border-radius:999px;background:rgba(16,10,24,.92);border:1.5px solid var(--c,#ff7a3a);color:#fff;
     font:800 12.5px/1.1 system-ui,sans-serif;box-shadow:0 8px 26px rgba(0,0,0,.55);pointer-events:none;white-space:nowrap;backdrop-filter:blur(6px)}
   .rb-mech.on{display:inline-flex}
@@ -26,19 +29,23 @@ export const initRaidBoss = (cx) => {
 
   const S = {
     boss: null,
-    pillars: [],   // [{ x, z, r, obj, dead }]
-    crystals: [],  // [{ x, z, hp, max, obj, dead }]
-    cataclysm: null, // { t, dur }
-    soak: null,      // { x, z, r, t, dur }
-    fissure: null,   // { ang, dur, tickAcc, group }
-    cleavePending: null, // frame-tracked { x, z, left } — zero orphan setTimeout leaks!
-    cleaveCd: 9,
-    pillarCd: 14,
-    cataCd: 12,
-    soakCd: 15,
+    pillars: [],
+    crystals: [],
+    pools: [],
+    orbitals: [],
+    cataclysm: null,
+    soak: null,
+    fissure: null,
+    cleavePending: null,
+    cleaveCd: 7.5,
+    pillarCd: 11,
+    cataCd: 10,
+    soakCd: 12,
     shieldDone: false,
     vulnerableT: 0,
-    shieldMesh: null,
+    enclosedWarnT: 0,
+    enclosure: 0,
+    enclAcc: 0,
   };
 
   let rockTpl = null, gemTpl = null;
@@ -79,41 +86,33 @@ export const initRaidBoss = (cx) => {
   const clearCrystals = () => {
     for (const c of S.crystals) { if (c.obj) g.remove(c.obj); c.dead = true; }
     S.crystals.length = 0;
-    if (S.shieldMesh) { g.remove(S.shieldMesh); S.shieldMesh = null; }
+    for (const o of S.orbitals) g.remove(o);
+    S.orbitals.length = 0;
   };
 
-  const clearFissure = () => {
-    if (S.fissure?.group) { g.remove(S.fissure.group); S.fissure.group = null; }
-    S.fissure = null;
-  };
-
-  const makeFissureMeshes = (boss) => {
-    const grp = new THREE.Group();
-    const ribGeo = new THREE.BoxGeometry(10.8, 0.24, 0.72);
-    const ribMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, transparent: true, opacity: 0.78, toneMapped: false });
-    const coreGeo = new THREE.BoxGeometry(10.6, 0.30, 0.24);
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.92, toneMapped: false });
-    for (let i = 0; i < 3; i++) {
-      const arm = new THREE.Group();
-      const rib = new THREE.Mesh(ribGeo, ribMat); rib.position.x = 6.2;
-      const core = new THREE.Mesh(coreGeo, coreMat); core.position.x = 6.2;
-      arm.add(rib, core);
-      arm.rotation.y = -(i * ((Math.PI * 2) / 3));
-      grp.add(arm);
-    }
-    grp.position.set(boss.x, gy(boss.x, boss.z) + 0.14, boss.z);
-    g.add(grp);
-    return grp;
+  const clearSoakFx = () => {
+    if (S.soak?.meteor) { g.remove(S.soak.meteor); S.soak.meteor = null; }
+    if (S.soak?.tr) { S.soak.tr.stop(); S.soak.tr = null; }
+    if (S.soak?.col) { g.remove(S.soak.col.g); S.soak.col = null; }
   };
 
   const reset = () => {
     clearPillars(false);
     clearCrystals();
-    clearFissure();
-    S.boss = null; S.cataclysm = null; S.soak = null; S.cleavePending = null;
-    S.cleaveCd = 9; S.pillarCd = 14; S.cataCd = 12; S.soakCd = 15;
-    S.shieldDone = false; S.vulnerableT = 0;
+    clearSoakFx();
+    S.pools.length = 0;
+    S.boss = null; S.cataclysm = null; S.soak = null; S.fissure = null; S.cleavePending = null;
+    S.cleaveCd = 7.5; S.pillarCd = 11; S.cataCd = 10; S.soakCd = 12;
+    S.shieldDone = false; S.vulnerableT = 0; S.enclosedWarnT = 0; S.enclosure = 0; S.enclAcc = 0;
     hideMech();
+  };
+
+  const spawnMagmaPool = (x, z, r = 3.2, dur = 16) => {
+    const y = gy(x, z);
+    scorch(V(x, y - 0.04, z), r * 0.95, dur);
+    ring(V(x, y + 0.1, z), { r, color: 0xff5a1a, life: 0.65, mult: 3.2 });
+    S.pools.push({ x, z, r, left: dur, tickAcc: 0 });
+    if (S.pools.length > 7) S.pools.shift();
   };
 
   const spawnObsidianPillar = (x, z) => {
@@ -121,97 +120,120 @@ export const initRaidBoss = (cx) => {
     let obj;
     if (rockTpl) {
       obj = rockTpl.clone();
-      obj.scale.set(1.55, 3.1, 1.55);
+      obj.scale.set(1.65, 3.35, 1.65);
       obj.traverse((m) => {
         if (m.isMesh && m.material) {
           m.material = m.material.clone();
-          m.material.color?.setHex(0x272030);
-          m.material.emissive?.setHex(0x661a08);
-          m.material.emissiveIntensity = 0.45;
+          m.material.color?.setHex(0x21192a);
+          m.material.emissive?.setHex(0x882208);
+          m.material.emissiveIntensity = 0.55;
+          m.material.roughness = 0.72;
         }
       });
     } else {
       obj = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.95, 1.25, 3.4, 7),
-        new THREE.MeshStandardMaterial({ color: 0x261e2e, emissive: 0x5a1808, emissiveIntensity: 0.4, flatShading: true })
+        new THREE.DodecahedronGeometry(1.35, 0),
+        new THREE.MeshStandardMaterial({ color: 0x221a2a, emissive: 0x7a1e08, emissiveIntensity: 0.5, flatShading: true })
       );
-      obj.position.y = 1.7;
+      obj.scale.set(1.0, 2.4, 1.0);
     }
-    obj.position.set(x, y, z);
+    obj.position.set(x, y - 2.4, z);
+    obj.userData.targetY = y;
     g.add(obj);
     setSchool('earth');
-    spike(g, V(x, y, z), { h: 2.2, w: 1.1, hold: 0.35 });
-    debris(V(x, y + 0.5, z), { n: 12, speed: 5, size: 0.16, colors: [0x2a2430, 0xff6a2a] });
+    spike(g, V(x, y, z), { h: 2.5, w: 1.2, hold: 0.4 });
+    scorch(V(x, y - 0.04, z), 2.0, 18);
+    debris(V(x, y + 0.6, z), { n: 16, speed: 6, size: 0.18, colors: [0x2a2430, 0xff6a2a] });
     sfx.thud?.();
-    S.pillars.push({ x, z, r: 1.2, obj, dead: false });
+    S.pillars.push({ x, z, r: 1.3, obj, dead: false });
   };
 
   const spawnShieldCrystals = (boss, squadCount) => {
     clearCrystals();
     const count = squadCount <= 1 ? 2 : 3;
-    const hpEach = Math.round(1600 + squadCount * 750);
+    const hpEach = Math.round(4200 + squadCount * 1650);
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + 0.4;
-      const cx0 = boss.x + Math.cos(a) * 6.8, cz0 = boss.z + Math.sin(a) * 6.8;
+      const cx0 = boss.x + Math.cos(a) * 7.2, cz0 = boss.z + Math.sin(a) * 7.2;
       const y = gy(cx0, cz0);
       let obj;
       if (gemTpl) {
         obj = gemTpl.clone();
-        obj.scale.setScalar(2.4);
+        obj.scale.setScalar(2.7);
         obj.traverse((m) => {
           if (m.isMesh && m.material) {
             m.material = m.material.clone();
             m.material.color?.setHex(0x9b5cff);
-            m.material.emissive?.setHex(0xb874ff);
-            m.material.emissiveIntensity = 0.85;
+            m.material.emissive?.setHex(0xc88aff);
+            m.material.emissiveIntensity = 0.95;
           }
         });
       } else {
         obj = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.95, 0),
-          new THREE.MeshStandardMaterial({ color: 0xa66eff, emissive: 0xb874ff, emissiveIntensity: 0.9, flatShading: true })
+          new THREE.OctahedronGeometry(1.05, 0),
+          new THREE.MeshStandardMaterial({ color: 0xa66eff, emissive: 0xc88aff, emissiveIntensity: 0.95, flatShading: true })
         );
       }
-      obj.position.set(cx0, y + 1.35, cz0);
+      obj.position.set(cx0, y + 1.5, cz0);
       g.add(obj);
-      ring(V(cx0, y + 0.2, cz0), { r: 2.2, color: 0xb874ff, life: 0.8, mult: 3 });
+      ring(V(cx0, y + 0.2, cz0), { r: 2.5, color: 0xb874ff, life: 0.9, mult: 3.5 });
       S.crystals.push({ x: cx0, z: cz0, hp: hpEach, max: hpEach, obj, dead: false, id: i + 1 });
     }
-    S.shieldMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(2.5, 20, 14),
-      new THREE.MeshBasicMaterial({ color: 0xa060ff, transparent: true, opacity: 0.24, wireframe: true, toneMapped: false })
-    );
-    S.shieldMesh.position.set(boss.x, gy(boss.x, boss.z) + 1.8, boss.z);
-    g.add(S.shieldMesh);
-    banner('RUNIC BULWARK', '#c48bff', `Boss shielded (80% DR)! Shatter all ${count} glowing Power Crystals!`);
+    // 4 physical orbiting runic crystal monoliths around the Colossus (zero lo-fi wireframe!)
+    for (let i = 0; i < 4; i++) {
+      let orb;
+      if (gemTpl) {
+        orb = gemTpl.clone();
+        orb.scale.set(0.95, 1.85, 0.95);
+        orb.traverse((m) => {
+          if (m.isMesh && m.material) {
+            m.material = m.material.clone();
+            m.material.color?.setHex(0x8844ff);
+            m.material.emissive?.setHex(0xc07cff);
+            m.material.emissiveIntensity = 1.0;
+          }
+        });
+      } else {
+        orb = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.55, 0),
+          new THREE.MeshStandardMaterial({ color: 0x9b5cff, emissive: 0xc48bff, emissiveIntensity: 1.0, flatShading: true })
+        );
+      }
+      orb.userData.ang = (i / 4) * Math.PI * 2;
+      g.add(orb);
+      S.orbitals.push(orb);
+    }
+    dome(V(boss.x, gy(boss.x, boss.z), boss.z), { r: 3.6, color: 0xb874ff, life: 1.1, mult: 3.2 });
+    banner('RUNIC BULWARK', '#c48bff', `Boss shielded (82% DR) & HEALING! Shatter all ${count} Power Crystals!`);
     sfx.gong?.();
   };
 
-  // Called when any hero or ability deals damage near crystals — lets heroes attack & shatter crystals cleanly!
   const hitNearbyCrystal = (x, z, radius, dmg) => {
     let hit = false;
     for (const c of S.crystals) {
       if (c.dead) continue;
-      if (dist(x, z, c.x, c.z) <= radius + 1.25) {
+      if (dist(x, z, c.x, c.z) <= radius + 1.35) {
         c.hp -= dmg;
         hit = true;
         const y = gy(c.x, c.z);
-        sparks(V(c.x, y + 1.2, c.z), { n: 5, speed: 4, color: 0xd0a0ff, mult: 6, life: 0.3 });
-        floater?.(c.x, y + 2.2, c.z, String(Math.round(dmg)), '#d0a0ff', 1.15);
+        sparks(V(c.x, y + 1.3, c.z), { n: 6, speed: 4.5, color: 0xd0a0ff, mult: 6, life: 0.35 });
+        floater?.(c.x, y + 2.3, c.z, String(Math.round(dmg)), '#d0a0ff', 1.15);
         if (c.hp <= 0) {
           c.dead = true;
           if (c.obj) g.remove(c.obj);
-          ring(V(c.x, y + 0.2, c.z), { r: 3.4, color: 0xd0a0ff, life: 0.7, mult: 3.5 });
-          debris(V(c.x, y + 1.1, c.z), { n: 18, speed: 7, size: 0.16, colors: [0x9b5cff, 0xffffff] });
+          ring(V(c.x, y + 0.2, c.z), { r: 3.8, color: 0xd0a0ff, life: 0.75, mult: 3.5 });
+          debris(V(c.x, y + 1.2, c.z), { n: 22, speed: 8, size: 0.18, colors: [0x9b5cff, 0xffffff] });
           sfx.shatter?.();
           const left = S.crystals.filter((q) => !q.dead).length;
           if (left === 0) {
-            if (S.shieldMesh) { g.remove(S.shieldMesh); S.shieldMesh = null; }
-            S.vulnerableT = 5.0;
+            for (const o of S.orbitals) g.remove(o);
+            S.orbitals.length = 0;
+            S.vulnerableT = 5.5;
             if (S.boss) {
-              S.boss.stun = Math.max(S.boss.stun || 0, 4.5);
-              banner('SHIELD SHATTERED!', '#7dffa0', 'Obsidian Colossus stunned & vulnerable (+40% DMG) for 5s — BURN!');
-              sfx.boom?.(0.8); shake(0.5);
+              S.boss.stun = Math.max(S.boss.stun || 0, 5.0);
+              dome(V(S.boss.x, gy(S.boss.x, S.boss.z), S.boss.z), { r: 5.5, color: 0x7dffa0, life: 0.8, mult: 3.5 });
+              banner('SHIELD SHATTERED!', '#7dffa0', 'Obsidian Colossus stunned & vulnerable (+45% DMG) for 5.5s!');
+              sfx.boom?.(0.85); shake(0.55);
             }
           } else {
             toast?.(`<b>Power Crystal shattered!</b> · ${left} remaining`, '#c48bff');
@@ -223,16 +245,37 @@ export const initRaidBoss = (cx) => {
   };
 
   const isShielded = () => S.crystals.some((c) => !c.dead);
-  const dmgTakenMul = () => (isShielded() ? 0.20 : S.vulnerableT > 0 ? 1.40 : 1.0);
+  const dmgTakenMul = () => (isShielded() ? 0.18 : S.vulnerableT > 0 ? 1.45 : 1.0);
+  const phaseFloorRatio = (boss) => {
+    if (!boss || !boss.d?.boss) return 0;
+    if (boss.phase < 2) return 0.749;
+    if (boss.phase < 3) return 0.499;
+    if (boss.phase < 4) return 0.249;
+    return 0;
+  };
 
   const livingInArena = (boss) => {
     const out = [];
     for (const P of players()) {
       if (P.H.dead || P.extracted) continue;
       const pe = posOf(P);
-      if (pe && dist(pe.x, pe.z, boss.x, boss.z) <= 24) out.push({ P, x: pe.x, z: pe.z });
+      if (pe && dist(pe.x, pe.z, boss.x, boss.z) <= 26) out.push({ P, x: pe.x, z: pe.z });
     }
     return out;
+  };
+
+  const triggerCaveInBonus = (boss, living) => {
+    if (S.enclosure < 0.35) return 1.0;
+    for (const h of living.slice(0, 4)) {
+      const hy = gy(h.x, h.z);
+      debris(V(h.x, hy + 4.2, h.z), { n: 10, speed: 6, size: 0.22, colors: [0x3c3742, 0x625a6a] });
+      puff(V(h.x, hy + 0.3, h.z), { size: 1.0, grow: 1.9, life: 0.8, color: 0x4b4550, a0: 0.45 });
+    }
+    if (S.enclosedWarnT <= 0) {
+      S.enclosedWarnT = 9;
+      toast?.('<b>🪨 CRAMPED SPACE · CAVE-IN (+75% DMG)!</b> · Kite the Colossus out into an open meadow!', '#ff7a5a');
+    }
+    return 1.75;
   };
 
   // Triggered every frame for the active Raid Boss (when engaged in combat)
@@ -248,147 +291,212 @@ export const initRaidBoss = (cx) => {
     const living = livingInArena(boss);
     if (!living.length) { hideMech(); return; }
 
+    // Smoothly rise newly erupted 3D Obsidian Pillars out of the earth
+    for (const p of S.pillars) {
+      if (!p.dead && p.obj && p.obj.position.y < p.obj.userData.targetY) {
+        p.obj.position.y = Math.min(p.obj.userData.targetY, p.obj.position.y + dt * 9.5);
+      }
+    }
+    // Check enclosed-space penalty & update persistent Volcanic Magma Pools!
+    if (S.enclosedWarnT > 0) S.enclosedWarnT -= dt;
+    if ((S.enclAcc -= dt) <= 0) {
+      S.enclAcc = 1.2;
+      S.enclosure = calcEnclosureRatio(getW?.(), tileAt, boss.x, boss.z, 7.5);
+    }
+    for (let i = S.pools.length - 1; i >= 0; i--) {
+      const pl = S.pools[i]; pl.left -= dt;
+      if (pl.left <= 0) { S.pools.splice(i, 1); continue; }
+      const py = gy(pl.x, pl.z);
+      if (Math.random() < dt * 10) {
+        const a = rand(0, 6.283), rr = Math.sqrt(Math.random()) * pl.r * 0.9;
+        puff(V(pl.x + Math.cos(a) * rr, py + 0.18, pl.z + Math.sin(a) * rr), { size: 0.75, grow: 1.5, life: 0.85, color: 0xff5a1a, fire: true, mult: 3.5, rise: 1.1, a0: 0.55 });
+      }
+      pl.tickAcc += dt;
+      if (pl.tickAcc >= 0.65) {
+        pl.tickAcc = 0;
+        for (const h of living) if (dist(h.x, h.z, pl.x, pl.z) <= pl.r) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.085), boss, 'magma_pool');
+      }
+    }
+
     // 4-Phase transitions: 100-75% (P1), 75-50% (P2), 50-25% (P3), 25-0% (P4)
     if (boss.phase < 2 && ratio <= 0.75) {
-      boss.phase = 2; boss.phaseCol = 0xff7a2a; boss.phaseGlow = 0.30;
+      boss.phase = 2; boss.phaseCol = 0xff7a2a; boss.phaseGlow = 0.34;
       setEmissive(boss.c?.wrap, boss.phaseCol, boss.phaseGlow);
       if (runState?.milestones) runState.milestones.bossP2 = Math.round(runState.t);
-      banner('PHASE 2 · CATACLYSM', '#ff8a3a', 'Hide behind Obsidian Pillars during Cataclysm · Runic Wardens incoming!');
-      sfx.rumble?.(); shake(0.5);
-      // Ensure at least 2 pillars exist immediately for LoS cover
-      while (S.pillars.filter((p) => !p.dead).length < 2) {
-        const a = rand(0, 6.283);
-        spawnObsidianPillar(boss.x + Math.cos(a) * 6.2, boss.z + Math.sin(a) * 6.2);
+      banner('PHASE 2 · CATACLYSM', '#ff8a3a', 'Hide behind Obsidian Pillars during Cataclysm · Kite out of magma!');
+      sfx.rumble?.(); shake(0.55);
+      while (S.pillars.filter((p) => !p.dead).length < 3) {
+        const a = rand(0, 6.283), px = boss.x + Math.cos(a) * 6.5, pz = boss.z + Math.sin(a) * 6.5;
+        if (walkAt(px, pz)) spawnObsidianPillar(px, pz);
       }
-      spawnAtBoss?.(boss, ['warrior', 'warrior', 'mage']);
-      S.cataCd = 10;
+      spawnAtBoss?.(boss, ['warrior', 'warrior', 'mage', 'mage']);
+      S.cataCd = 7;
     } else if (boss.phase < 3 && ratio <= 0.50) {
-      boss.phase = 3; boss.phaseCol = 0xb85cff; boss.phaseGlow = 0.38;
+      boss.phase = 3; boss.phaseCol = 0xb85cff; boss.phaseGlow = 0.42;
       setEmissive(boss.c?.wrap, boss.phaseCol, boss.phaseGlow);
       if (runState?.milestones) runState.milestones.bossP3 = Math.round(runState.t);
       if (!S.shieldDone) { S.shieldDone = true; spawnShieldCrystals(boss, living.length); }
-      S.soakCd = 12;
+      S.soakCd = 9;
     } else if (boss.phase < 4 && ratio <= 0.25) {
-      boss.phase = 4; boss.phaseCol = 0xff2a2a; boss.phaseGlow = 0.55;
+      boss.phase = 4; boss.phaseCol = 0xff2a2a; boss.phaseGlow = 0.60;
       setEmissive(boss.c?.wrap, boss.phaseCol, boss.phaseGlow);
       if (runState?.milestones) runState.milestones.bossP4 = Math.round(runState.t);
-      banner('PHASE 4 · MOLTEN OVERDRIVE', '#ff4a4a', 'Rotating Lava Fissures! Weave between spokes and finish the Colossus!');
-      sfx.gong?.(); shake(0.65);
-      clearFissure();
-      S.fissure = { ang: 0, dur: 999, tickAcc: 0, group: makeFissureMeshes(boss) };
-      spawnAtBoss?.(boss, ['warrior', 'rogue', 'mage']);
+      banner('PHASE 4 · MOLTEN OVERDRIVE', '#ff4a4a', 'Erupting Magma Fissure Waves! Weave between volcanic spokes!');
+      sfx.gong?.(); shake(0.7);
+      S.fissure = { ang: 0, tickAcc: 0, spikeAcc: 0 };
+      spawnAtBoss?.(boss, ['warrior', 'rogue', 'mage', 'warlord']);
     }
 
     if (S.vulnerableT > 0) S.vulnerableT = Math.max(0, S.vulnerableT - dt);
 
-    // Animate Power Crystals & Lightning Tethers to Boss
-    if (S.shieldMesh) {
-      S.shieldMesh.position.set(boss.x, gy(boss.x, boss.z) + 1.8, boss.z);
-      S.shieldMesh.rotation.y += dt * 1.4;
+    // Animate physical orbiting Runic Monoliths + Boss Shield Regeneration (+1.2% HP/s while crystals live!)
+    const by = gy(boss.x, boss.z);
+    if (isShielded()) {
+      boss.hp = Math.min(boss.max * 0.65, boss.hp + boss.max * 0.012 * dt);
+      for (const orb of S.orbitals) {
+        orb.userData.ang += dt * 1.9;
+        const a = orb.userData.ang;
+        orb.position.set(boss.x + Math.cos(a) * 2.9, by + 2.2 + Math.sin(a * 2) * 0.35, boss.z + Math.sin(a) * 2.9);
+        orb.rotation.y += dt * 2.6;
+      }
+      if (Math.random() < dt * 2.2) dome(V(boss.x, by, boss.z), { r: 3.2, color: 0xb874ff, life: 0.45, mult: 2.2 });
     }
     for (const c of S.crystals) {
       if (c.dead || !c.obj) continue;
-      c.obj.rotation.y += dt * 2.2;
-      if (Math.random() < dt * 5) {
-        lightning(V(c.x, gy(c.x, c.z) + 1.3, c.z), V(boss.x, gy(boss.x, boss.z) + 2.0, boss.z), { color: 0xb874ff, thick: 0.08, segs: 6 });
+      c.obj.rotation.y += dt * 2.4;
+      if (Math.random() < dt * 6) {
+        lightning(V(c.x, gy(c.x, c.z) + 1.4, c.z), V(boss.x, by + 2.1, boss.z), { color: 0xc080ff, thick: 0.10, segs: 6 });
       }
-      // Passive proximity damage from heroes actively fighting near crystal so melee & ranged both crack crystals naturally
       for (const h of living) {
-        if (dist(h.x, h.z, c.x, c.z) <= 8.5 && Math.random() < dt * 2.5) {
-          hitNearbyCrystal(c.x, c.z, 1.5, Math.max(45, (h.P.H.dmg || 1) * 18));
+        if (dist(h.x, h.z, c.x, c.z) <= 8.5 && Math.random() < dt * 2.8) {
+          hitNearbyCrystal(c.x, c.z, 1.5, Math.max(90, (h.P.H.dmg || 1) * 24));
           break;
         }
       }
     }
 
-    // ---- Active Cataclysm Channel (Phase 2+: Hide behind Obsidian Pillars!) ----
+    // ---- Active Lethal Line-of-Sight Cataclysm (92% max HP if exposed; visible emerald safe zones behind every pillar!) ----
     if (S.cataclysm) {
       S.cataclysm.t += dt;
       const left = Math.max(0, S.cataclysm.dur - S.cataclysm.t);
-      showMech(`🔥 CATACLYSM · HIDE BEHIND A PILLAR! · ${left.toFixed(1)}s`, '#ff5a2a', (left / S.cataclysm.dur) * 100);
-      if (Math.random() < dt * 18) {
-        const a = rand(0, 6.283), rr = rand(2, 10);
-        sparks(V(boss.x + Math.cos(a) * rr, gy(boss.x, boss.z) + 0.5, boss.z + Math.sin(a) * rr), { n: 2, speed: 5, color: 0xff6a2a, mult: 6, life: 0.5 });
+      showMech(`🔥 CATACLYSM · HIDE BEHIND PILLAR! · ${left.toFixed(1)}s`, '#ff5a2a', (left / S.cataclysm.dur) * 100);
+      // Paint glowing emerald safe-shadow beacons behind every standing Obsidian Pillar so players read cover instantly!
+      if (!S.cataclysm.safePainted) {
+        S.cataclysm.safePainted = true;
+        for (const p of S.pillars) {
+          if (p.dead) continue;
+          const spot = hideSpotBehindPillar(boss.x, boss.z, p);
+          const sy = gy(spot.x, spot.z);
+          ring(V(spot.x, sy + 0.16, spot.z), { r: 2.1, color: 0x7dffa0, life: S.cataclysm.dur, mult: 3.5 });
+          sparks(V(spot.x, sy + 0.4, spot.z), { n: 12, speed: 2.4, dir: V(0, 1, 0), cone: 0.4, color: 0x7dffa0, mult: 6, life: 1.0 });
+        }
+      }
+      if (Math.random() < dt * 24) {
+        const a = rand(0, 6.283), rr = rand(2.5, 11);
+        const px = boss.x + Math.cos(a) * rr, pz = boss.z + Math.sin(a) * rr;
+        sparks(V(px, by + 0.4, pz), { n: 2, speed: 6, dir: V(boss.x - px, 2, boss.z - pz), cone: 0.25, color: 0xff6a2a, mult: 7, life: 0.5 });
+        puff(V(boss.x + rand(-1.5, 1.5), by + 1.4, boss.z + rand(-1.5, 1.5)), { size: 0.9, grow: 1.8, life: 0.65, color: 0xff5a1a, fire: true, mult: 3.5, rise: 1.6, a0: 0.5 });
       }
       if (S.cataclysm.t >= S.cataclysm.dur) {
         S.cataclysm = null;
-        const by = gy(boss.x, boss.z);
+        const crush = triggerCaveInBonus(boss, living);
         setSchool('fire');
-        eruptField(g, V(boss.x, by, boss.z), 12, V(boss.x, by, boss.z), { hold: 0.65 });
-        dome(V(boss.x, by, boss.z), { r: 15, color: 0xff5a2a, life: 0.7, mult: 3.5 });
-        flash(V(boss.x, by + 2.5, boss.z), { color: 0xff8a3a, k: 24, life: 0.35, dist: 18 });
-        shake(0.8); sfx.boom?.(0.95);
+        eruptField(g, V(boss.x, by, boss.z), 13.5, V(boss.x, by, boss.z), { hold: 0.75 });
+        ring(V(boss.x, by + 0.2, boss.z), { r: 18, color: 0xff5a2a, life: 0.9, mult: 4.5 });
+        dome(V(boss.x, by, boss.z), { r: 16, color: 0xff5a2a, life: 0.85, mult: 4.0 });
+        flash(V(boss.x, by + 3.0, boss.z), { color: 0xff8a3a, k: 30, life: 0.4, dist: 22 });
+        shake(0.75); sfx.boom?.(0.95);
         for (const h of living) {
+          const hy = gy(h.x, h.z);
           if (isBehindPillar(boss.x, boss.z, h.x, h.z, S.pillars)) {
-            floater?.(h.x, gy(h.x, h.z) + 1.8, h.z, 'SHIELDED!', '#7dffa0', 1.25);
+            ring(V(h.x, hy + 0.15, h.z), { r: 1.8, color: 0x7dffa0, life: 0.65, mult: 3.5 });
+            floater?.(h.x, hy + 1.9, h.z, 'SHIELDED!', '#7dffa0', 1.3);
           } else {
-            hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.68), boss, 'cataclysm');
+            lightning(V(boss.x, by + 2.4, boss.z), V(h.x, hy + 1.0, h.z), { color: 0xff5a2a, thick: 0.16, branches: 1 });
+            hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.92 * crush), boss, 'cataclysm');
           }
         }
         clearPillars(true);
-        S.pillarCd = 7; // Raise fresh pillars soon
+        S.pillarCd = 6;
       }
       return;
     }
 
-    // ---- Active Astral Meteor Soak (Phase 3+: Stack >=50% squad inside!) ----
+    // ---- Active Lethal Astral Meteor Soak (Physical Descending Sky Meteor + Light Column!) ----
     if (S.soak) {
       S.soak.t += dt;
-      const sk = S.soak, left = Math.max(0, sk.dur - sk.t);
+      const sk = S.soak, left = Math.max(0, sk.dur - sk.t), k = Math.min(1, sk.t / sk.dur);
       const ev = evalMeteorSoak(sk.x, sk.z, sk.r, living);
+      const sy = gy(sk.x, sk.z);
       const col = ev.passed ? '#7dffa0' : '#ffd34d';
       showMech(`☄️ METEOR SOAK (${ev.insideCount}/${ev.need} heroes) · ${left.toFixed(1)}s`, col, (left / sk.dur) * 100);
-      if (Math.random() < dt * 20) {
+      if (sk.meteor) {
+        const my = lerp(sy + 36, sy + 0.4, k * k);
+        sk.meteor.position.set(sk.x, my, sk.z);
+        sk.meteor.rotation.y += dt * 4;
+        if (sk.tr) sk.tr.head.set(sk.x, my, sk.z);
+      }
+      if (sk.col) sk.col.k = 0.55 + k * 0.65;
+      if (Math.random() < dt * 24) {
         const a = rand(0, 6.283);
-        sparks(V(sk.x + Math.cos(a) * sk.r, gy(sk.x, sk.z) + 0.25, sk.z + Math.sin(a) * sk.r), { n: 2, speed: 3.2, dir: V(0, 1, 0), cone: 0.2, color: ev.passed ? 0x7dffa0 : 0xffb83a, mult: 6, life: 0.55 });
+        sparks(V(sk.x + Math.cos(a) * sk.r, sy + 0.25, sk.z + Math.sin(a) * sk.r), { n: 2, speed: 3.6, dir: V(0, 1, 0), cone: 0.2, color: ev.passed ? 0x7dffa0 : 0xffb83a, mult: 7, life: 0.55 });
       }
       if (sk.t >= sk.dur) {
+        clearSoakFx();
         S.soak = null;
-        const sy = gy(sk.x, sk.z);
         setSchool('fire');
-        eruptField(g, V(sk.x, sy, sk.z), sk.r, V(sk.x, sy, sk.z), { hold: 0.4 });
-        scorch(V(sk.x, sy - 0.05, sk.z), sk.r, 12);
-        sfx.boom?.(0.8); shake(0.5);
+        explosion(V(sk.x, sy + 0.5, sk.z), 2.1, { color: 0xff6a20 });
+        dome(V(sk.x, sy, sk.z), { r: sk.r * 1.9, color: ev.passed ? 0xffb83a : 0xff4a2a, life: 0.7, mult: 3.5 });
+        sfx.boom?.(0.85); shake(0.55);
         if (ev.passed) {
-          toast?.(`<b>☄️ Astral Meteor Soaked!</b> · Squad split the blast cleanly!`, '#7dffa0');
-          for (const h of ev.inside) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.22), boss, 'soak');
+          toast?.('<b>☄️ Astral Meteor Soaked!</b> · Squad split the impact cleanly!', '#7dffa0');
+          spawnMagmaPool(sk.x, sk.z, 2.2, 10);
+          for (const h of ev.inside) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.26), boss, 'soak');
         } else {
-          toast?.(`<b>💥 Meteor Unsoaked!</b> · Raid-wide volcanic shockwave!`, '#ff5a4a');
-          for (const h of living) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.58), boss, 'unsoaked_meteor');
+          const crush = triggerCaveInBonus(boss, living);
+          toast?.('<b>💥 METEOR UNSOAKED!</b> · Catastrophic volcanic shockwave!', '#ff4a4a');
+          spawnMagmaPool(sk.x, sk.z, 4.8, 18);
+          for (const h of living) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.85 * crush), boss, 'unsoaked_meteor');
         }
       }
     }
 
-    // ---- Phase 4 Rotating Magma Fissure Lanes (with physical 3D glowing magma ribs!) ----
+    // ---- Phase 4 Dense Erupting Volcanic Spike Fissures (Molten Cracks + Smoke + Spoke-Tip Flashes!) ----
     if (S.fissure && boss.phase >= 4) {
-      S.fissure.ang += dt * 0.36;
+      S.fissure.ang += dt * 0.42;
       S.fissure.tickAcc += dt;
-      if (S.fissure.group) {
-        S.fissure.group.position.set(boss.x, gy(boss.x, boss.z) + 0.14, boss.z);
-        S.fissure.group.rotation.y = -S.fissure.ang;
+      S.fissure.spikeAcc += dt;
+      if (S.fissure.spikeAcc >= 0.26) {
+        S.fissure.spikeAcc = 0;
+        setSchool('fire');
+        for (let spoke = 0; spoke < 3; spoke++) {
+          const a = S.fissure.ang + spoke * ((Math.PI * 2) / 3);
+          for (let rr = 3.0; rr <= 12.2; rr += 1.85) {
+            const fx = boss.x + Math.cos(a) * rr, fz = boss.z + Math.sin(a) * rr, fy = gy(fx, fz);
+            spike(g, V(fx, fy, fz), { h: 1.65, w: 1.05, hold: 0.22 });
+            poolGlow(V(fx, fy + 0.05, fz), 1.5, 0.55, 0.85);
+            puff(V(fx, fy + 0.35, fz), { size: 0.85, grow: 1.7, life: 0.65, color: rr > 8 ? 0x2a1008 : 0xff5a1a, fire: rr <= 8, mult: 3.8, rise: 1.5, a0: 0.55 });
+          }
+          const tx = boss.x + Math.cos(a) * 12.2, tz = boss.z + Math.sin(a) * 12.2;
+          flash(V(tx, gy(tx, tz) + 0.8, tz), { color: 0xff7a2a, k: 12, life: 0.2, dist: 8 });
+        }
       }
-      if (Math.random() < dt * 24) {
-        const spoke = Math.floor(Math.random() * 3);
-        const a = S.fissure.ang + spoke * ((Math.PI * 2) / 3);
-        const rr = rand(2.2, 11.5);
-        const fx = boss.x + Math.cos(a) * rr, fz = boss.z + Math.sin(a) * rr;
-        sparks(V(fx, gy(fx, fz) + 0.2, fz), { n: 2, speed: 3.2, dir: V(0, 1, 0), cone: 0.25, color: 0xff5a1a, mult: 7, life: 0.45, size: 0.7 });
-      }
-      if (S.fissure.tickAcc >= 0.45) {
+      if (S.fissure.tickAcc >= 0.40) {
         S.fissure.tickAcc = 0;
         for (const h of living) {
-          if (inRotatingFissure(boss.x, boss.z, h.x, h.z, S.fissure.ang, 3, 12, 1.05)) {
-            hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.14), boss, 'fissure');
+          if (inRotatingFissure(boss.x, boss.z, h.x, h.z, S.fissure.ang, 3, 12.5, 1.15)) {
+            hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.22), boss, 'fissure');
           }
         }
       }
     }
 
-    // Status banner when no countdown mechanic is running
+    // Live Mechanic Banner Strip
     if (!S.soak) {
-      if (isShielded()) showMech(`🔮 RUNIC SHIELD (80% DR) · SHATTER ${S.crystals.filter((c) => !c.dead).length} POWER CRYSTALS`, '#c48bff');
-      else if (S.vulnerableT > 0) showMech(`⚡ BOSS VULNERABLE (+40% DMG) · ${S.vulnerableT.toFixed(1)}s`, '#7dffa0', (S.vulnerableT / 5) * 100);
-      else if (boss.phase >= 4) showMech('🌋 MOLTEN OVERDRIVE · DODGE ROTATING LAVA SPOKES!', '#ff4a4a');
+      if (isShielded()) showMech(`🔮 RUNIC BULWARK (HEALING!) · SHATTER ${S.crystals.filter((c) => !c.dead).length} CRYSTALS`, '#c48bff');
+      else if (S.vulnerableT > 0) showMech(`⚡ BOSS EXPOSED (+45% DMG) · ${S.vulnerableT.toFixed(1)}s`, '#7dffa0', (S.vulnerableT / 5.5) * 100);
+      else if (S.enclosure >= 0.35) showMech('🪨 CRAMPED SPACE (+75% CRUSH!) · KITE BOSS TO OPEN GROUND', '#ff7a5a');
+      else if (boss.phase >= 4) showMech('🌋 ERUPTING MAGMA FISSURES · WEAVE BETWEEN SPOKES!', '#ff4a4a');
       else hideMech();
     }
 
@@ -406,61 +514,71 @@ export const initRaidBoss = (cx) => {
       }
     }
 
-    // 2. Seismic Frontal Cleave (frame-tracked timer — zero orphan setTimeout leaks on boss death/reset!)
+    // 2. Lethal Seismic Frontal Cleave (Real Erupting Volcanic Cone Wedge + Chunks + Magma Pool + Cave-In Crush!)
     if (S.cleavePending) {
       S.cleavePending.left -= dt;
       if (S.cleavePending.left <= 0) {
-        const { x: cx0, z: cz0 } = S.cleavePending;
+        const { x: cx0, z: cz0, ang: cAng } = S.cleavePending;
         S.cleavePending = null;
         const cy = gy(cx0, cz0);
+        const crush = triggerCaveInBonus(boss, living);
         setSchool('earth');
-        spike(g, V(cx0, cy, cz0), { h: 2.6, w: 1.4, hold: 0.45 });
-        sfx.boom?.(0.55); shake(0.35);
+        eruptCone(g, V(boss.x, cy, boss.z), cAng, 0.55, 1.5, 7.6, { speed: 18 });
+        ring(V(cx0, cy + 0.15, cz0), { r: 4.8, color: 0xff8a3a, life: 0.6, mult: 3.8 });
+        chunks(V(cx0, cy + 0.3, cz0), V(0, 1, 0), { n: 18, speed: 10, colors: [0x2a2230, 0x524658, 0xff6a2a] });
+        spawnMagmaPool(cx0, cz0, 3.2, 16);
+        sfx.boom?.(0.75); shake(0.6);
         for (const h of livingInArena(boss)) {
-          if (dist(h.x, h.z, cx0, cz0) <= 3.8) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.34), boss, 'cleave');
+          if (dist(h.x, h.z, cx0, cz0) <= 4.2) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.62 * crush), boss, 'cleave');
         }
       }
     }
     S.cleaveCd -= dt;
     if (S.cleaveCd <= 0 && !S.cleavePending) {
-      S.cleaveCd = boss.phase >= 4 ? 8.5 : 12.5;
+      S.cleaveCd = boss.phase >= 4 ? 7.0 : 10.5;
       const fwdX = Math.sin(boss.ry || 0), fwdZ = Math.cos(boss.ry || 0);
-      const cx0 = boss.x + fwdX * 4.0, cz0 = boss.z + fwdZ * 4.0;
-      const cy = gy(cx0, cz0);
+      const cx0 = boss.x + fwdX * 4.2, cz0 = boss.z + fwdZ * 4.2, cy = gy(cx0, cz0);
       setSchool('earth');
-      tremble(g, () => { const p = blob(V(cx0, cy, cz0), 3.4)(); p.y = cy; return p; }, { n: 22, dur: 1.7, lift: 0.65 });
-      S.cleavePending = { x: cx0, z: cz0, left: 1.7 };
+      poolGlow(V(cx0, cy + 0.05, cz0), 4.2, 1.65, 0.85);
+      tremble(g, () => { const p = blob(V(cx0, cy, cz0), 3.8)(); p.y = cy; return p; }, { n: 26, dur: 1.65, lift: 0.85 });
+      S.cleavePending = { x: cx0, z: cz0, ang: Math.atan2(fwdX, fwdZ), left: 1.65 };
     }
 
     // 3. Phase 2+ Line-of-Sight Cataclysm
     if (boss.phase >= 2 && S.pillars.some((p) => !p.dead)) {
       S.cataCd -= dt;
       if (S.cataCd <= 0) {
-        S.cataCd = 28;
-        S.cataclysm = { t: 0, dur: 4.5 };
+        S.cataCd = 24;
+        S.cataclysm = { t: 0, dur: 4.5, safePainted: false };
         sfx.rumble?.();
       }
     }
 
-    // 4. Phase 3+ Astral Meteor Soak
+    // 4. Phase 3+ Astral Meteor Soak (Physical Descending FlameBolt Meteor + Light Column!)
     if (boss.phase >= 3 && !S.soak) {
       S.soakCd -= dt;
       if (S.soakCd <= 0) {
-        S.soakCd = 24;
+        S.soakCd = 20;
         const pick = living[Math.floor(Math.random() * living.length)];
-        const sx = (boss.x + pick.x) * 0.5, sz = (boss.z + pick.z) * 0.5;
-        S.soak = { x: sx, z: sz, r: 3.8, t: 0, dur: 4.0 };
-        ring(V(sx, gy(sx, sz) + 0.15, sz), { r: 3.8, color: 0xffd34d, life: 4.0, mult: 3.2 });
+        const sx = (boss.x + pick.x) * 0.5, sz = (boss.z + pick.z) * 0.5, sy = gy(sx, sz);
+        const meteor = flameBolt(0xff5a1a, 1.8);
+        meteor.position.set(sx, sy + 36, sz);
+        g.add(meteor);
+        const tr = trail({ color: 0xff7a2a, width: 0.75, life: 0.55, mult: 5 });
+        tr.head.set(sx, sy + 36, sz);
+        const col = lightColumn(g, { pos: V(sx, sy, sz), r: 1.9, h: 28, color: 0xffb83a, gain: 0.9 });
+        S.soak = { x: sx, z: sz, r: 4.0, t: 0, dur: 4.0, meteor, tr, col };
+        setSchool('fire');
+        tremble(g, () => { const p = blob(V(sx, sy, sz), 4.0)(); p.y = sy; return p; }, { n: 20, dur: 3.9, lift: 0.55 });
         sfx.horn?.();
       }
     }
   };
 
-  // Smart AI Raid Directive: tells AI teammates exactly how to execute WoW raid mechanics!
+  // Smart AI Raid Directive: executes pillars, soaks, crystals, magma avoidance & kiting!
   const aiDirective = (P, pos) => {
     const boss = S.boss;
-    if (!boss || boss.state === 'dead' || !pos || dist(pos.x, pos.z, boss.x, boss.z) > 26) return null;
-    // 1. Highest priority: Hide behind nearest Obsidian Pillar during Cataclysm!
+    if (!boss || boss.state === 'dead' || !pos || dist(pos.x, pos.z, boss.x, boss.z) > 28) return null;
     if (S.cataclysm && S.pillars.some((p) => !p.dead)) {
       const bestP = S.pillars.filter((p) => !p.dead).sort((a, b) => dist(pos.x, pos.z, a.x, a.z) - dist(pos.x, pos.z, b.x, b.z))[0];
       if (bestP) {
@@ -468,17 +586,16 @@ export const initRaidBoss = (cx) => {
         return { x: spot.x, z: spot.z, label: 'Hiding behind pillar!' };
       }
     }
-    // 2. Stack inside Astral Meteor Soak!
-    if (S.soak) {
-      return { x: S.soak.x, z: S.soak.z, label: 'Soaking Astral Meteor!' };
-    }
-    // 3. Focus-fire Power Crystals when Boss is Shielded!
+    if (S.soak) return { x: S.soak.x, z: S.soak.z, label: 'Soaking Astral Meteor!' };
     const crys = S.crystals.filter((c) => !c.dead).sort((a, b) => dist(pos.x, pos.z, a.x, a.z) - dist(pos.x, pos.z, b.x, b.z))[0];
-    if (crys) {
-      return { x: crys.x, z: crys.z, label: 'Breaking Power Crystal!' };
+    if (crys) return { x: crys.x, z: crys.z, label: 'Breaking Power Crystal!' };
+    const inPool = S.pools.find((pl) => dist(pos.x, pos.z, pl.x, pl.z) <= pl.r + 0.4);
+    if (inPool) {
+      const dx = pos.x - inPool.x, dz = pos.z - inPool.z, l = Math.hypot(dx, dz) || 1;
+      return { x: inPool.x + (dx / l) * (inPool.r + 2.2), z: inPool.z + (dz / l) * (inPool.r + 2.2), label: 'Dodging magma pool!' };
     }
     return null;
   };
 
-  return { tick, reset, hitNearbyCrystal, isShielded, dmgTakenMul, aiDirective, state: S };
+  return { tick, reset, hitNearbyCrystal, isShielded, dmgTakenMul, phaseFloorRatio, aiDirective, state: S };
 };

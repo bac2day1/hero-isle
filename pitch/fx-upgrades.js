@@ -84,14 +84,14 @@ export const initUpgrades = (cx) => {
   .up-slot kbd{position:absolute;left:-3px;top:-7px;background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px;font:800 9px system-ui,sans-serif}
   .up-slot em{position:absolute;right:-4px;bottom:-6px;font:800 10px system-ui,sans-serif;background:var(--c);color:#10141f;border-radius:7px;padding:0 5px;font-style:normal}
   .up-tab{left:10px;bottom:52px;background:rgba(12,18,30,.88);border:1px solid #b080ff;border-radius:999px;padding:6px 13px;font:800 12px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:5;color:#c9a8ff;backdrop-filter:blur(6px)}
-  .up-shop{left:10px;bottom:40px;width:262px;background:rgba(12,18,30,.92);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:3}
+  .up-shop{left:12px;bottom:56px;width:262px;background:rgba(12,18,30,.94);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:7;backdrop-filter:blur(8px)}
   .up-shop h4{margin:0 2px 2px;font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#c9a8ff;display:flex;justify-content:space-between}.up-shop h4 span{opacity:.6;font-weight:600}
   .up-craft{display:grid;grid-template-columns:30px 1fr auto;gap:1px 8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.06);border:2px solid transparent;font:600 11px/1.3 system-ui,sans-serif;color:#dfe6f6}
   .up-craft .ic{grid-row:1/3;font-size:22px;text-align:center}.up-craft b{font-size:13px;color:var(--c)}.up-craft p{grid-column:2/4;margin:2px 0 0;opacity:.75}
   .up-craft .cost{display:flex;gap:7px;flex-wrap:wrap;font:700 11px system-ui,sans-serif}.up-craft .cost .lack{color:#ff8a7a}
   .up-craft button{grid-row:1/3;grid-column:3;background:var(--c);color:#10141f;border:0;border-radius:8px;padding:5px 9px;font:800 11px system-ui,sans-serif;cursor:pointer}.up-craft button[disabled]{opacity:.35;cursor:default}`;
   const el = (cls, parent = ui) => { const d = document.createElement('div'); d.className = 'wx ' + cls; parent.appendChild(d); return d; };
-  const draftEl = el('up-draft'), pkTab = el('up-pktab'), teamEl = el('up-team'), hotEl = el('up-hot'), tabEl = el('up-tab'), shopEl = el('up-shop');
+  const draftEl = el('up-draft'), pkTab = el('up-pktab', cx.tray || ui), teamEl = el('up-team'), hotEl = el('up-hot'), tabEl = el('up-tab', cx.tray || ui), shopEl = el('up-shop');
   tabEl.textContent = '⚗️ Workshop · V';
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 

@@ -2,14 +2,30 @@
 // Shared by fx-raid-boss.js (browser 3D) and sim.test.mjs (automated unit tests).
 import { dist } from './combat-rules.js';
 
-// Scaled so a coordinated squad fight lasts ~3.5-4.5 thrilling minutes across Solo (1x) through 8x!
+// Scaled so even a fully geared Lv 20 Tier 3 Citadel squad with perks gets an intense 3.5-5 min 4-phase raid fight!
 export const raidBossHpFor = (teamSize = 4, teamLvl = 18) => {
   const n = Math.max(1, Math.min(8, teamSize | 0));
   const lv = Math.max(10, Math.min(20, teamLvl | 0));
-  // Matches endgame hero DPS (basic + Q/E/R + perks/crits) * effective active raid squad (~70% uptime across mechanics) * ~225s target fight
-  const perHeroEstDps = 44 * Math.pow(1.115, lv - 1) * 1.65;
-  const effRaiders = n === 1 ? 1.0 : Math.pow(n, 0.94);
-  return Math.round(perHeroEstDps * effRaiders * 0.70 * 225);
+  // Accounts for full Lv 20 hero DPS + crits + Rare/Legendary perk stacks + ★ Ascended ability echoes
+  const perHeroEstDps = 135 * Math.pow(1.125, lv - 1) * 1.85;
+  const effRaiders = n === 1 ? 1.0 : Math.pow(n, 0.96);
+  return Math.round(perHeroEstDps * effRaiders * 0.72 * 230);
+};
+
+// Measures how enclosed/cramped the area around (bx, bz) is (0.0 = wide open meadow, 1.0 = boxed in by mountains/water/walls).
+// Fighting the Obsidian Colossus in a tight space (>= 0.35) triggers Cave-In Reverberation (+75% crush damage + falling rocks)!
+export const calcEnclosureRatio = (W, tileAt, bx, bz, radius = 7.5) => {
+  if (!W || !tileAt) return 0;
+  let total = 0, blocked = 0;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    for (const r of [3.5, radius]) {
+      total++;
+      const t = tileAt(bx + Math.cos(a) * r, bz + Math.sin(a) * r);
+      if (!t || t.type === 'water' || t.type === 'mountain' || t.solid || t.lv > 0) blocked++;
+    }
+  }
+  return total ? +(blocked / total).toFixed(3) : 0;
 };
 
 // Returns true if hero (hx, hz) is safely shielded behind at least one standing Obsidian Pillar from boss (bx, bz)

@@ -29,7 +29,7 @@ const connect = async (qs) => {
   let cur = 0;
   ws.on('message', (d, bin) => { if (!bin) msgs.push(JSON.parse(d.toString())); });
   await new Promise((res, rej) => { ws.once('open', res); ws.once('error', rej); });
-  const next = async (pred, ms = 3000) => {
+  const next = async (pred, ms = 6000) => {
     const t0 = Date.now();
     for (;;) {
       while (cur < msgs.length) { const m = msgs[cur++]; if (pred(m)) return m; }

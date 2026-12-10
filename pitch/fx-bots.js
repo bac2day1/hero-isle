@@ -56,7 +56,7 @@ export const initBots = (cx) => {
   .bt-hp{display:block;height:4px;margin:2px -3px 1px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.bt-hp i{display:block;height:100%;background:#7dffa0}
   .bt-st{position:absolute;left:0;right:0;bottom:-22px;text-align:center;font:700 12px system-ui,sans-serif;color:#dff;text-shadow:0 1px 4px #000;pointer-events:none}`;
   const wheel = document.createElement('div'); wheel.className = 'wx bt-wheel'; ui.appendChild(wheel);
-  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; ui.appendChild(tab); tab.onclick = () => setWheel(!wheelOpen);
+  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; (cx.tray || ui).appendChild(tab); tab.onclick = () => setWheel(!wheelOpen);
   const costTxt = (c) => Object.keys(c).map((k) => `${c[k]} ${RES[k].name.toLowerCase()}`).join(', ');
   wheel.innerHTML = '<div class="bt-bg"></div><div class="bt-ros"></div>' + ORDERS.map((o, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / ORDERS.length; return `<button class="bt-o" data-o="${o.id}" style="left:${165 + Math.cos(a) * 118}px;top:${165 + Math.sin(a) * 118}px"><i>${i + 1}</i><b>${o.icon}</b>${o.name}</button>`; }).join('') + '<button class="bt-o buy" data-o="buy" style="left:165px;top:165px"></button><div class="bt-st"></div>';
   const buyBtn = wheel.querySelector('.buy'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros');

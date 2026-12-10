@@ -143,5 +143,18 @@ test('Audit Pass 3 security & runtime fixes: spectator block, base perk cap & re
   sim.players[0].z = portal.z;
   sim.onAsk('ask:seal', { q: portal.q, r: portal.r }, 1);
   assert.equal(sim.R.hunt.portals, 1, 'living player standing beside portal seals it cleanly');
+
+  // 4. Bridge approach ban: server rejects building directly next to a bridge tile
+  const bridge = sim.W.tiles.find((t) => t.type === 'bridge');
+  if (bridge) {
+    const adj = sim.W.nb(bridge).find((n) => n.type === 'grass' && !n.solid);
+    if (adj) {
+      sim.onAsk('ask:dep', { k: 'wood', n: 40 }, 1);
+      sim.onAsk('ask:dep', { k: 'stone', n: 40 }, 1);
+      const beforeN = sim.worldLog.length;
+      sim.onAsk('ask:b:place', { q: adj.q, r: adj.r, type: 'wall' }, 1);
+      assert.equal(sim.worldLog.length, beforeN, 'cannot build walls/towers adjacent to bridge tiles');
+    }
+  }
 });
 

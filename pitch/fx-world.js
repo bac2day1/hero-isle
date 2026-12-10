@@ -287,9 +287,12 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ UI
   const css = document.createElement('style');
-  const wxHudHide = `body.in-run .wx-hud,body.in-run .cb-run,body.in-run .cb-xp{display:none !important}
+  const wxHudHide = `body.in-run .wx-hud,body.in-run .cb-run,body.in-run .cb-xp,body.in-run .ec-bar > :not(.ec-goal){display:none !important}
+  body.in-run .cb-boss{top:52px !important}
   body.in-run .st-gear{top:4px;right:6px;width:32px;height:32px;font-size:16px}
-  body.in-run .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}`;
+  body.in-run .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}
+  .hi-tray{position:absolute;left:12px;bottom:14px;display:flex;align-items:center;gap:6px;z-index:6;pointer-events:none}
+  .hi-tray > *{position:static !important;transform:none !important;pointer-events:auto;border-radius:999px !important;padding:6px 12px !important;font:800 12px/1 system-ui,sans-serif !important;backdrop-filter:blur(6px)}`;
   css.textContent = `.wx{position:absolute;pointer-events:none;font:600 11px/1.2 system-ui,sans-serif;color:#fff}
   ${wxHudHide}
   .wx-hud{left:10px;top:10px;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 10px;min-width:150px;backdrop-filter:blur(3px)}
@@ -305,6 +308,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   .wx-keys{left:50%;bottom:158px;transform:translateX(-50%);background:rgba(10,16,28,.82);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:5px 14px;font:600 11px/1 system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .6s;pointer-events:none;z-index:5}.wx-keys.on{opacity:.92}`;
   document.head.appendChild(css);
   const ui = document.createElement('div'); ui.className = 'wx'; ui.style.cssText = 'inset:0;overflow:hidden;display:none'; stage.appendChild(ui);
+  const tray = document.createElement('div'); tray.className = 'hi-tray'; ui.appendChild(tray);
   const hudEl = document.createElement('div'); hudEl.className = 'wx wx-hud'; ui.appendChild(hudEl);
   const toasts = document.createElement('div'); toasts.className = 'wx wx-toasts'; ui.appendChild(toasts);
   const keysEl = document.createElement('div'); keysEl.className = 'wx wx-keys'; const KEYS0 = 'WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map'; keysEl.textContent = KEYS0; ui.appendChild(keysEl);
@@ -622,7 +626,19 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // During a run the hero looks at the mouse while the keys decide where it walks (strafing when the two differ).
   let mouseE = null, aimMode = 'run';
   const moveHeroes = (dt) => {
-    if (combat?.allBots?.()) return;
+    // Free-cam / Boss-Spectate WASD & Arrow smooth camera panning across the island!
+    if (freeCam || combat?.allBots?.()) {
+      const rx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
+      const rz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+      if (rx || rz) {
+        camFwd.set(controls.target.x - camera.position.x, 0, controls.target.z - camera.position.z);
+        if (camFwd.lengthSq() < 1e-4) camFwd.set(0, 0, -1); else camFwd.normalize();
+        const panSpd = Math.max(14, camera.position.distanceTo(controls.target) * 0.72) * dt;
+        const dx = (camFwd.x * rz - camFwd.z * rx) * panSpd, dz = (camFwd.z * rz + camFwd.x * rx) * panSpd;
+        camera.position.x += dx; camera.position.z += dz; controls.target.x += dx; controls.target.z += dz;
+      }
+      if (combat?.allBots?.()) return;
+    }
     let moved = false, keyMove = false, mvA = leader.ry;
     keyV.set((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), 0, (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
     if (combat?.dead || combat?.frozen) { keyV.set(0, 0, 0); if (path.length) cancelWalk(); }
@@ -711,8 +727,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const lockOn = () => !freeCam && !revealAll && !window.__attract?.active();
   const applyCam = () => {
     const lk = lockOn();
-    controls.enablePan = !lk; controls.zoomToCursor = !lk; controls.mouseButtons.LEFT = lk ? THREE.MOUSE.ROTATE : null;
-    controls.minDistance = lk ? 2.2 : 3; controls.maxDistance = lk ? 24 : revealAll ? 160 : 60;
+    controls.enablePan = !lk; controls.zoomToCursor = !lk; controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
+    controls.minDistance = lk ? 2.2 : 4; controls.maxDistance = lk ? 28 : revealAll ? 180 : 80;
     controls.minPolarAngle = lk ? 0.15 : 0.1; controls.maxPolarAngle = lk ? 1.38 : revealAll ? Math.PI * 0.49 : 1.3;
   };
   const pv = V();
@@ -729,7 +745,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     lastLx = leader.x; lastLz = leader.z;
     { const tx = controls.target.x, tz = controls.target.z, d = Math.hypot(tx, tz); // zooming toward open sea must not carry the view off the island
-      if (d > 40) { const k = 40 / d, sx = tx * k - tx, sz = tz * k - tz; controls.target.x += sx; controls.target.z += sz; camera.position.x += sx; camera.position.z += sz; } }
+      if (d > 54) { const k = 54 / d, sx = tx * k - tx, sz = tz * k - tz; controls.target.x += sx; controls.target.z += sz; camera.position.x += sx; camera.position.z += sz; } }
     { const cx = camera.position.x, cz = camera.position.z; let top = 0; // tall peaks are solid: lift the view over them instead of cutting through
       for (const [ox, oz] of [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const mt = tileAt(cx + ox, cz + oz); if (mt && mt.type === 'mountain') top = Math.max(top, 0.9 + 2.1 * (0.85 + (mt.elev || 0) * 1.25) * (ox || oz ? 0.8 : 1)); }
       if (camera.position.y < top) { const up = top - camera.position.y; camera.position.y += up; controls.target.y += up; } }
@@ -1190,12 +1206,12 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     combat.run.reveal = true;
     return { mobsAdded, towersAdded, totalMobs: combat.mobs().length, totalBuildings: build.list().length };
   };
-  build = initBuild({ things, toast, addChip, tileAt, groundHit, dom, getLeader: () => leader, getW: () => W, getEnts: () => ents, setItem, evict, patchObj, applyFog, gY, iconSvg, css, ui, combat: () => combat, econ: () => econ, active: () => g.visible && !!W, keysDown: () => keys.size > 0 });
+  build = initBuild({ things, toast, addChip, tileAt, groundHit, dom, getLeader: () => leader, getW: () => W, getEnts: () => ents, setItem, evict, patchObj, applyFog, gY, iconSvg, css, ui, tray, combat: () => combat, econ: () => econ, active: () => g.visible && !!W, keysDown: () => keys.size > 0 });
   window.__build = build;
-  upg = initUpgrades({ things, toast, ui, css, combat: () => combat, econ: () => econ, build: () => build, iconSvg, getLeader: () => leader, active: () => g.visible && !!W, tileAt, gY });
+  upg = initUpgrades({ things, toast, ui, tray, css, combat: () => combat, econ: () => econ, build: () => build, iconSvg, getLeader: () => leader, active: () => g.visible && !!W, tileAt, gY });
   window.__upg = upg;
   bots = initBots({
-    things, toast, ui, css, addChip, combat: () => combat, econ: () => econ, build: () => build, getLeader: () => leader, getW: () => W, active: () => g.visible && !!W, tileAt, gY, inst, patchObj,
+    things, toast, ui, tray, css, addChip, combat: () => combat, econ: () => econ, build: () => build, getLeader: () => leader, getW: () => W, active: () => g.visible && !!W, tileAt, gY, inst, patchObj,
     makeBot: async (file) => { const c = await char(file, 0.82); g.add(c.wrap); c.play('Idle_A'); return c; },
   });
   window.__bots = bots;
@@ -1215,10 +1231,13 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       window.__attract?.stop?.();
       revealAll = true;
       fogOn = false;
+      freeCam = true;
+      applyCam();
       cloudCtl?.clear?.();
       combat.reset();
       combat.attract.prep(8, 2400);
       await combat.startRun('Knight', { allBots: true, dropIn: false, spot: [0, 0] });
+      document.body.classList.add('in-run');
       // Build Tier 3 Golden Grand Citadel + 8 Citadel Towers around home
       const center = W.tiles.filter((t) => isWalkable(t) && !t.ramp && t.type === 'grass').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
       if (center[0]) {

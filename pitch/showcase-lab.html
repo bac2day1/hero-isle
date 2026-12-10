@@ -348,49 +348,58 @@ document.querySelectorAll('[data-gfx]').forEach((b) => {
 });
 renderPerf();
 
-// ---- TAB 4: 4 REAL INTERACTIVE DEBRIEF CARDS ----
+// ---- TAB 4: 4 REAL WALL-WORTHY INFOGRAPHIC DEBRIEF POSTERS ----
+const SAMPLE_HEROES_DOM = [
+  { name:'Grant · Paladin',  color:'#ffd34d', dmg:412000, heals:94500, kills:1420, taken:48200, rev:3, deaths:0 },
+  { name:'Alex · Spark Mage',color:'#ff8ad8', dmg:896000, heals:0,     kills:2840, taken:12400, rev:0, deaths:1 },
+  { name:'Maya · Barbarian', color:'#ff7a5a', dmg:642000, heals:18200, kills:1950, taken:61400, rev:1, deaths:0 },
+  { name:'Sam · Druid',      color:'#9bd05a', dmg:328000, heals:138400,kills:910,  taken:22100, rev:4, deaths:0 },
+];
+const SAMPLE_HEROES_SQ = [
+  { name:'Grant · Knight',   color:'#6ab4ff', dmg:318000, heals:34000, kills:1290, taken:74500, rev:5, deaths:2 },
+  { name:'Alex · Marksman',  color:'#ffd27a', dmg:742000, heals:0,     kills:2410, taken:16800, rev:1, deaths:2 },
+  { name:'Maya · Vampire',   color:'#ff4d6a', dmg:528000, heals:86200, kills:1780, taken:41200, rev:2, deaths:1 },
+  { name:'Sam · Witch',      color:'#c48bff', dmg:412000, heals:0,     kills:1380, taken:19400, rev:1, deaths:2 },
+];
 const DEBRIEFS = {
   dom: {
-    title: '🏆 DOMINATION VICTORY — 4x CITADEL EXTRACTION',
-    sub: 'Clean 42-minute full-clear! Tier 3 Citadel held all lanes while the squad swept every Raid Boss phase.',
     data: {
-      win: true, timeSec: 2510, postTier: 3, postBuilt: true, towers: 24, walls: 16, lvl: 20,
-      gemsCollected: 2840, gemsMissed: 190, minis: 3, portals: 4, deaths: 1,
-      towerKills: 12480, totalKills: 18420,
+      win: true, title: 'ISLAND CONQUERED · T3 CITADEL', timeSec: 2510, postTier: 3, postBuilt: true, towers: 24, walls: 16, lvl: 20,
+      gemsCollected: 2840, gemsMissed: 190, minis: 4, portals: 5, deaths: 1,
+      towerDmg: 1420000, towerKills: 12480, totalKills: 18420,
       milestones: { postBuilt: 145, postTier2: 650, firstMini: 940, postTier3: 1380, bossEngage: 1920, bossDead: 2180 },
-      bossDeaths: {}, cause: '',
+      events: [{ t: 320, kind: 'wave' }, { t: 940, kind: 'boss' }, { t: 1420, kind: 'down' }, { t: 1920, kind: 'boss' }],
+      heroes: SAMPLE_HEROES_DOM, bossDeaths: {}, cause: '',
     },
   },
   squeeze: {
-    title: '😅 SQUEEZED-BY VICTORY — 7% POST HP · PARTIAL EXTRACT + DM RD 4',
-    sub: 'Two heroes beamed up with the Core while Knight & Barbarian held a crumbling 7% Citadel through 4 Death March rounds!',
     data: {
-      win: true, timeSec: 2680, postTier: 3, postBuilt: true, towers: 14, walls: 9, lvl: 18,
-      gemsCollected: 1980, gemsMissed: 610, minis: 1, portals: 2, deaths: 7,
-      towerKills: 6420, totalKills: 13900,
+      win: true, title: 'PARTIAL EXTRACT · 7% POST HP · DM RD 4', timeSec: 2680, postTier: 3, postBuilt: true, towers: 14, walls: 9, lvl: 18,
+      gemsCollected: 1980, gemsMissed: 610, minis: 2, portals: 3, deaths: 7,
+      towerDmg: 790000, towerKills: 6420, totalKills: 13900,
       milestones: { postBuilt: 230, postTier2: 880, firstMini: 1290, postTier3: 1710, bossEngage: 2150, bossDead: 2440 },
-      bossDeaths: { cleave: 2, fissure: 1 }, cause: '',
+      events: [{ t: 480, kind: 'wave' }, { t: 1100, kind: 'down' }, { t: 1620, kind: 'down' }, { t: 2150, kind: 'boss' }, { t: 2360, kind: 'down' }],
+      heroes: SAMPLE_HEROES_SQ, bossDeaths: { cleave: 2, fissure: 1 }, cause: '',
     },
   },
   cata: {
-    title: '🔥 RAID WIPE — OBSIDIAN COLOSSUS PHASE 2 CATACLYSM',
-    sub: 'The Citadel held strong, but 3 heroes stayed in the open during Cataclysm instead of ducking behind Obsidian Pillars.',
     data: {
-      win: false, timeSec: 2040, postTier: 3, postBuilt: true, towers: 18, walls: 14, lvl: 17,
-      gemsCollected: 1720, gemsMissed: 440, minis: 2, portals: 3, deaths: 6,
-      towerKills: 7900, totalKills: 11200,
+      win: false, title: 'RAID WIPE · OBSIDIAN COLOSSUS P2', timeSec: 2040, postTier: 3, postBuilt: true, towers: 18, walls: 14, lvl: 17,
+      gemsCollected: 1720, gemsMissed: 440, minis: 3, portals: 4, deaths: 6,
+      towerDmg: 960000, towerKills: 7900, totalKills: 11200,
       milestones: { postBuilt: 170, postTier2: 710, firstMini: 1010, postTier3: 1420, bossEngage: 1890, bossDead: null },
-      bossDeaths: { cataclysm: 3, cleave: 1 }, cause: 'Squad wiped during Boss Phase 2',
+      events: [{ t: 400, kind: 'wave' }, { t: 1010, kind: 'boss' }, { t: 1890, kind: 'boss' }, { t: 2010, kind: 'down' }, { t: 2025, kind: 'down' }],
+      heroes: SAMPLE_HEROES_SQ, bossDeaths: { cataclysm: 3, cleave: 1 }, cause: 'Squad wiped during Boss Phase 2',
     },
   },
   overrun: {
-    title: '💀 COMMAND POST OVERRUN — EARLY GREED WIPE (11:20)',
-    sub: 'Only 3 towers were built while the team stayed at Tier 1 Outpost — Wave 8 broke straight through the open lane.',
     data: {
-      win: false, timeSec: 680, postTier: 1, postBuilt: true, towers: 3, walls: 2, lvl: 6,
+      win: false, title: 'BASE OVERRUN · WAVE 8 BREACH', timeSec: 680, postTier: 1, postBuilt: true, towers: 3, walls: 2, lvl: 6,
       gemsCollected: 410, gemsMissed: 215, minis: 0, portals: 0, deaths: 4,
-      towerKills: 320, totalKills: 1190,
+      towerDmg: 42000, towerKills: 320, totalKills: 1190,
       milestones: { postBuilt: 240, postTier2: null, firstMini: null, postTier3: null, bossEngage: null, bossDead: null },
+      events: [{ t: 240, kind: 'wave' }, { t: 490, kind: 'down' }, { t: 640, kind: 'down' }],
+      heroes: SAMPLE_HEROES_DOM.map((h) => ({ ...h, dmg: Math.round(h.dmg * 0.08), heals: Math.round(h.heals * 0.08), kills: Math.round(h.kills * 0.12), deaths: 1 })),
       bossDeaths: {}, cause: 'The Command Post fell under wave pressure.',
     },
   },
@@ -398,13 +407,11 @@ const DEBRIEFS = {
 const renderDb = (id) => {
   const x = DEBRIEFS[id];
   document.getElementById('dbStage').innerHTML = `
-    <h3 style="margin:0 0 4px;font:900 18px system-ui;color:#fff">${x.title}</h3>
-    <p style="margin:0 0 10px;color:#b8c7e4;font-size:13px">${x.sub}</p>
     ${renderDebriefHTML(x.data)}
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-      <button class="btn gold" style="pointer-events:none">⚔ Rematch Same Island</button>
-      ${x.data.win ? '<button class="btn sec" style="background:#ef4444;border-color:#ef4444;pointer-events:none">☠ Fight to the Death (High Score)</button>' : ''}
-      <button class="btn sec" style="pointer-events:none">🎲 New Run / Heroes</button>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
+      <button class="btn gold" style="pointer-events:none">⚔ Rematch Seed</button>
+      ${x.data.win ? '<button class="btn sec" style="background:#ef4444;border-color:#ef4444;pointer-events:none">☠ Fight to the Death</button>' : ''}
+      <button class="btn sec" style="pointer-events:none">🎲 New Run</button>
     </div>`;
 };
 renderDb('dom');

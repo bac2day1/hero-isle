@@ -127,7 +127,7 @@ export const initCombat = (cx) => {
   const ATT = { on: false, progOv: null, onEnd: null };
   const prog = () => ATT.progOv ?? R.t / R.len;
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
-  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
+  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, heals: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
   const TL = [], EV = []; let tlAcc = 0;
   const hpMul = () => {
     const df = getDifficulty(R.diff);
@@ -272,6 +272,10 @@ export const initCombat = (cx) => {
     if (m.d.boss && raidBoss?.isShielded?.()) raidBoss.hitNearbyCrystal(m.x, m.z, 9.5, amt * (H.dmg || 1) * 0.45);
     const d = o.raw ? Math.max(1, Math.round(amt * hexMul * wardMul)) : Math.max(1, Math.round(amt * H.dmg * vm * (m.d.elite ? CUR.pm.elite * (v.vsElite || 1) : 1) * (H.buff > 0 ? 1.3 : 1) * (mods.surge > 0 ? 1.35 : 1) * hexMul * wardMul * (crit ? 1.8 : 1)));
     m.hp -= d; m.hitT = 0.12;
+    if (m.d.boss && raidBoss) {
+      const floor = Math.ceil(m.max * raidBoss.phaseFloorRatio(m));
+      if (floor > 0 && m.hp < floor) m.hp = floor;
+    }
     if (o.tower) {
       R.towerDmg = (R.towerDmg || 0) + d;
     } else {
@@ -721,7 +725,7 @@ export const initCombat = (cx) => {
       cast: () => {
         const l = L(); lockAnim('Use_Item', 0.6); const mul = 1 + 0.12 * (CUR.pm.ab[2] - 1);
         ring(pos3(l.x, l.z), { r: 7.5, color: 0xffd27a, life: 0.85, mult: 3 }); sparks(pos3(l.x, l.z, 0.8), { n: 26, speed: 5, color: 0xffe6a0, mult: 6 }); sfx.charm();
-        for (const P of players) { if (P.H.dead) continue; const e = posOf(P); if (!e || dist(e.x, e.z, l.x, l.z) > 7.5) continue; const h = Math.round(P.H.max * 0.28 * mul); P.H.hp = Math.min(P.H.max, P.H.hp + h); floater(e.x, g0y(e) + 1.4, e.z, '+' + h, '#ffe27a', 1.2); }
+        for (const P of players) { if (P.H.dead) continue; const e = posOf(P); if (!e || dist(e.x, e.z, l.x, l.z) > 7.5) continue; const h = Math.round(P.H.max * 0.28 * mul); P.H.hp = Math.min(P.H.max, P.H.hp + h); stOf(CUR).heals += h; floater(e.x, g0y(e) + 1.4, e.z, '+' + h, '#ffe27a', 1.2); }
         for (const s of structs) { if (dist(s.x, s.z, l.x, l.z) <= 7.5 && s.hp < s.max) { if (s.post && cx.econ?.()?.post) cx.econ().post.hp = Math.min(s.max, s.hp + s.max * 0.08 * mul); else if (!s.post) s.hp = Math.min(s.max, s.hp + s.max * 0.08 * mul); } }
       },
     },
@@ -738,7 +742,7 @@ export const initCombat = (cx) => {
         after(0.25, () => {
           hitArea(l.x, l.z, 6.5, 18 * H.dmg, { slow: 0.35, slowT: 4, dot: 9 * H.dmg, dotT: 4 });
           ring(pos3(l.x, l.z), { r: 6.5, color: 0x9bd05a, life: 0.85, mult: 3 }); sparks(pos3(l.x, l.z, 0.5), { n: 28, speed: 4.5, dir: V(0, 1, 0), cone: 0.9, color: 0x9bd05a, mult: 6, life: 1.0, grav: -0.8 }); sfx.charm();
-          for (const P of players) { if (P.H.dead) continue; const e = posOf(P); if (!e || dist(e.x, e.z, l.x, l.z) > 6.5) continue; const h = Math.round(P.H.max * 0.22 * mul); P.H.hp = Math.min(P.H.max, P.H.hp + h); floater(e.x, g0y(e) + 1.4, e.z, '+' + h, '#9dffb8', 1.2); }
+          for (const P of players) { if (P.H.dead) continue; const e = posOf(P); if (!e || dist(e.x, e.z, l.x, l.z) > 6.5) continue; const h = Math.round(P.H.max * 0.22 * mul); P.H.hp = Math.min(P.H.max, P.H.hp + h); stOf(CUR).heals += h; floater(e.x, g0y(e) + 1.4, e.z, '+' + h, '#9dffb8', 1.2); }
         });
       },
     },
@@ -749,7 +753,7 @@ export const initCombat = (cx) => {
         const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.55);
         after(0.18, () => {
           let tot = 0; for (const m of mobsNear(l.x, l.z, 3.6)) tot += hurt(m, 16 * H.dmg);
-          if (tot > 0 && !H.dead) { const h = Math.max(2, Math.round(tot * 0.35)); H.hp = Math.min(H.max, H.hp + h); floater(l.x, g0y(l) + 1.4, l.z, '+' + h, '#ff7a8a', 1.15); }
+          if (tot > 0 && !H.dead) { const h = Math.max(2, Math.round(tot * 0.35)); H.hp = Math.min(H.max, H.hp + h); stOf(CUR).heals += h; floater(l.x, g0y(l) + 1.4, l.z, '+' + h, '#ff7a8a', 1.15); }
           ring(pos3(l.x, l.z), { r: 3.6, color: 0xff4a6a, life: 0.5, mult: 3 }); puff(pos3(l.x, l.z, 0.4), { size: 1.4, grow: 2.2, life: 0.8, color: 0x751924, rise: 0.2, a0: 0.38 }); sfx.charm();
         });
       },
@@ -1031,14 +1035,14 @@ export const initCombat = (cx) => {
     }
     if (m.d.boss && !R.ghost) raidBoss?.tick(m, dt, R);
     if (m.state !== 'dead') { m.vx *= 0.9; m.vz *= 0.9; }
-    // separation: O(1) spatial hash lookup so 1,000+ mobs separate smoothly in <0.4ms
+    // Anti-bunching separation: generous 1.75x personal space + crisp lateral push so swarms fan out into menacing wide fronts!
     if (m.state === 'chase' || m.state === 'idle') {
       let sep = 0;
-      mobGrid.query(m.x, m.z, m.rad + 0.9, (o) => {
-        if (o === m || sep >= 6) return;
-        const dx = m.x - o.x, dz = m.z - o.z, min = m.rad + o.rad, d2 = dx * dx + dz * dz;
+      mobGrid.query(m.x, m.z, m.rad * 2.2 + 1.2, (o) => {
+        if (o === m || sep >= 10) return;
+        const dx = m.x - o.x, dz = m.z - o.z, min = (m.rad + o.rad) * 1.75, d2 = dx * dx + dz * dz;
         if (d2 < min * min && d2 > 1e-6) {
-          const dd = Math.sqrt(d2), p = (min - dd) * 4 * dt;
+          const dd = Math.sqrt(d2), p = Math.min(0.45, (min - dd) * 7.5 * dt);
           if (roomAt(m.x + dx / dd * p, m.z + dz / dd * p, m.x, m.z)) { m.x += dx / dd * p; m.z += dz / dd * p; }
           sep++;
         }
@@ -1505,7 +1509,7 @@ ${DEBRIEF_CSS}
   const autoKey = () => `${bossFocus()}${H.autoAll}${H.auto.join()}`; let autoSig = '';
   let hudT = 0;
   const updateRez = () => {
-    if (!H.dead || R.over || fall.on) { rezEl.style.display = 'none'; rezSec = -1; return; }
+    if (!H.dead || R.over || fall.on || R.allBots) { rezEl.style.display = 'none'; rezSec = -1; return; }
     if (rezSec < 0) { rezEl.innerHTML = '<small>BACK AT THE COMMAND POST IN</small><div class="ring"><div><b></b></div></div><span></span>'; rezEl.style.display = 'block'; }
     const rb = H.rezBy, S = structs[0], sec = rb ? Math.round(H.rk * 100) + 1000 : Math.ceil(H.rt), b = rezEl.querySelector('b');
     if (sec !== rezSec) { rezSec = sec; b.textContent = rb ? Math.round(H.rk * 100) + '%' : sec; b.style.animation = 'none'; void b.offsetWidth; b.style.animation = ''; }
@@ -1542,7 +1546,7 @@ ${DEBRIEF_CSS}
   };
   const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${safeCol(color)}">${escHtml(title)}</b><span>${escHtml(sub)}</span>`); setTimeout(() => b.remove(), 2700); };
   const raidBoss = initRaidBoss({
-    g, ui, css, tileAt, gY, walkAt, banner, toast, floater,
+    g, ui, css, tileAt, gY, walkAt, getW, banner, toast, floater,
     players: () => players,
     posOf: (P) => posOf(P),
     spawnAtBoss: (boss, types) => {
@@ -2179,10 +2183,20 @@ ${DEBRIEF_CSS}
     if (ATT.on) { R.over = true; banner(title || (win ? 'BOTS VICTORY!' : 'MATCH OVER'), win ? '#7dffa0' : '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win, msg: gg, title }); return; }
     netEv('end', { win, gg, title, r: rsum() });
     R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
-    cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(980px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflowY = 'auto'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
+    cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(900px, 92vw)'; cardEl.style.maxHeight = '86vh'; cardEl.style.overflow = 'hidden'; cardEl.style.padding = '16px 20px'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
     const bList = cx.build?.()?.list?.() || [];
+    const heroStats = players.map((p) => {
+      const s = stOf(p), info = heroInfo(p);
+      return {
+        name: heroLabel(p),
+        color: info.color,
+        avatarHtml: `<span class="ig-av" style="--c:${info.color}">${heroPic(p)}</span>`,
+        dmg: s.dmg, heals: s.heals || 0, kills: s.kills, taken: s.taken, rev: s.rev, deaths: s.deaths,
+      };
+    });
     const debriefHtml = renderDebriefHTML({
       win: !!win,
+      title: title || (win ? 'ISLAND CONQUERED!' : 'EXPEDITION FAILED'),
       timeSec: R.t,
       postTier: cx.build?.()?.level || 1,
       postBuilt: !!cx.econ?.()?.post?.built,
@@ -2194,14 +2208,17 @@ ${DEBRIEF_CSS}
       minis: R.hunt.minis || 0,
       portals: R.hunt.portals || 0,
       deaths: R.deaths || 0,
+      towerDmg: R.towerDmg || 0,
       towerKills: R.towerKills || 0,
       totalKills: R.kills || 0,
       milestones: R.milestones || {},
       bossDeaths: R.bossDeaths || {},
+      heroes: heroStats,
+      timeline: TL,
+      events: EV,
       cause: gg || '',
     });
-    cardEl.innerHTML = `<h3>${escHtml(title || (win ? 'ISLAND CONQUERED!' : 'EXPEDITION FAILED'))}</h3>`;
-    cardEl.innerHTML += `<p>${escHtml(gg || (win ? 'Your squad survived the siege, slew the Obsidian Colossus, and extracted!' : 'Review the Tactical Debrief with your squad and rematch this island!'))}</p>${debriefHtml}${recapHTML()}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px"><button class="cb-btn" id="cb-rematch">⚔ Rematch Same Island</button>${win ? '<button class="cb-btn" id="cb-go" style="background:#ff6a5a;color:#fff">☠ Fight to the Death (High Score)</button>' : ''}<button class="cb-btn alt" id="cb-new">🎲 New Run / Heroes</button></div>`;
+    cardEl.innerHTML = `${debriefHtml}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px"><button class="cb-btn" id="cb-rematch">⚔ Rematch Seed</button>${win ? '<button class="cb-btn" id="cb-go" style="background:#ff6a5a;color:#fff">☠ Fight to the Death</button>' : ''}<button class="cb-btn alt" id="cb-new">🎲 New Run</button></div>`;
     if (!ATT.on && window.__home?.recordRun) {
       window.__home.recordRun({
         win: !!win, hero: heroLabel(P0), mode: window.__net?.active ? (window.__net.state.netMode === 'lan' ? 'LAN 120Hz' : 'Online') : 'Solo',
