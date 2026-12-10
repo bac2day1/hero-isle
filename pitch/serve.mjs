@@ -46,6 +46,37 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
     return;
   }
+  if (rel === '/api/sfx-picks') {
+    const picksFile = path.join(root, 'data', 'sfx-picks.json');
+    if (req.method === 'GET') {
+      let data = {};
+      try { data = JSON.parse(fs.readFileSync(picksFile, 'utf8')); } catch {}
+      const body = JSON.stringify(data);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
+      return;
+    }
+    if (req.method === 'POST') {
+      let raw = '';
+      req.on('data', (c) => { raw += c; if (raw.length > 16384) req.destroy(); });
+      req.on('end', () => {
+        try {
+          const parsed = JSON.parse(raw || '{}');
+          const clean = {};
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            for (const [k, v] of Object.entries(parsed).slice(0, 64)) {
+              if (/^[a-z0-9_]{1,40}$/.test(k) && (v === 'buy' || v === 'keep' || v === 'regen')) clean[k] = v;
+            }
+          }
+          fs.mkdirSync(path.dirname(picksFile), { recursive: true });
+          const out = { updatedAt: new Date().toISOString(), picks: clean };
+          fs.writeFileSync(picksFile, JSON.stringify(out, null, 2));
+          const body = JSON.stringify({ ok: true, count: Object.keys(clean).length, ...out });
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
+        } catch { res.writeHead(400).end('bad json'); }
+      });
+      return;
+    }
+  }
   if (rel === '/api/rooms') {
     const list = [...rooms.values()].map((r) => ({
       code: r.code, hostName: r.members.get(r.host)?.name || 'Leader',
