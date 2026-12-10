@@ -263,13 +263,28 @@ export const initHunt = (cx) => {
     });
 
     // 2. Determine which living heroes are INSIDE the large marked Extraction Zone vs left behind!
+    // Rule: if all living human players are already inside the Extraction Zone (or extracted), AI bots ALWAYS extract alongside them!
     const ps = c?.players || [];
+    const livingHumans = ps.filter((P) => !P.ai && !P.extracted && !P.H.dead);
+    const allHumansExtracting = livingHumans.every((P) => {
+      const pe = P.host ? getLeader() : P.ent;
+      return pe && Math.hypot(pe.x - zx, pe.z - zz) <= cr.r;
+    });
     const inZone = [], stranded = [];
+    let botSnapIdx = 0;
     for (const P of ps) {
       if (P.extracted) continue;
       if (P.H.dead) { continue; }
       const pe = P.host ? getLeader() : P.ent;
-      if (pe && Math.hypot(pe.x - zx, pe.z - zz) <= cr.r) {
+      const inside = pe && Math.hypot(pe.x - zx, pe.z - zz) <= cr.r;
+      if (pe && (inside || (P.ai && allHumansExtracting))) {
+        if (!inside) {
+          const a = (botSnapIdx++ * 1.65) + 0.6, rr = Math.min(cr.r * 0.55, 2.8);
+          pe.x = zx + Math.cos(a) * rr; pe.z = zz + Math.sin(a) * rr;
+          const by = gY(tileAt(pe.x, pe.z), pe.x, pe.z);
+          pe.c.wrap.position.set(pe.x, by, pe.z);
+          ring(V(pe.x, by + 0.14, pe.z), { r: 1.8, color: 0x9fd8ff, life: 0.45, mult: 3 });
+        }
         P.lifting = true;
         pe.c.play('Jump_Idle', { fade: 0.1 });
         inZone.push({ P, pe, x0: pe.x, y0: pe.c.wrap.position.y, z0: pe.z });
@@ -319,6 +334,8 @@ export const initHunt = (cx) => {
           c?.victory?.(extractedNames.length ? `All ${extractedNames.length} heroes beamed to safety with the Boss Core!` : 'Extraction beam fired!');
         } else {
           c?.startDeathMarch?.(extractedNames);
+          // If the local player just extracted while other players remain in Death March, immediately switch to Free-Roam Spectator Mode!
+          if (c?.extracted) c?.onLocalExtracted?.();
         }
         return false;
       },
@@ -367,7 +384,7 @@ export const initHunt = (cx) => {
     return best;
   };
   const act = () => {
-    if (!live() || S.seal) return false; const t = targetNow(); if (!t) return false;
+    if (!live() || C()?.extracted || S.seal) return false; const t = targetNow(); if (!t) return false;
     if (EC().carrying()) { toast('<b>Your hands are full</b> · deliver or drop your load (G) first', '#ffb83a'); return true; }
     if (t.type === 'chest') { if (guest()) { bus.ask('chest', { x: t.c.x, z: t.c.z }); sfx.ping?.(1); } else openChest(t.c); return true; }
     if (C().mobsNear(t.x, t.z, CLEAR_R)) { sfx.thud?.(); toast('<b>Enemies are too close</b> · clear them away from the portal first', '#ff8a7a'); return true; }

@@ -89,6 +89,10 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .sq-obj-r b{color:#ffd34d;font-family:ui-monospace,monospace}
   .sq-goal{pointer-events:auto;padding:5px 8px;border-radius:9px;background:rgba(10,16,28,.84);border:1px solid rgba(255,211,77,.35);color:#ffe89a;font:800 10.5px/1.25 system-ui;letter-spacing:.01em}
   .sq-goal.sos{background:rgba(105,20,24,.92);border-color:#ff6a5a;color:#ffd8d4}
+  .sq-rec{pointer-events:auto;width:100%;display:none;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;border-radius:9px;background:linear-gradient(135deg,rgba(88,180,255,.2),rgba(125,255,160,.12));border:1px solid rgba(127,212,255,.55);color:#dff4ff;font:800 10.5px system-ui;cursor:pointer;transition:background .12s,opacity .12s}
+  .sq-rec:hover{background:linear-gradient(135deg,rgba(88,180,255,.32),rgba(125,255,160,.2))}
+  .sq-rec.cd{opacity:.58;background:rgba(14,22,38,.82);border-color:rgba(255,255,255,.18);color:#9eb0d0;cursor:default}
+  .sq-rec kbd{background:#ffd34d;color:#1b1200;border-radius:4px;padding:1px 5px;font:900 9.5px ui-monospace,monospace}
   .sq-row .act{font-size:11px;line-height:1;opacity:.92}
   .sq-row .loc{font:700 9px ui-monospace,monospace;color:#8fa6cc;margin-left:3px}
   .sq-edge{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
@@ -125,11 +129,16 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   bar.className = 'sq-bar';
   const list = document.createElement('div');
   list.className = 'sq-list';
+  const recBtn = document.createElement('button');
+  recBtn.className = 'sq-rec';
+  recBtn.type = 'button';
+  recBtn.title = 'Squad Recall (Y) — Teleport all living AI teammates directly to your side (2:00 cooldown)';
+  recBtn.onclick = (e) => { e.stopPropagation(); combat()?.recallBots?.(); };
   const goalBox = document.createElement('div');
   goalBox.className = 'sq-goal';
   const objBox = document.createElement('div');
   objBox.className = 'sq-obj';
-  wrap.append(hdr, bar, list, goalBox, objBox);
+  wrap.append(hdr, bar, list, recBtn, goalBox, objBox);
   const edgeLayer = document.createElement('div');
   edgeLayer.className = 'sq-edge';
   stage.append(topBar, xpLine, miniBar, wrap, edgeLayer);
@@ -170,6 +179,8 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   window.addEventListener('keydown', (e) => {
     if (!document.body.classList.contains('in-run') || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '') || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); toggleExpand(); return; }
+    if (combat()?.extracted) return;
+    if (e.code === 'KeyY' && !e.repeat) { e.preventDefault(); combat()?.recallBots?.(); return; }
     const m = SQUAD_MODES.find((x) => x.key === e.code);
     if (m) { e.preventDefault(); issue(m.id); }
   });
@@ -263,6 +274,17 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
       list.appendChild(btn);
     });
     edgeLayer.innerHTML = sosHtml;
+
+    // Show Squad Recall button whenever AI hero bots are present in a player run!
+    const showRecall = hasAi && !c.run.allBots && !c.run.ghost;
+    recBtn.style.display = showRecall ? 'flex' : 'none';
+    if (showRecall) {
+      const cd = c.recallCd || 0;
+      recBtn.classList.toggle('cd', cd > 0);
+      recBtn.innerHTML = cd > 0
+        ? `<span>⚡ Recall Bots</span><span style="font-family:ui-monospace,monospace">⏱ ${fmt(Math.ceil(cd))}</span>`
+        : `<span>⚡ Recall Bots to Me</span><kbd>Y</kbd>`;
+    }
 
     // Single calm Next-Objective compass line right below the squad list (never flashing mid-screen!)
     const postLow = p?.built && !p.dead && (p.hp / Math.max(1, econ.postMax)) < 0.5;

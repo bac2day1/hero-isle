@@ -1,7 +1,7 @@
 // Step 4: the mini-metro layer. Every hero levels with the team and gets its own pick-1-of-3 perk draft each level,
 // and the Command Post workshop turns resource combos into one-shot items: Nova Bomb, Gravity Well, War Banner, Mend Pulse, Overdrive.
 // Effects take a position, so the multiplayer layer can replay any use on every machine (emit('perk' | 'craft')).
-import { THREE, V, rand, onTick, spawn, after, sparks, debris, puff, ring, dome, popText, sfx, explosion, flash, shake } from './fx-core.js';
+import { THREE, V, rand, onTick, spawn, after, sparks, debris, puff, ring, dome, popText, sfx, explosion, flash, shake, camera, stage, poolTex, hot, lightning, scorch } from './fx-core.js';
 import { heroIconSvg } from './fx-heroes.js';
 import { RES } from './world-gen.js';
 import { bus } from './fx-bus.js';
@@ -276,18 +276,143 @@ export const initUpgrades = (cx) => {
       if (!guest()) for (const m of mobsNear(x, z, 17)) after(Math.hypot(m.x - x, m.z - z) / 30, () => { if (m.state !== 'dead') C()?.towerHit(m, m.d.elite ? m.hp * 0.34 : 99999, { quiet: true }); });
     },
     well(x, z) {
-      const y = gy(x, z) + 0.2, R = 5.6, g = new THREE.Group(); g.position.set(x, y, z);
-      const mk = (a, b, col, op) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 48), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })); m.rotation.x = -Math.PI / 2; g.add(m); return m; };
-      const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 40), new THREE.MeshBasicMaterial({ color: 0x1a0a30, transparent: true, opacity: 0.45, depthWrite: false })); disc.rotation.x = -Math.PI / 2; g.add(disc);
-      const rings = [mk(R * 0.86, R * 0.92, 0xb080ff, 0.8), mk(R * 0.55, R * 0.6, 0x8a60ff, 0.7), mk(R * 0.25, R * 0.3, 0xd0b0ff, 0.9)];
-      g.scale.setScalar(0.05); things.add(g); sfx.charm?.(); ring(V(x, y, z), { r: R + 1, color: 0xc0a0ff, life: 0.6, mult: 3 });
-      let t = 0, sp = 0; const fx = { dead: false };
+      // Real FX Lab 3D Gravity Well Tornado (matches fx-moments.js):
+      // Glowing rune stone core + swirling dust/arcane funnel + 64 tumbling 3D rocks (light pebbles lift high, heavy rocks orbit low) + funnel lightning + outward burst!
+      const y = gy(x, z), R = 6.0, FH = 5.4, DUR = 13.2;
+      const funnelR = (h) => 0.45 + h * 0.62;
+      const root = new THREE.Group(); root.position.set(x, y, z); things.add(root);
+
+      // Glowing floating rune stone at tornado core + ground crater scorch
+      const stone = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.24, 1),
+        new THREE.MeshStandardMaterial({ color: 0x3a1a6a, emissive: 0xb070ff, emissiveIntensity: 2.2, roughness: 0.35 })
+      );
+      stone.position.y = 0.65; root.add(stone);
+      scorch(V(x, y, z), 2.4, DUR + 2);
+      flash(V(x, y + 0.9, z), { color: 0xa050ff, k: 14, life: 0.45, dist: 10 });
+      shake(0.28); sfx.boom?.({ x, z }); sfx.charm?.({ x, z });
+      for (let i = 0; i < 8; i++) {
+        const a = rand(0, 6.283), r0 = rand(0.5, 2.8);
+        puff(V(x + Math.cos(a) * r0, y + 0.2, z + Math.sin(a) * r0), { size: 1.1, grow: 1.8, life: 1.1, color: 0x7a6e88, rise: 1.5, drift: 0.6, a0: 0.35 });
+      }
+
+      // Swirling dust & glowing arcane funnel particles
+      const mkPts = (n, tint, blending, k) => {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+        geo.setAttribute('aA', new THREE.BufferAttribute(new Float32Array(n), 1));
+        geo.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(n), 1));
+        const mat = new THREE.ShaderMaterial({
+          uniforms: { uTex: { value: poolTex }, uC: { value: new THREE.Color(tint) }, uK: { value: k }, uPx: { value: 600 } },
+          vertexShader: 'attribute float aA; attribute float aS; varying float vA; uniform float uPx; void main(){ vA=aA; vec4 mv=modelViewMatrix*vec4(position,1.); gl_PointSize=aS*uPx/max(0.1,-mv.z); gl_Position=projectionMatrix*mv; }',
+          fragmentShader: 'uniform sampler2D uTex; uniform vec3 uC; uniform float uK; varying float vA; void main(){ float a=texture2D(uTex,gl_PointCoord).a*vA*uK; gl_FragColor=vec4(uC,a); }',
+          transparent: true, depthWrite: false, blending, toneMapped: false,
+        });
+        const p = new THREE.Points(geo, mat); p.frustumCulled = false; root.add(p);
+        const st = { p, geo, mat, n, h: new Float32Array(n), a: new Float32Array(n), j: new Float32Array(n), v: new Float32Array(n), s: new Float32Array(n) };
+        for (let i = 0; i < n; i++) { st.h[i] = rand(0, FH); st.a[i] = rand(0, 6.3); st.j[i] = rand(0.55, 1.2); st.v[i] = rand(0.7, 1.6); st.s[i] = rand(0.6, 1.5); }
+        return st;
+      };
+      const dust = mkPts(140, 0x6a5f78, THREE.NormalBlending, 0.24);
+      const glow = mkPts(85, hot(0xb070ff, 1.6), THREE.AdditiveBlending, 0.9);
+      const stepPts = (L, dt, open, size, speed) => {
+        const pos = L.geo.attributes.position, aA = L.geo.attributes.aA, aS = L.geo.attributes.aS;
+        for (let i = 0; i < L.n; i++) {
+          L.h[i] += dt * L.v[i] * speed * (0.4 + open); if (L.h[i] > FH) { L.h[i] = 0; L.j[i] = rand(0.55, 1.2); }
+          const h = L.h[i], r = funnelR(h) * L.j[i] + (1 - Math.min(1, h / 1.1)) * 1.4 * open;
+          L.a[i] += dt * (2.2 + 7 / (r + 0.5));
+          pos.setXYZ(i, Math.cos(L.a[i]) * r, h, Math.sin(L.a[i]) * r);
+          aA.setX(i, Math.sin(Math.PI * Math.min(1, h / FH)) * open);
+          aS.setX(i, size * L.s[i] * (0.6 + h * 0.18));
+        }
+        pos.needsUpdate = aA.needsUpdate = aS.needsUpdate = true;
+        L.mat.uniforms.uPx.value = (stage?.clientHeight || 800) * (window.devicePixelRatio || 1) * 0.5 / Math.tan(camera.fov * Math.PI / 360);
+      };
+
+      // 64 physical 3D tumbling rocks/pebbles orbiting the tornado (light pebbles lift high, heavy rocks stay low)
+      const NB = 64, bitGeo = new THREE.BoxGeometry(0.15, 0.08, 0.12), bitMat = new THREE.MeshStandardMaterial({ color: 0x9a907a, roughness: 0.9 });
+      const bits = new THREE.InstancedMesh(bitGeo, bitMat, NB); bits.frustumCulled = false; root.add(bits);
+      const ang = new Float32Array(NB), rad0 = new Float32Array(NB), hgt = new Float32Array(NB), spd = new Float32Array(NB), mass = new Float32Array(NB), rr = new Float32Array(NB);
+      for (let i = 0; i < NB; i++) { ang[i] = rand(0, 6.3); rad0[i] = rr[i] = rand(0.9, 4.2); spd[i] = rand(0.8, 1.4); mass[i] = Math.pow(Math.random(), 1.4); }
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e0 = new THREE.Euler(), sc = V(1, 1, 1), pp = V();
+      const sm = (k) => k * k * (3 - 2 * k), cl = (v) => Math.max(0, Math.min(1, v));
+
+      let t = 0, released = false, burstT = 0; const fx = { dead: false };
       spawn({ update(dt) {
-        t += dt; sp -= dt; const k = Math.min(1, t / 0.4), out = t > 13.2 ? Math.max(0, (14 - t) / 0.8) : 1; g.scale.setScalar(Math.max(0.01, k * out));
-        rings.forEach((r, i) => { r.rotation.z += dt * (1.6 + i * 1.4) * (i % 2 ? -1 : 1); }); disc.rotation.z -= dt;
-        if (sp <= 0) { sp = 0.05; const a = rand(0, 6.28), r = rand(R * 0.6, R); sparks(V(x + Math.cos(a) * r, y + 0.2, z + Math.sin(a) * r), { n: 1, speed: 4, dir: V(-Math.cos(a), 0.1, -Math.sin(a)), cone: 0.15, color: 0xc8a8ff, mult: 6, life: 0.6, grav: 0, size: 0.9 }); }
-        if (!guest()) for (const m of mobsNear(x, z, R)) { const d = Math.hypot(m.x - x, m.z - z) || 1, f = m.d.elite ? 0.4 : 1; if (d > 0.7) { m.kx += (x - m.x) / d * 24 * dt * f; m.kz += (z - m.z) / d * 24 * dt * f; } m.slow = 0.3; m.slowT = 0.4; }
-        if (t >= 14) { things.remove(g); g.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); fx.dead = true; return false; }
+        t += dt;
+        const open = released ? Math.max(0, 1 - burstT / 0.8) : Math.min(1, t / 1.1);
+        stepPts(dust, dt, open, 1.2, 1.1);
+        stepPts(glow, dt, open, 0.12, 1.8);
+        if (!released) {
+          stone.rotation.x += dt * 4.5; stone.rotation.y += dt * 6.2;
+          stone.position.y = 0.65 + Math.sin(t * 5) * 0.22;
+          const inward = sm(cl(t / 2.6));
+          for (let i = 0; i < NB; i++) {
+            const L = sm(cl((t - 0.15 - mass[i] * 1.8) / 1.4));
+            const h = L * (FH * 0.9 - mass[i] * 2.2) + 0.1;
+            const rBase = rad0[i] + (0.75 - rad0[i]) * inward;
+            rr[i] = rBase + (funnelR(h) * (0.75 + mass[i] * 0.3) - rBase) * L;
+            ang[i] += dt * spd[i] * (2 + 5 / (rr[i] + 0.5)) * (0.6 + 0.8 * L);
+            hgt[i] = h;
+          }
+          // Crackling violet funnel lightning
+          if (open > 0.3 && Math.random() < dt * 8 * open) {
+            const h1 = rand(0.5, 4.0), h2 = h1 + rand(0.6, 1.4), a1 = rand(0, 6.3), a2 = a1 + rand(0.8, 2.0);
+            lightning(
+              V(x + Math.cos(a1) * funnelR(h1) * 0.85, y + h1, z + Math.sin(a1) * funnelR(h1) * 0.85),
+              V(x + Math.cos(a2) * funnelR(h2) * 0.85, y + h2, z + Math.sin(a2) * funnelR(h2) * 0.85),
+              { color: 0xc890ff, thick: 0.055 }
+            );
+          }
+          // Pull mobs inward + swirl tangentially around the funnel while slowing them
+          if (!guest()) for (const m of mobsNear(x, z, R)) {
+            const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz) || 1, f = m.d.elite ? 0.38 : 1;
+            const ux = dx / d, uz = dz / d;
+            if (d > 0.85) { m.kx += (ux * 22 - uz * 10) * dt * f; m.kz += (uz * 22 + ux * 10) * dt * f; }
+            else { m.kx += (-uz * 14) * dt * f; m.kz += (ux * 14) * dt * f; }
+            m.slow = 0.28; m.slowT = 0.45;
+          }
+          if (t >= DUR) {
+            // Climactic FX Lab outward burst: hurls all rubble & enemies out with a purple shockwave!
+            released = true; burstT = 0; stone.visible = false;
+            sfx.boom?.({ x, z }); sfx.shatter?.({ x, z }); shake(0.5);
+            dome(V(x, y + 1.0, z), { r: 4.6, color: 0xb070ff, life: 0.45, mult: 3, power: 1.5 });
+            flash(V(x, y + 1.2, z), { color: 0xc890ff, k: 12, life: 0.35, dist: 10 });
+            sparks(V(x, y + 1.1, z), { n: 45, speed: 11, color: 0xd0a0ff, mult: 6, life: 0.9 });
+            for (let i = 0; i < 10; i++) {
+              const a = rand(0, 6.283), r0 = rand(0.4, 2.2);
+              puff(V(x + Math.cos(a) * r0, y + rand(0.4, 2.6), z + Math.sin(a) * r0), { size: 1.3, grow: 2.4, life: 1.1, color: 0x8a7e98, rise: 0.8, drift: 2.8, a0: 0.4 });
+            }
+            if (!guest()) for (const m of mobsNear(x, z, R)) {
+              const dx = m.x - x, dz = m.z - z, d = Math.hypot(dx, dz) || 0.01, f = m.d.elite ? 0.35 : 1;
+              m.kx += (dx / d) * 18 * f; m.kz += (dz / d) * 18 * f;
+              C()?.towerHit?.(m, m.d.elite ? 140 : 260, { quiet: true });
+            }
+            for (let i = 0; i < NB; i++) spd[i] = rand(5, 9);
+          }
+        } else {
+          burstT += dt;
+          for (let i = 0; i < NB; i++) {
+            rr[i] += dt * spd[i] * 1.3;
+            hgt[i] = Math.max(0.05, hgt[i] + dt * (2.2 * (1 - burstT) - 3 * burstT));
+            ang[i] += dt * 0.8;
+          }
+          if (burstT > 0.85) {
+            things.remove(root);
+            stone.geometry.dispose(); stone.material.dispose();
+            dust.geo.dispose(); dust.mat.dispose();
+            glow.geo.dispose(); glow.mat.dispose();
+            bitGeo.dispose(); bitMat.dispose();
+            fx.dead = true; return false;
+          }
+        }
+        for (let i = 0; i < NB; i++) {
+          const s = 0.7 + mass[i] * 1.3;
+          pp.set(Math.cos(ang[i]) * rr[i], hgt[i] + 0.1, Math.sin(ang[i]) * rr[i]);
+          e0.set(ang[i] * 2, ang[i], ang[i] * 1.4); q.setFromEuler(e0); sc.setScalar(s);
+          m4.compose(pp, q, sc); bits.setMatrixAt(i, m4);
+        }
+        bits.instanceMatrix.needsUpdate = true;
         return true;
       } });
       U.fx.push(fx);
@@ -375,7 +500,7 @@ export const initUpgrades = (cx) => {
   tabEl.onclick = (e) => { e.stopPropagation(); setShop(!U.shopOpen); };
 
   window.addEventListener('keydown', (e) => {
-    const c = C(); if (!c?.on || !active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    const c = C(); if (!c?.on || c.extracted || !active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     // Number keys 1-4 pick a perk ONLY while the Perks drawer is open (never hijacking combat!)
     if (U.teamOpen && U.offer && U.pending > 0) {
       const i = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[e.code];

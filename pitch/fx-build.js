@@ -400,9 +400,9 @@ export const initBuild = (cx) => {
     if (v) { if (!ghost) mkGhost(); things.add(ghost); things.add(zone); renderPal(true); updateGhost(); sfx.ping?.(1); } else { if (ghost) { things.remove(ghost); things.remove(zone); } }
   };
   dom.addEventListener('pointermove', (e) => { if (!B.open) return; const P = groundHit(e); B.tile = P ? tileAt(P.x, P.z) : null; updateGhost(); });
-  const tileClick = (t) => { if (!B.open) return false; B.tile = t; if (place(t, B.sel)) updateGhost(); return true; };
+  const tileClick = (t) => { if (!B.open || C()?.extracted) return false; B.tile = t; if (place(t, B.sel)) updateGhost(); return true; };
   window.addEventListener('keydown', (e) => {
-    if (!active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!active() || C()?.extracted || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyB' && !e.repeat && unlocked()) { setOpen(!B.open); e.preventDefault(); return; }
     if (B.open && /^Digit[1-5]$/.test(e.code)) { const n = +e.code.slice(5); if (n <= 4) choose(ORDER[n - 1]); else choose('post'); e.stopImmediatePropagation(); e.preventDefault(); return; }
     if (B.open && e.code === 'Escape' && !e.repeat) { setOpen(false); return; }

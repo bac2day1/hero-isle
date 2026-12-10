@@ -299,7 +299,27 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   .hi-tray > * .dk-i{font-size:15px;line-height:1}
   .hi-tray > * .dk-k{font:800 9px ui-monospace,monospace;opacity:.82;letter-spacing:.04em}
   .hi-tray > * .dk-b{position:absolute;top:-5px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ffd34d;color:#1b1200;font:900 9.5px/16px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}
-  .hi-drawer{position:absolute;right:10px;top:var(--dock-bottom,324px);max-height:calc(100vh - var(--dock-bottom,324px) - 14px);overflow-y:auto;overflow-x:hidden;z-index:9;pointer-events:auto;background:rgba(10,16,28,.95);border:1px solid rgba(159,216,255,.26);border-radius:13px;box-shadow:0 16px 44px rgba(0,0,0,.62)}`;
+  .hi-drawer{position:absolute;right:10px;top:var(--dock-bottom,324px);max-height:calc(100vh - var(--dock-bottom,324px) - 14px);overflow-y:auto;overflow-x:hidden;z-index:9;pointer-events:auto;background:rgba(10,16,28,.95);border:1px solid rgba(159,216,255,.26);border-radius:13px;box-shadow:0 16px 44px rgba(0,0,0,.62)}
+  .hi-spec-pill{position:absolute;left:50%;top:50px;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(10,18,34,.9);border:1.5px solid rgba(159,216,255,.6);color:#dff4ff;font:800 11.5px system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:12;pointer-events:none;white-space:nowrap}
+  .hi-spec-pill b{color:#7dffa0}
+  body.is-spectating .hi-spec-pill{display:inline-flex}
+  body.is-spectating .hi-tray,
+  body.is-spectating .hi-drawer,
+  body.is-spectating .cb-dock,
+  body.is-spectating .cb-xp,
+  body.is-spectating .cb-tgt,
+  body.is-spectating .cb-rez,
+  body.is-spectating .up-qbar,
+  body.is-spectating .up-card,
+  body.is-spectating .up-modal,
+  body.is-spectating .bd-bar,
+  body.is-spectating .bd-card,
+  body.is-spectating .bd-ghost,
+  body.is-spectating .ec-bar,
+  body.is-spectating .wx-keys,
+  body.is-spectating .sq-rec,
+  body.is-spectating .sq-bar,
+  body.is-spectating .bt-bar{display:none!important}`;
   css.textContent = `.wx{position:absolute;pointer-events:none;font:600 11px/1.2 system-ui,sans-serif;color:#fff}
   ${wxHudHide}
   .wx-hud{left:10px;top:10px;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 10px;min-width:150px;backdrop-filter:blur(3px)}
@@ -316,6 +336,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   document.head.appendChild(css);
   const ui = document.createElement('div'); ui.className = 'wx'; ui.style.cssText = 'inset:0;overflow:hidden;display:none'; stage.appendChild(ui);
   const tray = document.createElement('div'); tray.className = 'hi-tray'; ui.appendChild(tray);
+  const specPill = document.createElement('div'); specPill.className = 'hi-spec-pill'; specPill.innerHTML = '<b>✦ EXTRACTED · SPECTATING</b><span>WASD / Right-Drag to roam · Scroll to zoom</span>'; ui.appendChild(specPill);
   const syncDockPos = () => {
     const m = stage.querySelector('.wx-mini');
     if (!m) return;
@@ -652,8 +673,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // During a run the hero looks at the mouse while the keys decide where it walks (strafing when the two differ).
   let mouseE = null, aimMode = 'run';
   const moveHeroes = (dt) => {
-    // Free-cam / Boss-Spectate WASD & Arrow smooth camera panning across the island!
-    if (freeCam || combat?.allBots?.()) {
+    // Free-cam / Boss-Spectate / Extracted Spectator WASD & Arrow smooth camera panning across the island!
+    if (freeCam || combat?.allBots?.() || combat?.extracted) {
       const rx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
       const rz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
       if (rx || rz) {
@@ -663,7 +684,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
         const dx = (camFwd.x * rz - camFwd.z * rx) * panSpd, dz = (camFwd.z * rz + camFwd.x * rx) * panSpd;
         camera.position.x += dx; camera.position.z += dz; controls.target.x += dx; controls.target.z += dz;
       }
-      if (combat?.allBots?.()) return;
+      if (combat?.allBots?.() || combat?.extracted) return;
     }
     let moved = false, keyMove = false, mvA = leader.ry;
     keyV.set((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), 0, (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
@@ -750,15 +771,24 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ per-frame
   const camDelta = V(); let lastLx = 0, lastLz = 0, slow = 0, acc = 0, miniN = 0;
-  // Camera modes: hero cam (default) stays on the leader with limited turn / tilt / zoom; free camera (dev button) roams anywhere; reveal-map and live bot spectate are also free.
-  const lockOn = () => !freeCam && !revealAll && !window.__attract?.active() && !combat?.allBots?.();
+  // Camera modes: hero cam (default) stays on the leader with limited turn / tilt / zoom; free camera (dev button), reveal-map, all-bot spectate, and post-extraction spectator roam freely with wider zoom.
+  const lockOn = () => !freeCam && !revealAll && !window.__attract?.active() && !combat?.allBots?.() && !combat?.extracted;
   const applyCam = () => {
     const lk = lockOn();
     controls.enablePan = !lk; controls.zoomToCursor = !lk;
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     controls.mouseButtons.RIGHT = lk ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
-    controls.minDistance = lk ? 4.5 : 4; controls.maxDistance = lk ? 24 : revealAll ? 180 : 80;
+    controls.minDistance = lk ? 4.5 : 4; controls.maxDistance = lk ? 24 : revealAll ? 180 : 85;
     controls.minPolarAngle = lk ? 0.22 : 0.1; controls.maxPolarAngle = lk ? 1.28 : revealAll ? Math.PI * 0.49 : 1.3;
+  };
+  const enterSpectatorCam = () => {
+    scene.fog.near = 90; scene.fog.far = 235; camera.far = 275; camera.updateProjectionMatrix();
+    applyCam();
+    // Pull camera smoothly upward & back for a big free-roam spectator overview
+    const T = controls.target;
+    pv.copy(camera.position).sub(T);
+    if (pv.length() < 32) { pv.setLength(34); pv.y = Math.max(pv.y, 24); camera.position.copy(T).add(pv); }
+    controls.update();
   };
   const lockHeroCam = () => {
     window.__attract?.stop?.();
@@ -892,7 +922,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   dom.addEventListener('pointerleave', () => { mouseE = null; });
   dom.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   dom.addEventListener('pointerup', async (e) => {
-    if (!g.visible || !down || e.button !== 0 || combat?.allBots?.()) return; const d = down; down = null;
+    if (!g.visible || !down || e.button !== 0 || combat?.allBots?.() || combat?.extracted) return; const d = down; down = null;
     if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 450) return;
     if (combat?.pick(e)) return;
     const r = dom.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera);
@@ -1338,7 +1368,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; },
     setLeader: (name) => { const i = HERO.findIndex((h) => h.name === name); if (i > 0) HERO.unshift(...HERO.splice(i, 1)); leader = HERO[0]; HERO.forEach((h, k) => { h.c.wrap.visible = !k; h.was = null; h.lv = 0; }); },
     party: () => { HERO.forEach((h) => { h.c.wrap.visible = true; h.was = null; }); },
-    makeHero, dropHero, lockHeroCam,
+    makeHero, dropHero, lockHeroCam, enterSpectatorCam,
     setKeys: (t) => showKeys(t),
     fresh: () => newWorld(seed), newSeed: (s) => { token++; cancelWalk(); return newWorld(s); }, seed: () => seed,
   });

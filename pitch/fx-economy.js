@@ -306,7 +306,7 @@ export const initEconomy = (cx) => {
     if (best) harvest(best); else toast('Nothing to harvest here · click a deposit (the icons on the map)', '#9fd8ff');
   };
   window.addEventListener('keydown', (e) => {
-    if (!cx.active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (!cx.active() || C()?.extracted || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     if (e.code === 'KeyF') { interact(); e.preventDefault(); }
     else if (e.code === 'KeyG' && E.carry && !C()?.dead) { dropLoad(L().x, L().z); }
     else if (e.code === 'KeyB' && (E.placing || !E.post)) { E.placing ? stopPlacing() : startPlacing(); }

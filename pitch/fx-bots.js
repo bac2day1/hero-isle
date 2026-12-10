@@ -381,7 +381,7 @@ export const initBots = (cx) => {
   };
 
   window.addEventListener('keydown', (e) => {
-    if (!active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!active() || C()?.extracted || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.code === 'KeyC' && !e.repeat) { if (live()) { setWheel(!wheelOpen); e.preventDefault(); } return; }
     if (!wheelOpen) return;
     if (e.code === 'Escape') { setWheel(false); e.preventDefault(); e.stopImmediatePropagation(); return; }

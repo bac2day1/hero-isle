@@ -485,7 +485,9 @@ export const initCombat = (cx) => {
         H.rk = 0; H.rezBy = null; H.tombT = 0; if (H.tomb) { H.tomb.dispose(); H.tomb = null; }
   };
   const die = () => {
-    const l = L(); H.rt = Math.min(45, 5 + 30 * Math.min(prog(), 1.5) + 3 * R.deaths) * CUR.pm.respawn; H.rtMax = H.rt; R.deaths++; stOf(CUR).deaths++; EV.push({ t: R.t, label: H.name + ' down', kind: 'down' }); downHero(); if (CUR === P0 && !P0.ai) cx.onDeath?.(l.x, l.z); sfx.boom(0.4);
+    const l = L(); H.rt = Math.min(45, 5 + 30 * Math.min(prog(), 1.5) + 3 * R.deaths) * CUR.pm.respawn; H.rtMax = H.rt; R.deaths++; stOf(CUR).deaths++;
+    const whoName = CUR === P0 && !CUR.ai ? (window.__home?.account?.()?.name || CUR.name || 'You') : ((CUR.ent?.disp || CUR.name || '').replace(/ · AI$/, '').trim() || `Bot ${Math.max(1, players.indexOf(CUR))}`);
+    EV.push({ t: R.t, label: whoName + ' down', short: whoName + ' fell', kind: 'down' }); downHero(); if (CUR === P0 && !P0.ai) cx.onDeath?.(l.x, l.z); sfx.boom(0.4);
     structs = cx.structures?.() || [];
     // During the Death March, fallen stranded heroes do NOT respawn; once the last left-behind hero falls, the Death March ends!
     if (R.dm?.on) {
@@ -920,7 +922,7 @@ export const initCombat = (cx) => {
   };
   const hands = () => (CUR.ai ? !!(CUR.brain?.carry || CUR.brain?.work) : (CUR === P0 ? !!cx.carrying?.() : !!(CUR.brain?.carry || CUR.brain?.work)));
   const cast = (i, manual) => {
-    const a = H.kit.ab[i]; if (H.dead || R.over) return false;
+    const a = H.kit.ab[i]; if (H.dead || R.over || CUR.extracted) return false;
     if (H.cds[i] > 0) { if (manual) nope(i, `${a.name} cooling down · ${H.cds[i].toFixed(1)}s`); return false; }
     if (hands()) { if (manual) nope(i, 'Hands full: deliver or drop (G)'); return false; }
     const tg = bestTarget(), l = L();
@@ -1877,6 +1879,32 @@ ${DEBRIEF_CSS}
     if (H.hp < H.max * 0.28) { if (!B.retreat) dropBusy(P, ''); B.retreat = true; } else if (H.hp > H.max * 0.68) B.retreat = false;
     // Never teleport living bots on top of the player! They sprint smoothly (+35% catchUpMul) across the map to stay with you.
 
+      // ---- TOP PRIORITY: Extraction Beam Charging! Every living AI bot drops gathering/wandering and sprints into the Extraction Circle!
+      if (R.extract?.charging && R.extract.zone) {
+        if (B.work || B.carry) dropBusy(P, '');
+        const ez = R.extract.zone, er = Math.max(2.2, (R.extract.r || 6.5) - 1.3);
+        const aSlot = P.slot * 1.55, tx = ez.x + Math.cos(aSlot) * Math.min(2.6, er * 0.48), tz = ez.z + Math.sin(aSlot) * Math.min(2.6, er * 0.48);
+        const ed = dist(l.x, l.z, ez.x, ez.z);
+        B.mode = 'extract'; B.task = 'extract'; B.node = null; B.call = null; B.status = ed <= er ? 'Holding Beam!' : 'Sprinting to Extract!';
+        if (ed > er) {
+          const dx = tx - l.x, dz = tz - l.z, dd = Math.hypot(dx, dz) || 1;
+          const sp = spd0 * 1.24, st = Math.min(dd, sp * dt);
+          const mv = slideMove(l.x, l.z, dx / dd, dz / dd, st, l);
+          if (mv) { l.x = mv[0]; l.z = mv[1]; l.ry = ang(dx, dz); l.moving = true; }
+          else {
+            const pth = pathTo(l.x, l.z, tx, tz);
+            if (pth && pth.length > 1) {
+              const wx = pth[1].x - l.x, wz = pth[1].z - l.z, wd = Math.hypot(wx, wz) || 1;
+              const mv2 = slideMove(l.x, l.z, wx / wd, wz / wd, st, l);
+              if (mv2) { l.x = mv2[0]; l.z = mv2[1]; l.ry = ang(wx, wz); l.moving = true; }
+            }
+          }
+          return;
+        }
+        // Inside the Extraction Zone: stay anchored inside the ring and shoot/swing at any mob threatening the circle!
+        B.st = { x: tx, z: tz };
+      }
+
       // ---- top survival check: Raid Boss WoW mechanics (hide behind pillars / soak meteor / break crystals) + red slams
       const raidDir = raidBoss?.aiDirective?.(P, l);
       if (raidDir) {
@@ -2254,7 +2282,8 @@ ${DEBRIEF_CSS}
     if (R.team === 1) { mods.towerRate *= 1.52; mods.towerDmg *= 1.50; }
     else if (R.team === 2) { mods.towerRate *= 1.22; mods.towerDmg *= 1.22; }
     P0.pm = hm(); P0.perks = {}; wemit('reset', {}); if (emerge.on) { emerge.on = false; L().c.wrap.scale.setScalar(emerge.s0); L().c.wrap.visible = true; }     rezEl.style.display = 'none'; structs = []; clearTombs();
-    R.extract = null; R.dm = null; R.beamed = false;
+    R.extract = null; R.dm = null; R.beamed = false; recallCd = 0;
+    document.body.classList.remove('is-spectating');
     for (const P of players) { P.extracted = false; P.lifting = false; }
     for (const m of [...mobs]) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
     releaseLairs(); mobs.length = 0; live.length = 0; iterMobs.length = 0; mobById.clear(); uid = 0; R.ghost = false;
@@ -2328,6 +2357,7 @@ ${DEBRIEF_CSS}
     netEv('end', { win, gg, title, r: rsum() });
     R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
     cardEl.className = 'cb cb-card debrief'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflow = ''; cardEl.style.padding = ''; cardEl.style.display = 'block'; rezEl.style.display = 'none';
+    document.body.classList.remove('is-spectating');
     const bList = cx.build?.()?.list?.() || [];
     const heroStats = players.map((p, idx) => {
       const s = stOf(p), info = heroInfo(p);
@@ -2413,7 +2443,7 @@ ${DEBRIEF_CSS}
     if (k >= 1) { stuckStop(); forceRespawn(); }
   });
   window.addEventListener('keydown', (e) => {
-    if (!R.on || !cx.active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!R.on || P0.extracted || !cx.active() || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = { KeyQ: 0, KeyE: 1, KeyR: 2, Digit1: 0, Digit2: 1, Digit3: 2 }[e.code];
     if (e.code === 'KeyK' && !e.repeat && !H.dead && !R.over) { stuck.on = true; stuck.t = 0; e.preventDefault(); }
     else if (k !== undefined && !e.repeat) { cast(k, true); e.preventDefault(); }
@@ -2615,6 +2645,7 @@ ${DEBRIEF_CSS}
     if (R.ghost) { ghostFrame(dt); return; }
     if (!R.over) {
       R.t += dt;
+      if (recallCd > 0) recallCd = Math.max(0, recallCd - dt);
       for (const P of players) { const s = stOf(P); if (!P.H.dead && R.t - s.hitAt <= 3.0) s.up += dt; }
     }
     if (mods.surge > 0) mods.surge -= dt; if (mods.drive > 0 && (mods.drive -= dt) <= 0) { mods.drive = 0; reapply(); }
@@ -2647,8 +2678,71 @@ ${DEBRIEF_CSS}
   const overlayOnly = (dt) => { if (cv.width) cv.getContext('2d').clearRect(0, 0, cv.width, cv.height); };
   onTick((dt) => { if (cx.active()) update(Math.min(dt, 0.05)); });
 
+  // Tactical Squad Recall (2-minute cooldown): beams all living AI hero bots directly to your side in glowing sky columns!
+  let recallCd = 0;
+  const RECALL_CD = 120;
+  const recallBots = () => {
+    if (!R.on || R.over || R.ghost || R.allBots || P0.extracted) return false;
+    const aiAlive = players.filter((P) => P.ai && !P.H.dead && !P.extracted && posOf(P));
+    if (!aiAlive.length) { toast('<b>No living AI teammates to recall</b>', '#ffb83a'); return false; }
+    if (recallCd > 0) {
+      const m = Math.floor(recallCd / 60), s = String(Math.ceil(recallCd % 60)).padStart(2, '0');
+      sfx.thud?.(); toast(`<b>Squad Recall recharging</b> · ready in ${m}:${s}`, '#ffb83a'); return false;
+    }
+    recallCd = RECALL_CD;
+    const mePos = getLeader();
+    sfx.whoosh?.({ x: mePos.x, z: mePos.z });
+    toast(`<b>⚡ SQUAD RECALL!</b> · Beaming ${aiAlive.length} teammate${aiAlive.length > 1 ? 's' : ''} to your side!`, '#7fd4ff');
+    aiAlive.forEach((P, idx) => {
+      const e = posOf(P); if (!e) return;
+      dropBusy(P, '');
+      const colHex = new THREE.Color(heroInfo(P).color).getHex();
+      const oy = gY(tileAt(e.x, e.z), e.x, e.z);
+      ring(V(e.x, oy + 0.15, e.z), { r: 2.0, color: colHex, life: 0.5, mult: 3 });
+      sparks(V(e.x, oy + 0.8, e.z), { n: 12, speed: 4, dir: V(0, 1, 0), cone: 0.4, color: colHex, mult: 5, life: 0.5, grav: -2 });
+      const [tx, tz] = spawnSpot(idx + 1, mePos);
+      const ty = gY(tileAt(tx, tz), tx, tz);
+      const beam = lightColumn(g, { color: colHex, r: 0.48, h: 22, pos: V(tx, ty, tz), gain: 0.55 });
+      beam.k = 0;
+      e.x = tx; e.z = tz;
+      if (P.brain) { P.brain.nav = null; P.brain.vx = 0; P.brain.vz = 0; P.brain.sp = 0; P.brain.rest = false; P.brain.retreat = false; P.brain.st = { x: tx, z: tz }; }
+      e.c.wrap.position.set(tx, ty + 14, tz);
+      let yOff = 14, vy = 10, landed = false, fade = 0;
+      spawnCore({
+        update(dt) {
+          if (!R.on) { beam.k = 0; g.remove(beam.g); return false; }
+          if (!landed) {
+            vy += 70 * dt; yOff -= vy * dt;
+            beam.k = Math.min(1, beam.k + dt * 8);
+            if (yOff <= 0) {
+              landed = true; e.c.wrap.position.set(tx, ty, tz);
+              e.c.play('Jump_Land', { once: true, fade: 0.04 });
+              ring(V(tx, ty + 0.14, tz), { r: 2.6, color: colHex, life: 0.55, mult: 3 });
+              puff(V(tx, ty + 0.2, tz), { size: 0.85, grow: 1.8, life: 0.8, color: 0x9aa4b8, rise: 0.4, a0: 0.4 });
+              if (idx === 0) (sfx.beamLand || sfx.thud)?.({ x: tx, z: tz });
+            } else {
+              e.c.wrap.position.set(tx, ty + yOff, tz);
+            }
+          } else {
+            fade += dt; beam.k = Math.max(0, 1 - fade / 0.5);
+            if (fade >= 0.5) { g.remove(beam.g); return false; }
+          }
+          return true;
+        },
+      });
+    });
+    return true;
+  };
+  const onLocalExtracted = () => {
+    if (!P0.extracted || R.over) return;
+    H.target = null; stuckStop();
+    window.__closeDrawers?.();
+    document.body.classList.add('is-spectating');
+    cx.enterSpectatorCam?.();
+    toast('<b>✦ EXTRACTED · SPECTATOR MODE</b> · WASD / Right-Drag to roam · Scroll to zoom out', '#9fd8ff');
+  };
   const api = {
-    get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); },     mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r),
+    get on() { return R.on; }, get dead() { return H.dead; }, get extracted() { return !!P0.extracted; }, get frozen() { return intro.on || emerge.on; }, get recallCd() { return recallCd; }, recallBots, onLocalExtracted, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); },     mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r),
     spawnPortalGuards: (e) => {
       if (!e || e.closed || R.ghost) return;
       const n1 = 8 + players.length * 2;
