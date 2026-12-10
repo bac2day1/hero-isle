@@ -387,7 +387,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       if (o.userData?.ownFlow) { o.geometry?.dispose?.(); o.material?.dispose?.(); }
       o.dispose?.();
     }
-    for (const o of [...things.children]) { if (!lootBeam.some((b) => b.g === o)) things.remove(o); }
+    for (const o of [...things.children]) { if (!o.userData?.keepInWorld && !lootBeam.some((b) => b.g === o)) things.remove(o); }
     for (const c of skelUsed.splice(0)) { c.wrap.visible = false; g.add(c.wrap); skelPool.push(c); }
     chips.filter((c) => !c.el._h).forEach((c) => c.el.remove()); chips.splice(0, chips.length, ...chips.filter((c) => c.el._h));
     if (golemC) { golemC.wrap.visible = false; golemC.mixer.sleep = true; } ents = []; cloudItems = []; buildings = []; portalMats.length = 0; springs.length = 0;
@@ -942,7 +942,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
   };
   let orb = null;
-  dom.addEventListener('pointerdown', (e) => { if (!g.visible || !W || e.button !== 0 || lockOn() || window.__attract?.active()) return; const P = groundHit(e); if (P) orb = { x: e.clientX, y: e.clientY, P }; });
+  dom.addEventListener('pointerdown', (e) => { document.activeElement?.blur?.(); if (!g.visible || !W || e.button !== 0 || lockOn() || window.__attract?.active()) return; const P = groundHit(e); if (P) orb = { x: e.clientX, y: e.clientY, P }; });
   window.addEventListener('pointermove', (e) => {
     if (!orb) return; const dx = e.clientX - orb.x, dy = e.clientY - orb.y; orb.x = e.clientX; orb.y = e.clientY;
     if (dx || dy) orbitAbout(orb.P, -dx * 0.006, dy * 0.005);
@@ -1007,7 +1007,27 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       else c.arc(X, Y, r, 0, 6.3);
       c.fill(); c.stroke();
     }
-    HERO.concat(ALLY).forEach((h, i) => { if (!h.c.wrap.visible || h.gone) return; c.fillStyle = h.ally ? '#7fd4ff' : i ? '#fff' : '#ffe14d'; c.strokeStyle = '#000'; c.beginPath(); c.arc(mxp(h.x), myp(h.z), i && !h.ally ? 6 : h.ally ? 7 : 9, 0, 6.3); c.fill(); c.stroke(); });
+    // High-contrast hero & teammate markers + pulsing red SOS rings for downed or low-HP allies!
+    const playersList = combat?.players || [];
+    if (playersList.length) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
+      playersList.forEach((P, idx) => {
+        const h = P.host ? leader : P.ent;
+        if (!h || h.gone) return;
+        const X = mxp(h.x), Y = myp(h.z);
+        const low = !P.H.dead && P.H.hp < P.H.max * 0.35;
+        if (P.H.dead || low) {
+          c.strokeStyle = P.H.dead ? `rgba(255,60,60,${0.55 + 0.45 * pulse})` : `rgba(255,184,58,${0.5 + 0.45 * pulse})`;
+          c.lineWidth = 4;
+          c.beginPath(); c.arc(X, Y, (P.H.dead ? 16 : 13) + pulse * 6, 0, 6.3); c.stroke();
+        }
+        c.fillStyle = idx === 0 && !P.ai ? '#ffe14d' : (P.H.dead ? '#ff4a4a' : (P.H.kit?.color || '#7fd4ff'));
+        c.strokeStyle = '#08101e'; c.lineWidth = 3.5;
+        c.beginPath(); c.arc(X, Y, idx === 0 && !P.ai ? 10 : 8.5, 0, 6.3); c.fill(); c.stroke();
+      });
+    } else {
+      HERO.concat(ALLY).forEach((h, i) => { if (!h.c.wrap.visible || h.gone) return; c.fillStyle = h.ally ? '#7fd4ff' : i ? '#fff' : '#ffe14d'; c.strokeStyle = '#000'; c.beginPath(); c.arc(mxp(h.x), myp(h.z), i && !h.ally ? 6 : h.ally ? 7 : 9, 0, 6.3); c.fill(); c.stroke(); });
+    }
     combat?.mini(c, mxp, myp); econ?.mini(c, mxp, myp); build?.mini(c, mxp, myp); bots?.mini(c, mxp, myp);
   };
   const toggleMini = () => { miniOn = !miniOn; miniEl.style.display = miniOn ? 'block' : 'none'; if (miniOn) drawMini(); };

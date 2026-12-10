@@ -69,13 +69,34 @@ export const initHunt = (cx) => {
     if (!spec.relic) delete spec.relic;
     return spec;
   };
-  // online: the host owns the rewards; a guest only replays the popups
+  // online: the host owns the rewards; a guest only replays the popups + crisp reward toast so you ALWAYS see what was inside!
   const applyLoot = (spec, x, z) => {
-    let dy = 1.6; const say = (t, c) => { popText(V(x, gY(tileAt(x, z), x, z) + dy, z), t, { color: c, size: 0.42 }); dy += 0.55; }, g = guest();
-    for (const k of Object.keys(spec.res || {})) { if (!g) EC().pay({ [k]: spec.res[k] }, 1); say(`+${spec.res[k]} ${RES[k].name}`, RES[k].color); }
-    if (spec.item) { const d = UP().CRAFTS.find((c) => c.id === spec.item); if (d && (g || UP().grant(spec.item))) say(`${d.icon} ${d.name}`, d.color); }
-    if (spec.xp) { if (!g) C().addXp(spec.xp); say(`+${spec.xp} team XP`, '#c9a6ff'); }
-    if (spec.relic && !g) { const rel = C().grantRelicBoon?.(x, z); if (rel) say(`${rel.ico} ${rel.name}`, '#ffd34d'); }
+    const items = [], g = guest();
+    for (const k of Object.keys(spec.res || {})) {
+      if (!g) EC().pay({ [k]: spec.res[k] }, 1);
+      items.push({ txt: `+${spec.res[k]} ${RES[k].name}`, col: RES[k].color });
+    }
+    if (spec.item) {
+      const d = UP().CRAFTS.find((c) => c.id === spec.item);
+      if (d && (g || UP().grant(spec.item))) items.push({ txt: `${d.icon} ${d.name}`, col: d.color });
+    }
+    if (spec.xp) {
+      if (!g) C().addXp(spec.xp);
+      items.push({ txt: `💎 +${spec.xp} Team XP`, col: '#c9a6ff' });
+    }
+    if (spec.relic && !g) {
+      const rel = C().grantRelicBoon?.(x, z);
+      if (rel) items.push({ txt: `${rel.ico} ${rel.name}`, col: '#ffd34d' });
+    }
+    // Stagger rising 3D text popups cleanly so every item is distinct & readable
+    const gy0 = gY(tileAt(x, z), x, z);
+    items.forEach((it, idx) => {
+      setTimeout(() => popText(V(x, gy0 + 1.8 + idx * 0.55, z), it.txt, { color: it.col, size: 0.52 }), idx * 210);
+    });
+    if (items.length) {
+      const summary = items.map((it) => `<span style="color:${it.col}">${it.txt}</span>`).join(' · ');
+      toast(`<b>🎁 CHEST LOOT:</b> ${summary}`, '#ffd34d');
+    }
     emit('loot', { spec, x, z });
   };
   const burst = (x, z, color = 0xffd34d) => {
@@ -320,7 +341,7 @@ export const initHunt = (cx) => {
   const sealPortal = (e, src, loot) => {
     if (e.closed) return;
     if (guest() && !src) { bus.ask('seal', { q: e.t.q, r: e.t.r }); sfx.ping?.(1); return; }
-    e.closed = true; C().run.hunt.portals++; loot ||= { res: { [pickOf(METALS)]: 2 }, xp: 18 };
+    e.closed = true; C().run.hunt.portals++; loot ||= { res: { gold: 3, silver: 4, iron: 4 }, xp: 40 };
     bus.tell('seal', { q: e.t.q, r: e.t.r, loot }, true, 'seal:' + e.t.q + ',' + e.t.r);
     const p = e.t, y = gY(p, p.x, p.z); explosion(V(p.x, y + 1.4, p.z), 1.6, { color: 0xb070ff }); shake(0.7); (sfx.seal || sfx.boom)?.({ x: p.x, z: p.z }); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
     ring(V(p.x, y + 0.1, p.z), { r: 4, color: 0xc070ff, life: 0.8, mult: 3 }); debris(V(p.x, y + 1, p.z), { n: 26, speed: 7, size: 0.16, colors: [0x6a5a8a, 0x3a2a5a] });
@@ -340,7 +361,7 @@ export const initHunt = (cx) => {
 
   // ------------------------------------------------------------ what the hero can do right now
   const targetNow = () => {
-    const l = getLeader(); let best = null, bd = REACH;
+    const l = getLeader(); let best = null, bd = 6.8;
     for (const e of getEnts()) { if (e.kind !== 'portal' || e.closed || !known(e)) continue; const d = Math.hypot(e.t.x - l.x, e.t.z - l.z); if (d < bd) { bd = d; best = { type: 'portal', e, x: e.t.x, z: e.t.z }; } }
     for (const c of chestsNow()) { const d = Math.hypot(c.x - l.x, c.z - l.z); if (d < Math.min(bd, 2.8)) { bd = d; best = { type: 'chest', c, x: c.x, z: c.z }; } }
     return best;
@@ -476,8 +497,28 @@ export const initHunt = (cx) => {
     ctxShow = !!t && !S.seal;
     if (ctxShow) {
       ctxPos.set(t.x, gY(tileAt(t.x, t.z), t.x, t.z) + (t.type === 'portal' ? 4.2 : 1.9), t.z);
-      const blocked = t.type === 'portal' && C().mobsNear(t.x, t.z, CLEAR_R), k = t.type + blocked;
-      if (k !== ctxKey) { ctxKey = k; ctxEl.classList.toggle('no', blocked); ctxEl.innerHTML = t.type === 'chest' ? '<b>F · Open chest</b>' : blocked ? '<b>Spawn portal</b><small>Clear the enemies near it first</small>' : `<b>F · Seal portal</b><small>${SEAL_TIME}s · hold still · stops its spawns for good</small>`; }
+      const blocked = t.type === 'portal' && C().mobsNear(t.x, t.z, CLEAR_R);
+      let squadShort = '', need = 1, near = 1;
+      if (t.type === 'portal') {
+        const ps = (C().players || []).filter((p) => !p.H?.dead && !p.extracted);
+        if (ps.length >= 2) {
+          need = Math.max(2, Math.ceil(ps.length * 0.5));
+          near = ps.filter((p) => { const pe = p.host ? getLeader() : p.ent; return pe && Math.hypot(pe.x - t.x, pe.z - t.z) <= 13; }).length;
+          if (near < need) squadShort = `${near}/${need}`;
+        }
+      }
+      const k = t.type + '|' + blocked + '|' + squadShort;
+      if (k !== ctxKey) {
+        ctxKey = k;
+        ctxEl.classList.toggle('no', blocked || !!squadShort);
+        ctxEl.innerHTML = t.type === 'chest'
+          ? '<b>🎁 F · Open Treasure Chest</b>'
+          : blocked
+            ? '<b>🌀 Spawn Portal</b><small>Clear nearby enemies first · then press F to Seal</small>'
+            : squadShort
+              ? `<b>🌀 Spawn Portal</b><small>Rally ≥50% Squad (F5) · ${squadShort} nearby · ⚠️ Triggers Massive Surge!</small>`
+              : `<b>🌀 F · Seal Portal (${SEAL_TIME}s)</b><small>⚠️ Unleashes Massive Guardian Wave! Shuts lane + big loot</small>`;
+      }
     }
   });
 

@@ -74,16 +74,24 @@ class CastlePool {
       im.frustumCulled = false;
       im.castShadow = cast;
       im.receiveShadow = true;
+      im.userData.keepInWorld = true;
       for (let i = 0; i < cap; i++) im.setColorAt(i, this._c.setHex(0xffffff));
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       parent.add(im);
       return im;
     });
+    this.parent = parent;
     this.baseMeshes = mkMeshes(extracted.base, castShadow);
     this.turretMeshes = mkMeshes(extracted.turret, false);
   }
 
+  ensureAttached() {
+    for (const im of this.baseMeshes) if (!im.parent) this.parent.add(im);
+    for (const im of this.turretMeshes) if (!im.parent) this.parent.add(im);
+  }
+
   add(x, y, z, ry, sx, sy, sz) {
+    this.ensureAttached();
     if (this.handles.length >= this.cap) return null;
     const slot = this.handles.length;
     const pool = this;

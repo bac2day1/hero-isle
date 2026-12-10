@@ -263,6 +263,8 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     on = false;
     keys.clear();
     document.body.classList.remove('attract');
+    window.__bootHolding = false;
+    window.fxBusy?.(null);
     applySpectateCam(false);
     const c = C();
     c?.attract?.on(false);

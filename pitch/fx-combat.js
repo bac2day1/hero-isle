@@ -1020,6 +1020,14 @@ export const initCombat = (cx) => {
     if (m.lungeCd > 0) m.lungeCd -= dt;
     if (m.state !== 'return') m.rbest = undefined;
     if (m.kx || m.kz) { const k = Math.hypot(m.kx, m.kz); if (k > 0.05) { moveMob(m, m.kx, m.kz, k, dt); m.kx *= Math.exp(-7 * dt); m.kz *= Math.exp(-7 * dt); } else m.kx = m.kz = 0; }
+    // Sea / Water rescue: if knockback or coastal crowding ever puts a mob on non-walkable water, guide it cleanly back onto dry land!
+    if (m.state !== 'dead' && !walkAt(m.x, m.z)) {
+      const ix = -m.x, iz = -m.z, il = Math.hypot(ix, iz) || 1;
+      for (const r of [0.8, 1.6, 2.6, 4.0]) {
+        const rx = m.x + (ix / il) * r, rz = m.z + (iz / il) * r;
+        if (walkAt(rx, rz)) { m.x = rx; m.z = rz; m.kx = 0; m.kz = 0; break; }
+      }
+    }
     switch (m.state) {
       case 'spawn': m.t += dt; if (m.t > 1.3) { m.state = 'chase'; play(m, 'Running_A'); } break;
       case 'dead': m.t += dt; if (m.t > 1.5) { w.visible = false; retire(m); return; } break;
@@ -1111,14 +1119,14 @@ export const initCombat = (cx) => {
   // ------------------------------------------------------------------ the director: what comes out of the portals and when
   const portals = () => getEnts().filter((e) => e.kind === 'portal' && !e.closed);
   const pickType = () => pickMobType(prog());
-  // Flank Fan-Out Spawning: scatter mobs across a wide 2.0-5.4u walkable flanking arc around the portal
-  // instead of single-file conga lines so waves wrap around outer towers from every angle!
+  // Flank Fan-Out Spawning: scatter mobs strictly on dry, reachable land hexes around the portal (never in the sea!)
   const spawnAt = (p, type, o = {}) => {
     let sx = p.t.x, sz = p.t.z;
-    for (let tries = 0; tries < 6; tries++) {
-      const a = rand(0, 6.283), r = rand(1.4, 5.2);
+    for (let tries = 0; tries < 10; tries++) {
+      const a = rand(0, 6.283), r = rand(1.2, 4.8);
       const cx0 = p.t.x + Math.cos(a) * r, cz0 = p.t.z + Math.sin(a) * r;
-      if (walkAt(cx0, cz0)) { sx = cx0; sz = cz0; break; }
+      const tt = tileAt(cx0, cz0);
+      if (tt && tt.type !== 'water' && walkAt(cx0, cz0) && roomAt(cx0, cz0, p.t.x, p.t.z)) { sx = cx0; sz = cz0; break; }
     }
     const m = addMob(type, sx, sz, o);
     if (m) { m.ry = ang(-sx, -sz); puff(pos3(sx, sz, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); }
@@ -1795,15 +1803,16 @@ ${DEBRIEF_CSS}
     const cmd = R.allBots ? cx.commander?.()?.orderOf(P) : (coopOrders.get(P) || null);
     let lead = null, ld = 1e9; for (const h of humans) { const d = dist(h.x, h.z, l.x, l.z); if (d < ld) { ld = d; lead = h; } }
     const base = post || (postObj ? postObj.t : null) || lead || getLeader();
-    const range = H.kit.basic.range, melee = range < 3.2, spd0 = 4.4 * (H.v.spd || 1) * CUR.pm.spd * (B.carry ? 0.82 : 1);
+    const isWingman = !R.allBots && !!lead && (P.slot % 2 === 1 || players.length <= 2);
+    const catchUpMul = !R.allBots && lead && ld > 18 ? 1.35 : 1;
+    const range = H.kit.basic.range, melee = range < 3.2, spd0 = 4.4 * (H.v.spd || 1) * CUR.pm.spd * (B.carry ? 0.82 : 1) * catchUpMul;
     const hd = post && lead ? dist(lead.x, lead.z, post.x, post.z) : 0;
-    if (!B.esc && hd > 18) B.esc = true; else if (B.esc && hd < 12) B.esc = false;
-    const away = !!(post && lead && B.esc), hub = cmd && (cmd.kind === 'hunt' || cmd.kind === 'scout' || cmd.kind === 'chest' || cmd.kind === 'sealing') ? { x: cmd.x, z: cmd.z } : (away ? lead : base);
+    if (!B.esc && hd > 16) B.esc = true; else if (B.esc && hd < 10) B.esc = false;
+    const away = !!(lead && (isWingman || (post && B.esc)));
+    const hub = cmd && (cmd.kind === 'hunt' || cmd.kind === 'scout' || cmd.kind === 'chest' || cmd.kind === 'sealing') ? { x: cmd.x, z: cmd.z } : (away ? lead : base);
     B.huntGoal = !!(cmd && (cmd.kind === 'hunt' || cmd.kind === 'scout' || cmd.kind === 'chest' || cmd.kind === 'sealing'));
     if (H.hp < H.max * 0.28) { if (!B.retreat) dropBusy(P, ''); B.retreat = true; } else if (H.hp > H.max * 0.68) B.retreat = false;
-    if (lead && ld > (away ? 34 : 70)) {
-      dropBusy(P, ''); const [x, z] = spawnSpot(P.slot, lead); ring(pos3(l.x, l.z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); l.x = x; l.z = z; ring(pos3(x, z, 0.2), { r: 1.4, color: 0x9fd8ff, life: 0.4, mult: 3 }); B.nav = null; B.vx = B.vz = 0; return;
-    }
+    // Never teleport living bots on top of the player! They sprint smoothly (+35% catchUpMul) across the map to stay with you.
 
       // ---- top survival check: Raid Boss WoW mechanics (hide behind pillars / soak meteor / break crystals) + red slams
       const raidDir = raidBoss?.aiDirective?.(P, l);
@@ -1963,7 +1972,16 @@ ${DEBRIEF_CSS}
     // ---- where to go (priority: slam dodge > bolt dodge > sealing hold > retreat > work/deliver > rez > combat kite/engage > harvest/site/chest/gems > station)
     let tx = l.x, tz = l.z, stop = 0.7, go = false, flee = false, arrive = null, status = cmd?.label || 'Patrolling';
     const dd = (x, z) => dist(x, z, l.x, l.z);
-    const station = () => { const s = B.st || { x: hub.x, z: hub.z }; tx = s.x; tz = s.z; const d = dd(tx, tz); if (B.rest) { if (d > 2.4) B.rest = false; } else if (d < 0.9) B.rest = true; go = !B.rest; };
+    // Give each AI hero its own formation offset around the player/hub with wide arrival hysteresis so allies never stack & shake violently!
+    const pIdx = Math.max(0, players.indexOf(P));
+    const slotAng = (pIdx / Math.max(2, players.length)) * 6.2832 + 0.5;
+    const station = () => {
+      const basePt = B.st || { x: hub.x + Math.cos(slotAng) * 2.5, z: hub.z + Math.sin(slotAng) * 2.5 };
+      tx = basePt.x; tz = basePt.z; stop = 1.15;
+      const d = dd(tx, tz);
+      if (B.rest) { if (d > 2.9) B.rest = false; } else if (d < 1.25) B.rest = true;
+      go = !B.rest;
+    };
 
     const bolt = !danger && !B.work && B.mode !== 'sealing' ? findBoltDodge(l.x, l.z, shots) : null;
     if (danger) {
@@ -1986,6 +2004,13 @@ ${DEBRIEF_CSS}
       else { tx = postObj.t.x; tz = postObj.t.z; stop = 1.9; go = true; arrive = 'deliver'; status = `Delivering ${RES[B.carry.kind].name}`; }
     } else if (B.mode === 'rez' && B.rezFor) {
       station(); status = `Reviving ${B.rezFor.H.name}`;
+    } else if ((!foe || fd > 5.0) && !B.carry && window.__hunt?.chests && (() => {
+      const ch = window.__hunt.chests().find((q) => !q.opened && dd(q.x, q.z) < 13);
+      if (!ch) return false;
+      if (dd(ch.x, ch.z) < 2.2) { window.__hunt.openChest(ch, null, P); return true; }
+      tx = ch.x; tz = ch.z; stop = 1.4; go = true; status = 'Opening treasure chest'; return true;
+    })()) {
+      // AI hero detours cleanly to loot nearby discovered treasure chests for the whole team!
     } else if ((!foe || fd > 5.0) && findNearbyGem(l, gems, 13)) {
       // Prioritize sweeping up dropped XP gem clusters so team XP climbs rapidly (hero still auto-attacks while sweeping!)
       const gm = findNearbyGem(l, gems, 13);
@@ -2000,7 +2025,10 @@ ${DEBRIEF_CSS}
       } else if (B.mode === 'defend' && !(melee && fd < 3.5)) {
         station(); status = `Fighting ${foe.name}`;
       } else {
-        tx = foe.x; tz = foe.z; stop = melee ? Math.min(range, 1.4) * 0.78 + foe.rad : range * 0.78 + foe.rad; go = dd(tx, tz) > stop; status = `Fighting ${foe.name}`;
+        tx = foe.x; tz = foe.z; stop = melee ? Math.min(range, 1.4) * 0.78 + foe.rad : range * 0.78 + foe.rad;
+        const dFoe = dd(tx, tz);
+        if (B.atFoe) { if (dFoe > stop + 0.65) B.atFoe = false; } else if (dFoe <= stop) B.atFoe = true;
+        go = !B.atFoe; status = `Fighting ${foe.name}`;
       }
     } else if (B.task === 'harvest' && B.node && B.node.node.amount > 0) {
       tx = B.node.t.x; tz = B.node.t.z; stop = 1.35; go = true; arrive = 'work'; status = `Heading to ${RES[B.node.node.kind].name}`;
@@ -2035,10 +2063,10 @@ ${DEBRIEF_CSS}
       if (moveMob(l, B.vx, B.vz, B.sp, dt, true)) B.blk = 0;
       else { B.vx *= 0.6; B.vz *= 0.6; if ((B.blk += dt) > 1.2) { B.blk = 0; B.nav = null; B.lost = true; B.t = 0; } }
     }
-    l.moving = B.sp > (l.was === 'Running_A' ? 0.6 : 1.1);
+    l.moving = B.sp > (l.was === 'Running_A' ? 0.75 : 1.25);
     if (B.work) l.ry = ang(B.work.e.t.x - l.x, B.work.e.t.z - l.z);
     else if (B.task === 'build_site' && !go && cmd?.target) l.ry = ang(cmd.target.x - l.x, cmd.target.z - l.z);
-    else if (B.sp > 1.0) l.ry = ang(B.vx, B.vz);
+    else if (B.sp > 1.35) l.ry = ang(B.vx, B.vz);
     else if (foe && !B.carry) l.ry = ang(foe.x - l.x, foe.z - l.z);
   };
   const animAlly = (P, dt) => {
@@ -2056,7 +2084,8 @@ ${DEBRIEF_CSS}
   };
   const mobTarget = (m) => { let b = null, bd = 1e9; for (const P of players) { if (P.extracted || P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = (e.x - m.x) ** 2 + (e.z - m.z) ** 2; if (d < bd) { bd = d; b = P; } } return b || players.find((p) => !p.extracted) || P0; };
   const startRun = async (name, o = {}) => {
-    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
+    document.activeElement?.blur?.();
+    closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; P0.ai = !!o.allBots; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
     setLeader(name); setupHero(P0, name, R.look[name] || cx.LOOKS[name][0][0]); cx.setSpd?.((H.v.spd || 1) * P0.pm.spd); H.lvl = 1; H.xp = 0; H.need = 16; applyLevel(); H.hp = H.max; H.cds = [1.5, 1, 4];
     teleport(...(o.spot || [0, 0])); L().was = null; R.on = true; R.len = RAID_PACE_SEC; R.t = 0; R.towerDmg = 0; R.towerKills = 0; R.mut = null; R.lastMut = ''; R.event = null; R.lastEv = ''; R.nextEvAt = 155; R.adapt = 1; R.gemsMissed = 0; R.capWarned = {}; R.milestones = { postBuilt: null, postTier2: null, postTier3: null, firstMini: null, bossEngage: null, bossP2: null, bossP3: null, bossP4: null, bossDead: null }; R.bossDeaths = {}; dir.next = 1.5; dir.lord = 480; dir.n = 0; R.over = false; R.endless = true; R.kills = 0; R.taken = 0; R.deaths = 0; R.gems = 0; R.lords = 0; R.hunt = { portals: 0, camps: 0, chests: 0, minis: 0 }; ST.clear(); TL.length = 0; EV.length = 0; R.kinds = {}; tlAcc = 0; waveReset();
@@ -2559,9 +2588,23 @@ ${DEBRIEF_CSS}
     get on() { return R.on; }, get dead() { return H.dead; }, get frozen() { return intro.on || emerge.on; }, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); },     mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r),
     spawnPortalGuards: (e) => {
       if (!e || e.closed || R.ghost) return;
-      const n = Math.max(2, Math.ceil(players.length * 0.5) + 1);
-      for (let i = 0; i < n; i++) spawnAt(e, i % 3 === 0 ? 'mage' : 'warrior');
-      toast(`<b>Portal Counter-Surge!</b> · ${n} guardians rush out — hold the line!`, '#c98bff');
+      const n1 = 8 + players.length * 2;
+      const n2 = 6 + players.length * 2;
+      const n3 = 4 + players.length;
+      const total = n1 + n2 + n3 + 1;
+      sfx.horn?.();
+      banner('🌀 PORTAL BREACH!', '#c98bff', `Massive Guardian Surge (${total} enemies + Portal Warden) — HOLD & SEAL!`);
+      for (let i = 0; i < n1; i++) spawnAt(e, i % 3 === 0 ? 'rogue' : 'warrior');
+      afterCore(2.0, () => {
+        if (!R.on || R.over || e.closed) return;
+        for (let i = 0; i < n2; i++) spawnAt(e, i % 2 === 0 ? 'mage' : 'warrior');
+      });
+      afterCore(4.0, () => {
+        if (!R.on || R.over || e.closed) return;
+        spawnAt(e, 'warlord');
+        for (let i = 0; i < n3; i++) spawnAt(e, i % 2 === 0 ? 'rogue' : 'warrior');
+      });
+      toast(`<b>🌀 MASSIVE PORTAL SURGE!</b> · ${total} guardians + Warden pouring out — squad hold the line!`, '#c98bff');
     },
     busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),

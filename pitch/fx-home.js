@@ -229,9 +229,9 @@ export const initHome = ({ stage, combat, net, toast }) => {
           ${roomsHtml}
         </div>`;
       card.querySelector('#hm-solo').onclick = () => { close(); window.__attract?.stop?.(); combat()?.reset?.(); combat()?.showPicker?.(); };
-      card.querySelector('#hm-host').onclick = () => { close(); net()?.open?.(); net()?.connect?.(true); };
-      card.querySelector('#hm-join').onclick = () => { const c = card.querySelector('#hm-code').value.trim().toUpperCase(); if (c.length === 4) { close(); net()?.open?.(c); } };
-      card.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => { close(); net()?.open?.(b.dataset.join); }));
+      card.querySelector('#hm-host').onclick = () => { close(); window.__attract?.stop?.(); combat()?.reset?.(); net()?.open?.(); net()?.connect?.(true); };
+      card.querySelector('#hm-join').onclick = () => { const c = card.querySelector('#hm-code').value.trim().toUpperCase(); if (c.length === 4) { close(); window.__attract?.stop?.(); combat()?.reset?.(); net()?.open?.(c); } };
+      card.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => { close(); window.__attract?.stop?.(); combat()?.reset?.(); net()?.open?.(b.dataset.join); }));
     } else if (activeTab === 'profile') {
       const st = user?.stats || {}, hist = user?.history || [];
       const filtered = hist.filter((h) => histFilter === 'all' ? true : histFilter === 'wins' ? h.win : histFilter === 'dm' ? (h.dmRound || 0) > 0 : !!h.online);

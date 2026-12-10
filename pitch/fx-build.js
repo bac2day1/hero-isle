@@ -66,7 +66,26 @@ export const initBuild = (cx) => {
   const nbrs = (t) => DIRS.map(([a, b]) => getW().map.get((t.q + a) + ',' + (t.r + b))).filter(Boolean);
   const hexW = () => { const p = post(); const n = p && getW().map.get((p.t.q + 1) + ',' + p.t.r); return n ? dist(n.x, n.z, p.t.x, p.t.z) : 1.94; };
   const costHtml = (c) => Object.keys(c).map((k) => `<span class="${EC().canPay({ [k]: c[k] }) ? '' : 'lack'}">${iconSvg(k, RES[k].color, 12)}${c[k]}</span>`).join('');
-  const costText = (c) => Object.keys(c).map((k) => `${c[k]}<i style="background:${RES[k].color}"></i>`).join(' ');
+  const RES_WHERE = {
+    wood: 'Chop green forest trees nearby (click or press F)',
+    stone: 'Mine grey stone boulders nearby (click or press F)',
+    copper: 'Mine 🟠 Copper veins just outside camp or open Chests',
+    iron: 'Mine ⚙️ Iron veins in mid-ring hills or clear Guard Camps',
+    silver: 'Mine 🪙 Silver in outer highlands or slay a Mini-Boss',
+    gold: 'Mine 👑 Gold near outer portals or slay Mini-Bosses / Bosses',
+  };
+  const costNeedHtml = (c) => Object.keys(c).map((k) => {
+    const have = EC().stock[k] || 0, need = c[k], ok = have >= need;
+    return `<span class="${ok ? '' : 'lack'}" title="${RES[k].name}: ${have} / ${need}">${iconSvg(k, RES[k].color, 12)}${have}/${need} ${RES[k].name}</span>`;
+  }).join('');
+  const missingTip = (c) => {
+    const miss = Object.keys(c).find((k) => (EC().stock[k] || 0) < c[k]);
+    return miss ? `🔍 Missing ${RES[miss].name}: ${RES_WHERE[miss]}` : '✅ Ready to upgrade — click now!';
+  };
+  const costText = (c) => Object.keys(c).map((k) => {
+    const have = EC().stock[k] || 0, need = c[k], col = have >= need ? '#7dffa0' : '#ff8a7a';
+    return `<span style="color:${col}">${iconSvg(k, RES[k].color, 11)}${have}/${need} ${RES[k].name}</span>`;
+  }).join(' · ');
   const lack = (c) => Object.keys(c).filter((k) => !EC().canPay({ [k]: c[k] })).map((k) => `${c[k] - EC().stock[k]} more ${RES[k].name.toLowerCase()}`).join(' and ');
   const cloneMats = (o) => o.traverse((x) => { if (x.material) x.material = Array.isArray(x.material) ? x.material.map((m) => m.clone()) : x.material.clone(); });
   const prep = async (file, own) => { const o = await inst(file); if (own) cloneMats(o); patchObj(o); return o; };
@@ -320,13 +339,22 @@ export const initBuild = (cx) => {
     if (!force && sk === palKey) return; palKey = sk;
     const up = POST_UP[lvlPost.v], curTier = postTierOf(lvlPost.v), maxLv = maxTowerLvlForPost(lvlPost.v);
     const postCard = up ? `<div class="bd-upbox${EC().canPay(up.cost) ? '' : ' no'}" data-k="post">
-      <div><b>🏰 Upgrade Base → T${lvlPost.v + 1} ${up.name}</b><small>${lvlPost.v === 1 ? 'Unlocks Frost, Cannon, Tower Lv 2 & Hero Lv 12' : 'Unlocks Spire, Shrine, Catapult, Lv 3 & Hero Lv 20'}</small><div class="bd-cost" style="margin-top:3px">${costHtml(up.cost)}</div></div>
-      <span style="font:900 11px ui-monospace;color:#ffd34d">⬆ T${lvlPost.v + 1}</span>
+      <div style="flex:1"><b>🏰 Upgrade Base → T${lvlPost.v + 1} ${up.name}</b><small>${lvlPost.v === 1 ? 'Unlocks Frost, Cannon, Tower Lv 2 & Hero Lv 12' : 'Unlocks Spire, Shrine, Catapult, Lv 3 & Hero Lv 20'}</small><div class="bd-cost" style="margin-top:4px">${costNeedHtml(up.cost)}</div><small style="color:${EC().canPay(up.cost) ? '#7dffa0' : '#ffb870'};margin-top:3px">${missingTip(up.cost)}</small></div>
+      <span style="font:900 11px ui-monospace;color:#ffd34d;flex:none">⬆ T${lvlPost.v + 1}</span>
     </div>` : '';
-    const placedCount = B.list.filter((S) => S.built && !S.dead).length;
-    const quickBar = placedCount > 0 ? `<div class="bd-quick">
-      <span>⬆ Buildings Lv Cap: <b>Lv ${maxLv}</b> · ${upgReady.length} ready</span>
-      <button type="button" data-qupg="1" ${upgReady.length ? '' : 'disabled'}>⬆ Upgrade Next</button>
+    const placedList = B.list.filter((S) => S.built && !S.dead);
+    const nextCapLocked = placedList.find((S) => S.level < 3 && S.level >= maxLv);
+    const nextNeed = placedList.find((S) => S.level < maxLv && !EC().canPay(upgCost(S)));
+    const quickHint = upgReady.length
+      ? `⬆ <b>${upgReady.length}</b> building${upgReady.length > 1 ? 's' : ''} ready to upgrade!`
+      : nextNeed
+        ? `⬆ ${nextNeed.name} Lv ${nextNeed.level + 1}: need ${lack(upgCost(nextNeed))}`
+        : nextCapLocked
+          ? `🔒 Upgrade Base to T${lvlPost.v + 1} above to unlock Lv ${maxLv + 1} towers`
+          : `✅ All ${placedList.length} buildings at max Lv ${maxLv}`;
+    const quickBar = placedList.length > 0 ? `<div class="bd-quick">
+      <span>${quickHint}</span>
+      <button type="button" data-qupg="1" ${upgReady.length ? '' : 'disabled'}>⬆ Upgrade</button>
     </div>` : '';
     pal.innerHTML = `<h4>🔨 BUILD &amp; UPGRADE · ${curTier.badge} <span data-x="1">B · Esc ✕</span></h4>${postCard}${quickBar}` + ORDER.map((k, i) => {
       const d = TYPES[k], req = d.tier || 1, locked = lvlPost.v < req, ok = !locked && EC().canPay(d.cost);
@@ -549,9 +577,12 @@ export const initBuild = (cx) => {
   let pr = null; const postRef = () => (pr ||= { post: true, name: 'Command Post', get hp() { return post().hp; }, get max() { return EC().postMax; }, get level() { return lvlPost.v; }, get x() { return post().t.x; }, get z() { return post().t.z; }, t: { get y() { return post().t.y; } }, def: null });
   const ctxHtml = (S) => {
     const hurt = S.hp < S.max - 1, rc = hurt ? (S.post ? repairCost({ post: true, hp: S.hp, max: S.max, level: S.level }) : repairCost(S)) : null;
-    const up = S.post ? POST_UP[lvlPost.v] && POST_UP[lvlPost.v].cost : S.level < 3 ? upgCost(S) : null;
-    const row = (key, label, c) => `<span class="a ${c && EC().canPay(c) ? '' : 'no'}"><kbd>${key}</kbd>${label}${c ? ' ' + costText(c) : ''}</span>`;
-    return `<b>${S.name}</b><em>Lv ${S.level}${hurt ? ` · ${Math.ceil(S.hp)}/${S.max}` : ''}</em>` + (hurt ? row('H', 'Fix', rc) : '') + (up ? row('U', 'Upgrade', up) : '') + (S.post ? '' : row('X', 'Salvage', null));
+    const maxLv = maxTowerLvlForPost(lvlPost.v);
+    const tierLocked = !S.post && S.level < 3 && S.level >= maxLv;
+    const up = S.post ? (POST_UP[lvlPost.v] && POST_UP[lvlPost.v].cost) : (!tierLocked && S.level < 3 ? upgCost(S) : null);
+    const row = (key, label, c) => `<span class="a ${!c || EC().canPay(c) ? '' : 'no'}"><kbd>${key}</kbd>${label}${c ? ' ' + costText(c) : ''}</span>`;
+    const lockHtml = tierLocked ? `<span class="a no" style="color:#ffb83a">🔒 Upgrade Base → T${lvlPost.v + 1} (B)</span>` : '';
+    return `<b>${S.name}</b><em>Lv ${S.level}${hurt ? ` · ${Math.ceil(S.hp)}/${S.max}` : ''}</em>` + (hurt ? row('H', 'Repair', rc) : '') + (up ? row('U', `Lv ${S.level + 1}`, up) : lockHtml) + (S.post ? '' : row('X', 'Salvage', null));
   };
 
   // ---------------------------------------------------------------- towers (O(1) spatial hash + instanced projectiles!)
@@ -570,7 +601,7 @@ export const initBuild = (cx) => {
     const from = topOf(S), pos = from.clone(), useTr = activeTrails < 28;
     const tr = useTr ? (activeTrails++, trail({ color: S.level >= 2 ? 0xffd27a : 0xdfe8ff, width: 0.06, life: 0.22, mult: 2.5 })) : null;
     if (tr) tr.head.copy(from);
-    h.setAim(pos.x, pos.y, pos.z, m.x, pos.y, m.z, 1); sfx.bolt?.({ x0: S.x, z0: S.z, x1: m.x, z1: m.z, dur: 0.24 }); let life = 0;
+    h.setAim(pos.x, pos.y, pos.z, m.x, pos.y, m.z, 1); sfx.shot?.({ x0: S.x, z0: S.z, x1: m.x, z1: m.z, dur: 0.24 }); let life = 0;
     spawn({ update(dt) {
       life += dt; const to = chest(m), dx = to.x - pos.x, dy = to.y - pos.y, dz = to.z - pos.z, l = Math.hypot(dx, dy, dz);
       if (l < 0.5 || life > 1.2 || m.state === 'dead') { h.release(); if (tr) { tr.stop(); activeTrails--; } if (m.state !== 'dead') { sparks(to, { n: 4, speed: 4, color: 0xffe0a0, mult: 5, life: 0.25 }); hitMob(m, S.def.dmg * LVL_DMG[S.level - 1]); } return false; }

@@ -177,6 +177,7 @@ const launchSim = (r) => {
     seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', humans,
     onWorldEvent: (ev) => announce(r, null, { ...ev, from: 0 }),
   });
+  for (const m of live(r)) m.alive = true; // synchronous world-gen pause must never falsely trip a heartbeat timeout
   r.sim = sim;
   const spots = sim.spots(), inRun = new Set(readyMembers.map((m) => m.id));
   for (const m of readyMembers) send(m.ws, { t: 'go', from: 0, spots, picks: r.picks });

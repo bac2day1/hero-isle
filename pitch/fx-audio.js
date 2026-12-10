@@ -236,8 +236,9 @@ const spatialOf = (k, arg) => {
   if (!isBig && dPlane > maxR) return { skip: true };
   const distMul = isBig ? Math.max(0.55, 1 - dPlane / 120) : Math.pow(Math.max(0, 1 - dPlane / maxR), 1.55);
   const atten = zoomMul * distMul;
-  const distLP = isBig ? 14000 : Math.max(1800, 7800 - dPlane * 180 - Math.max(0, CAM.dist - 14) * 110);
-  return { pan0, pan1, dur: Math.max(0.08, Math.min(0.85, pos.dur || 0.25)), atten, distLP };
+  const distLP = k === 'coin' ? 12000 : isBig ? 14000 : Math.max(3200, 9200 - dPlane * 165 - Math.max(0, CAM.dist - 14) * 90);
+  const finalAtten = k === 'coin' ? Math.max(0.68, atten) : atten;
+  return { pan0, pan1, dur: Math.max(0.08, Math.min(0.85, pos.dur || 0.25)), atten: finalAtten, distLP };
 };
 
 // weights: how much each sound pushes the "battle intensity" used by the auto music
@@ -248,34 +249,39 @@ const recent = [], last = {}, COOL = { boom: 0.22, shot: 0.16, crack: 0.16, arro
 const BIG_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'boom', 'bossSlam', 'rumble', 'fire', 'meteorFall', 'ruin', 'squadFlag', 'beamLand', 'towerUpgrade']);
 const allow = (k) => {
   const now = performance.now() / 1000;
+  // XP gem pickups get their own dedicated lane so rapid combat never silences gem chimes!
+  if (k === 'coin') {
+    if (now - (last[k] ?? -9) < 0.065) return false;
+    last[k] = now; return true;
+  }
   if (BIG_KEYS.has(k)) {
     if (now - (last[k] ?? -9) < 0.12) return false;
     last[k] = now; return true;
   }
   while (recent.length && now - recent[0] > 0.18) recent.shift();
-  if (recent.length >= 4 || now - (last[k] ?? -9) < (COOL[k] ?? 0.08)) return false;
+  if (recent.length >= 5 || now - (last[k] ?? -9) < (COOL[k] ?? 0.08)) return false;
   last[k] = now; recent.push(now); return true;
 };
 
-// Real mastered ElevenLabs medieval-fantasy SFX bank (42 studio MP3s; prior takes preserved in assets/audio/sfx/archive/)
+// Real mastered ElevenLabs medieval-fantasy SFX bank (prior takes preserved in assets/audio/sfx/archive/)
 const SAMPLE_FILE = {
-  rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
+  bolt: 'shot', rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
   chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
   bladeHit: 'blade_hit', meteorFall: 'meteor_fall', deposit: 'deposit', squadFlag: 'squad_flag',
   bossSlam: 'boss_slam', beamLand: 'beam_land', towerUpgrade: 'tower_upgrade',
 };
 const SAMPLE_KEYS = new Set([
-  'swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire',
+  'swish', 'twang', 'shot', 'bolt', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire',
   'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'launch', 'seal', 'ruin',
   'chest', 'dagger', 'shuriken', 'arrowHit', 'bladeHit', 'meteorFall', 'deposit', 'squadFlag', 'bossSlam', 'beamLand', 'towerUpgrade',
 ]);
 const SAMPLE_GAIN = {
   boom: 0.84, bossSlam: 0.90, horn: 0.92, rumble: 0.86, fire: 0.78, meteorFall: 0.72, gong: 0.86,
-  rise: 0.82, launch: 0.88, seal: 0.88, ruin: 0.78, chest: 0.76, chime: 0.86, charm: 0.78, towerUpgrade: 0.78,
-  squadFlag: 0.74, deposit: 0.68, beamLand: 0.74, whoosh: 0.42,
-  shatter: 0.30, thud: 0.36, shot: 0.24, hammer: 0.46, clank: 0.38, swish: 0.28, twang: 0.28,
-  dagger: 0.28, shuriken: 0.30, arrowHit: 0.32, bladeHit: 0.34, crack: 0.42, zap: 0.30, ice: 0.50,
-  coin: 0.30, ping: 0.44,
+  rise: 0.82, launch: 0.88, seal: 0.88, ruin: 0.78, chest: 0.78, chime: 0.86, charm: 0.78, towerUpgrade: 0.78,
+  squadFlag: 0.74, deposit: 0.68, beamLand: 0.74, whoosh: 0.44,
+  shatter: 0.36, thud: 0.42, shot: 0.46, bolt: 0.46, hammer: 0.48, clank: 0.44, swish: 0.38, twang: 0.50,
+  dagger: 0.50, shuriken: 0.52, arrowHit: 0.44, bladeHit: 0.44, crack: 0.48, zap: 0.48, ice: 0.54,
+  coin: 0.66, ping: 0.48,
 };
 const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap', 'dagger', 'shuriken', 'arrowHit', 'bladeHit']);
 const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'bossSlam', 'rumble', 'squadFlag', 'beamLand']);

@@ -217,6 +217,7 @@ export const createModelPool = (parent, templateObj, cap = 256, { baseScale = 1,
     const im = new THREE.InstancedMesh(mergeGeometries(geos, false), m2, cap);
     im.count = 0;
     im.frustumCulled = false; im.castShadow = false; im.receiveShadow = false;
+    im.userData.keepInWorld = true;
     parent.add(im);
     return im;
   });
@@ -225,6 +226,7 @@ export const createModelPool = (parent, templateObj, cap = 256, { baseScale = 1,
   let dirty = false;
 
   const alloc = () => {
+    for (const im of meshes) if (!im.parent) parent.add(im);
     if (handles.length >= cap) return null;
     const slot = handles.length;
     const h = {

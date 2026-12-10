@@ -2,13 +2,26 @@
 // - Unified 40px Top Bar + 4px Team XP progress line (always live — never stuck at zeros!)
 // - Top-Right Minimap Wave & Match Timer header (snapped cleanly to minimap width)
 // - Dual-State Top-Left Squad & Mission Frame (press L or click header to toggle Compact <-> Expanded)
-import { onTick, sfx } from './fx-core.js';
+import { onTick, sfx, camera, V } from './fx-core.js';
 import { heroIconSvg } from './fx-heroes.js';
 import { SQUAD_MODES, squadCmd, setSquadMode, getHeroRole, cycleHeroRole } from './fx-ai.js';
 import { getDifficulty } from './sim/mutators.js';
 import { postTierOf, heroCapForPost } from './sim/progression.js';
 
 const ROLE_BADGE = { auto: '', defend: '🛡', gather: '🪓', rally: '🧲' };
+const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
+const dirArrow = (dx, dz) => ARROWS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8];
+const statusIcon = (s = '', dead = false, pct = 100) => {
+  if (dead) return '💀';
+  if (pct < 35) return '⚠️';
+  const t = s.toLowerCase();
+  if (/reviv|heal|regroup/.test(t)) return '🏥';
+  if (/fight|boss|warlord|kite|guard|portal|defend|hold/.test(t)) return '⚔️';
+  if (/chop|mine|wood|stone|ore|deliver|gather|carry/.test(t)) return '🪵';
+  if (/build|repair/.test(t)) return '🔨';
+  if (/gem|chest/.test(t)) return '💎';
+  return '🧭';
+};
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const fmtN = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n || 0)));
 
@@ -73,6 +86,13 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
   .sq-wrap.exp .sq-obj{display:flex}
   .sq-obj-r{display:flex;justify-content:space-between;align-items:center;gap:6px}
   .sq-obj-r b{color:#ffd34d;font-family:ui-monospace,monospace}
+  .sq-goal{pointer-events:auto;padding:5px 8px;border-radius:9px;background:rgba(10,16,28,.84);border:1px solid rgba(255,211,77,.35);color:#ffe89a;font:800 10.5px/1.25 system-ui;letter-spacing:.01em}
+  .sq-goal.sos{background:rgba(105,20,24,.92);border-color:#ff6a5a;color:#ffd8d4}
+  .sq-row .act{font-size:11px;line-height:1;opacity:.92}
+  .sq-row .loc{font:700 9px ui-monospace,monospace;color:#8fa6cc;margin-left:3px}
+  .sq-edge{position:absolute;inset:0;pointer-events:none;z-index:7;overflow:hidden}
+  .sq-ptr{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(12,18,30,.92);border:1.5px solid var(--c,#ff6a5a);color:#fff;font:800 10.5px system-ui;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.55)}
+  .sq-ptr.dead{background:rgba(125,20,24,.95);border-color:#ff5a4a}
   .sq-hint{font:600 9px system-ui;opacity:.65;text-align:center;padding-top:3px;border-top:1px solid rgba(255,255,255,.08);color:#9eb0d0}`;
   document.head.appendChild(style);
 
@@ -104,10 +124,14 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
   bar.className = 'sq-bar';
   const list = document.createElement('div');
   list.className = 'sq-list';
+  const goalBox = document.createElement('div');
+  goalBox.className = 'sq-goal';
   const objBox = document.createElement('div');
   objBox.className = 'sq-obj';
-  wrap.append(hdr, bar, list, objBox);
-  stage.append(topBar, xpLine, miniBar, wrap);
+  wrap.append(hdr, bar, list, goalBox, objBox);
+  const edgeLayer = document.createElement('div');
+  edgeLayer.className = 'sq-edge';
+  stage.append(topBar, xpLine, miniBar, wrap, edgeLayer);
 
   const toggleExpand = () => {
     expanded = !expanded;
@@ -189,6 +213,9 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
     hdr.innerHTML = `<b>⚔ SQUAD${hasAi ? ` <span class="st-pill">${curMode.ico} ${curMode.label}</span>` : ''}</b><span class="tog">${expanded ? '▾ L' : '▸ L'}</span>`;
 
     const rows = c.botStatus?.() || [];
+    const meEnt = world?.leader?.() || { x: 0, z: 0 };
+    const sr = stage.getBoundingClientRect(), pv = V();
+    let sosHtml = '', sosGoal = '';
     list.innerHTML = '';
     c.players.forEach((P, idx) => {
       const b = rows[idx]; if (!b) return;
@@ -197,11 +224,30 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
       const isMe = idx === 0 && !P.ai;
       const rl = P.ai ? getHeroRole(P) : 'auto';
       const perksN = Object.values(P.perks || {}).reduce((s, v) => s + v, 0);
+      const ent = P.host ? meEnt : P.ent;
+      const dx = ent ? ent.x - meEnt.x : 0, dz = ent ? ent.z - meEnt.z : 0, dd = Math.round(Math.hypot(dx, dz));
+      const locTxt = !isMe && dd >= 4 ? `${dirArrow(dx, dz)}${dd}u` : '';
+      const actIco = isMe ? '⭐' : statusIcon(b.status, b.dead, pct);
+      if (!isMe && (b.dead || pct < 35) && !sosGoal) {
+        sosGoal = b.dead ? `🚨 Revive ${b.name} (${locTxt || 'nearby'})!` : `⚠️ Help ${b.name} (${pct}% · ${locTxt || 'nearby'})`;
+      }
+      // Screen-edge SOS arrow pointer when a downed or low-HP teammate is off-screen!
+      if (!isMe && ent && (b.dead || pct < 40) && sr.width > 100) {
+        pv.set(ent.x, 1.4, ent.z).project(camera);
+        const off = pv.z > 1 || pv.x < -0.94 || pv.x > 0.94 || pv.y < -0.94 || pv.y > 0.94;
+        if (off) {
+          let nx = pv.z > 1 ? -pv.x : pv.x, ny = pv.z > 1 ? -pv.y : pv.y;
+          const m = Math.max(Math.abs(nx), Math.abs(ny), 0.001);
+          nx = (nx / m) * 0.88; ny = (ny / m) * 0.84;
+          const sx = Math.round((nx * 0.5 + 0.5) * sr.width), sy = Math.round((-ny * 0.5 + 0.5) * sr.height);
+          sosHtml += `<div class="sq-ptr${b.dead ? ' dead' : ''}" style="left:${sx}px;top:${sy}px;--c:${b.dead ? '#ff5a4a' : '#ffb83a'}">${b.dead ? '💀 REZ' : '⚠️'} ${b.name} · ${dd}u ${dirArrow(dx, dz)}</div>`;
+        }
+      }
       const btn = document.createElement('button');
       btn.className = `sq-row${isMe ? ' me' : ''}${b.dead ? ' dead' : ''}${!b.dead && pct < 35 ? ' low' : ''}`;
       btn.style.setProperty('--c', b.color);
-      btn.title = isMe ? 'Your Hero' : `${b.name} · Role: ${rl.toUpperCase()} (click to lock Auto / Defend / Gather / Rally)`;
-      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span></b><small>${b.dead ? '💀 DOWN' : pct + '%'}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · ⭐${perksN}</span></div>`;
+      btn.title = isMe ? 'Your Hero' : `${b.name} — ${b.status} · Role: ${rl.toUpperCase()} (click to lock Auto / Defend / Gather / Rally)`;
+      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span><span class="act">${actIco}</span></b><small>${b.dead ? '💀 REZ' : pct + '%'}${locTxt ? `<span class="loc">${locTxt}</span>` : ''}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · ⭐${perksN}</span></div>`;
       if (P.ai) {
         btn.onclick = (e) => {
           e.stopPropagation();
@@ -212,6 +258,21 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
       }
       list.appendChild(btn);
     });
+    edgeLayer.innerHTML = sosHtml;
+
+    // Single calm Next-Objective compass line right below the squad list (never flashing mid-screen!)
+    const postLow = p?.built && !p.dead && (p.hp / Math.max(1, econ.postMax)) < 0.5;
+    let nextGoal = '';
+    if (postLow) nextGoal = '🚨 Defend & Repair Command Post (H)!';
+    else if (sosGoal) nextGoal = sosGoal;
+    else if (!p) nextGoal = '🎯 Place Command Post (B)';
+    else if (!p.built) nextGoal = '🎯 Gather Wood/Stone & Build Post (F)';
+    else if (postTier === 1) nextGoal = twN < 4 ? `🎯 Build Towers (${twN}/4) · B` : '🎯 Mine Copper/Iron → T2 Keep (B)';
+    else if (postTier === 2) nextGoal = (c.run.hunt?.minis || 0) < 1 ? '🎯 Hunt Mini-Boss & Mine Silver → T3 (B)' : '🎯 Upgrade → T3 Citadel (B)';
+    else if (c.run.extract) nextGoal = '🎯 Hold Extraction Circle!';
+    else nextGoal = '🎯 Rally Squad (F5) · Slay Colossus';
+    goalBox.textContent = nextGoal;
+    goalBox.classList.toggle('sos', postLow || !!sosGoal);
 
     if (expanded) {
       const hunt = c.run.hunt || {};
