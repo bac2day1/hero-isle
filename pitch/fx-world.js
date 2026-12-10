@@ -1050,16 +1050,38 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 160);
       playersList.forEach((P, idx) => {
         const h = P.host ? leader : P.ent;
-        if (!h || h.gone) return;
-        const X = mxp(h.x), Y = myp(h.z), isMe = idx === 0 && !P.ai;
+        const tombPos = P.H.dead && P.H.tomb?.pos ? P.H.tomb.pos : null;
+        if (!tombPos && (!h || h.gone)) return;
+        const wx = tombPos ? tombPos.x : h.x, wz = tombPos ? tombPos.z : h.z;
+        const X = mxp(wx), Y = myp(wz), isMe = idx === 0 && !P.ai;
         const low = !P.H.dead && P.H.hp < P.H.max * 0.35;
-        if (P.H.dead || low) {
-          c.strokeStyle = P.H.dead ? `rgba(255,60,60,${0.6 + 0.4 * pulse})` : `rgba(255,184,58,${0.55 + 0.45 * pulse})`;
+        if (P.H.dead) {
+          // Unmistakable Grave / Tombstone marker on minimap (pulsing crimson = needs rez; pulsing emerald = reviving!)
+          const rezzing = !!P.H.rezBy;
+          c.strokeStyle = rezzing ? `rgba(125,255,160,${0.65 + 0.35 * pulse})` : `rgba(255,60,60,${0.65 + 0.35 * pulse})`;
           c.lineWidth = 4.5;
-          c.beginPath(); c.arc(X, Y, (P.H.dead ? 17 : 14) + pulse * 6, 0, 6.3); c.stroke();
+          c.beginPath(); c.arc(X, Y, 17 + pulse * 6, 0, 6.3); c.stroke();
+          // Rounded-top stone tombstone silhouette
+          c.fillStyle = rezzing ? '#b8ffd0' : '#f1f5f9';
+          c.strokeStyle = '#050914'; c.lineWidth = 3.5;
+          c.beginPath();
+          c.arc(X, Y - 3, 8.5, Math.PI, 0);
+          c.lineTo(X + 8.5, Y + 10);
+          c.lineTo(X - 8.5, Y + 10);
+          c.closePath();
+          c.fill(); c.stroke();
+          // Crisp cross emblem inside grave
+          c.strokeStyle = rezzing ? '#0f9d58' : '#e11d48'; c.lineWidth = 2.6;
+          c.beginPath(); c.moveTo(X, Y - 6.5); c.lineTo(X, Y + 5.5); c.moveTo(X - 4.5, Y - 1.5); c.lineTo(X + 4.5, Y - 1.5); c.stroke();
+          return;
+        }
+        if (low) {
+          c.strokeStyle = `rgba(255,184,58,${0.55 + 0.45 * pulse})`;
+          c.lineWidth = 4.5;
+          c.beginPath(); c.arc(X, Y, 14 + pulse * 6, 0, 6.3); c.stroke();
         }
         // Bold dark outer halo + bright class fill + crisp white inner ring so teammates pop over any terrain!
-        c.fillStyle = isMe ? '#ffe14d' : (P.H.dead ? '#ff3b4a' : (P.H.kit?.color || '#7fd4ff'));
+        c.fillStyle = isMe ? '#ffe14d' : (P.H.kit?.color || '#7fd4ff');
         c.strokeStyle = '#050914'; c.lineWidth = 4.5;
         c.beginPath(); c.arc(X, Y, isMe ? 12 : 10, 0, 6.3); c.fill(); c.stroke();
         c.strokeStyle = '#ffffff'; c.lineWidth = isMe ? 2.6 : 1.8;
