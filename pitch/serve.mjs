@@ -64,7 +64,17 @@ const server = http.createServer(async (req, res) => {
           const clean = {};
           if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             for (const [k, v] of Object.entries(parsed).slice(0, 64)) {
-              if (/^[a-z0-9_]{1,40}$/.test(k) && (v === 'buy' || v === 'keep' || v === 'regen')) clean[k] = v;
+              if (!/^[a-z0-9_]{1,40}$/.test(k)) continue;
+              if (v === 'buy' || v === 'keep' || v === 'regen') {
+                clean[k] = v;
+              } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+                const st = (v.status === 'buy' || v.status === 'keep' || v.status === 'regen') ? v.status : 'keep';
+                const pr = typeof v.prompt === 'string' ? v.prompt.trim().slice(0, 300) : '';
+                const dur = Math.max(0.5, Math.min(10, Number(v.dur) || 1.0));
+                const inf = Math.max(0.1, Math.min(1.0, Number(v.influence) || 0.3));
+                const takes = Math.max(1, Math.min(4, Math.round(Number(v.takes) || 1)));
+                clean[k] = { status: st, prompt: pr, dur: +dur.toFixed(1), influence: +inf.toFixed(2), takes };
+              }
             }
           }
           fs.mkdirSync(path.dirname(picksFile), { recursive: true });

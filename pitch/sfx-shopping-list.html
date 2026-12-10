@@ -38,6 +38,15 @@
   .meta{font-size:12px;background:var(--chip);border-radius:10px;padding:8px 10px;color:var(--mut)}
   .meta b{color:var(--ink)}
   .prompt{font:500 12px ui-monospace,Consolas,monospace;color:var(--ink);margin-top:4px;word-break:break-word}
+  .pedit{display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:9px 10px;border-radius:10px;background:var(--bg);border:1.5px solid var(--p1)}
+  .pedit label{font:800 10.5px system-ui;color:var(--p1);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:center}
+  .pedit textarea{width:100%;min-height:54px;resize:vertical;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12px/1.4 ui-monospace,Consolas,monospace}
+  .pedit textarea:focus{outline:2px solid var(--acc);border-color:var(--acc)}
+  .pctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font:700 11px system-ui;color:var(--mut)}
+  .pctrl span{display:inline-flex;align-items:center;gap:4px}
+  .pctrl input[type=range]{width:66px;accent-color:var(--acc)}
+  .pctrl select{padding:2px 6px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:700 11px system-ui}
+  .ptip{font:600 10.5px system-ui;color:var(--mut)}
   .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;padding-top:4px}
   .acts button.sel{background:var(--ok);color:#061a0e;border-color:var(--ok)}
   .acts button.buy{background:var(--p1);color:#fff;border-color:var(--p1)}
@@ -155,19 +164,36 @@ const SLOTS = [
   { id:'ui_click', ico:'🖱️', name:'Tactile UI Menu Tap', prio:'P3', cat:'UI & Squad', key:'ping', arch:'ping', dur:0.5, why:'Subtle wood-ceramic click across menus.', layer:'Dry UI feedback.', prompt:'Subtle premium tactile UI button tap, smooth refined wood-ceramic click, ultra clean, 0.5s' },
 ];
 
-const KEY = 'hi_sfx_shop_v2', TH = 'hi_sfx_theme';
-const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
-for (const s of SLOTS) if (!saved[s.id]) saved[s.id] = 'keep';
+const KEY = 'hi_sfx_shop_v3', TH = 'hi_sfx_theme';
+const rawSaved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || localStorage.getItem('hi_sfx_shop_v2') || '{}'); } catch { return {}; } })();
+const saved = {};
+for (const s of SLOTS) {
+  const prev = rawSaved[s.id];
+  if (prev && typeof prev === 'object') {
+    saved[s.id] = {
+      status: prev.status || 'keep',
+      prompt: typeof prev.prompt === 'string' && prev.prompt.trim() ? prev.prompt : s.prompt,
+      dur: Number(prev.dur) || s.dur,
+      influence: Number(prev.influence) || 0.3,
+      takes: Number(prev.takes) || 1,
+    };
+  } else {
+    saved[s.id] = { status: prev === 'buy' ? 'buy' : 'keep', prompt: s.prompt, dur: s.dur, influence: 0.3, takes: 1 };
+  }
+}
 
-let syncNote = 'Syncing picks to local server…';
+let syncNote = 'Syncing picks & custom prompts to local server…', syncTimer = null;
 const syncToServer = () => {
-  fetch('./api/sfx-picks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved) })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => {
-      syncNote = d?.ok ? `✓ Synced ${d.count} picks to pitch/data/sfx-picks.json (Copilot can read them directly!)` : 'Local browser only (server offline)';
-      const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote;
-    })
-    .catch(() => { syncNote = 'Local browser only (use Copy List to share)'; const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote; });
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    fetch('./api/sfx-picks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(saved) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        syncNote = d?.ok ? `✓ Synced ${d.count} slots & custom prompts to pitch/data/sfx-picks.json (Copilot reads your exact prompts!)` : 'Local browser only (server offline)';
+        const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote;
+      })
+      .catch(() => { syncNote = 'Local browser only (use Copy List to share)'; const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote; });
+  }, 180);
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} syncToServer(); };
 syncToServer();
@@ -175,7 +201,10 @@ syncToServer();
 let prio = 'ALL', cat = 'ALL', tour = null;
 const cats = ['ALL', ...new Set(SLOTS.map((s) => s.cat))];
 const prios = ['ALL', 'P1', 'P2', 'P3'];
-const cr = (s) => Math.round(s.dur * 40);
+const cr = (s) => {
+  const cfg = saved[s.id] || { dur: s.dur, takes: 1 };
+  return Math.round((cfg.dur || s.dur) * 12 * (cfg.takes || 1)); // real ElevenLabs ~10-13 cr/sec actual billing!
+};
 
 const FILE_MAP = {
   rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
@@ -246,19 +275,32 @@ const playBurst = (s) => {
   }
 };
 
+const escHtml = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const refreshExport = () => {
+  const buyList = SLOTS.filter((s) => saved[s.id].status === 'buy');
+  const cartCr = buyList.reduce((a, s) => a + cr(s), 0);
+  const kpiBuy = document.getElementById('kpiBuy');
+  if (kpiBuy) kpiBuy.innerHTML = `<b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span>`;
+  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>42 studio ElevenLabs MP3s live + 33 archived previous takes in <code>assets/audio/sfx/archive/</code> (801 / 2,500 approved credits spent · 1,699 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
+  document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id].status !== 'buy').map((s) => s.id).join(', ') + `\n\nREGEN WITH YOUR CUSTOM PROMPTS (${buyList.length}):\n` + (buyList.map((s) => {
+    const c = saved[s.id];
+    return `[${s.prio}] ${s.id} — ${s.name} (${c.dur}s · ${Math.round(c.influence * 100)}% influence · ${c.takes}× take${c.takes > 1 ? 's' : ''})\n  Prompt: ${c.prompt}`;
+  }).join('\n') || 'None — click 🛒 Regen on any card to customize its prompt, duration & influence!');
+};
+
 const render = () => {
   const vis = SLOTS.filter((s) => (prio === 'ALL' || s.prio === prio) && (cat === 'ALL' || s.cat === cat));
-  const buyList = SLOTS.filter((s) => saved[s.id] === 'buy');
+  const buyList = SLOTS.filter((s) => saved[s.id].status === 'buy');
   const p1Cr = SLOTS.filter((s) => s.prio === 'P1').reduce((a, s) => a + cr(s), 0);
   const allCr = SLOTS.reduce((a, s) => a + cr(s), 0);
   const cartCr = buyList.reduce((a, s) => a + cr(s), 0);
 
   document.getElementById('kpis').innerHTML = `
-    <div class="stat p1"><b>${SLOTS.filter((s) => s.prio === 'P1').length}</b><span>P1 Must-Have (${p1Cr} cr · 1 take)</span></div>
+    <div class="stat p1"><b>${SLOTS.filter((s) => s.prio === 'P1').length}</b><span>P1 Must-Have (~${p1Cr} cr)</span></div>
     <div class="stat p2"><b>${SLOTS.filter((s) => s.prio === 'P2').length}</b><span>P2 High-Impact</span></div>
     <div class="stat p3"><b>${SLOTS.filter((s) => s.prio === 'P3').length}</b><span>P3 Polish</span></div>
-    <div class="stat ok"><b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Buy (${cartCr} cr · ~${cartCr * 2} cr w/ 2 takes)</span></div>
-    <div class="stat"><b>${allCr} cr</b><span>Full 30-Sound Pack (1 take each)</span></div>`;
+    <div class="stat ok" id="kpiBuy"><b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span></div>
+    <div class="stat"><b>1,699 cr</b><span>Remaining Approved Budget (of 2,500)</span></div>`;
 
   document.getElementById('prioBar').innerHTML = prios.map((p) => `<button class="${prio === p ? 'on' : ''}" data-p="${p}">${p === 'ALL' ? 'All Priorities' : p}</button>`).join('');
   document.getElementById('catBar').innerHTML = cats.map((c) => `<button class="${cat === c ? 'on' : ''}" data-c="${c}">${c === 'ALL' ? 'All Categories' : c}</button>`).join('');
@@ -266,19 +308,30 @@ const render = () => {
   document.querySelectorAll('#catBar button').forEach((b) => (b.onclick = () => { cat = b.dataset.c; render(); }));
 
   document.getElementById('grid').innerHTML = vis.map((s) => {
-    const st = saved[s.id] || 'keep';
+    const cfg = saved[s.id];
+    const isBuy = cfg.status === 'buy';
     return `<article class="card ${s.prio}" id="slot-${s.id}">
-      <div class="top"><span class="badge ${s.prio}">${s.prio}</span><span class="cat">${s.cat}</span><span class="cost">${s.dur}s · ${cr(s)} cr</span></div>
+      <div class="top"><span class="badge ${s.prio}">${s.prio}</span><span class="cat">${s.cat}</span><span class="cost" id="cost-${s.id}">${cfg.dur}s · ~${cr(s)} cr</span></div>
       <h3><span>${s.ico}</span><span>${s.name}</span></h3>
       <p class="why">${s.why}</p>
-      <div class="meta"><b>Layering:</b> ${s.layer}<div class="prompt">Prompt: "${s.prompt}"</div></div>
+      <div class="meta"><b>Layering:</b> ${s.layer}${isBuy ? '' : `<div class="prompt">Prompt: "${escHtml(cfg.prompt)}"</div>`}</div>
+      ${isBuy ? `<div class="pedit">
+        <label><span>✏️ YOUR REGEN PROMPT</span><button type="button" data-reset="${s.id}" style="padding:2px 8px;font-size:10.5px">↺ Default</button></label>
+        <textarea data-pr="${s.id}" placeholder="e.g. fast woosh">${escHtml(cfg.prompt)}</textarea>
+        <div class="pctrl">
+          <span>⏱ <input type="range" min="0.5" max="5.0" step="0.1" value="${cfg.dur}" data-dur="${s.id}"><b id="dval-${s.id}">${cfg.dur}s</b></span>
+          <span>🎛 <input type="range" min="10" max="100" step="5" value="${Math.round(cfg.influence * 100)}" data-inf="${s.id}"><b id="ival-${s.id}">${Math.round(cfg.influence * 100)}%</b></span>
+          <span>Takes <select data-tk="${s.id}"><option value="1" ${cfg.takes === 1 ? 'selected' : ''}>1×</option><option value="3" ${cfg.takes === 3 ? 'selected' : ''}>3×</option></select></span>
+        </div>
+        <div class="ptip">💡 Tip: Short, positive words work best (e.g. <b>"fast woosh"</b> at <b>30%</b>). Avoid "no/zero clang" — audio AI hears "clang"!</div>
+      </div>` : ''}
       <div class="acts">
         <button class="play" data-play="${s.id}">▶ New</button>
         ${s.arch ? `<button data-prev="${s.id}" title="Play archived previous take for A/B comparison">🔁 Prev</button>` : ''}
         ${s.pan ? `<button data-pan="${s.id}" title="Hear left-to-right stereo projectile travel!">🎧 Pan L→R</button>` : ''}
         <button data-burst="${s.id}" title="Hear 8 rapid hits with pitch-band cycling, tone tilt & density ducking!">🎛 8× Burst</button>
-        <button class="${st === 'buy' ? 'buy' : ''}" data-set="${s.id}:buy">🛒 Regen</button>
-        <button class="${st === 'keep' ? 'sel' : ''}" data-set="${s.id}:keep">✓ Keep</button>
+        <button class="${isBuy ? 'buy' : ''}" data-set="${s.id}:buy">🛒 Regen</button>
+        <button class="${!isBuy ? 'sel' : ''}" data-set="${s.id}:keep">✓ Keep</button>
       </div>
     </article>`;
   }).join('');
@@ -287,10 +340,43 @@ const render = () => {
   document.querySelectorAll('[data-prev]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.prev), { archive: true })));
   document.querySelectorAll('[data-pan]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.pan), { panSweep: true })));
   document.querySelectorAll('[data-burst]').forEach((b) => (b.onclick = () => playBurst(SLOTS.find((x) => x.id === b.dataset.burst))));
-  document.querySelectorAll('[data-set]').forEach((b) => (b.onclick = () => { const [id, v] = b.dataset.set.split(':'); saved[id] = v; save(); render(); }));
+  document.querySelectorAll('[data-set]').forEach((b) => (b.onclick = () => {
+    const [id, v] = b.dataset.set.split(':');
+    saved[id].status = v;
+    save(); render();
+    if (v === 'buy') document.querySelector(`textarea[data-pr="${id}"]`)?.focus();
+  }));
+  document.querySelectorAll('[data-reset]').forEach((b) => (b.onclick = () => {
+    const s = SLOTS.find((x) => x.id === b.dataset.reset);
+    if (!s) return;
+    saved[s.id].prompt = s.prompt; saved[s.id].dur = s.dur; saved[s.id].influence = 0.3; saved[s.id].takes = 1;
+    save(); render();
+  }));
+  document.querySelectorAll('textarea[data-pr]').forEach((ta) => (ta.oninput = () => {
+    saved[ta.dataset.pr].prompt = ta.value;
+    save(); refreshExport();
+  }));
+  document.querySelectorAll('input[data-dur]').forEach((inp) => (inp.oninput = () => {
+    const id = inp.dataset.dur, s = SLOTS.find((x) => x.id === id);
+    saved[id].dur = Number(inp.value);
+    const dv = document.getElementById('dval-' + id); if (dv) dv.textContent = saved[id].dur.toFixed(1) + 's';
+    const cv = document.getElementById('cost-' + id); if (cv && s) cv.textContent = `${saved[id].dur.toFixed(1)}s · ~${cr(s)} cr`;
+    save(); refreshExport();
+  }));
+  document.querySelectorAll('input[data-inf]').forEach((inp) => (inp.oninput = () => {
+    const id = inp.dataset.inf;
+    saved[id].influence = Number(inp.value) / 100;
+    const iv = document.getElementById('ival-' + id); if (iv) iv.textContent = Math.round(saved[id].influence * 100) + '%';
+    save(); refreshExport();
+  }));
+  document.querySelectorAll('select[data-tk]').forEach((sel) => (sel.onchange = () => {
+    const id = sel.dataset.tk, s = SLOTS.find((x) => x.id === id);
+    saved[id].takes = Number(sel.value) || 1;
+    const cv = document.getElementById('cost-' + id); if (cv && s) cv.textContent = `${saved[id].dur.toFixed(1)}s · ~${cr(s)} cr`;
+    save(); refreshExport();
+  }));
 
-  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>42 studio ElevenLabs MP3s live + 33 archived previous takes in <code>assets/audio/sfx/archive/</code> for side-by-side A/B comparison (801 / 2,500 approved credits spent · 1,699 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
-  document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id] !== 'buy').map((s) => s.id).join(', ') + `\n\nBUY / REGEN (${buyList.length}):\n` + (buyList.map((s) => `[${s.prio}] ${s.id} — ${s.name} (${s.dur}s)\n  Prompt: ${s.prompt}`).join('\n') || 'None');
+  refreshExport();
 };
 
 const themeBtn = document.getElementById('themeBtn');

@@ -2216,6 +2216,7 @@ ${DEBRIEF_CSS}
         name: `${acctName} · ${info.label}`,
         player: acctName,
         heroClass: info.label,
+        isYou: p === P0,
         color: info.color,
         avatarHtml: heroPic(p),
         dmg: s.dmg, heals: s.heals || 0, kills: s.kills, taken: s.taken, rev: s.rev, deaths: s.deaths,

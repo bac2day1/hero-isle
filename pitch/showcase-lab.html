@@ -350,7 +350,7 @@ renderPerf();
 
 // ---- TAB 4: 4 REAL WALL-WORTHY INFOGRAPHIC DEBRIEF POSTERS ----
 const SAMPLE_HEROES_DOM = [
-  { player:'Grant', heroClass:'Paladin',    color:'#ffd34d', dmg:412000, heals:94500,  kills:1420, taken:48200, rev:3, deaths:0 },
+  { player:'Grant', heroClass:'Paladin',    isYou:true, color:'#ffd34d', dmg:412000, heals:94500,  kills:1420, taken:48200, rev:3, deaths:0 },
   { player:'Alex',  heroClass:'Spark Mage', color:'#ff8ad8', dmg:896000, heals:0,      kills:2840, taken:12400, rev:0, deaths:1 },
   { player:'Maya',  heroClass:'Barbarian',  color:'#ff7a5a', dmg:642000, heals:18200,  kills:1950, taken:61400, rev:1, deaths:0 },
   { player:'Sam',   heroClass:'Druid',      color:'#9bd05a', dmg:328000, heals:138400, kills:910,  taken:22100, rev:4, deaths:0 },
@@ -377,7 +377,7 @@ const DEBRIEFS = {
         { t: 810, kind: 'portal', label: 'West Portal Sealed' },
         { t: 1150, kind: 'portal', label: 'North Portal Sealed' },
         { t: 1560, kind: 'down', label: 'Alex Down · Revived' },
-        { t: 1740, kind: 'mini', label: '4th Mini-Boss Slain' },
+        { t: 1740, kind: 'mini', short: 'Mini #4', label: '4th Mini-Boss Slain' },
         { t: 2050, kind: 'boss', label: 'Colossus Phase 3' },
       ],
       heroes: SAMPLE_HEROES_DOM, bossDeaths: {}, cause: '',
