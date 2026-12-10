@@ -16,13 +16,14 @@ export const ORDERS = [
   { id: 'wood', icon: '🪓', name: 'Chop wood', ord: { role: 'harvest', pref: 'wood', left: 3 } },
   { id: 'stone', icon: '⛏️', name: 'Mine stone', ord: { role: 'harvest', pref: 'stone', left: 3 } },
   { id: 'ore', icon: '🪙', name: 'Mine ore', ord: { role: 'harvest', pref: 'ore', left: 3 } },
+  { id: 'gems', icon: '💎', name: 'XP Gems', ord: { role: 'gems', left: Infinity } },
   { id: 'build', icon: '🔨', name: 'Build sites', ord: { role: 'build', left: 2 } },
   { id: 'repair', icon: '🔧', name: 'Repair', ord: { role: 'repair', left: 3 } },
   { id: 'follow', icon: '🧭', name: 'Follow me', ord: { role: 'follow', left: Infinity } },
   { id: 'defend', icon: '🛡️', name: 'Defend here', ord: { role: 'defend', left: Infinity } },
   { id: 'auto', icon: '🤖', name: 'Auto', ord: { role: 'auto', left: Infinity } },
 ];
-const ICON = { harvest: '⛏️', build: '🔨', repair: '🔧', follow: '🧭', defend: '🛡️', auto: '🤖' };
+const ICON = { harvest: '⛏️', gems: '💎', build: '🔨', repair: '🔧', follow: '🧭', defend: '🛡️', auto: '🤖' };
 export const botCost = (n) => { const c = { wood: 8 + 4 * n, stone: 4 + 3 * n }; if (n >= 2) c.copper = n - 1; return c; };
 const auto = () => ({ role: 'auto', left: Infinity });
 const key = (t) => t.q + ',' + t.r;
@@ -80,7 +81,7 @@ export const initBots = (cx) => {
     buyBtn.classList.toggle('no', !ok);
     buyBtn.innerHTML = full ? `<span><b>🤖 Max Bots Reached (${n}/${MAX_BOTS})</b></span>` : `<span><b>➕ Hire Helper Bot (${n}/${MAX_BOTS})</b><small>${costTxt(c)}</small></span><span style="font:800 10px ui-monospace;opacity:.75">9</span>`;
     rosEl.innerHTML = n ? `<button class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>All</button>` + bots.map((b) => `<button class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}"><b>#${b.id}</b>${ICON[b.ord.role]}<u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`).join('') : '';
-    stEl.textContent = n ? `${sel ? 'Commanding Bot #' + sel : 'Any idle bot'} · Shift-click queues` : 'Hire a helper bot above to automate gathering & repairs';
+    stEl.textContent = n ? `${sel ? 'Commanding Bot #' + sel : 'Commanding All ' + n + ' Bots'} · Shift-click queues` : 'Hire a helper bot above to automate gathering & repairs';
   };
   const setWheel = (on) => {
     const next = !!(on && live());
@@ -147,9 +148,20 @@ export const initBots = (cx) => {
     if (tail && p.length > 1) { const l = p[p.length - 1], f = p[p.length - 2], d = Math.hypot(f.x - l.x, f.z - l.z) || 1; if (isWalkable(T) && l === T) b.path.push({ x: l.x + (f.x - l.x) / d * 0.52, z: l.z + (f.z - l.z) / d * 0.52 }); }
     return true;
   };
+  const pickGem = (b, maxR = 26) => {
+    const gs = C()?.gems?.() || [];
+    let best = null, bd = maxR;
+    for (const p of gs) {
+      if (p.st < 1) continue;
+      const d = Math.hypot(p.x - b.x, p.z - b.z);
+      if (d < bd && !C()?.mobsNear?.(p.x, p.z, 4.5)) { bd = d; best = p; }
+    }
+    return best && { type: 'gem', ref: best, x: best.x, z: best.z };
+  };
   const start = (b, j) => {
     b.job = j; b.t = 0; let T = null, tail = false;
     if (j.type === 'harvest') { T = j.ref.t; tail = true; } else if (j.type === 'build' || j.type === 'repair') T = tileAt(j.ref.x, j.ref.z);
+    else if (j.type === 'gem') T = tileAt(j.x, j.z);
     else if (j.type === 'deliver' || j.type === 'home') T = postTile();
     else if (j.type === 'follow') { const l = fp(b); T = tileAt(l.x, l.z); }
     else if (j.type === 'guard') T = tileAt(b.ord.x, b.ord.z);
@@ -164,18 +176,24 @@ export const initBots = (cx) => {
     if (o.role !== 'defend' && threat(b, 8)) { b.state = 'idle'; b.t = 0; b.job = { type: 'home' }; start(b, b.job); return; }
     if (o.role === 'follow') j = { type: 'follow' };
     else if (o.role === 'defend') j = pickRepair(b, 1, o) || { type: 'guard' };
+    else if (o.role === 'gems') j = pickGem(b, 42);
     else {
       if (o.role === 'repair' || o.role === 'auto') j = pickRepair(b, o.role === 'auto' ? 0.7 : 1);
       if (!j && (o.role === 'build' || o.role === 'auto')) j = pickBuild(b);
+      if (!j && o.role === 'auto') j = pickGem(b, 18);
       if (!j && (o.role === 'harvest' || o.role === 'auto')) j = pickHarvest(b, o.pref);
     }
-    if (!j) { if (o.role !== 'auto') { popText(V(b.x, b.y + 1.6, b.z), 'NOTHING TO DO', { color: '#9fd8ff', size: 0.3 }); nextOrder(b); } b.state = 'idle'; b.t = 0; b.job = { type: 'home' }; start(b, b.job); return; }
+    if (!j) { if (o.role !== 'auto' && o.role !== 'gems') { popText(V(b.x, b.y + 1.6, b.z), 'NOTHING TO DO', { color: '#9fd8ff', size: 0.3 }); nextOrder(b); } b.state = 'idle'; b.t = 0; b.job = { type: 'home' }; start(b, b.job); return; }
     start(b, j);
   };
   const arrive = (b) => {
     const j = b.job; b.path = [];
     if (!j) { b.state = 'idle'; return; }
     b.t = 0; b.tick = 0;
+    if (j.type === 'gem') {
+      C()?.collectGemsNear?.(b.x, b.z, 3.8);
+      b.state = 'think'; return;
+    }
     if (j.type === 'deliver') {
       const k = b.carry.kind, n = b.carry.n; EC().pay({ [k]: n }, 1); b.carry = null; dropProp(b); const p = EC().post;
       popText(V(p.t.x, p.t.y + 2.6, p.t.z), `+${n} ${RES[k].name}`, { color: RES[k].color, size: 0.45 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); sfx.chime?.();
@@ -296,6 +314,7 @@ export const initBots = (cx) => {
             setAnim(b, 'Running_A');
             if (b.job?.type === 'follow' && Math.hypot(fp(b).x - b.x, fp(b).z - b.z) < 2.6) { b.path = []; }
           }
+          C()?.collectGemsNear?.(b.x, b.z, 2.8);
           if (!b.path.length && b.state === 'go') arrive(b);
         } else if (b.state === 'work') work(b, dt);
         if (b.state === 'idle' || b.state === 'hold') setAnim(b, 'Idle_A');
@@ -342,12 +361,23 @@ export const initBots = (cx) => {
     if (guest()) { bus.ask('order', { id, queue, x: l.x, z: l.z, bid: pick }); sfx.ping?.(1); return null; }
     const chosen = bot || (pick ? mine.find((b) => b.id === pick) : null);
     if (pick && !chosen) { toast(`<b>Bot ${pick} isn't available</b>`, '#ffb83a'); return null; }
-    const b = chosen || (queue ? [...mine].sort((p, q) => p.queue.length - q.queue.length || dl(p) - dl(q))[0] : [...mine].sort((p, q) => (p.ord.role === 'auto' ? 0 : 1) - (q.ord.role === 'auto' ? 0 : 1) || dl(p) - dl(q))[0]);
+    // When "★ All" (pick === 0) is selected, assign the command to EVERY living helper bot!
+    const targets = chosen ? [chosen] : mine;
     const spot = o.ord.role === 'defend' ? { x: l.x, z: l.z } : {};
-    if (queue && b.ord.role !== 'auto') { if (b.queue.length >= 3) { toast('<b>Queue full</b> · three to-dos per bot', '#ffb83a'); return null; } b.queue.push({ ...o.ord, ...spot, who: by }); }
-    else { b.ord = { ...o.ord, ...spot, who: by }; b.queue = []; b.state = 'think'; }
-    popText(V(b.x, b.y + 1.9, b.z), `${o.icon} ${o.name.toUpperCase()}`, { color: '#6fe3d6', size: 0.34 }); sfx.ping?.(1);
-    toast(`<b>Bot ${b.id}</b> · ${o.icon} ${o.name}${queue ? ' (queued)' : ''}`, '#6fe3d6'); emit('order', { id: b.id, order: id, queue, by }); return b;
+    for (const b of targets) {
+      if (queue && b.ord.role !== 'auto') {
+        if (b.queue.length < 3) b.queue.push({ ...o.ord, ...spot, who: by });
+      } else {
+        b.ord = { ...o.ord, ...spot, who: by }; b.queue = []; b.state = 'think';
+      }
+      popText(V(b.x, b.y + 1.9, b.z), `${o.icon} ${o.name.toUpperCase()}`, { color: '#6fe3d6', size: 0.34 });
+      emit('order', { id: b.id, order: id, queue, by });
+    }
+    sfx.ping?.(1);
+    wheelKey = '';
+    if (wheelOpen) paintWheel();
+    toast(`<b>${targets.length > 1 ? `All ${targets.length} Bots` : `Bot ${targets[0].id}`}</b> · ${o.icon} ${o.name}${queue ? ' (queued)' : ''}`, '#6fe3d6');
+    return targets[0];
   };
 
   window.addEventListener('keydown', (e) => {

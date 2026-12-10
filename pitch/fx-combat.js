@@ -1412,11 +1412,13 @@ export const initCombat = (cx) => {
       const col = R.allBots ? heroInfo(P).color : (f > 0.5 ? '#7fd4ff' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
       drawHeroBar(P, x, y, bw, bh, f, col, P.H.hitT);
     }
-    // fallen heroes: a card over the tomb, so everyone sees who needs a rez and how long they have
+    // fallen heroes: a card over the tomb with live respawn/revive countdown so everyone sees who needs a rez & exact seconds left
     for (const P of players) {
       const q = P.H, T = q.tomb; if (!q.dead || !T || T.state === 'sinking') continue;
       const [x, y, z] = sc2(T.pos.x, T.pos.y + T.top + 3.1, T.pos.z, w, h); if (z > 1) continue;
-      const rez = !!q.rezBy, f = rez ? q.rk : clamp(q.rt / (q.rtMax || 1)), bw = 84, bh = 7, nm = (P.name || q.name || 'Hero') + (rez ? ' · reviving' : ' · needs a rez');
+      const rez = !!q.rezBy, f = rez ? q.rk : clamp(q.rt / (q.rtMax || 1)), bw = 96, bh = 7;
+      const secLeft = rez ? Math.max(1, Math.ceil((1 - q.rk) * 3.2)) : Math.max(0, Math.ceil(q.rt || 0));
+      const nm = (P.name || q.name || 'Hero') + (rez ? ` · reviving ${secLeft}s` : ` · rez ${secLeft}s`);
       c.font = '800 11px system-ui,sans-serif'; c.lineWidth = 3; c.strokeStyle = '#000'; c.strokeText(nm, x, y - bh - 5); c.fillStyle = rez ? '#9fffbf' : '#ffe9b0'; c.fillText(nm, x, y - bh - 5);
       c.fillStyle = 'rgba(8,12,20,.88)'; c.fillRect(x - bw / 2 - 1.5, y - bh - 1.5, bw + 3, bh + 3); c.fillStyle = rez ? '#7dffa0' : '#ffb83a'; c.fillRect(x - bw / 2, y - bh, bw * f, bh);
     }
@@ -2072,10 +2074,10 @@ ${DEBRIEF_CSS}
       tx = ch.x; tz = ch.z; stop = 1.4; go = true; status = 'Opening treasure chest'; return true;
     })()) {
       // AI hero detours cleanly to loot nearby discovered treasure chests for the whole team!
-    } else if ((!foe || fd > 5.0) && findNearbyGem(l, gems, 13)) {
-      // Prioritize sweeping up dropped XP gem clusters so team XP climbs rapidly (hero still auto-attacks while sweeping!)
-      const gm = findNearbyGem(l, gems, 13);
-      tx = gm.x; tz = gm.z; stop = 0.5; go = true; status = 'Collecting XP gems';
+    } else if (((!foe || fd > 3.2) || gems.some((gm) => gm.st >= 1 && gm.t > 14 && dd(gm.x, gm.z) < 12)) && findNearbyGem(l, gems, 18)) {
+      // Actively sweep up dropped XP gems (especially aging/expiring gems!) before they vanish — hero still auto-attacks while sweeping!
+      const gm = findNearbyGem(l, gems, 18);
+      tx = gm.x; tz = gm.z; stop = 0.45; go = true; status = 'Collecting XP gems';
     } else if (foe) {
       // Smart 12-direction kiting for ranged bots (even vs elites!)
       if (!melee) { if (!B.flee && fd < 3.4) B.flee = true; else if (B.flee && fd > 5.0) B.flee = false; } else B.flee = false;
@@ -2669,6 +2671,20 @@ ${DEBRIEF_CSS}
     },
     busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),
+    gems: () => gems,
+    collectGemsNear: (x, z, r = 2.6) => {
+      if (R.ghost) return 0;
+      let got = 0;
+      for (let i = gems.length - 1; i >= 0; i--) {
+        const p = gems[i];
+        if (p.st < 1 || dist(p.x, p.z, x, z) > r) continue;
+        gainXp(p.val); netEv('gget', { id: p.id, n: P0.nid });
+        sfx.coin?.({ x: p.x, z: p.z, val: p.val });
+        star2(p.x, p.y, p.z);
+        p.o.release(); gems.splice(i, 1); got++;
+      }
+      return got;
+    },
     addMob, MOB, hero: P0.H, towerHit: (m, amt, o = {}) => as(P0, () => hurt(m, amt * mods.towerDmg, { ...o, raw: true, kb: 0, tower: true })), mods, reapply, refreshFlow: () => refreshFlow(true), run: R, shots, leader: () => getLeader(), players, addAlly, dropAlly, fillTeam, pressure,
     setTeam: (n) => { R.team = clamp(Math.round(n), 1, 8); },
     faceLocked: () => !!(L().face && L().face.t > 0),

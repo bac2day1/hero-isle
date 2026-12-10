@@ -7,6 +7,7 @@ import { heroIconSvg } from './fx-heroes.js';
 import { SQUAD_MODES, squadCmd, setSquadMode, getHeroRole, cycleHeroRole } from './fx-ai.js';
 import { getDifficulty } from './sim/mutators.js';
 import { postTierOf, heroCapForPost } from './sim/progression.js';
+import { RES } from './world-gen.js';
 
 const ROLE_BADGE = { auto: '', defend: '🛡', gather: '🪓', rally: '🧲' };
 const ARROWS = ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'];
@@ -25,7 +26,7 @@ const statusIcon = (s = '', dead = false, pct = 100) => {
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const fmtN = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n || 0)));
 
-export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast }) => {
+export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, iconSvg }) => {
   const style = document.createElement('style');
   style.textContent = `
   .ig-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;justify-content:space-between;gap:10px;
@@ -198,8 +199,11 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
     const twN = bList.filter((s) => s.type !== 'wall' && !s.dead).length;
     const wlN = bList.filter((s) => s.type === 'wall' && !s.dead).length;
     f('base').textContent = `${twN}T·${wlN}W`;
-    const resKeys = [['wood', '🪵'], ['stone', '🪨'], ['copper', '🟠'], ['iron', '⚙️'], ['silver', '🪙'], ['gold', '👑']];
-    f('res').innerHTML = resKeys.filter(([k]) => (st[k] || 0) > 0 || k === 'wood' || k === 'stone').map(([k, ic]) => `<span>${ic}${st[k] || 0}</span>`).join('');
+    const resKeys = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
+    f('res').innerHTML = resKeys.map((k) => {
+      const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 13) : '';
+      return `<span title="${r.name} (${r.abbr}): ${n}" style="display:inline-flex;align-items:center;opacity:${n > 0 ? 1 : 0.42}">${ico}<b>${n}</b></span>`;
+    }).join('');
     f('kills').textContent = fmtN(c.run.kills || 0);
     f('alive').textContent = String(c.comingCount?.() ?? 0);
     f('wv').textContent = c.waveShort?.() || 'W1';

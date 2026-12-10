@@ -2,11 +2,12 @@
 // Top row bar displays live match stats, XP, resources, waves, and New Map beside Settings; compact translucent squad overlay sits on the left.
 import { THREE, V, scene, camera, controls, onTick } from './fx-core.js';
 import { ROSTER, heroIconSvg } from './fx-heroes.js';
+import { RES } from './world-gen.js';
 
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
-export const initSpectate = ({ combat, econ, build, bots, commander, world, stage }) => {
+export const initSpectate = ({ combat, econ, build, bots, commander, world, stage, iconSvg }) => {
   let on = false, run = 0, restartTimer = 0, hudT = 0;
   const keys = new Set();
   const fwd = V(), right = V(), mv = V();
@@ -190,8 +191,11 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     f('tw').textContent = String(bList.filter((s) => s.type !== 'wall' && !s.dead).length);
     f('wl').textContent = String(bList.filter((s) => s.type === 'wall' && !s.dead).length);
     f('bots').textContent = String((BT()?.bots?.() || []).filter((b) => b.state !== 'dead').length);
-    const resKeys = [['wood', '🪵'], ['stone', '🪨'], ['copper', '🟠'], ['iron', '⚙️'], ['silver', '🪙'], ['gold', '👑']];
-    f('res').innerHTML = resKeys.filter(([k]) => (st[k] || 0) > 0 || k === 'wood' || k === 'stone').map(([k, ic]) => `<span>${ic}${st[k] || 0}</span>`).join('');
+    const resKeys = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
+    f('res').innerHTML = resKeys.map((k) => {
+      const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 13) : '';
+      return `<span title="${r.name} (${r.abbr}): ${n}" style="display:inline-flex;align-items:center;opacity:${n > 0 ? 1 : 0.42}">${ico}<b>${n}</b></span>`;
+    }).join('');
     const elapsed = Math.max(0, c.run.t || 0);
     f('time').textContent = fmt(elapsed);
     f('felled').textContent = String(c.run.kills || 0);

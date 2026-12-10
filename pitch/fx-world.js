@@ -991,20 +991,25 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     oc.putImageData(img, 0, 0);
     c.globalAlpha = 1; c.clearRect(0, 0, 520, 450); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.filter = 'blur(5px)'; c.drawImage(off, 0, 0, 520, 450); c.filter = 'none';
-    c.globalAlpha = 1; c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.9)';
+    c.globalAlpha = 1; c.lineWidth = 2.5; c.strokeStyle = 'rgba(10,16,28,.9)';
+    // Decluttered tactical minimap: show ONLY Portals, Mini-Bosses, Raid Boss, Chests & small rare-ore pips (no Wood/Stone/Ruin/Camp spam!)
+    const RARE_ORE = new Set(['copper', 'iron', 'silver', 'gold']);
     for (const e of ents) {
-      if ((!revealAll && !e.found) || e.opened) continue;
-      const X = mxp(e.t.x), Y = myp(e.t.z), r = e.kind === 'boss' ? 14 : e.kind === 'node' ? 16 : 13; c.fillStyle = e.color; c.beginPath();
-      const ik = e.kind === 'node' ? e.node.kind : e.kind === 'chest' ? 'chest' : e.kind === 'ruin' ? 'ruin' : null;
-      if (ik) {
-        c.save(); c.translate(X - r, Y - r); c.scale(r / 12, r / 12); c.lineJoin = 'round';
-        ICON[ik].forEach((l, li) => { const pth = new Path2D(l.d); if (!li) { c.lineWidth = 2.4; c.strokeStyle = '#0b1220'; c.stroke(pth); } c.fillStyle = l.f === 'c' ? e.color : l.f; c.fill(pth); });
-        c.restore(); continue;
+      if ((!revealAll && !e.found) || e.opened || e.closed) continue;
+      if (e.kind === 'node') {
+        if (!e.node || e.node.amount <= 0 || !RARE_ORE.has(e.node.kind)) continue;
+        const X = mxp(e.t.x), Y = myp(e.t.z);
+        c.fillStyle = e.color; c.beginPath(); c.arc(X, Y, 6.5, 0, 6.3); c.fill(); c.stroke();
+        continue;
       }
-      if (e.kind === 'portal') { c.fillStyle = e.closed ? '#6a6f7a' : e.assault ? '#ff3a2a' : e.quiet ? '#5affb0' : e.color; c.moveTo(X, Y - r); c.lineTo(X + r, Y); c.lineTo(X, Y + r); c.lineTo(X - r, Y); c.closePath(); }
-      else if (e.kind === 'camp' || e.kind === 'mini') { c.moveTo(X, Y - r); c.lineTo(X + r, Y + r * 0.8); c.lineTo(X - r, Y + r * 0.8); c.closePath(); }
-      else if (e.kind === 'boss') c.rect(X - r * 0.8, Y - r * 0.8, r * 1.6, r * 1.6);
-      else c.arc(X, Y, r, 0, 6.3);
+      if (e.kind === 'ruin' || e.kind === 'camp' || e.kind === 'ship') continue;
+      const X = mxp(e.t.x), Y = myp(e.t.z), r = e.kind === 'boss' ? 13 : e.kind === 'portal' ? 11 : e.kind === 'mini' ? 10 : 7;
+      c.fillStyle = e.color; c.beginPath();
+      if (e.kind === 'portal') { c.fillStyle = e.assault ? '#ff3a2a' : '#c070ff'; c.moveTo(X, Y - r); c.lineTo(X + r, Y); c.lineTo(X, Y + r); c.lineTo(X - r, Y); c.closePath(); }
+      else if (e.kind === 'mini') { c.fillStyle = '#ff923a'; c.moveTo(X, Y - r); c.lineTo(X + r, Y + r * 0.85); c.lineTo(X - r, Y + r * 0.85); c.closePath(); }
+      else if (e.kind === 'boss') { c.fillStyle = '#ff3040'; c.rect(X - r * 0.8, Y - r * 0.8, r * 1.6, r * 1.6); }
+      else if (e.kind === 'chest') { c.fillStyle = '#ffd34d'; c.arc(X, Y, r, 0, 6.3); }
+      else continue;
       c.fill(); c.stroke();
     }
     // High-contrast hero & teammate markers + pulsing red SOS rings for downed or low-HP allies!
@@ -1380,8 +1385,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     } catch (e) { console.error('raidBossDemo', e); }
   };
 
-  window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage });
-  window.__squad = initSquadBar({ stage, combat: () => combat, econ, build, bots, world: window.__world, toast });
+  window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage, iconSvg });
+  window.__squad = initSquadBar({ stage, combat: () => combat, econ, build, bots, world: window.__world, toast, iconSvg });
   window.__home = initHome({ stage, combat: () => combat, net: () => net, toast });
   initCoords({ stage, world: window.__world });
   initSettings({ stage, leave: () => { combat.reset(); window.__attract.start(); } });
