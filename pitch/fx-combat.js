@@ -908,7 +908,28 @@ export const initCombat = (cx) => {
     if (H.lock > 0) { H.lock -= dt; if (H.lock <= 0 && !H.dead) l.was = null; }
     if (H.dead) { if (structs[0]) { if (!H.rezBy) H.rt -= dt; } else H.rt = Math.max(H.rt, 1); if (H.rt <= 0) respawn(); return; }
     if (emerge.on && CUR === P0) emergeTick(dt);
-    if (H.calm > 4 && H.hp < H.max) H.hp = Math.min(H.max, H.hp + H.max * 0.03 * dt);
+    if (H.calm > 3.5 && H.hp < H.max) {
+      const cp = structs[0];
+      const nearPost = !!(cp && !cp.dead && dist(l.x, l.z, cp.x, cp.z) <= 6.8);
+      const rate = nearPost ? 0.075 : (H.calm > 4.5 ? 0.02 : 0);
+      if (rate > 0) {
+        const gain = H.max * rate * dt;
+        H.hp = Math.min(H.max, H.hp + gain);
+        if (nearPost) {
+          H.hearthAcc = (H.hearthAcc || 0) + gain;
+          H.hearthT = (H.hearthT || 0) - dt;
+          if (H.hearthT <= 0) {
+            H.hearthT = 1.1;
+            const show = Math.round(H.hearthAcc); H.hearthAcc = 0;
+            if (show > 0) {
+              const hy = gY(tileAt(l.x, l.z), l.x, l.z);
+              floater(l.x, hy + 1.6, l.z, `+${show}`, '#7dffa0', 1.05);
+              sparks(V(l.x, hy + 0.9, l.z), { n: 4, speed: 1.4, dir: V(0, 1, 0), cone: 0.6, color: 0x7dffa0, mult: 4, life: 0.6, grav: -0.6, size: 0.55 });
+            }
+          }
+        }
+      }
+    }
     if (H.v.regen && H.hp < H.max) H.hp = Math.min(H.max, H.hp + H.max * H.v.regen * dt);
     if (H.dash) { const D = H.dash, st = Math.min(D.left, D.sp * dt); const nx = l.x + D.dx * st, nz = l.z + D.dz * st; if (roomAt(nx, nz, l.x, l.z)) { l.x = nx; l.z = nz; D.left -= st; } else D.left = 0; D.t -= dt; if (D.t <= 0 || D.left <= 0.01) { H.dash = null; if (CUR.remote) CUR.ep = (CUR.ep || 0) + 1; } l.moving = true; }
     const tg = bestTarget();

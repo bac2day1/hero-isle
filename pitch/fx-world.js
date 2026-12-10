@@ -571,7 +571,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     found = Object.fromEntries(Object.keys(RES).map((k) => [k, 0])); found.portal = 0; found.boss = 0; found.mini = 0; found.camp = 0; found.chest = 0; found.ruin = 0; found.ship = 0;
     for (const e of ents) {
       e.found = false; e.pos = V(e.t.x, 0.4 + (e.t.y || 0), e.t.z);
-      e.chip = addChip('wx-chip', `${iconSvg(e.kind === 'node' ? e.node.kind : e.kind, e.color, 12)}${e.abbr}`, e.color, e.pos.clone().setY(1.7 + (e.t.y || 0)), () => (revealAll || e.found) && !e.closed && !e.opened);
+      const amtHtml = e.node ? ` <b class="n-amt" style="margin-left:3px;color:#fff">${e.node.amount}</b>` : '';
+      e.chip = addChip('wx-chip', `${iconSvg(e.kind === 'node' ? e.node.kind : e.kind, e.color, 12)}${e.abbr}${amtHtml}`, e.color, e.pos.clone().setY(1.7 + (e.t.y || 0)), () => (revealAll || e.found) && !e.closed && !e.opened && (!e.node || e.node.amount > 0));
     }
     // heroes start in the middle
     for (const h of HERO) { h.x = 0; h.z = 0; h.c.wrap.position.set(0, 0, 0); h.c.play('Idle_A'); }

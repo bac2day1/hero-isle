@@ -76,14 +76,21 @@ export const initEconomy = (cx) => {
   const known = (e) => e.found || cx.revealAll();
   const tileQR = (q, r) => getW().map.get(q + ',' + r);
   const nodeAt = (q, r) => ents().find((e) => e.kind === 'node' && e.t.q === q && e.t.r === r);
-  const spendVis = (e) => { e.node.spent = true; for (const it of e.t.decor || []) setItem(it, 0.35); };
+  const updateNodeChip = (e) => {
+    const b = e?.chip?.querySelector?.('.n-amt');
+    if (!b || !e.node) return;
+    const n = Math.max(0, Math.round(e.node.amount));
+    b.textContent = String(n);
+    b.style.color = n <= 4 ? '#ffb83a' : '#fff';
+  };
+  const spendVis = (e) => { e.node.spent = true; updateNodeChip(e); for (const it of e.t.decor || []) setItem(it, 0.35); };
   // online: the host owns the stockpile and the deposits; every machine shows the host's numbers
-  const syncNode = (e) => bus.tell('node', { q: e.t.q, r: e.t.r, a: e.node.amount }, true, `node:${e.t.q},${e.t.r}`);
+  const syncNode = (e) => { updateNodeChip(e); bus.tell('node', { q: e.t.q, r: e.t.r, a: e.node.amount }, true, `node:${e.t.q},${e.t.r}`); };
   const quickClear = (t) => { for (const it of t.decor || []) setItem(it, 0.0001); t.type = 'grass'; };
   let lastSig = '';
   const syncStock = () => { if (!bus.online || !bus.host) return; const sig = KEYS.map((k) => stock[k]).join(','); if (sig !== lastSig) { lastSig = sig; bus.tell('stock', { ...stock }, true, 'stock'); } };
   bus.on('stock', (d) => { for (const k of KEYS) { stock[k] = d[k] || 0; if (stock[k] > 0) seen.add(k); } refreshStock(); checkSite(); });
-  bus.on('node', (d) => { const e = nodeAt(d.q, d.r); if (!e) return; e.node.amount = d.a; if (d.a <= 0 && !e.node.spent) spendVis(e); });
+  bus.on('node', (d) => { const e = nodeAt(d.q, d.r); if (!e) return; e.node.amount = d.a; updateNodeChip(e); if (d.a <= 0 && !e.node.spent) spendVis(e); });
   bus.on('ask:node', (d) => { if (!d || typeof d !== 'object') return; const e = nodeAt(d.q, d.r); if (!e) return; const rawN = Number(d.n); if (!Number.isFinite(rawN) || rawN <= 0) return; const n = Math.min(Math.min(20, rawN), e.node.amount); e.node.amount -= n; if (e.node.amount <= 0 && !e.node.spent) spendVis(e); syncNode(e); });
   bus.on('ask:xp', (d) => { const n = Number(d?.n); if (Number.isFinite(n) && n > 0) C()?.addXp?.(Math.min(40, Math.round(n))); });
   bus.on('ask:dep', (d) => { if (!d || typeof d !== 'object' || !KEYS.includes(d.k)) return; const n = Number(d.n); if (!Number.isFinite(n) || n <= 0) return; stock[d.k] += Math.min(40, Math.round(n)); refreshStock(d.k); checkSite(); });
