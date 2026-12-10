@@ -40,7 +40,7 @@ body.attract .wx > :not(.cb-cta):not(.cb-banner):not(.wx-mini):not(canvas){displ
   <h2 id="sc-title"></h2><p id="sc-blurb"></p><h3 id="recipe-h"></h3><ol id="recipe"></ol><ul id="rules"></ul>
   <div class="fxhud"><button id="juice"></button><button id="slow"></button><button id="snd"></button></div>
 </div>
-<script>window.__PLAY = 1; window.__bootHolding = true; window.__playReady = function(){ if (window.__net && window.__net.autoJoin()) { window.__bootHolding = false; window.fxBusy?.(null); } else if (window.__attract) { window.__attract.start(); } else { window.__bootHolding = false; window.fxBusy?.(null); window.__combat.showPicker(); } };</script>
+<script>window.__PLAY = 1; window.__bootHolding = true; window.__playReady = function(){ if (new URLSearchParams(location.search).get('demo') === 'raidboss' && window.__launchRaidBossDemo) { window.__bootHolding = false; window.fxBusy?.(null); window.__launchRaidBossDemo(); } else if (window.__net && window.__net.autoJoin()) { window.__bootHolding = false; window.fxBusy?.(null); } else if (window.__attract) { window.__attract.start(); } else { window.__bootHolding = false; window.fxBusy?.(null); window.__combat.showPicker(); } };</script>
 <script type="module">
   import { S } from './fx-core.js';
   window.fxBusy = (t) => {

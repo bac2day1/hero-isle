@@ -3,10 +3,11 @@
 const LINKS = [
   ['index.html',               '🏰 Home'],
   ['play.html',                '▶ Play Now'],
-  ['morning-report.html',      '☀️ Morning Report'],
+  ['showcase-lab.html',        '🎛 Showcase Lab'],
+  ['morning-report.html',      '☀️ Report'],
   ['balance-calibration.html', '⚖️ Balance'],
   ['sfx-shopping-list.html',   '🔊 SFX Pack'],
-  ['architecture-plan.html',   '⚡ 120 Hz Server'],
+  ['architecture-plan.html',   '⚡ Server'],
   ['audit-report.html',        '🛡️ Audit'],
 ];
 

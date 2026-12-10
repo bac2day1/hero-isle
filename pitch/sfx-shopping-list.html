@@ -142,7 +142,7 @@ const SLOTS = [
   { id:'level_up', ico:'⭐', name:'Team Level-Up Chord', prio:'P2', cat:'Economy & Loot', key:'chime', dur:1.4, why:'Whole-team celebration before the 3-card upgrade draft pops up.', layer:'Bright medieval harp + brass flourish.', prompt:'Uplifting medieval fantasy level up fanfare, bright harp arpeggio with warm heroic chime, 1.4s' },
   { id:'extract_charge', ico:'🛸', name:'Extraction Circle Charge & Launch', prio:'P2', cat:'Extraction & Finale', key:'rise', dur:2.0, why:'Climactic finale as the core charges and beams heroes to safety.', layer:'Rising harmonic energy hum culminating in crisp lift burst.', prompt:'Rising celestial extraction beam energy charging smoothly into a bright heroic sky launch burst, 2.0s' },
 
-  { id:'dagger_fan', ico:'🗡️', name:'Rogue / Ninja Knife Throw', prio:'P3', cat:'Heroes & Combat', key:'whiz', dur:0.5, why:'Snappy metallic flick for Rogue twin daggers & Ninja kunai fan.', layer:'Quick steel zip.', prompt:'Crisp throwing knives slicing rapidly through air with metallic flick, clean tight foley, 0.5s' },
+  { id:'dagger_fan', ico:'🗡️', name:'Rogue / Ninja Knife Throw', prio:'P3', cat:'Heroes & Combat', key:'dagger', dur:0.5, why:'Snappy metallic flick for Rogue twin daggers & Ninja kunai fan.', layer:'Quick steel zip.', prompt:'Crisp throwing knives slicing rapidly through air with metallic flick, clean tight foley, 0.5s' },
   { id:'deposit_clunk', ico:'📦', name:'Resource Deposit at Command Post', prio:'P3', cat:'Economy & Loot', key:'thud', dur:0.5, why:'Satisfying drop-off cue when carrying wood, stone, or ore home.', layer:'Soft wooden crate thud + subtle tally tick.', prompt:'Bundle of logs and ore dropped neatly into a wooden supply depot crate, warm crisp foley, 0.5s' },
   { id:'chest_open', ico:'🎁', name:'Treasure Chest Unlock & Loot', prio:'P3', cat:'Economy & Loot', key:'chest', dur:1.2, why:'Rewards island exploration and camp clears.', layer:'Heavy wooden latch pop + sparkling gold spill.', prompt:'Medieval wooden treasure chest heavy iron latch opening with bright sparkling coin and gem chime, 1.2s' },
   { id:'squad_order', ico:'📣', name:'Squad Command Order Ping', prio:'P3', cat:'UI & Squad', key:'ping', dur:0.5, why:'Crisp non-intrusive confirmation when issuing group bot orders (Focus / Rally / Hold).', layer:'Clean tactile tactical blip.', prompt:'Crisp refined tactical command ping, warm wood-and-glass chime, modern strategy game UI, 0.5s' },
@@ -173,25 +173,28 @@ const cats = ['ALL', ...new Set(SLOTS.map((s) => s.cat))];
 const prios = ['ALL', 'P1', 'P2', 'P3'];
 const cr = (s) => Math.round(s.dur * 40);
 
-const FILE_MAP = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open' };
-const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','seal','ruin','chest']);
+const FILE_MAP = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open', dagger: 'dagger_fan' };
+const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'], twang: ['twang', 'twang_2', 'twang_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
+const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','seal','ruin','chest','dagger']);
 const PENTA = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
 const BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
 let testCtx = null, lastB = -1;
 const decoded = new Map();
-const getBuf = async (key) => {
-  if (decoded.has(key)) return decoded.get(key);
+const getBuf = async (key, stepIdx = 0) => {
+  const files = MULTI_TAKES[key] || [FILE_MAP[key] || key];
+  const fn = files[Math.abs(stepIdx) % files.length];
+  if (decoded.has(fn)) return decoded.get(fn);
   testCtx ||= new (window.AudioContext || window.webkitAudioContext)();
   if (testCtx.state === 'suspended') await testCtx.resume();
-  const r = await fetch(`assets/audio/sfx/${FILE_MAP[key] || key}.mp3`);
+  const r = await fetch(`assets/audio/sfx/${fn}.mp3`);
   if (!r.ok) return null;
   const buf = await testCtx.decodeAudioData(await r.arrayBuffer());
-  decoded.set(key, buf);
+  decoded.set(fn, buf);
   return buf;
 };
 const playOneVaried = async (s, stepIdx = -1) => {
   if (!REAL_MP3.has(s.key)) { preview[s.key]?.(); return; }
-  const buf = await getBuf(s.key).catch(() => null);
+  const buf = await getBuf(s.key, Math.max(0, stepIdx)).catch(() => null);
   if (!buf) { preview[s.key]?.(); return; }
   const src = testCtx.createBufferSource(), flt = testCtx.createBiquadFilter(), g = testCtx.createGain(), pan = testCtx.createStereoPanner();
   src.buffer = buf;

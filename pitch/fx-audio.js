@@ -182,6 +182,7 @@ const defs = {
   seal: () => defs.boom(0.85),
   ruin: () => defs.boom(0.75),
   chest: () => defs.chime(),
+  dagger: () => defs.swish(),
 };
 
 // weights: how much each sound pushes the "battle intensity" used by the auto music
@@ -201,22 +202,30 @@ const allow = (k) => {
 //  3) Per-Hit Timbre Lowpass Tilt + Micro-Gain + Wide Stereo Panning
 //  4) Density Fatigue Ducking (auto-softens volume & treble when rapid hits stack >2x in 0.65s)
 //  5) Multi-Take Round-Robin Pool support (if <key>_2.mp3 / _3.mp3 exist alongside <key>.mp3)
-const SAMPLE_FILE = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open' };
-const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'seal', 'ruin', 'chest']);
-const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.85, gong: 0.85, rise: 0.86, seal: 0.88, ruin: 0.82, chest: 0.78, chime: 0.78, charm: 0.76, whoosh: 0.76, shatter: 0.68, thud: 0.72, shot: 0.56, hammer: 0.58, swish: 0.56, twang: 0.6, clank: 0.62, crack: 0.64, zap: 0.58, ice: 0.7, coin: 0.52, ping: 0.55 };
-const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap']);
+const SAMPLE_FILE = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open', dagger: 'dagger_fan' };
+const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'seal', 'ruin', 'chest', 'dagger']);
+const SAMPLE_GAIN = { boom: 0.92, horn: 0.88, rumble: 0.85, fire: 0.85, gong: 0.85, rise: 0.86, seal: 0.88, ruin: 0.82, chest: 0.78, dagger: 0.58, chime: 0.78, charm: 0.76, whoosh: 0.76, shatter: 0.68, thud: 0.72, shot: 0.56, hammer: 0.58, swish: 0.56, twang: 0.6, clank: 0.62, crack: 0.64, zap: 0.58, ice: 0.7, coin: 0.52, ping: 0.55 };
+const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap', 'dagger']);
 const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'seal', 'chest']);
 const PENTA_SCALE = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
 const PITCH_BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
-const lastBand = {}, hitHist = {}, gemChain = { n: 0, t: 0 };
+const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'], twang: ['twang', 'twang_2', 'twang_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
+const lastBand = {}, lastTake = {}, hitHist = {}, gemChain = { n: 0, t: 0 };
 const buffers = new Map(), loadingBuf = new Set();
 
 const warmSample = (k) => {
   if (!SAMPLE_KEYS.has(k) || buffers.has(k) || loadingBuf.has(k)) return;
   loadingBuf.add(k);
   const a = init();
-  const base = SAMPLE_FILE[k] || k;
-  fetch(`assets/audio/sfx/${base}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)).then((ab) => (ab ? a.ac.decodeAudioData(ab) : null)).then((buf) => { if (buf) buffers.set(k, [buf]); }).catch(() => {});
+  const files = MULTI_TAKES[k] || [SAMPLE_FILE[k] || k];
+  const pool = [];
+  for (const fn of files) {
+    fetch(`assets/audio/sfx/${fn}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((ab) => (ab ? a.ac.decodeAudioData(ab) : null))
+      .then((buf) => { if (buf) { pool.push(buf); buffers.set(k, pool); } })
+      .catch(() => {});
+  }
 };
 
 const pickRate = (k, arg) => {
@@ -251,7 +260,15 @@ const playSample = (k, arg) => {
   hist.push(now);
   const duck = stacked > 2 ? Math.max(0.42, Math.pow(0.86, stacked - 2)) : 1;
 
-  const buf = pool.length === 1 ? pool[0] : pool[Math.floor(Math.random() * pool.length)];
+  // No-repeat Round-Robin across multi-take pools (never plays the same studio take twice in a row!)
+  let tIdx = 0;
+  if (pool.length > 1) {
+    const prevT = lastTake[k] ?? -1;
+    tIdx = Math.floor(Math.random() * pool.length);
+    if (tIdx === prevT) tIdx = (tIdx + 1) % pool.length;
+    lastTake[k] = tIdx;
+  }
+  const buf = pool[tIdx];
   const src = ac.createBufferSource(), g = ac.createGain();
   src.buffer = buf;
   src.playbackRate.value = pickRate(k, arg);

@@ -1150,7 +1150,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     g, ui, css, HERO, stage, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, slideMove, walkAt, gY, seenAt, isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2, setEventMood, deepFog, fogUni: uni, applyFog, fogAll: cloudCtl.fogAll, revealFog: cloudCtl.reveal, releaseFog: cloudCtl.release, toast, cancelWalk,
     active: () => g.visible && !!W, shown: (x, z) => !fogOn || revealAll || seenAt(x, z) > 0.35, isMoving: () => path.length > 0 || keys.size > 0,
     walkToXZ: (x, z) => { const t = tileAt(x, z); if (t && isWalkable(t)) walkTo(t); },
-    setLook, LOOKS, setSpd: (f) => { heroSpd = f; }, carrying: () => !!econ?.carrying(), working: () => !!econ?.working(), econ: () => econ, commander: () => commander, things, patchObj, onDeath: (x, z) => econ?.dropOnDeath(x, z), ecoReset: () => { econ?.reset(); build?.reset(); }, structures: () => [...(econ?.structures() || []), ...(build?.structures() || [])],
+    setLook, LOOKS, setSpd: (f) => { heroSpd = f; }, carrying: () => !!econ?.carrying(), working: () => !!econ?.working(), econ: () => econ, build: () => build, commander: () => commander, things, patchObj, onDeath: (x, z) => econ?.dropOnDeath(x, z), ecoReset: () => { econ?.reset(); build?.reset(); }, structures: () => [...(econ?.structures() || []), ...(build?.structures() || [])],
     teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; },
     setLeader: (name) => { const i = HERO.findIndex((h) => h.name === name); if (i > 0) HERO.unshift(...HERO.splice(i, 1)); leader = HERO[0]; HERO.forEach((h, k) => { h.c.wrap.visible = !k; h.was = null; h.lv = 0; }); },
     party: () => { HERO.forEach((h) => { h.c.wrap.visible = true; h.was = null; }); },
@@ -1208,6 +1208,52 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     onSealStart: (e) => { ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 }); popText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', { color: '#d9a6ff', size: 0.42 }); sfx.ping?.(1.1); },
   });
   window.__commander = commander;
+  // 1-Click Live 3D Late-Game Raid Boss Showcase (?demo=raidboss):
+  // Drops an 8-Hero Lv 18 Geared Squad + Tier 3 Grand Citadel right into the Obsidian Colossus 4-phase lair!
+  window.__launchRaidBossDemo = async () => {
+    try {
+      window.__attract?.stop?.();
+      revealAll = true;
+      fogOn = false;
+      cloudCtl?.clear?.();
+      combat.reset();
+      combat.attract.prep(8, 2400);
+      await combat.startRun('Knight', { allBots: true, dropIn: false, spot: [0, 0] });
+      // Build Tier 3 Golden Grand Citadel + 8 Citadel Towers around home
+      const center = W.tiles.filter((t) => isWalkable(t) && !t.ramp && t.type === 'grass').sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z));
+      if (center[0]) {
+        econ.give(220);
+        econ.placePost(center[0], 'ev');
+        await econ.buildPost('ev');
+        build.upgradePost('ai');
+        build.upgradePost('ai');
+        const types = ['spire', 'sanctuary', 'mortar', 'frost', 'cannon', 'spire', 'mortar', 'arrow'];
+        let placed = 0;
+        for (let i = 4; i < center.length && placed < types.length; i++) {
+          if (!build.why(center[i], types[placed])) { build.placeInstant(center[i], types[placed]); placed++; }
+        }
+      }
+      // Power up all 8 heroes to Raid-Ready Lv 18!
+      for (let i = 0; i < 90; i++) combat.addXp(160);
+      // Teleport all 8 heroes right beside the Obsidian Colossus so all 4 phases trigger immediately!
+      const bossEnt = ents.find((e) => e.kind === 'boss');
+      if (bossEnt) {
+        const bx = bossEnt.t.x, bz = bossEnt.t.z;
+        combat.players.forEach((P, idx) => {
+          const e = P.host ? leader : P.ent;
+          if (!e) return;
+          const a = (idx / Math.max(1, combat.players.length)) * 6.283;
+          const tx = bx + Math.cos(a) * 5.2, tz = bz + Math.sin(a) * 5.2;
+          if (isWalkable(tileAt(tx, tz))) { e.x = tx; e.z = tz; e.c.wrap.position.set(tx, gY(tileAt(tx, tz), tx, tz), tz); }
+        });
+        camera.position.set(bx + 14, 22, bz + 16);
+        controls.target.set(bx, 1.5, bz);
+        controls.update();
+        toast('<b>🌋 LIVE 4-PHASE RAID BOSS SHOWCASE</b> · Lv 18 Squad vs Obsidian Colossus (Pillars · Cataclysm · Crystals · Meteor Soak · Lava Fissures)', '#ffd34d');
+      }
+    } catch (e) { console.error('raidBossDemo', e); }
+  };
+
   window.__attract = initSpectate({ combat: () => combat, econ, build, bots, commander, world: window.__world, stage });
   window.__squad = initSquadBar({ stage, combat: () => combat, econ, build, bots, world: window.__world, toast });
   window.__home = initHome({ stage, combat: () => combat, net: () => net, toast });

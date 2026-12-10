@@ -669,7 +669,7 @@ export const initCombat = (cx) => {
   } });
   const shootBasic = (o) => ({ name: o.name, icon: o.icon, range: o.range, cd: o.cd, desc: o.desc, cast: (tg) => {
     const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim(o.anim, 0.35);
-    after(o.delay || 0.15, () => { const n = o.n || 1; for (let i = 0; i < n; i++) arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: o.dmg * H.dmg, speed: o.speed, life: o.life, pierce: o.pierce, pool: o.pool === 'knife' ? 'knife' : 'arrow', spin: o.spin || 0, scale: o.scale || 1, spread: n > 1 ? (i - (n - 1) / 2) * o.spread : 0 }); });
+    after(o.delay || 0.15, () => { const isKnife = o.pool === 'knife'; if (isKnife) (sfx.dagger || sfx.swish)?.(); const n = o.n || 1; for (let i = 0; i < n; i++) arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: o.dmg * H.dmg, speed: o.speed, life: o.life, pierce: o.pierce, pool: isKnife ? 'knife' : 'arrow', spin: o.spin || 0, scale: o.scale || 1, spread: n > 1 ? (i - (n - 1) / 2) * o.spread : 0, quiet: isKnife }); });
   } });
   const boltBasic = (o) => ({ name: o.name, icon: o.icon, range: o.range || 8.5, cd: o.cd, desc: o.desc, cast: (tg) => {
     faceTo(tg.x, tg.z); lockAnim('Ranged_Magic_Shoot', 0.4);
