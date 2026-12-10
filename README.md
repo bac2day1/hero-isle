@@ -1,6 +1,6 @@
 # 🏰 Hero Isle
 
-**Co-op 3D Island Survival Tower Defense for 1–8 Players** — built on Three.js, KayKit stylized medieval-fantasy assets, 24 bespoke studio SFX, smart fog-honest AI teammates, and a dedicated **120 Hz LAN / 30 Hz Internet** authoritative Node.js server.
+**Co-op 3D Island Survival Tower Defense RPG for 1–8 Players** — built on Three.js, KayKit stylized medieval-fantasy models, **58 bespoke spatial studio SFX + 5-channel biome ambience**, fog-honest AI squadmates, a **2,004-mob GPU VAT crowd engine** tuned for **4K 144 FPS+**, and a dedicated **120 Hz LAN / 30 Hz Internet** authoritative Node.js server.
 
 ![Hero Isle Battle HUD](assets/screenshots/hero-battle.png)
 
@@ -8,19 +8,18 @@
 
 ## ✨ Highlights
 
-- **Open-Ended 30–45 Min Expedition (No Auto-Win Timer):** Progress organically from **Tier 1 Outpost → Tier 2 Keep → Tier 3 Grand Citadel** — unlocking Frost & Cannon Towers, **Arcane Spire** (4-target chain lightning), **Sanctuary Shrine** (heals heroes & repairs walls/towers), **Siege Catapult** (17u fiery cluster boulders), and Hero Mastery Lv 1–20.
-- **4-Phase WoW-Style Raid Boss (*The Obsidian Colossus*):** A multi-minute, squad-wide encounter with physical 3D FX Lab telegraphs — Frontal Seismic Cleave & 3D Obsidian Pillars → Line-of-Sight Cataclysm & Adds → Runic Shield Crystals & ≥50% Squad Meteor Soak → Rotating Lava Fissures — followed by the Extraction Finale & optional **Fight to the Death** high-score mode.
-- **Team Tactical Debrief & Same-Seed Rematch:** Every wipe opens a Milestone Timeline, automatic Root-Cause Diagnosis, 3 Next-Run Strategy tips, missed XP gem tracker, and 1-click **Rematch Same Island Seed**.
-- **1–8 Player Co-op + Smart AI Teammates:** Play Solo, Duo, 4x, 6x, or 8x with friends on LAN/Online or fill seats with fog-honest AI bots that obey `F1–F5` commands and execute Raid Boss mechanics (hiding behind pillars, soaking meteors, breaking crystals).
-- **13 Distinct Heroes across 3 Classes:** Knight, Paladin, Barbarian, Ranger, Marksman, Rogue, Ninja, Mage, Witch, Necromancer, Spark Mage, Druid, and Vampire — each with a unique crest, passive, basic attack, and kill effect.
-- **True Tower-Defense Maze Pathing:** Mobs path around open walls & towers toward nearby heroes and the Command Post — only breaching walls if you completely seal the base off.
-- **≥ 50% Squad Checks on Elites & Portals:** Mini-Bosses (*Bone Ravager*, *Crypt Frostlord*, *Plague Necrolord*) and the Boss Golem activate **Overwhelming Ward** against solo cheese; sealing portals demands a squad rally against a guardian counter-surge.
-- **Dynamic Replayability Every Run:** 4 Difficulty Tiers (`Casual` → `Nightmare`), 5 Wave Mutators, 4 Permanent Relic Blessings, and 6 Dynamic Island Events (*Blood Moon*, *Blizzard Squall*, *Ancient Relic*, *Golden Tide*, *Rift Surge*, *Titan March*) with live atmospheric sky & lighting shifts.
-- **144+ FPS 4K Client + 120 Hz Dedicated Server:** Binary delta snapshots, dynamic resolution scaling, distance-LOD crowd throttling, and tiered distant-mob AI calibrated up to **2,550+ simultaneous mobs** (`~2.9 ms/tick` for 1,000 mobs + 200 towers).
-- **24 Mastered Studio SFX + Adaptive Orchestral Music:** Tactile medieval-fantasy audio bank paired with dynamic multi-stem combat music.
-- **Zero-Friction Accounts:** Instant HttpOnly Guest cookies, cryptographic ECDSA P-256 **WebAuthn Passkeys**, optional **Google Sign-In**, match history, and 12 achievements.
+- **3-Step New Expedition Wizard (Solo, LAN 120Hz & Internet 30Hz):** Zero-scroll, clean 3-step setup (`① Game & Network` → `② Choose Hero` → `③ Squad & Launch`) with 4-letter Host/Join room codes, 1-click invite links, Difficulty, Squad Size (`1×`–`8×`), AI Bot Orders (`Full Auto`, `Base Guard`, `Gatherers`, `Escort Only`), live 3D spinning Hero & Ability Reel, and **strict 1-hero-per-game uniqueness** across all humans and bots.
+- **1,000+ Attacking Mobs at 4K 144 FPS+:** Chunked `26×26` frustum-culled island rendering, direct flat-array GPU Vertex Animation Texture (VAT) crowds up to **2,004 simultaneous animated mobs**, 3-tier mob AI, XP gem auto-merging, and `TCP_NODELAY` WebSockets (`~1.6–3.4 ms/tick` for 1,000–2,000 mobs on the dedicated 120 Hz server).
+- **Open-Ended Expedition & 3-Tier Castle Evolution:** Progress from **Tier 1 Outpost → Tier 2 Keep → Tier 3 Grand Citadel** — unlocking Frost & Cannon Towers (`3.4u` splash), **Arcane Spire** (6-target chain lightning), **Sanctuary Shrine** (heals heroes & repairs walls/towers), **Siege Catapult** (fiery cluster boulders), Command Post Sanctuary Hearth healing, and Hero Mastery Lv 1–20.
+- **Portal Sealing Hyper-Spawns (`F`):** Press `F` near any open portal to ignite an **8-second glowing purple ritual circle** while unleashing a **4-burst Hyper-Spawn + Portal Warden** — move, dodge, cast abilities, and fight alongside rallying AI squadmates inside the circle to permanently shut that lane.
+- **4-Phase Raid Boss (*The Obsidian Colossus*) + Extraction & Death March:** Frontal Seismic Cleave & 3D Obsidian Pillars → Line-of-Sight Cataclysm → Runic Shield Crystals & ≥50% Squad Meteor Soak → Rotating Lava Fissures → **1-Minute Extraction Beam Siege** (bots auto-extract when humans do; early extractors seamlessly switch to free-roam wide-zoom **Spectator Mode**) → optional **1,500-Mob Escalating Death March**.
+- **Championship Infographic End-of-Game Poster:** Full-width zero-scroll Battle Story timeline with labeled milestones (including `🏆 Boss Slain` & named hero falls), Portrait Accolades, and Dual-Y-Axis Performance-Over-Time graphs with metric-sorted Hero/Tower tables (`⚡ DPS`, `⚔️ DMG`, `❤️ Heals/s`, `💀 Kills`, `🛡️ Taken`).
+- **13 Distinct Heroes across 3 Classes:** Knight, Paladin, Barbarian, Ranger, Marksman, Rogue, Ninja, Mage, Witch, Necromancer, Spark Mage, Druid, and Vampire — each with custom sculpted emblems, passives, basic attacks, Q/E/R abilities, and **Squad Recall (`Y`)** on a 2-minute cooldown.
+- **Smart Helper Bots (`C`) & True TD Maze Pathing:** Hire worker bots and assign them to any individually discovered resource (Wood, Stone, Copper, Iron, Silver, Gold, Crystal Gems) or XP Gems, Build, Repair, Follow, or Defend; mobs dynamically maze around unsealed walls & towers and only breach when sealed off.
+- **58 Mastered Spatial SFX + 5-Channel Biome Ambience:** Camera-relative stereo-panned weapons, traveling projectiles, multi-take round-robin pools, and live 5-biome environmental audio (Ocean, River, Forest, Mountain Wind, Portal Rift Hum) plus adaptive combat music.
+- **Hardened Multiplayer Security & Zero-Friction Accounts:** Authoritative anti-teleport, proximity/radius-checked economy & building rules, per-perk stack caps, strict HTTP allow-list & same-origin CSRF guards, HttpOnly Guest cookies, ECDSA P-256 **WebAuthn Passkeys**, optional Google Sign-In, match history, and 12 achievements.
 
-| Live Battlefield Homepage | Hero Picker & Difficulty |
+| Live Battlefield Homepage | Expedition & Hero Select |
 |---|---|
 | ![Hero Isle Homepage](assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Picker](assets/screenshots/hero-picker.png) |
 
