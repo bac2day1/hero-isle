@@ -772,7 +772,48 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       ch.userData.y0 ??= ch.position.y; ch.userData.r0 ??= ch.rotation.y;
       ch.rotation.z = w * 0.13; ch.rotation.x = w * 0.05; ch.rotation.y = ch.userData.r0 + w * 0.06; ch.position.y = ch.userData.y0 + Math.abs(w) * 0.05;
     }
-    acc += dt; if (acc > 0.1) { acc = 0; checkFinds(); for (const e of ents) if (e.kind === 'chest' && Math.random() < 0.05 && Math.hypot(e.t.x - leader.x, e.t.z - leader.z) < 22) sparks(V(e.t.x + rand(-0.2, 0.2), 0.3, e.t.z + rand(-0.15, 0.15)), { n: 2, speed: 0.7, dir: V(0, 1, 0), cone: 0.3, color: 0xffd24a, mult: 5, life: 0.8, grav: -0.4, size: 0.5 }); if (miniOn && ++miniN % 3 === 0) drawMini(); if (planOn && miniN % 3 === 0) drawPlan(); hudEl.querySelector('small') && (hudEl.querySelector('small').textContent = `seed ${seed} · ${fmt(clock)}`); }
+    acc += dt; if (acc > 0.1) {
+      acc = 0; checkFinds();
+      // 10 Hz camera-relative 5-biome ambience sampler (ocean, river, forest, mountain, active portals/boss crater)
+      if (W && sfx.setAmbience) {
+        const tx = controls.target.x, tz = controls.target.z;
+        const fx = tx - camera.position.x, fz = tz - camera.position.z;
+        const fl = Math.hypot(fx, fz) || 1, rx = -fz / fl, rz = fx / fl;
+        const camDist = camera.position.distanceTo(controls.target);
+        let oW = 0, oP = 0, rW = 0, rP = 0, fW = 0, fP = 0, mW = 0, mP = 0, pW = 0, pP = 0;
+        const tiles = W.tiles;
+        for (let i = 0; i < tiles.length; i++) {
+          const t = tiles[i], dx = t.x - tx, dz = t.z - tz, d2 = dx * dx + dz * dz;
+          if (d2 > 289) continue; // 17u radius around camera focus
+          const w = 1 / (1 + d2 / 36), pan = ((dx * rx + dz * rz) / 14) * w;
+          if (t.river) { rW += w; rP += pan; }
+          else if (t.type === 'water') { oW += w; oP += pan; }
+          else if (t.type === 'forest') { fW += w; fP += pan; }
+          else if (t.type === 'mountain' || t.type === 'hill' || t.snow) { mW += w; mP += pan; }
+        }
+        // Coastal rim beyond hex radius also contributes soft distant ocean surf
+        const edgeDist = Math.max(0, Math.hypot(tx, tz) - 24);
+        if (edgeDist > 0) oW += Math.min(5, edgeDist * 0.25);
+        // Active unsealed portals & boss crater emit eerie rift hum when camera hovers near them
+        for (let i = 0; i < ents.length; i++) {
+          const e = ents[i];
+          if ((e.kind === 'portal' && !e.sealed) || e.kind === 'boss') {
+            const dx = e.t.x - tx, dz = e.t.z - tz, d2 = dx * dx + dz * dz;
+            if (d2 < 324) { const w = (e.kind === 'boss' ? 1.5 : 1.0) / (1 + d2 / 42); pW += w; pP += ((dx * rx + dz * rz) / 14) * w; }
+          }
+        }
+        const norm = (w, p, k) => ({ g: Math.min(1, w / k), pan: w > 0.01 ? Math.max(-0.8, Math.min(0.8, p / w)) : 0 });
+        sfx.setAmbience({
+          ocean: norm(oW, oP, 5.5),
+          river: norm(rW, rP, 2.6),
+          forest: norm(fW, fP, 6.0),
+          mountain: norm(mW + Math.max(0, (camDist - 24) * 0.14), mP, 4.5),
+          portal: norm(pW, pP, 1.15),
+          zoom: camDist,
+        });
+      }
+      for (const e of ents) if (e.kind === 'chest' && Math.random() < 0.05 && Math.hypot(e.t.x - leader.x, e.t.z - leader.z) < 22) sparks(V(e.t.x + rand(-0.2, 0.2), 0.3, e.t.z + rand(-0.15, 0.15)), { n: 2, speed: 0.7, dir: V(0, 1, 0), cone: 0.3, color: 0xffd24a, mult: 5, life: 0.8, grav: -0.4, size: 0.5 }); if (miniOn && ++miniN % 3 === 0) drawMini(); if (planOn && miniN % 3 === 0) drawPlan(); hudEl.querySelector('small') && (hudEl.querySelector('small').textContent = `seed ${seed} · ${fmt(clock)}`);
+    }
     nodeSpark -= dt;
     if (nodeSpark <= 0 && S.juice) {
       nodeSpark = 0.35; const f = ents.filter((e) => e.found && e.node && seenAt(e.t.x, e.t.z) > 0.3);

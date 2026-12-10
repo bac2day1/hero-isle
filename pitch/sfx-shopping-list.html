@@ -162,6 +162,12 @@ const SLOTS = [
   { id:'squad_order', ico:'🚩', name:'Squad Command Order (Flagpole Plant)', prio:'P3', cat:'UI & Squad', key:'squadFlag', arch:'ping', dur:0.7, why:'Crisp wooden war-banner flagpole thrusting firmly into earth with cloth snap!', layer:'Played on F1–F5 squad orders.', prompt:'Sturdy wooden war-banner flagpole thrust firmly into packed earth with a crisp grounded stake thud and brisk canvas banner snap, medieval tactics foley, 0.7s' },
   { id:'hero_down', ico:'💔', name:'Teammate Downed Bronze Bell', prio:'P3', cat:'UI & Squad', key:'gong', arch:'gong', dur:1.0, why:'Solemn bronze toll when a teammate falls.', layer:'Global awareness cue.', prompt:'Solemn low bronze bell toll alerting that an ally hero has fallen in battle, clean dramatic resonance, 1.0s' },
   { id:'ui_click', ico:'🖱️', name:'Tactile UI Menu Tap', prio:'P3', cat:'UI & Squad', key:'ping', arch:'ping', dur:0.5, why:'Subtle wood-ceramic click across menus.', layer:'Dry UI feedback.', prompt:'Subtle premium tactile UI button tap, smooth refined wood-ceramic click, ultra clean, 0.5s' },
+
+  { id:'amb_ocean', ico:'🌊', name:'Ocean Waves & Coastal Surf (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambOcean', loop:1, dur:8.0, why:'Fades in smoothly as the camera glides near the island shoreline & softens inland.', layer:'Seamless 8s stereo-panned ambient bed; ducks softly in combat.', prompt:'Gentle coastal ocean waves rolling softly onto a rocky island shore, soothing rhythmic sea surf, peaceful outdoor nature ambience, seamless loop' },
+  { id:'amb_river', ico:'🏞️', name:'Babbling River & Bridges (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambRiver', loop:1, dur:8.0, why:'Crossfades smoothly as the camera passes over rivers and bridges with left/right stereo pan.', layer:'Seamless 8s stereo-panned ambient bed; sharpest when zoomed in.', prompt:'Clear babbling mountain river flowing smoothly over smooth stones, gentle rippling stream water, calm outdoor nature ambience, seamless loop' },
+  { id:'amb_forest', ico:'🌲', name:'Forest Wind & Rustling Pines (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambForest', loop:1, dur:8.0, why:'Warm breeze rustling pine & oak leaves with faint distant birds when near woods.', layer:'Seamless 8s stereo-panned ambient bed.', prompt:'Soft breeze rustling gently through tall pine and oak forest leaves with faint distant woodland birds, calm outdoor forest ambience, seamless loop' },
+  { id:'amb_mountain', ico:'⛰️', name:'Mountain Ridge & High-Altitude Wind (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambMountain', loop:1, dur:8.0, why:'Cool alpine breeze that swells over cliffs, snow peaks, and zoomed-out overviews.', layer:'Seamless 8s ambient bed that opens up when zooming out.', prompt:'Cool open mountain ridge wind drifting softly across rocky granite cliffs and high alpine peaks, airy atmospheric breeze, seamless loop' },
+  { id:'amb_portal', ico:'🌀', name:'Dark Portal & Boss Crater Hum (Loop)', prio:'P2', cat:'Biome Ambience', key:'ambPortal', loop:1, dur:8.0, why:'Ominous arcane rift resonance when hovering near unsealed portals or the Raid Boss crater.', layer:'Seamless 8s stereo-panned bed; vanishes when portals are sealed.', prompt:'Subtle eerie dark arcane portal hum with low ethereal void resonance and soft crystalline whisper, ominous fantasy rift ambience, seamless loop' },
 ];
 
 const KEY = 'hi_sfx_shop_v3', TH = 'hi_sfx_theme';
@@ -211,9 +217,20 @@ const FILE_MAP = {
   chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
   bladeHit: 'blade_hit', meteorFall: 'meteor_fall', bossSlam: 'boss_slam', beamLand: 'beam_land',
   deposit: 'deposit', squadFlag: 'squad_flag', towerUpgrade: 'tower_upgrade',
+  ambOcean: 'amb_ocean', ambRiver: 'amb_river', ambForest: 'amb_forest', ambMountain: 'amb_mountain', ambPortal: 'amb_portal',
 };
-const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'] };
-const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','launch','seal','ruin','chest','dagger','shuriken','arrowHit','bladeHit','meteorFall','bossSlam','beamLand','deposit','squadFlag','towerUpgrade']);
+const MULTI_TAKES = {
+  shot: ['shot', 'shot_2', 'shot_3'],
+  swish: ['swish', 'swish_2', 'swish_3'],
+  twang: ['twang', 'twang_2', 'twang_3', 'twang_4'],
+  thud: ['thud', 'thud_2', 'thud_3', 'thud_4'],
+  clank: ['clank', 'clank_2'],
+  meteorFall: ['meteor_fall', 'meteor_fall_2'],
+  towerUpgrade: ['tower_upgrade', 'tower_upgrade_2'],
+  dagger: ['dagger_fan', 'dagger_fan_2'],
+  shuriken: ['shuriken', 'shuriken_2'],
+};
+const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','launch','seal','ruin','chest','dagger','shuriken','arrowHit','bladeHit','meteorFall','bossSlam','beamLand','deposit','squadFlag','towerUpgrade','ambOcean','ambRiver','ambForest','ambMountain','ambPortal']);
 const PENTA = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
 const BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
 let testCtx = null, lastB = -1;
@@ -260,8 +277,28 @@ const playOneVaried = async (s, stepIdx = -1, opts = {}) => {
   src.connect(flt); flt.connect(g); g.connect(pan); pan.connect(testCtx.destination);
   src.start();
 };
+const slotClickIdx = {}, activeLoops = {};
+const toggleLoop = async (s, btn) => {
+  if (activeLoops[s.id]) {
+    try { activeLoops[s.id].stop(); } catch {}
+    delete activeLoops[s.id];
+    if (btn) btn.textContent = '▶ Loop';
+    document.getElementById('slot-' + s.id)?.classList.remove('lit');
+    return;
+  }
+  const buf = await getBuf(s.key, 0).catch(() => null);
+  if (!buf) return;
+  const src = testCtx.createBufferSource(), g = testCtx.createGain();
+  src.buffer = buf; src.loop = true; g.gain.value = 0.72;
+  src.connect(g); g.connect(testCtx.destination);
+  src.start();
+  activeLoops[s.id] = src;
+  if (btn) btn.textContent = '■ Stop';
+  document.getElementById('slot-' + s.id)?.classList.add('lit');
+};
 const playSlot = (s, opts = {}) => {
-  playOneVaried(s, -1, opts);
+  const step = opts.archive ? -1 : ((slotClickIdx[s.id] = (slotClickIdx[s.id] ?? -1) + 1));
+  playOneVaried(s, opts.archive ? -1 : step, opts);
   const el = document.getElementById('slot-' + s.id);
   if (el) { el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 520); }
 };
@@ -281,7 +318,7 @@ const refreshExport = () => {
   const cartCr = buyList.reduce((a, s) => a + cr(s), 0);
   const kpiBuy = document.getElementById('kpiBuy');
   if (kpiBuy) kpiBuy.innerHTML = `<b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span>`;
-  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>43 studio ElevenLabs MP3s live + 33 archived previous takes in <code>assets/audio/sfx/archive/</code> (948 / 2,500 approved credits spent · 1,552 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
+  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>58 studio MP3s live (including 21 user-curated takes + 5 seamless Biome Ambience loops!) + archived previous takes in <code>assets/audio/sfx/archive/</code> (1,348 / 2,500 approved credits spent · 1,152 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
   document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id].status !== 'buy').map((s) => s.id).join(', ') + `\n\nREGEN WITH YOUR CUSTOM PROMPTS (${buyList.length}):\n` + (buyList.map((s) => {
     const c = saved[s.id];
     return `[${s.prio}] ${s.id} — ${s.name} (${c.dur}s · ${Math.round(c.influence * 100)}% influence · ${c.takes}× take${c.takes > 1 ? 's' : ''})\n  Prompt: ${c.prompt}`;
@@ -300,7 +337,7 @@ const render = () => {
     <div class="stat p2"><b>${SLOTS.filter((s) => s.prio === 'P2').length}</b><span>P2 High-Impact</span></div>
     <div class="stat p3"><b>${SLOTS.filter((s) => s.prio === 'P3').length}</b><span>P3 Polish</span></div>
     <div class="stat ok" id="kpiBuy"><b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span></div>
-    <div class="stat"><b>1,552 cr</b><span>Remaining Approved Budget (of 2,500)</span></div>`;
+    <div class="stat"><b>1,152 cr</b><span>Remaining Approved Budget (of 2,500)</span></div>`;
 
   document.getElementById('prioBar').innerHTML = prios.map((p) => `<button class="${prio === p ? 'on' : ''}" data-p="${p}">${p === 'ALL' ? 'All Priorities' : p}</button>`).join('');
   document.getElementById('catBar').innerHTML = cats.map((c) => `<button class="${cat === c ? 'on' : ''}" data-c="${c}">${c === 'ALL' ? 'All Categories' : c}</button>`).join('');
@@ -326,10 +363,10 @@ const render = () => {
         <div class="ptip">💡 Tip: Short, positive words work best (e.g. <b>"fast woosh"</b> at <b>30%</b>). Avoid "no/zero clang" — audio AI hears "clang"!</div>
       </div>` : ''}
       <div class="acts">
-        <button class="play" data-play="${s.id}">▶ New</button>
+        ${s.loop ? `<button class="play" data-loop="${s.id}">${activeLoops[s.id] ? '■ Stop' : '▶ Loop'}</button>` : `<button class="play" data-play="${s.id}">▶ New</button>`}
         ${s.arch ? `<button data-prev="${s.id}" title="Play archived previous take for A/B comparison">🔁 Prev</button>` : ''}
         ${s.pan ? `<button data-pan="${s.id}" title="Hear left-to-right stereo projectile travel!">🎧 Pan L→R</button>` : ''}
-        <button data-burst="${s.id}" title="Hear 8 rapid hits with pitch-band cycling, tone tilt & density ducking!">🎛 8× Burst</button>
+        ${!s.loop ? `<button data-burst="${s.id}" title="Hear 8 rapid hits with Round-Robin multi-takes, pitch cycling & density ducking!">🎛 8× Burst</button>` : ''}
         <button class="${isBuy ? 'buy' : ''}" data-set="${s.id}:buy">🛒 Regen</button>
         <button class="${!isBuy ? 'sel' : ''}" data-set="${s.id}:keep">✓ Keep</button>
       </div>
@@ -337,6 +374,7 @@ const render = () => {
   }).join('');
 
   document.querySelectorAll('[data-play]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.play))));
+  document.querySelectorAll('[data-loop]').forEach((b) => (b.onclick = () => toggleLoop(SLOTS.find((x) => x.id === b.dataset.loop), b)));
   document.querySelectorAll('[data-prev]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.prev), { archive: true })));
   document.querySelectorAll('[data-pan]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.pan), { panSweep: true })));
   document.querySelectorAll('[data-burst]').forEach((b) => (b.onclick = () => playBurst(SLOTS.find((x) => x.id === b.dataset.burst))));

@@ -284,6 +284,13 @@ const PITCH_BANDS = [[0.84, 0.94], [0.95, 1.05], [1.06, 1.18]];
 const MULTI_TAKES = {
   shot: ['shot', 'shot_2', 'shot_3'],
   swish: ['swish', 'swish_2', 'swish_3'],
+  twang: ['twang', 'twang_2', 'twang_3', 'twang_4'],
+  thud: ['thud', 'thud_2', 'thud_3', 'thud_4'],
+  clank: ['clank', 'clank_2'],
+  meteorFall: ['meteor_fall', 'meteor_fall_2'],
+  towerUpgrade: ['tower_upgrade', 'tower_upgrade_2'],
+  dagger: ['dagger_fan', 'dagger_fan_2'],
+  shuriken: ['shuriken', 'shuriken_2'],
 };
 const lastBand = {}, lastTake = {}, hitHist = {}, gemChain = { n: 0, t: 0 };
 const buffers = new Map(), loadingBuf = new Set();
@@ -388,8 +395,72 @@ sfx.upgrade = (type = 'arrow', pos = null) => {
   else if (type === 'spire' || type === 'sanctuary') sfx.charm?.(pos);
   else sfx.towerUpgrade?.(pos);
 };
-// Pre-warm all 20 mastered MP3s once the user unlocks audio (tiny ~278 KB total!)
-const warmAllSamples = () => { for (const k of SAMPLE_KEYS) warmSample(k); };
+// ---------------- 5-Channel Camera-Driven Spatial Biome Ambience ----------------
+// Seamless looping ocean, river, forest, mountain wind, and arcane portal beds that crossfade & pan as camera glides/zooms.
+const AMB_KEYS = ['ocean', 'river', 'forest', 'mountain', 'portal'];
+const AMB_BASE = { ocean: 0.24, river: 0.26, forest: 0.22, mountain: 0.20, portal: 0.22 };
+const ambCh = {};
+let ambBooted = false, ambLatest = null;
+
+const bootAmbience = () => {
+  if (ambBooted) return;
+  ambBooted = true;
+  const a = init();
+  const ambBus = a.ac.createGain();
+  ambBus.gain.value = 0.85;
+  ambBus.connect(a.sfxBus);
+  a.ambBus = ambBus;
+  for (const k of AMB_KEYS) {
+    const g = a.ac.createGain(); g.gain.value = 0.0001;
+    const p = a.ac.createStereoPanner(); p.pan.value = 0;
+    const flt = a.ac.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 6500;
+    g.connect(flt); flt.connect(p); p.connect(ambBus);
+    ambCh[k] = { g, p, flt, ready: false };
+    fetch(`assets/audio/sfx/amb_${k}.mp3`)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((ab) => (ab ? a.ac.decodeAudioData(ab) : null))
+      .then((buf) => {
+        if (!buf) return;
+        const src = a.ac.createBufferSource();
+        src.buffer = buf; src.loop = true;
+        src.connect(g);
+        src.start(0, Math.random() * Math.max(0.1, buf.duration * 0.6));
+        ambCh[k].src = src; ambCh[k].ready = true;
+        if (ambLatest) applyAmbience(ambLatest);
+      })
+      .catch(() => {});
+  }
+};
+const applyAmbience = (mix) => {
+  if (!ambBooted || !A) return;
+  const t = A.ac.currentTime;
+  const on = !!S.sound && !document.hidden;
+  // Duck ambience softly during intense combat bursts so weapons & bosses stay punchy
+  const combatDuck = Math.max(0.45, 1 - Math.min(0.55, energy * 0.09));
+  const zoom = mix?.zoom ?? 24;
+  // Zoomed in (<18u) = crisp close detail; zoomed way out (>34u) = softer local river/trees, airier wind/sea
+  const nearScale = Math.max(0.28, Math.min(1.15, 1.35 - (zoom - 12) / 36));
+  const skyScale = Math.max(0.35, Math.min(1.15, 0.45 + (zoom - 14) / 38));
+  for (const k of AMB_KEYS) {
+    const ch = ambCh[k]; if (!ch) continue;
+    const m = mix?.[k];
+    const raw = m ? Math.max(0, Math.min(1, m.g || 0)) : 0;
+    const zMul = (k === 'mountain' || k === 'ocean') ? (0.6 + 0.4 * skyScale) : nearScale;
+    const targetG = on ? Math.max(0.0001, raw * AMB_BASE[k] * zMul * combatDuck) : 0.0001;
+    const targetP = Math.max(-0.75, Math.min(0.75, m?.pan || 0));
+    const targetHz = k === 'portal' ? 3200 : (k === 'mountain' || k === 'ocean') ? (3600 + 2800 * nearScale) : (2600 + 4800 * nearScale);
+    ch.g.gain.setTargetAtTime(targetG, t, 0.42);
+    ch.p.pan.setTargetAtTime(targetP, t, 0.35);
+    ch.flt.frequency.setTargetAtTime(targetHz, t, 0.45);
+  }
+};
+sfx.setAmbience = (mix) => {
+  ambLatest = mix;
+  if (ambBooted) applyAmbience(mix);
+};
+
+// Pre-warm all mastered MP3s + seamless biome ambience once the user unlocks audio
+const warmAllSamples = () => { for (const k of SAMPLE_KEYS) warmSample(k); bootAmbience(); };
 window.addEventListener('pointerdown', warmAllSamples, { once: true });
 window.addEventListener('keydown', warmAllSamples, { once: true });
 
