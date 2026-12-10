@@ -2,7 +2,7 @@
 
 **Co-op 3D Island Survival Tower Defense RPG for 1–8 Players** — built on Three.js, KayKit stylized medieval-fantasy models, **58 bespoke spatial studio SFX + 5-channel biome ambience**, fog-honest AI squadmates, a **2,004-mob GPU VAT crowd engine** tuned for **4K 144 FPS+**, and a dedicated **120 Hz LAN / 30 Hz Internet** authoritative Node.js server.
 
-![Hero Isle Battle HUD](assets/screenshots/hero-battle.png)
+![Hero Isle Battle HUD](./assets/screenshots/hero-battle.png)
 
 ---
 
@@ -21,7 +21,7 @@
 
 | Step 1 · Game & Network (Solo / Host / Join LAN) | Step 2 · Choose Hero (3D Preview & Ability Reel) |
 |---|---|
-| ![Hero Isle Setup & LAN Room](assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Select](assets/screenshots/hero-picker.png) |
+| ![Hero Isle Setup & LAN Room](./assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Select](./assets/screenshots/hero-picker.png) |
 
 ---
 
