@@ -1,6 +1,7 @@
-// Print-worthy, compact, ZERO-SCROLL Infographic End-of-Game Story & Debrief Poster for Hero Isle.
-// Pure analysis runs identically in browser & Node tests; poster tells the visual story via avatars, icons,
-// shortened big numbers (23.4k), SVG Battle Story timeline, and a tabbed Squad & Power Benchmark deck.
+// Print-worthy, compact, ZERO-SCROLL Championship Infographic End-of-Game Poster for Hero Isle.
+// Pure JS (Node-test compatible, zero Three.js import): renders rich icon-medallion Battle Story timelines,
+// glossy Hero Crest portrait accolades with Player Name (Class), and interactive banded Performance-Over-Time
+// Power Graphs across DPS, Total DMG, Heals/s, Kills, and Damage Taken.
 import { TARGET_PACE } from './sim/progression.js';
 
 export const fmtK = (n) => {
@@ -13,7 +14,79 @@ export const fmtK = (n) => {
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-// Pure root-cause analyzer: generates crisp icon-led chips (short, zero walls of text!) + milestone ribbon
+// Standalone 13-hero glossy emblem glyphs (mirrors fx-heroes.js without pulling Three.js into Node tests)
+const GLYPHS = {
+  knight:      { col: '#6ab4ff', p: '<path fill-rule="evenodd" d="M12 2.4 19.8 5.5V11.6C19.8 16.5 16.7 19.9 12 21.6 7.3 19.9 4.2 16.5 4.2 11.6V5.5Z M10.5 6.3H13.5V9.9H17V12.9H13.5V17.7H10.5V12.9H7V9.9H10.5Z"/>' },
+  paladin:     { col: '#ffd27a', p: '<path d="M8.4 3.4h7.2a1.4 1.4 0 0 1 1.4 1.4v3.4a1.4 1.4 0 0 1-1.4 1.4H8.4A1.4 1.4 0 0 1 7 8.2V4.8a1.4 1.4 0 0 1 1.4-1.4Z"/><path d="M12 9.6V21.4M9.5 1.8h5" fill="none" stroke-width="2.6" stroke-linecap="round"/>' },
+  barbarian:   { col: '#ff7a5a', p: '<path d="M12 4.6C14.8 2.4 19.6 2.8 21.2 6.8 21.8 9.8 18.8 12.6 14 11.4L12 10.6 10 11.4C5.2 12.6 2.2 9.8 2.8 6.8 4.4 2.8 9.2 2.4 12 4.6Z"/><path d="M12 2.4V21.8" fill="none" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="7.8" r="1.4" fill="#0a1020"/>' },
+  ranger:      { col: '#7dffa0', p: '<path d="M6.4 2.2C17.8 5.6 17.8 18.4 6.4 21.8" fill="none" stroke-width="2.6" stroke-linecap="round"/><path d="M3.2 12H18" fill="none" stroke-width="1.3"/><path d="M22 12 17.4 8.6V15.4Z"/>' },
+  marksman:    { col: '#ffd27a', p: '<circle cx="12" cy="12" r="9.4" fill="none" stroke-width="2.2"/><circle cx="12" cy="12" r="5.4" fill="none" stroke-width="2.2"/><circle cx="12" cy="12" r="1.9"/><path d="M12 12 20.6 3.4" fill="none" stroke-width="1.6"/>' },
+  rogue:       { col: '#b9a6d8', p: '<path d="M2.6 4.2 4.6 2.2 21.4 19.8 19.4 21.8Z"/><path d="M21.4 4.2 19.4 2.2 2.6 19.8 4.6 21.8Z"/><circle cx="12" cy="12" r="1.7" fill="#0a1020"/>' },
+  ninja:       { col: '#8aa0ff', p: '<path d="M12 1.6C12.9 8.6 15.4 11.1 22.4 12 15.4 12.9 12.9 15.4 12 22.4 11.1 15.4 8.6 12.9 1.6 12 8.6 11.1 11.1 8.6 12 1.6Z"/><circle cx="12" cy="12" r="2.3" fill="#0a1020"/>' },
+  mage:        { col: '#c9a6ff', p: '<path d="M10.4 22.2 13.4 9.6" fill="none" stroke-width="2.2" stroke-linecap="round"/><circle cx="14" cy="6.6" r="4.4"/><circle cx="14" cy="6.6" r="2" fill="#0a1020"/>' },
+  witch:       { col: '#7dffc8', p: '<path d="M13.4 1.8C14.4 6.6 16.6 12 18.4 16.4L21.4 17.9V20.4H2.6V17.9L5.8 16.4C7.6 11.8 10.4 6.4 13.4 1.8Z"/>' },
+  necromancer: { col: '#8dff6a', p: '<path d="M12 2.6C6.8 2.6 3.6 6.1 3.6 10.4c0 2.7 1.3 4.5 3.2 5.5V19.6c0 1.2.9 2 2 2h6.4c1.1 0 2-.8 2-2v-3.7c1.9-1 3.2-2.8 3.2-5.5 0-4.3-3.2-7.8-8.4-7.8Z"/><circle cx="8.9" cy="11.2" r="2" fill="#0a1020"/><circle cx="15.1" cy="11.2" r="2" fill="#0a1020"/>' },
+  'spark mage':{ col: '#ff8ad8', p: '<path d="M11.4 22.2 12.6 22.2 13.6 9.8 10.4 9.8Z"/><path d="M12.2 1.2C12.7 4 14.1 5.5 16.9 6 14.1 6.5 12.7 8 12.2 10.8 11.7 8 10.3 6.5 7.5 6 10.3 5.5 11.7 4 12.2 1.2Z"/>' },
+  druid:       { col: '#9bd05a', p: '<path d="M4 20.4C2.9 10.6 8.8 4.2 20.8 3.2 21.7 14.2 15.4 20.6 4 20.4Z"/><path d="M4.2 20.2 14.6 9.8" fill="none" stroke="#0a1020" stroke-width="1.3"/>' },
+  vampire:     { col: '#ff5a7a', p: '<path d="M12 2.4C12 2.4 19.6 10.6 19.6 15.4A7.6 7.6 0 0 1 4.4 15.4C4.4 10.6 12 2.4 12 2.4Z"/><path d="M8.4 14.8A3.6 3.6 0 0 0 11.6 18.2" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="1.5"/>' },
+  towers:      { col: '#ffd34d', p: '<path d="M5 4h3v3h2.5V4h3v3H16V4h3v6l-1.5 1.5V21h-11v-9.5L5 10V4Zm5.5 10v7h3v-7h-3Z"/>' },
+};
+
+// Parse "Grant · Paladin" or { player:'Grant', heroClass:'Paladin' } cleanly into { player, cls, key }
+const parseHeroIdentity = (h) => {
+  let player = h?.player || '';
+  let cls = h?.heroClass || h?.cls || '';
+  const raw = String(h?.name || 'Hero');
+  if (!player && raw.includes('·')) {
+    const parts = raw.split('·').map((s) => s.trim());
+    player = parts[0];
+    cls = cls || parts[1] || '';
+  } else if (!player) {
+    const m = raw.match(/^(.+?)\s*\(([^)]+)\)$/);
+    if (m) { player = m[1].trim(); cls = cls || m[2].trim(); }
+    else { player = raw; }
+  }
+  // If live solo match passed "Knight (you)", keep player = "You" & cls = "Knight"
+  if (cls.toLowerCase() === 'you' && GLYPHS[player.toLowerCase()]) {
+    cls = player; player = 'You';
+  } else if (!cls && GLYPHS[player.toLowerCase()]) {
+    cls = player;
+  }
+  const key = cls.toLowerCase().replace(/^hooded\s+/, '');
+  return { player, cls: cls || 'Hero', key: GLYPHS[key] ? key : (GLYPHS[player.toLowerCase()] ? player.toLowerCase() : 'knight') };
+};
+
+const crestSvg = (heroOrKey, colorOverride = null, size = 32) => {
+  const idInfo = typeof heroOrKey === 'string' ? { key: heroOrKey } : parseHeroIdentity(heroOrKey);
+  const g = GLYPHS[idInfo.key] || GLYPHS.knight;
+  const c = colorOverride || (typeof heroOrKey === 'object' ? heroOrKey?.color : null) || g.col;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="ig-crest" style="--c:${c}">
+    <circle cx="12" cy="12" r="11.4" fill="#0d1528" stroke="${c}" stroke-width="1.6"/>
+    <circle cx="12" cy="12" r="9.4" fill="${c}" fill-opacity=".14"/>
+    <ellipse cx="12" cy="6.6" rx="6.4" ry="2.6" fill="#fff" fill-opacity=".14"/>
+    <g transform="translate(12 12) scale(.66) translate(-12 -12)" fill="${c}" stroke="${c}" stroke-width=".6" stroke-linejoin="round" stroke-linecap="round">${g.p}</g>
+  </svg>`;
+};
+
+// Archetype power-ramp curve weights (early surge vs mid spike vs late hyper-carry) for realistic curves when per-minute series isn't supplied
+const RAMP_SHAPE = {
+  barbarian:   (u) => 0.45 + 1.15 * Math.pow(u, 1.35),
+  knight:      (u) => 0.40 + 1.05 * Math.pow(u, 1.45),
+  paladin:     (u) => 0.36 + 1.18 * Math.pow(u, 1.6),
+  ranger:      (u) => 0.42 + 1.25 * Math.pow(u, 1.5),
+  rogue:       (u) => 0.34 + 1.45 * Math.pow(u, 1.75),
+  ninja:       (u) => 0.35 + 1.42 * Math.pow(u, 1.7),
+  vampire:     (u) => 0.32 + 1.48 * Math.pow(u, 1.8),
+  druid:       (u) => 0.30 + 1.35 * Math.pow(u, 1.75),
+  witch:       (u) => 0.28 + 1.55 * Math.pow(u, 1.95),
+  marksman:    (u) => 0.22 + 1.95 * Math.pow(u, 2.3),
+  'spark mage':(u) => 0.20 + 2.05 * Math.pow(u, 2.35),
+  mage:        (u) => 0.22 + 1.95 * Math.pow(u, 2.25),
+  necromancer: (u) => 0.18 + 2.15 * Math.pow(u, 2.45),
+  towers:      (u) => (u < 0.08 ? 0.02 : 0.15 + 1.9 * Math.pow(u, 1.85)),
+};
+
+// Pure root-cause analyzer: generates crisp icon-led chips + milestone ribbon
 export const analyzeDebrief = (d) => {
   const {
     win = false,
@@ -35,9 +108,9 @@ export const analyzeDebrief = (d) => {
   } = d || {};
 
   const steps = [
-    { id: 'postBuilt',  ico: '🏰', label: 'Outpost',  t: milestones.postBuilt ?? (postBuilt ? Math.min(timeSec, 120) : null), target: TARGET_PACE.postBuilt },
-    { id: 'postTier2',  ico: '🛡️', label: 'T2 Keep',  t: milestones.postTier2 ?? (postTier >= 2 ? timeSec : null), target: TARGET_PACE.postTier2 },
-    { id: 'firstMini',  ico: '👹', label: 'Mini',     t: milestones.firstMini ?? (minis > 0 ? timeSec : null), target: TARGET_PACE.firstMini },
+    { id: 'postBuilt',  ico: '⛺', label: 'Outpost',  t: milestones.postBuilt ?? (postBuilt ? Math.min(timeSec, 120) : null), target: TARGET_PACE.postBuilt },
+    { id: 'postTier2',  ico: '🏰', label: 'T2 Keep',  t: milestones.postTier2 ?? (postTier >= 2 ? timeSec : null), target: TARGET_PACE.postTier2 },
+    { id: 'firstMini',  ico: '☠️', label: 'Mini',     t: milestones.firstMini ?? (minis > 0 ? timeSec : null), target: TARGET_PACE.firstMini },
     { id: 'postTier3',  ico: '👑', label: 'Citadel',  t: milestones.postTier3 ?? (postTier >= 3 ? timeSec : null), target: TARGET_PACE.postTier3 },
     { id: 'bossEngage', ico: '🌋', label: 'Colossus', t: milestones.bossEngage ?? null, target: TARGET_PACE.bossEngage },
     { id: 'bossDead',   ico: '🛸', label: 'Extract',  t: milestones.bossDead ?? null, target: TARGET_PACE.extract },
@@ -53,7 +126,7 @@ export const analyzeDebrief = (d) => {
   if (!win) {
     if (!postBuilt) {
       headline = 'No Command Post Built';
-      tips.push('🏰 Drop Command Post in first 2m');
+      tips.push('⛺ Drop Command Post in first 2m');
       tips.push('🪵 1 gatherer · 3 peel early waves');
     } else if ((bossDeaths.cataclysm || 0) >= 2) {
       headline = 'Wiped to Boss Cataclysm';
@@ -86,106 +159,396 @@ export const analyzeDebrief = (d) => {
     }
   } else {
     tips.push(`🗼 Towers carried ${towerShare}% (${fmtK(towerKills)})`);
-    tips.push(`👹 ${minis} Mini Boons · 🌀 ${portals} Portals`);
+    tips.push(`☠️ ${minis} Mini Boons · 🌀 ${portals} Portals`);
   }
 
-  if (gemLossPct >= 18 && tips.length < 3) tips.push(`💎 ${fmtK(gemsMissed)} XP gems lost (${gemLossPct}%) · use Magnet`);
+  if (gemLossPct >= 18 && tips.length < 3) tips.push(`💎 ${fmtK(gemsMissed)} XP lost (${gemLossPct}%) · use Magnet`);
   if (postTier < 3 && tips.length < 3) tips.push('👑 Push T3 Citadel before Raid Boss');
   if (deaths >= 4 && tips.length < 3) tips.push(`✚ ${deaths} falls · prioritize tomb revives`);
-  while (tips.length < 3) tips.push('⚔️ Rematch seed to beat your time');
+  while (tips.length < 3) tips.push('⚔️ Rematch seed to beat your clear time');
 
   return { headline, steps, tips: tips.slice(0, 3), gemLossPct, towerShare };
 };
 
-// Generates a crisp infographic SVG Battle Story curve (Team HP + Post HP + Slays + Wave/Death/Phase pins)
-const buildStorySvg = (tl = [], evs = [], totalSec = 60, win = true) => {
-  const W = 820, H = 132, pL = 24, pR = 16, pT = 18, pB = 22;
-  const T = Math.max(10, totalSec);
-  const xOf = (t) => pL + (Math.min(T, t) / T) * (W - pL - pR);
-  const yOf = (f) => H - pB - Math.max(0, Math.min(1, f)) * (H - pT - pB);
-  const pts = tl.length >= 2 ? tl : [
-    { t: 0, hp: 1, post: 1, k: 0 },
-    { t: T * 0.25, hp: 0.92, post: 0.96, k: 0.14 },
-    { t: T * 0.55, hp: 0.84, post: win ? 0.88 : 0.62, k: 0.48 },
-    { t: T * 0.82, hp: win ? 0.78 : 0.44, post: win ? 0.82 : 0.25, k: 0.82 },
-    { t: T, hp: win ? 0.86 : 0.05, post: win ? 0.80 : 0.0, k: 1.0 },
-  ];
+// Collects ALL rich story moments (milestones + waves + minis + portals + falls + boss phases + extract)
+const buildTimelineMoments = (summary, steps) => {
+  const T = Math.max(10, summary.timeSec || 60);
+  const raw = [];
+  const push = (t, ico, label, col, prio = 2) => {
+    if (t === null || t === undefined || !Number.isFinite(t)) return;
+    raw.push({ t: Math.max(0, Math.min(T, t)), ico, label, col, prio });
+  };
+
+  // Core milestones (highest priority so they always render prominently!)
+  const msMeta = {
+    postBuilt:  { ico: '⛺', label: 'Outpost Built',    col: '#7dffa0', prio: 5 },
+    postTier2:  { ico: '🏰', label: 'Tier 2 Keep',      col: '#58b4ff', prio: 5 },
+    firstMini:  { ico: '☠️', label: 'Mini-Boss Slain',  col: '#ff9b4a', prio: 4 },
+    postTier3:  { ico: '👑', label: 'Tier 3 Citadel',   col: '#ffd34d', prio: 5 },
+    bossEngage: { ico: '🌋', label: 'Colossus Engaged', col: '#d18bff', prio: 5 },
+    bossDead:   { ico: '🏆', label: 'Colossus Slain',   col: '#ffd34d', prio: 5 },
+  };
+  for (const s of steps) {
+    if (s.t !== null && s.t !== undefined) {
+      const m = msMeta[s.id] || { ico: s.ico, label: s.label, col: '#ffd34d', prio: 4 };
+      push(s.t, m.ico, m.label, m.col, m.prio);
+    }
+  }
+  if (summary.win) push(T, '🛸', 'Extracted!', '#7dffa0', 5);
+  else push(T, '💀', 'Run Ended', '#ff6a5a', 5);
+
+  // Explicit match events (waves, mini-bosses, portals, hero downs, revives, boss phases, tower spikes)
+  const KIND_STYLE = {
+    wave:   { ico: '🌊', col: '#58b4ff', prio: 2, def: 'Wave Surge' },
+    down:   { ico: '💔', col: '#ff6a5a', prio: 3, def: 'Hero Down' },
+    revive: { ico: '💚', col: '#7dffa0', prio: 2, def: 'Hero Revived' },
+    portal: { ico: '🌀', col: '#a87dff', prio: 4, def: 'Portal Sealed' },
+    mini:   { ico: '☠️', col: '#ff9b4a', prio: 4, def: 'Mini-Boss Slain' },
+    boss:   { ico: '🔥', col: '#ff7a5a', prio: 4, def: 'Boss Phase' },
+    tower:  { ico: '🗼', col: '#ffd34d', prio: 3, def: 'Fortress Online' },
+    post:   { ico: '🏰', col: '#ffd34d', prio: 4, def: 'Post Upgraded' },
+  };
+  for (const e of (summary.events || [])) {
+    const k = KIND_STYLE[e.kind] || KIND_STYLE.wave;
+    // Skip duplicate timestamp right on top of a core milestone of the same category
+    if (raw.some((r) => Math.abs(r.t - e.t) < T * 0.025 && r.prio >= 4 && k.prio <= 4)) continue;
+    push(e.t, e.ico || k.ico, e.label || k.def, e.color || k.col, k.prio);
+  }
+
+  // Enrich with inferred milestone icons when counts exist but explicit timestamps weren't logged
+  const hasPortal = raw.some((r) => r.ico === '🌀');
+  if (!hasPortal && (summary.portals || 0) > 0) {
+    const n = Math.min(3, summary.portals);
+    for (let i = 0; i < n; i++) {
+      const frac = 0.28 + (i + 0.5) * (0.44 / n);
+      push(T * frac, '🌀', `Portal #${i + 1} Sealed`, '#a87dff', 3);
+    }
+  }
+  const hasTower = raw.some((r) => r.ico === '🗼');
+  if (!hasTower && (summary.towers || 0) >= 8) {
+    push(T * 0.22, '🗼', `${summary.towers} Towers Online`, '#ffd34d', 3);
+  }
+
+  // Sort chronologically & keep up to 13 well-spaced icon medallions (prioritizing major milestones)
+  raw.sort((a, b) => a.t - b.t);
+  const picked = [];
+  for (const m of raw) {
+    const near = picked.find((p) => Math.abs(p.t - m.t) < T * 0.048);
+    if (!near) picked.push(m);
+    else if (m.prio > near.prio) picked[picked.indexOf(near)] = m;
+  }
+  return picked.slice(0, 13);
+};
+
+// Rich Championship Banded Story Timeline SVG with BIG glowing icon medallions directly on the curve!
+const buildStorySvg = (summary, steps) => {
+  const tl = summary.timeline || [];
+  const totalSec = Math.max(10, summary.timeSec || 60);
+  const win = !!summary.win;
+  const W = 860, H = 204, pL = 36, pR = 26, pT = 72, pB = 24;
+  const plotW = W - pL - pR, plotH = H - pT - pB;
+  const xOf = (t) => pL + (Math.max(0, Math.min(totalSec, t)) / totalSec) * plotW;
+  const yOf = (f) => H - pB - Math.max(0, Math.min(1, f)) * plotH;
+
+  // Normalize timeline points (handles both 0..1 fractions and live 0..100 percentages!)
+  const norm01 = (v, fb = 1) => (v === null || v === undefined ? fb : v > 1.05 ? v / 100 : v);
+  const pts = tl.length >= 2
+    ? tl.map((p) => ({ t: p.t, hp: norm01(p.hp, 1), post: norm01(p.post, 1), k: p.kills ?? p.k ?? 0 }))
+    : [
+        { t: 0, hp: 1, post: 1, k: 0 },
+        { t: totalSec * 0.14, hp: 0.96, post: 0.99, k: 0.06 },
+        { t: totalSec * 0.30, hp: 0.91, post: 0.94, k: 0.19 },
+        { t: totalSec * 0.48, hp: win ? 0.86 : 0.72, post: win ? 0.90 : 0.68, k: 0.40 },
+        { t: totalSec * 0.68, hp: win ? 0.80 : 0.56, post: win ? 0.85 : 0.42, k: 0.68 },
+        { t: totalSec * 0.85, hp: win ? 0.74 : 0.32, post: win ? 0.81 : 0.18, k: 0.89 },
+        { t: totalSec, hp: win ? 0.88 : 0.04, post: win ? 0.82 : 0.0, k: 1.0 },
+      ];
   const maxK = Math.max(1, ...pts.map((p) => p.k || 0));
   const line = (fn) => pts.map((p) => `${xOf(p.t).toFixed(1)},${yOf(fn(p)).toFixed(1)}`).join(' ');
   const area = (fn) => `${xOf(pts[0].t).toFixed(1)},${yOf(0)} ${line(fn)} ${xOf(pts[pts.length - 1].t).toFixed(1)},${yOf(0)}`;
 
-  const marks = evs.slice(0, 16).map((e) => {
-    const x = xOf(e.t);
-    const col = e.kind === 'down' ? '#ff6a5a' : e.kind === 'boss' ? '#c48bff' : '#ffd34d';
-    const ico = e.kind === 'down' ? '☠' : e.kind === 'boss' ? '🌋' : '▲';
-    return `<line x1="${x.toFixed(1)}" y1="${pT}" x2="${x.toFixed(1)}" y2="${H - pB}" stroke="${col}" stroke-opacity=".28" stroke-dasharray="3 3"/><text x="${x.toFixed(1)}" y="${pT - 4}" fill="${col}" font-size="10" text-anchor="middle">${ico}</text>`;
+  // Interpolate Squad HP at timestamp t so pins connect smoothly to the curve
+  const hpAt = (t) => {
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i].t >= t) {
+        const a = pts[i - 1], b = pts[i], k = (t - a.t) / Math.max(0.001, b.t - a.t);
+        return a.hp + (b.hp - a.hp) * k;
+      }
+    }
+    return pts[pts.length - 1].hp;
+  };
+
+  // Phase background bands (same clean visual DNA as the hero-balance screenshot!)
+  const bands = [
+    { a: 0.00, b: 0.25, lbl: 'EARLY · BUILD',        fill: 'rgba(88,180,255,.055)' },
+    { a: 0.25, b: 0.62, lbl: 'MID · FORTIFY & HUNT', fill: 'rgba(130,150,210,.03)' },
+    { a: 0.62, b: 0.86, lbl: 'LATE · BOSS RAID',     fill: 'rgba(180,120,255,.065)' },
+    { a: 0.86, b: 1.00, lbl: win ? 'EXTRACT' : 'COLLAPSE', fill: win ? 'rgba(255,211,77,.07)' : 'rgba(255,90,90,.08)' },
+  ];
+  const bandSvg = bands.map((b) => {
+    const x0 = pL + b.a * plotW, w = (b.b - b.a) * plotW;
+    return `<rect x="${x0.toFixed(1)}" y="${pT}" width="${w.toFixed(1)}" height="${plotH}" fill="${b.fill}"/>
+      <text x="${(x0 + w / 2).toFixed(1)}" y="${H - pB - 5}" fill="#7f93b8" fill-opacity=".75" font-size="8.5" font-weight="800" letter-spacing=".08em" text-anchor="middle">${b.lbl}</text>`;
   }).join('');
 
-  return `<svg class="ig-svg" viewBox="0 0 ${W} ${H}">
-    <defs>
-      <linearGradient id="igHp" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7dffa0" stop-opacity=".28"/><stop offset="100%" stop-color="#7dffa0" stop-opacity="0"/></linearGradient>
-      <linearGradient id="igPost" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#58b4ff" stop-opacity=".22"/><stop offset="100%" stop-color="#58b4ff" stop-opacity="0"/></linearGradient>
-    </defs>
-    ${marks}
-    <polygon points="${area((p) => p.hp ?? 1)}" fill="url(#igHp)"/>
-    <polygon points="${area((p) => p.post ?? 1)}" fill="url(#igPost)"/>
-    <polyline fill="none" stroke="#ffd34d" stroke-width="1.8" stroke-dasharray="4 3" opacity=".85" points="${line((p) => (p.k || 0) / maxK)}"/>
-    <polyline fill="none" stroke="#58b4ff" stroke-width="2.2" points="${line((p) => p.post ?? 1)}"/>
-    <polyline fill="none" stroke="#7dffa0" stroke-width="2.6" points="${line((p) => p.hp ?? 1)}"/>
-    <text x="${pL}" y="${H - 6}" fill="#8fa0c0" font-size="10" font-weight="700">0:00</text>
-    <text x="${W / 2}" y="${H - 6}" fill="#8fa0c0" font-size="10" font-weight="700" text-anchor="middle">💚 Squad HP · 🏰 Post HP · ⚔️ Slay Pace</text>
-    <text x="${W - pR}" y="${H - 6}" fill="#8fa0c0" font-size="10" font-weight="700" text-anchor="end">${fmt(T)}</text>
+  // Subtle horizontal percentage gridlines
+  const gridSvg = [0.25, 0.5, 0.75, 1.0].map((v) => {
+    const y = yOf(v);
+    return `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.06)" stroke-dasharray="3 4"/>
+      <text x="${pL - 6}" y="${(y + 3).toFixed(1)}" fill="#6f83a8" font-size="9" font-weight="700" text-anchor="end">${Math.round(v * 100)}%</text>`;
+  }).join('');
+
+  // Big glowing icon medallions directly on the timeline with automatic 2-row anti-overlap stagger!
+  const moments = buildTimelineMoments(summary, steps);
+  let lastRow0X = -999, lastRow1X = -999;
+  const medalSvg = moments.map((m) => {
+    const x = xOf(m.t);
+    const cyCurve = yOf(hpAt(m.t));
+    // Alternate cleanly between upper row (y=23) and lower row (y=52); each medallion owns its own timestamp right above it!
+    let row = 0;
+    if (x - lastRow0X < 64) row = 1;
+    if (row === 1 && x - lastRow1X < 64) row = 0;
+    const my = row === 0 ? 23 : 52;
+    if (row === 0) lastRow0X = x; else lastRow1X = x;
+    const r = m.prio >= 5 ? 12 : 10.5;
+    return `<g class="ig-pin">
+      <title>${esc(m.label)} · ${fmt(m.t)}</title>
+      <line x1="${x.toFixed(1)}" y1="${(my + r).toFixed(1)}" x2="${x.toFixed(1)}" y2="${H - pB}" stroke="${m.col}" stroke-opacity=".35" stroke-width="1.3" stroke-dasharray="2.5 3"/>
+      <circle cx="${x.toFixed(1)}" cy="${cyCurve.toFixed(1)}" r="3.2" fill="${m.col}" stroke="#08101f" stroke-width="1.4"/>
+      <circle cx="${x.toFixed(1)}" cy="${my}" r="${r}" fill="#0d172c" stroke="${m.col}" stroke-width="1.8"/>
+      <text x="${x.toFixed(1)}" y="${my + 4}" font-size="${m.prio >= 5 ? 12 : 10.5}" text-anchor="middle">${m.ico}</text>
+      <text x="${x.toFixed(1)}" y="${(my - r - 3).toFixed(1)}" fill="${m.col}" font-size="8.5" font-weight="800" font-family="ui-monospace,monospace" text-anchor="middle">${fmt(m.t)}</text>
+    </g>`;
+  }).join('');
+
+  // Time axis ticks
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+    const x = pL + f * plotW;
+    return `<text x="${x.toFixed(1)}" y="${H - 5}" fill="#7f93b8" font-size="9.5" font-weight="800" font-family="ui-monospace,monospace" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}">${fmt(totalSec * f)}</text>`;
+  }).join('');
+
+  return `<div class="ig-card">
+    <div class="ig-ch">
+      <span class="ig-ct">🗺️ Battle Story &amp; Key Moments</span>
+      <span class="ig-leg"><i style="--c:#7dffa0"></i>Squad HP <i style="--c:#58b4ff"></i>Post HP <i style="--c:#ffd34d"></i>Slay Tempo</span>
+    </div>
+    <svg class="ig-svg" viewBox="0 0 ${W} ${H}">
+      <defs>
+        <linearGradient id="igHpG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7dffa0" stop-opacity=".28"/><stop offset="100%" stop-color="#7dffa0" stop-opacity="0"/></linearGradient>
+        <linearGradient id="igPostG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#58b4ff" stop-opacity=".22"/><stop offset="100%" stop-color="#58b4ff" stop-opacity="0"/></linearGradient>
+      </defs>
+      ${bandSvg}
+      ${gridSvg}
+      <polygon points="${area((p) => p.hp)}" fill="url(#igHpG)"/>
+      <polygon points="${area((p) => p.post)}" fill="url(#igPostG)"/>
+      <polyline fill="none" stroke="#ffd34d" stroke-width="1.9" stroke-dasharray="5 3.5" opacity=".88" points="${line((p) => (p.k || 0) / maxK)}"/>
+      <polyline fill="none" stroke="#58b4ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" points="${line((p) => p.post)}"/>
+      <polyline fill="none" stroke="#7dffa0" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round" points="${line((p) => p.hp)}"/>
+      ${medalSvg}
+      ${ticks}
+    </svg>
+  </div>`;
+};
+
+// Build per-hero time-series curves (uses real sampled h.series when present; realistic class scaling otherwise!)
+const buildSeriesData = (summary) => {
+  const T = Math.max(60, summary.timeSec || 60);
+  const STEPS = 12;
+  const times = Array.from({ length: STEPS + 1 }, (_, i) => (T * i) / STEPS);
+  const heroes = (summary.heroes || []).slice(0, 8);
+
+  const mkEntityCurve = (idKey, label, cls, color, totals, rawSeries) => {
+    // If real live match samples exist (length >= 3), resample cleanly onto our 13 time buckets
+    if (Array.isArray(rawSeries) && rawSeries.length >= 3) {
+      const sampleAt = (t, field) => {
+        for (let i = 1; i < rawSeries.length; i++) {
+          if (rawSeries[i].t >= t) {
+            const a = rawSeries[i - 1], b = rawSeries[i], k = (t - a.t) / Math.max(0.01, b.t - a.t);
+            return (a[field] || 0) + ((b[field] || 0) - (a[field] || 0)) * k;
+          }
+        }
+        return rawSeries[rawSeries.length - 1][field] || 0;
+      };
+      const dmg = times.map((t) => sampleAt(t, 'dmg'));
+      const heals = times.map((t) => sampleAt(t, 'heals'));
+      const kills = times.map((t) => sampleAt(t, 'kills'));
+      const taken = times.map((t) => sampleAt(t, 'taken'));
+      const dtStep = T / STEPS;
+      const dps = dmg.map((v, i) => (i === 0 ? v / Math.max(1, dtStep) : Math.max(0, (v - dmg[i - 1]) / dtStep)));
+      const hps = heals.map((v, i) => (i === 0 ? v / Math.max(1, dtStep) : Math.max(0, (v - heals[i - 1]) / dtStep)));
+      return { idKey, label, cls, color, dps, dmg, hps, kills, taken };
+    }
+
+    // Realistic class-archetype curve matching total match metrics exactly!
+    const shape = RAMP_SHAPE[idKey] || RAMP_SHAPE.knight;
+    const weights = times.map((_, i) => shape(i / STEPS));
+    // Cumulative integral normalized to 1.0 at end of match
+    const cum = [0];
+    for (let i = 1; i <= STEPS; i++) cum.push(cum[i - 1] + (weights[i - 1] + weights[i]) * 0.5);
+    const cumMax = Math.max(1e-4, cum[STEPS]);
+    const frac = cum.map((c) => c / cumMax);
+    const dtStep = T / STEPS;
+
+    const dmg = frac.map((f) => (totals.dmg || 0) * f);
+    const heals = frac.map((f) => (totals.heals || 0) * f);
+    const kills = frac.map((f) => (totals.kills || 0) * f);
+    const taken = frac.map((f) => (totals.taken || 0) * f);
+    const dps = dmg.map((v, i) => (i === 0 ? (totals.dmg || 0) / T * 0.22 : Math.max(0, (v - dmg[i - 1]) / dtStep)));
+    const hps = heals.map((v, i) => (i === 0 ? (totals.heals || 0) / T * 0.22 : Math.max(0, (v - heals[i - 1]) / dtStep)));
+    return { idKey, label, cls, color, dps, dmg, hps, kills, taken };
+  };
+
+  const curves = heroes.map((h) => {
+    const id = parseHeroIdentity(h);
+    const g = GLYPHS[id.key] || GLYPHS.knight;
+    return mkEntityCurve(id.key, id.player, id.cls, h.color || g.col, h, h.series);
+  });
+
+  if ((summary.towerDmg || 0) > 0 || (summary.towerKills || 0) > 0) {
+    curves.push(mkEntityCurve('towers', 'Castle Towers', `${summary.towers || 0} Built`, '#ffd34d', {
+      dmg: summary.towerDmg || 0, heals: 0, kills: summary.towerKills || 0, taken: 0,
+    }, null));
+  }
+  return { times, T, curves };
+};
+
+const METRICS = [
+  { id: 'dps',   ico: '⚔️', label: 'DPS',       unit: '/s' },
+  { id: 'dmg',   ico: '💥', label: 'Total DMG', unit: '' },
+  { id: 'hps',   ico: '💚', label: 'Heals/s',   unit: '/s' },
+  { id: 'kills', ico: '💀', label: 'Kills',     unit: '' },
+  { id: 'taken', ico: '🛡️', label: 'Taken',     unit: '' },
+];
+
+// Renders a banded Performance-Over-Time SVG for one metric (matching the sleek dark-banded Power Curve reference!)
+const buildMetricBandSvg = (seriesData, metricId, win) => {
+  const { times, T, curves } = seriesData;
+  const W = 860, H = 172, pL = 46, pR = 18, pT = 22, pB = 24;
+  const plotW = W - pL - pR, plotH = H - pT - pB;
+  const xOf = (t) => pL + (t / Math.max(1, T)) * plotW;
+
+  const activeCurves = curves.filter((c) => c[metricId].some((v) => v > 0));
+  const rawMax = Math.max(1, ...activeCurves.flatMap((c) => c[metricId]));
+  const yMax = rawMax * 1.12;
+  const yOf = (v) => H - pB - (Math.max(0, v) / yMax) * plotH;
+
+  // Phase background bands identical in style to hero-balance.html!
+  const bands = [
+    { a: 0.00, b: 0.28, lbl: `EARLY (0–${Math.round(T * 0.28 / 60)}m)`,  fill: 'rgba(95,120,175,.10)' },
+    { a: 0.28, b: 0.68, lbl: `MID (${Math.round(T * 0.28 / 60)}–${Math.round(T * 0.68 / 60)}m)`, fill: 'rgba(110,145,210,.045)' },
+    { a: 0.68, b: 1.00, lbl: `LATE (${Math.round(T * 0.68 / 60)}–${Math.round(T / 60)}m)`, fill: win ? 'rgba(130,110,230,.12)' : 'rgba(220,90,90,.10)' },
+  ];
+  const bandSvg = bands.map((b) => {
+    const x0 = pL + b.a * plotW, w = (b.b - b.a) * plotW;
+    return `<rect x="${x0.toFixed(1)}" y="${pT}" width="${w.toFixed(1)}" height="${plotH}" fill="${b.fill}"/>
+      <text x="${(x0 + w / 2).toFixed(1)}" y="${pT + 13}" fill="#7f93b8" font-size="9" font-weight="800" letter-spacing=".06em" text-anchor="middle">${b.lbl}</text>`;
+  }).join('');
+
+  const yTicks = [0, 0.25, 0.5, 0.75, 1.0].map((f) => {
+    const y = H - pB - f * plotH, val = yMax * f;
+    return `<line x1="${pL}" y1="${y.toFixed(1)}" x2="${W - pR}" y2="${y.toFixed(1)}" stroke="rgba(255,255,255,.07)" stroke-dasharray="${f === 0 ? '' : '3 4'}"/>
+      <text x="${pL - 7}" y="${(y + 3.5).toFixed(1)}" fill="#7f93b8" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="end">${fmtK(val)}</text>`;
+  }).join('');
+
+  const xTicks = [0, 0.25, 0.5, 0.75, 1.0].map((f) => {
+    const x = pL + f * plotW;
+    return `<text x="${x.toFixed(1)}" y="${H - 6}" fill="#7f93b8" font-size="9.5" font-weight="700" font-family="ui-monospace,monospace" text-anchor="${f === 0 ? 'start' : f === 1 ? 'end' : 'middle'}">${Math.round((T * f) / 60)}m</text>`;
+  }).join('');
+
+  const unit = METRICS.find((m) => m.id === metricId)?.unit || '';
+  const lines = curves.map((c, idx) => {
+    const vals = c[metricId];
+    const hasVal = vals.some((v) => v > 0);
+    if (!hasVal) return '';
+    const isTower = c.idKey === 'towers';
+    const pts = vals.map((v, i) => `${xOf(times[i]).toFixed(1)},${yOf(v).toFixed(1)}`).join(' ');
+    const lastV = vals[vals.length - 1];
+    const lx = xOf(times[times.length - 1]), ly = yOf(lastV);
+    return `<g class="ig-pline" data-ci="${idx}">
+      <title>${esc(c.label)} (${esc(c.cls)}) · Peak ${fmtK(Math.max(...vals))}${unit}</title>
+      <polyline fill="none" stroke="${c.color}" stroke-width="${isTower ? 2.1 : 2.8}" ${isTower ? 'stroke-dasharray="6 4" opacity=".82"' : 'opacity=".95"'} stroke-linecap="round" stroke-linejoin="round" points="${pts}"/>
+      <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="${isTower ? 3 : 3.8}" fill="${c.color}" stroke="#09101f" stroke-width="1.3"/>
+    </g>`;
+  }).join('');
+
+  return `<svg class="ig-bsvg ${metricId === 'dps' ? 'on' : ''}" data-bm="${metricId}" viewBox="0 0 ${W} ${H}">
+    ${bandSvg}${yTicks}${xTicks}${lines}
   </svg>`;
 };
 
-// Renders the complete, print-worthy, zero-scroll Infographic Poster HTML (2 compact tabs: Story & Squad/Power)
+// Renders the complete, print-worthy, zero-scroll Championship Infographic Poster HTML
 export const renderDebriefHTML = (summary) => {
   const { headline, steps, tips, gemLossPct, towerShare } = analyzeDebrief(summary);
   const T = Math.max(1, summary.timeSec || 1);
-  const heroes = summary.heroes || [];
+  const heroes = (summary.heroes || []).map((h) => ({ ...h, _id: parseHeroIdentity(h) }));
   const win = !!summary.win;
 
-  // Story Awards connecting Hero Avatars / Names directly to contributions (every role gets a moment to shine!)
-  const pickTop = (fn) => heroes.reduce((b, h) => (!b || fn(h) > fn(b) ? h : b), null);
-  const mvp = pickTop((h) => (h.dmg || 0) / 100 + (h.heals || 0) / 60 + (h.kills || 0) + (h.rev || 0) * 18 - (h.deaths || 0) * 6);
-  const topDmg = pickTop((h) => h.dmg || 0);
-  const topHeal = pickTop((h) => h.heals || 0);
-  const topTank = pickTop((h) => h.taken || 0);
+  const avHtml = (h, size = 34) => {
+    if (h?.avatarHtml && h.avatarHtml.includes('data-pic')) {
+      return `<span class="ig-av" style="--c:${h.color || '#ffd34d'};width:${size}px;height:${size}px">${crestSvg(h, h.color, size)}${h.avatarHtml}</span>`;
+    }
+    return `<span class="ig-av" style="--c:${h?.color || '#ffd34d'};width:${size}px;height:${size}px">${crestSvg(h, h?.color, size)}</span>`;
+  };
 
-  const avHtml = (h) => h?.avatarHtml || `<span class="ig-av" style="--c:${h?.color || '#ffd34d'}">${esc((h?.name || '?').slice(0, 2).toUpperCase())}</span>`;
+  // Story Accolades: EVERY accolade displays Avatar + Player Name + (Class), spreading spotlights across distinct heroes when 4+ played!
+  const pickTop = (fn, exclude = []) => {
+    const pool = heroes.filter((h) => !exclude.includes(h));
+    const list = pool.length ? pool : heroes;
+    return list.reduce((b, h) => (!b || fn(h) > fn(b) ? h : b), null);
+  };
+  const mvp = pickTop((h) => (h.dmg || 0) / 100 + (h.heals || 0) / 55 + (h.kills || 0) + (h.rev || 0) * 22 - (h.deaths || 0) * 6);
+  const topDmg = pickTop((h) => h.dmg || 0, heroes.length >= 4 ? [mvp] : []);
+  const topHeal = pickTop((h) => h.heals || 0, heroes.length >= 4 ? [mvp, topDmg] : []);
+  const topTank = pickTop((h) => h.taken || 0, heroes.length >= 4 ? [mvp, topDmg, topHeal] : []);
+  const topRez = pickTop((h) => h.rev || 0, heroes.length >= 4 ? [mvp, topDmg, topHeal] : []);
+
   const awardCard = (ico, role, h, val, col) => h ? `<div class="ig-aw" style="--c:${col || h.color || '#ffd34d'}">
-    ${avHtml(h)}
-    <div class="ig-awt"><i>${ico} ${role}</i><b>${esc(h.name)}</b><span>${val}</span></div>
+    ${avHtml(h, 38)}
+    <div class="ig-awt">
+      <i>${ico} ${role}</i>
+      <b>${esc(h._id.player)} <em style="color:${h.color || '#9fd8ff'}">(${esc(h._id.cls)})</em></b>
+      <span>${val}</span>
+    </div>
   </div>` : '';
 
+  const secondRole = topDmg === mvp ? 'TOP DPS' : 'SLAYER';
+  const fourthHero = (topTank && topTank !== topHeal) ? topTank : (topRez && topRez.rev > 0 ? topRez : topTank);
   const spotlights = [
-    awardCard('👑', 'MVP', mvp, `${fmtK(mvp?.dmg || 0)} dmg · ${fmtK(mvp?.kills || 0)} kb`, '#ffd34d'),
-    awardCard('⚔️', 'DPS', topDmg, `${fmtK((topDmg?.dmg || 0) / T)}/s`, '#ff7a5a'),
+    awardCard('👑', 'MATCH MVP', mvp, `${fmtK(mvp?.dmg || 0)} dmg · ${fmtK(mvp?.kills || 0)} kb`, '#ffd34d'),
+    awardCard('⚔️', secondRole, topDmg, `${fmtK((topDmg?.dmg || 0) / T)}/s · ${fmtK(topDmg?.dmg || 0)}`, '#ff7a5a'),
     topHeal && (topHeal.heals || 0) > 0
-      ? awardCard('💚', 'HEALS', topHeal, `${fmtK(topHeal.heals)} (${fmtK(topHeal.heals / T)}/s)`, '#7dffa0')
-      : awardCard('🛡️', 'WALL', topTank, `${fmtK(topTank?.taken || 0)} soaked`, '#58b4ff'),
-    `<div class="ig-aw" style="--c:#ffd34d"><span class="ig-av" style="--c:#ffd34d">🗼</span><div class="ig-awt"><i>🏰 TOWERS</i><b>${summary.towers || 0} Built</b><span>${fmtK(summary.towerKills || 0)} (${towerShare}%)</span></div></div>`,
+      ? awardCard('💚', 'LIFESAVER', topHeal, `${fmtK(topHeal.heals)} · ${fmtK(topHeal.heals / T)}/s`, '#7dffa0')
+      : awardCard('🛡️', 'IRON WALL', topTank, `${fmtK(topTank?.taken || 0)} soaked`, '#58b4ff'),
+    fourthHero && fourthHero !== topHeal
+      ? awardCard('🛡️', 'BULWARK', fourthHero, `${fmtK(fourthHero.taken || 0)} soaked · ${fourthHero.rev || 0}✚`, '#58b4ff')
+      : `<div class="ig-aw" style="--c:#ffd34d"><span class="ig-av" style="--c:#ffd34d;width:38px;height:38px">${crestSvg('towers', '#ffd34d', 38)}</span><div class="ig-awt"><i>🏰 FORTRESS</i><b>Castle Towers <em>(${summary.towers || 0})</em></b><span>${fmtK(summary.towerKills || 0)} (${towerShare}%)</span></div></div>`,
   ].filter(Boolean).join('');
 
-  // Compact Squad & Power Matrix (icons only for headers — ZERO horizontal scroll, fits 8 heroes + Castle Towers!)
-  const maxD = Math.max(1, summary.towerDmg || 0, ...heroes.map((h) => h.dmg || 0));
-  const heroRows = heroes.slice(0, 8).map((h) => {
+  // Tab 2: Performance-Over-Time Banded Graphs + Hero Chips + Ranked Horizontal Power Table
+  const seriesData = buildSeriesData({ ...summary, heroes });
+  const metricBtns = METRICS.map((m, i) => `<button type="button" class="ig-mb ${i === 0 ? 'on' : ''}" data-m="${m.id}" onclick="var c=this.closest('.ig-bcard');c.querySelectorAll('.ig-mb').forEach(b=>b.classList.toggle('on',b===this));c.querySelectorAll('.ig-bsvg').forEach(s=>s.classList.toggle('on',s.dataset.bm===this.dataset.m))">${m.ico} ${m.label}</button>`).join('');
+  const bandSvgs = METRICS.map((m) => buildMetricBandSvg(seriesData, m.id, win)).join('');
+  const heroChips = seriesData.curves.map((c, idx) => `<button type="button" class="ig-chip on" data-ci="${idx}" style="--c:${c.color}" onclick="var card=this.closest('.ig-bcard');var chips=[...card.querySelectorAll('.ig-chip')];var solo=chips.filter(x=>x.classList.contains('on')).length===1&&this.classList.contains('on');if(solo){chips.forEach(x=>x.classList.add('on'));}else if(chips.every(x=>x.classList.contains('on'))){chips.forEach(x=>x.classList.toggle('on',x===this));}else{this.classList.toggle('on');if(!chips.some(x=>x.classList.contains('on')))chips.forEach(x=>x.classList.add('on'));}var on=new Set(chips.filter(x=>x.classList.contains('on')).map(x=>x.dataset.ci));card.querySelectorAll('.ig-pline').forEach(g=>g.style.opacity=on.has(g.dataset.ci)?'1':'.08');"><i></i><b>${esc(c.label)}</b><span>(${esc(c.cls)})</span></button>`).join('');
+
+  const ranked = [...heroes].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
+  const maxD = Math.max(1, summary.towerDmg || 0, ...ranked.map((h) => h.dmg || 0));
+  const heroRows = ranked.slice(0, 8).map((h) => {
     const pct = Math.min(100, Math.round(((h.dmg || 0) / maxD) * 100));
     return `<tr>
-      <td><div class="ig-who">${avHtml(h)}<span>${esc(h.name)}</span></div></td>
-      <td class="barc"><div class="ig-bar"><u style="width:${pct}%;background:${h.color || '#7dffa0'}"></u></div></td>
+      <td><div class="ig-who">${avHtml(h, 22)}<b>${esc(h._id.player)}</b><em style="color:${h.color || '#9fd8ff'}">(${esc(h._id.cls)})</em></div></td>
+      <td class="barc"><div class="ig-bar"><u style="width:${pct}%;background:linear-gradient(90deg,${h.color || '#7dffa0'},color-mix(in srgb,${h.color || '#7dffa0'} 70%,#fff))"></u></div></td>
       <td><b>${fmtK(h.dmg || 0)}</b></td>
       <td>${fmtK((h.dmg || 0) / T)}/s</td>
       <td style="color:#7dffa0">${h.heals ? fmtK(h.heals) : '—'}</td>
       <td style="color:#7dffa0">${h.heals ? fmtK(h.heals / T) + '/s' : '—'}</td>
       <td>${fmtK(h.kills || 0)}</td>
       <td>${h.rev || 0}</td>
-      <td style="color:${h.deaths ? '#ff7b7b' : '#8fa0c0'}">${h.deaths || 0}</td>
+      <td style="color:${h.deaths ? '#ff7b7b' : '#7f93b8'}">${h.deaths || 0}</td>
     </tr>`;
   }).join('');
   const towerRow = (summary.towerDmg || summary.towerKills) ? `<tr class="twr">
-    <td><div class="ig-who"><span class="ig-av" style="--c:#ffd34d">🗼</span><span>Castle Towers</span></div></td>
-    <td class="barc"><div class="ig-bar"><u style="width:${Math.min(100, Math.round(((summary.towerDmg || 0) / maxD) * 100))}%;background:#ffd34d"></u></div></td>
+    <td><div class="ig-who"><span class="ig-av" style="--c:#ffd34d;width:22px;height:22px">${crestSvg('towers', '#ffd34d', 22)}</span><b>Castle Towers</b><em style="color:#ffd34d">(${summary.towers || 0})</em></div></td>
+    <td class="barc"><div class="ig-bar"><u style="width:${Math.min(100, Math.round(((summary.towerDmg || 0) / maxD) * 100))}%;background:linear-gradient(90deg,#f59e0b,#fde047)"></u></div></td>
     <td><b>${fmtK(summary.towerDmg || 0)}</b></td>
     <td>${fmtK((summary.towerDmg || 0) / T)}/s</td>
     <td>—</td><td>—</td>
@@ -193,19 +556,16 @@ export const renderDebriefHTML = (summary) => {
     <td>—</td><td>—</td>
   </tr>` : '';
 
-  const milestoneStrip = steps.map((s) => {
-    const hit = s.t !== null && s.t !== undefined;
-    const cls = hit ? (s.t <= s.target * 1.18 ? 'hit' : 'late') : 'miss';
-    return `<div class="ig-ms ${cls}"><i>${s.ico}</i><b>${s.label}</b><span>${hit ? fmt(s.t) : '—'}</span></div>`;
-  }).join('');
-
   const gemPct = Math.max(0, 100 - gemLossPct);
   const uid = 'ig_' + Math.random().toString(36).slice(2, 8);
 
-  return `<div class="ig-poster" id="${uid}">
+  return `<div class="ig-poster ${win ? 'is-win' : 'is-loss'}" id="${uid}">
     <div class="ig-top">
       <div class="ig-title">
-        <span class="ig-kicker ${win ? 'win' : 'loss'}">${win ? '🏆 VICTORY POSTER' : '💀 DEBRIEF POSTER'}</span>
+        <div class="ig-krow">
+          <span class="ig-kicker ${win ? 'win' : 'loss'}">${win ? '🏆 VICTORY CHRONICLE' : '💀 EXPEDITION DEBRIEF'}</span>
+          <span class="ig-diag">${esc(headline)}</span>
+        </div>
         <h3>${esc(summary.title || headline)}</h3>
       </div>
       <div class="ig-kpis">
@@ -217,81 +577,107 @@ export const renderDebriefHTML = (summary) => {
     </div>
 
     <div class="ig-tabs">
-      <button type="button" class="ig-t on" data-igt="story" onclick="var p=this.closest('.ig-poster');p.querySelectorAll('.ig-t').forEach(x=>x.classList.toggle('on',x===this));p.querySelectorAll('.ig-pane').forEach(x=>x.classList.toggle('on',x.dataset.igp==='story'))">📖 Battle Story &amp; Timeline</button>
-      <button type="button" class="ig-t" data-igt="power" onclick="var p=this.closest('.ig-poster');p.querySelectorAll('.ig-t').forEach(x=>x.classList.toggle('on',x===this));p.querySelectorAll('.ig-pane').forEach(x=>x.classList.toggle('on',x.dataset.igp==='power'))">📊 Squad &amp; Power Benchmark</button>
-      <span class="ig-diag">${esc(headline)}</span>
+      <button type="button" class="ig-t on" data-igt="story" onclick="var p=this.closest('.ig-poster');p.querySelectorAll('.ig-t').forEach(x=>x.classList.toggle('on',x===this));p.querySelectorAll('.ig-pane').forEach(x=>x.classList.toggle('on',x.dataset.igp==='story'))">🗺️ Battle Story &amp; Milestones</button>
+      <button type="button" class="ig-t" data-igt="power" onclick="var p=this.closest('.ig-poster');p.querySelectorAll('.ig-t').forEach(x=>x.classList.toggle('on',x===this));p.querySelectorAll('.ig-pane').forEach(x=>x.classList.toggle('on',x.dataset.igp==='power'))">📈 Squad Performance &amp; Power Bands</button>
+      <div class="ig-pills">
+        <span>💎 ${gemPct}% XP</span>
+        <span>☠️ ${summary.minis || 0}/5 Minis</span>
+        <span>🌀 ${summary.portals || 0}/6 Portals</span>
+      </div>
     </div>
 
     <div class="ig-pane on" data-igp="story">
-      <div class="ig-strip">${milestoneStrip}</div>
-      ${buildStorySvg(summary.timeline, summary.events, summary.timeSec, win)}
+      ${buildStorySvg(summary, steps)}
       <div class="ig-aws">${spotlights}</div>
       <div class="ig-tips">${tips.map((t) => `<span>${esc(t)}</span>`).join('')}</div>
     </div>
 
     <div class="ig-pane" data-igp="power">
-      <div class="ig-bench">
-        <div><i>🗼</i><b>${towerShare}%</b><span>Tower Share</span><div class="ig-bar"><u style="width:${towerShare}%;background:#ffd34d"></u></div></div>
-        <div><i>💎</i><b>${gemPct}%</b><span>XP Collected (${fmtK(summary.gemsCollected || 0)})</span><div class="ig-bar"><u style="width:${gemPct}%;background:#c48bff"></u></div></div>
-        <div><i>👹</i><b>${summary.minis || 0} / 5</b><span>Mini-Bosses</span><div class="ig-bar"><u style="width:${Math.min(100, (summary.minis || 0) * 20)}%;background:#ff8a3a"></u></div></div>
-        <div><i>🌀</i><b>${summary.portals || 0} / 6</b><span>Portals Sealed</span><div class="ig-bar"><u style="width:${Math.min(100, Math.round((summary.portals || 0) * 16.7))}%;background:#7dffa0"></u></div></div>
+      <div class="ig-card ig-bcard">
+        <div class="ig-ch">
+          <span class="ig-ct">📈 Individual Performance Over Time</span>
+          <div class="ig-mbar">${metricBtns}</div>
+        </div>
+        ${bandSvgs}
+        <div class="ig-chips">${heroChips}</div>
       </div>
-      <table class="ig-tbl">
-        <thead><tr><th>Hero</th><th></th><th title="Damage">⚔️</th><th title="DPS">⚡/s</th><th title="Healing">💚</th><th title="Heals/sec">💗/s</th><th title="Killing Blows">💀</th><th title="Revives">✚</th><th title="Falls">☠️</th></tr></thead>
-        <tbody>${heroRows}${towerRow}</tbody>
-      </table>
+      <div class="ig-card ig-tcard">
+        <table class="ig-tbl">
+          <thead><tr><th>Player · Class</th><th>Share</th><th title="Total Damage">⚔️</th><th title="Damage/sec">⚡/s</th><th title="Healing">💚</th><th title="Healing/sec">💗/s</th><th title="Killing Blows">💀</th><th title="Revives">✚</th><th title="Falls">☠️</th></tr></thead>
+          <tbody>${heroRows}${towerRow}</tbody>
+        </table>
+      </div>
     </div>
   </div>`;
 };
 
 export const DEBRIEF_CSS = `
-  .ig-poster{display:flex;flex-direction:column;gap:10px;text-align:left;color:#eef4ff;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-  .ig-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.12)}
+  .ig-poster{position:relative;display:flex;flex-direction:column;gap:9px;text-align:left;color:#eef4ff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;padding:14px 16px;border-radius:18px;background:radial-gradient(ellipse at 12% 0%,rgba(255,211,77,.12),transparent 48%),radial-gradient(ellipse at 92% 0%,rgba(88,180,255,.10),transparent 45%),linear-gradient(180deg,#0f172a,#090e1c);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.12)}
+  .ig-poster.is-win{border-top:3px solid #ffd34d}
+  .ig-poster.is-loss{background:radial-gradient(ellipse at 12% 0%,rgba(255,106,90,.15),transparent 48%),radial-gradient(ellipse at 92% 0%,rgba(140,100,255,.09),transparent 45%),linear-gradient(180deg,#151221,#090d18);border-top:3px solid #ff6a5a}
+  .ig-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.10)}
+  .ig-krow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
   .ig-kicker{display:inline-block;padding:2px 9px;border-radius:999px;font:900 10px system-ui;letter-spacing:.08em}
-  .ig-kicker.win{background:rgba(125,255,160,.18);color:#7dffa0;border:1px solid rgba(125,255,160,.4)}
-  .ig-kicker.loss{background:rgba(255,106,90,.18);color:#ff8a7a;border:1px solid rgba(255,106,90,.4)}
-  .ig-title h3{margin:4px 0 0;font:900 22px/1.1 system-ui;letter-spacing:-.01em;color:#fff}
-  .ig-kpis{display:flex;gap:8px;flex-wrap:wrap}
-  .ig-kpis div{padding:6px 12px;border-radius:11px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);text-align:center;min-width:78px}
-  .ig-kpis b{display:block;font:900 17px/1.1 system-ui;color:#ffd34d}
-  .ig-kpis span{font:800 9.5px system-ui;letter-spacing:.06em;color:#9eb0d0}
+  .ig-kicker.win{background:rgba(125,255,160,.16);color:#7dffa0;border:1px solid rgba(125,255,160,.4)}
+  .ig-kicker.loss{background:rgba(255,106,90,.16);color:#ff8a7a;border:1px solid rgba(255,106,90,.4)}
+  .ig-diag{font:800 11px system-ui;color:#ffd38a;background:rgba(255,211,77,.10);border:1px solid rgba(255,211,77,.28);padding:2px 9px;border-radius:999px}
+  .ig-title h3{margin:5px 0 0;font:900 21px/1.1 system-ui;letter-spacing:-.015em;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.4)}
+  .ig-kpis{display:flex;gap:7px;flex-wrap:wrap}
+  .ig-kpis div{padding:5px 11px;border-radius:11px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.11);text-align:center;min-width:74px}
+  .ig-kpis b{display:block;font:900 16px/1.12 ui-monospace,monospace;color:#ffd34d}
+  .ig-kpis span{font:800 9px system-ui;letter-spacing:.07em;color:#8fa3c7}
   .ig-tabs{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-  .ig-t{padding:6px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#cfe0ff;font:800 12px system-ui;cursor:pointer}
-  .ig-t.on{background:#ffd34d;color:#1d1400;border-color:#ffd34d}
-  .ig-diag{margin-left:auto;font:800 12px system-ui;color:#ffb870;background:rgba(255,184,112,.12);border:1px solid rgba(255,184,112,.3);padding:4px 10px;border-radius:999px}
-  .ig-pane{display:none;flex-direction:column;gap:9px}
+  .ig-t{padding:6px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#cfe0ff;font:800 12px system-ui;cursor:pointer;transition:.14s}
+  .ig-t:hover{border-color:rgba(255,211,77,.5)}
+  .ig-t.on{background:linear-gradient(135deg,#ffd34d,#f59e0b);color:#1a1100;border-color:#ffd34d;box-shadow:0 4px 14px rgba(255,211,77,.28)}
+  .ig-pills{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+  .ig-pills span{padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);font:800 11px ui-monospace,monospace;color:#cfe0ff}
+  .ig-pane{display:none;flex-direction:column;gap:8px}
   .ig-pane.on{display:flex}
-  .ig-strip{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
-  .ig-ms{padding:6px 7px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px}
-  .ig-ms.hit{border-color:rgba(125,255,160,.45);background:rgba(125,255,160,.08)}
-  .ig-ms.late{border-color:rgba(255,211,77,.45);background:rgba(255,211,77,.08)}
-  .ig-ms.miss{opacity:.45}
-  .ig-ms i{font-style:normal;font-size:15px;line-height:1}
-  .ig-ms b{font:800 10.5px system-ui;color:#eef4ff}
-  .ig-ms span{font:800 11px ui-monospace,monospace;color:#7dffa0}
-  .ig-ms.late span{color:#ffd34d}.ig-ms.miss span{color:#ff8a7a}
-  .ig-svg{width:100%;height:auto;max-height:132px;background:rgba(8,14,26,.7);border:1px solid rgba(255,255,255,.1);border-radius:12px;display:block}
-  .ig-aws{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-  .ig-aw{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:11px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-left:3.5px solid var(--c,#ffd34d)}
-  .ig-av{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--c,#ffd34d) 22%,#0f172a);border:1.5px solid var(--c,#ffd34d);font:900 12px system-ui;color:#fff;overflow:hidden}
-  .ig-av img{width:100%;height:100%;object-fit:cover;display:block}
-  .ig-awt{min-width:0;display:flex;flex-direction:column;line-height:1.15}
-  .ig-awt i{font-style:normal;font:800 9.5px system-ui;color:var(--c,#ffd34d);letter-spacing:.05em}
-  .ig-awt b{font:800 12px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ig-awt span{font:700 11px ui-monospace,monospace;color:#b8c7e4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .ig-tips{display:flex;gap:6px;flex-wrap:wrap}
-  .ig-tips span{flex:1;min-width:190px;padding:6px 10px;border-radius:9px;background:rgba(255,211,77,.09);border:1px solid rgba(255,211,77,.28);font:800 11.5px system-ui;color:#ffe699;text-align:center}
-  .ig-bench{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
-  .ig-bench > div{padding:7px 10px;border-radius:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
-  .ig-bench i{font-style:normal;margin-right:4px}
-  .ig-bench b{font:900 14px system-ui;color:#fff}
-  .ig-bench span{display:block;font:700 10px system-ui;color:#9eb0d0;margin:1px 0 4px}
-  .ig-bar{height:6px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+  .ig-card{background:rgba(7,12,24,.78);border:1px solid rgba(255,255,255,.10);border-radius:13px;padding:8px 10px}
+  .ig-ch{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px}
+  .ig-ct{font:900 12.5px system-ui;color:#eaf2ff;letter-spacing:-.01em}
+  .ig-leg{display:inline-flex;align-items:center;gap:9px;font:700 10.5px system-ui;color:#9eb0d0}
+  .ig-leg i{display:inline-block;width:10px;height:3px;border-radius:2px;background:var(--c);margin-right:3px;vertical-align:middle}
+  .ig-svg{width:100%;height:auto;max-height:204px;display:block}
+  .ig-pin{cursor:default}
+  .ig-aws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .ig-aw{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,var(--c,#ffd34d) 11%,rgba(14,22,40,.9)),rgba(10,16,30,.92));border:1px solid color-mix(in srgb,var(--c,#ffd34d) 32%,rgba(255,255,255,.08));border-left:3.5px solid var(--c,#ffd34d)}
+  .ig-av{position:relative;flex:none;border-radius:50%;display:grid;place-items:center;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.4)}
+  .ig-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;border-radius:50%}
+  .ig-av i[data-pic]{display:none}
+  .ig-crest{display:block}
+  .ig-awt{min-width:0;display:flex;flex-direction:column;line-height:1.18;gap:1px}
+  .ig-awt i{font-style:normal;font:900 9.5px system-ui;color:var(--c,#ffd34d);letter-spacing:.06em}
+  .ig-awt b{font:800 12.5px system-ui;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ig-awt em{font-style:normal;font-weight:700;font-size:11px;opacity:.92}
+  .ig-awt span{font:800 11px ui-monospace,monospace;color:#bfd0ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ig-tips{display:flex;gap:7px;flex-wrap:wrap}
+  .ig-tips span{flex:1;min-width:190px;padding:6px 10px;border-radius:10px;background:rgba(255,211,77,.08);border:1px solid rgba(255,211,77,.25);font:800 11.5px system-ui;color:#ffe699;text-align:center}
+  .ig-mbar{display:flex;gap:4px;flex-wrap:wrap}
+  .ig-mb{padding:3px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#b7c9e8;font:800 10.5px system-ui;cursor:pointer;transition:.12s}
+  .ig-mb:hover{border-color:#58b4ff;color:#fff}
+  .ig-mb.on{background:#34d399;color:#042014;border-color:#34d399}
+  .ig-bsvg{display:none;width:100%;height:auto;max-height:158px}
+  .ig-bsvg.on{display:block}
+  .ig-pline{transition:opacity .15s}
+  .ig-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+  .ig-chip{display:inline-flex;align-items:center;gap:4px;padding:2.5px 7px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#e5efff;font:700 10px system-ui;cursor:pointer;opacity:.38;transition:.12s}
+  .ig-chip.on{opacity:1;border-color:color-mix(in srgb,var(--c) 55%,rgba(255,255,255,.15));background:color-mix(in srgb,var(--c) 14%,rgba(12,18,34,.9))}
+  .ig-chip i{width:7px;height:7px;border-radius:50%;background:var(--c);display:inline-block}
+  .ig-chip b{font-weight:800}
+  .ig-chip span{color:#9eb0d0;font-size:9.5px}
+  .ig-tcard{padding:5px 10px}
+  .ig-tbl{width:100%;border-collapse:collapse;font:700 11px ui-monospace,monospace}
+  .ig-tbl th,.ig-tbl td{padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right;white-space:nowrap}
+  .ig-tbl th:first-child,.ig-tbl td:first-child{text-align:left;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+  .ig-tbl th{font:800 11px system-ui;color:#8fa3c7}
+  .ig-tbl td.barc{width:22%}.ig-tbl tr.twr{background:rgba(255,211,77,.055)}
+  .ig-tbl tr:last-child td{border-bottom:0}
+  .ig-who{display:inline-flex;align-items:center;gap:6px}
+  .ig-who b{font:800 12px system-ui;color:#fff}
+  .ig-who em{font-style:normal;font:700 10.5px system-ui;opacity:.9}
+  .ig-bar{height:7px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
   .ig-bar u{display:block;height:100%;border-radius:999px}
-  .ig-tbl{width:100%;border-collapse:collapse;font:700 11.5px system-ui}
-  .ig-tbl th,.ig-tbl td{padding:4px 6px;border-bottom:1px solid rgba(255,255,255,.07);text-align:right;white-space:nowrap}
-  .ig-tbl th:first-child,.ig-tbl td:first-child{text-align:left}
-  .ig-tbl th{font-size:12px;opacity:.82}
-  .ig-tbl td.barc{width:20%}.ig-tbl tr.twr{background:rgba(255,211,77,.06)}
-  .ig-who{display:inline-flex;align-items:center;gap:6px}.ig-who .ig-av{width:22px;height:22px;font-size:10px}
 `;
+

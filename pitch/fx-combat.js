@@ -134,7 +134,7 @@ export const initCombat = (cx) => {
   const ATT = { on: false, progOv: null, onEnd: null };
   const prog = () => ATT.progOv ?? R.t / R.len;
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
-  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, heals: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0 }); return s; };
+  const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, heals: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0, pts: [] }); return s; };
   const TL = [], EV = []; let tlAcc = 0;
   const hpMul = () => {
     const df = getDifficulty(R.diff);
@@ -2148,6 +2148,13 @@ ${DEBRIEF_CSS}
     if (!R.on || R.over || R.ghost) return; tlAcc -= dt; if (tlAcc > 0) return; tlAcc = 1;
     const hp = players.reduce((s, p) => s + (p.H.dead ? 0 : p.H.hp / Math.max(1, p.H.max)), 0) / Math.max(1, players.length), S = structs[0];
     TL.push({ t: R.t, hp: Math.round(hp * 100), kills: R.kills, post: S ? Math.round(100 * S.hp / Math.max(1, S.max)) : null });
+    // Sample per-hero cumulative metrics every 15s for the end-of-game banded power curves
+    if (TL.length === 1 || Math.floor(R.t) % 15 === 0) {
+      for (const p of players) {
+        const s = stOf(p);
+        if (s.pts.length < 180) s.pts.push({ t: R.t, dmg: Math.round(s.dmg), heals: Math.round(s.heals || 0), kills: s.kills, taken: Math.round(s.taken) });
+      }
+    }
   };
   const heroFile = (p) => p.ent?.file || R.look[p.H.name];
   const heroInfo = (p) => ROSTER.find((r) => r.file === heroFile(p)) || { label: p.H.name || 'Hero', color: '#9fd8ff' };
@@ -2199,15 +2206,20 @@ ${DEBRIEF_CSS}
     if (ATT.on) { R.over = true; banner(title || (win ? 'BOTS VICTORY!' : 'MATCH OVER'), win ? '#7dffa0' : '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win, msg: gg, title }); return; }
     netEv('end', { win, gg, title, r: rsum() });
     R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
-    cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(900px, 92vw)'; cardEl.style.maxHeight = '86vh'; cardEl.style.overflow = 'hidden'; cardEl.style.padding = '16px 20px'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
+    cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(960px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflow = 'hidden'; cardEl.style.padding = '12px 14px'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
     const bList = cx.build?.()?.list?.() || [];
-    const heroStats = players.map((p) => {
+    const heroStats = players.map((p, idx) => {
       const s = stOf(p), info = heroInfo(p);
+      const acctName = p === P0 ? (window.__home?.account?.()?.name || 'You') : (p.name || `Bot ${idx}`);
+      const pts = s.pts.length ? [...s.pts, { t: R.t, dmg: Math.round(s.dmg), heals: Math.round(s.heals || 0), kills: s.kills, taken: Math.round(s.taken) }] : null;
       return {
-        name: heroLabel(p),
+        name: `${acctName} · ${info.label}`,
+        player: acctName,
+        heroClass: info.label,
         color: info.color,
-        avatarHtml: `<span class="ig-av" style="--c:${info.color}">${heroPic(p)}</span>`,
+        avatarHtml: heroPic(p),
         dmg: s.dmg, heals: s.heals || 0, kills: s.kills, taken: s.taken, rev: s.rev, deaths: s.deaths,
+        series: pts,
       };
     });
     const debriefHtml = renderDebriefHTML({
@@ -2234,7 +2246,8 @@ ${DEBRIEF_CSS}
       events: EV,
       cause: gg || '',
     });
-    cardEl.innerHTML = `${debriefHtml}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px"><button class="cb-btn" id="cb-rematch">⚔ Rematch Seed</button>${win ? '<button class="cb-btn" id="cb-go" style="background:#ff6a5a;color:#fff">☠ Fight to the Death</button>' : ''}<button class="cb-btn alt" id="cb-new">🎲 New Run</button></div>`;
+    cardEl.innerHTML = `${debriefHtml}<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:9px"><button class="cb-btn" id="cb-rematch">⚔ Rematch Seed</button>${win ? '<button class="cb-btn" id="cb-go" style="background:#ff6a5a;color:#fff">☠ Fight to the Death</button>' : ''}<button class="cb-btn alt" id="cb-new">🎲 New Run</button></div>`;
+    fillPics(cardEl);
     if (!ATT.on && window.__home?.recordRun) {
       window.__home.recordRun({
         win: !!win, hero: heroLabel(P0), mode: window.__net?.active ? (window.__net.state.netMode === 'lan' ? 'LAN 120Hz' : 'Online') : 'Solo',

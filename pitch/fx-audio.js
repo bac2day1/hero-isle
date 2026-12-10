@@ -281,7 +281,11 @@ const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crac
 const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'bossSlam', 'rumble', 'squadFlag', 'beamLand']);
 const PENTA_SCALE = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
 const PITCH_BANDS = [[0.84, 0.94], [0.95, 1.05], [1.06, 1.18]];
-const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
+const MULTI_TAKES = {
+  shot: ['shot', 'shot_2', 'shot_3'],
+  swish: ['swish', 'swish_2', 'swish_3'],
+  shatter: ['shatter', 'shatter_2', 'shatter_3'],
+};
 const lastBand = {}, lastTake = {}, hitHist = {}, gemChain = { n: 0, t: 0 };
 const buffers = new Map(), loadingBuf = new Set();
 
