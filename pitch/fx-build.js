@@ -34,23 +34,29 @@ export const initBuild = (cx) => {
   const hitMob = (m, d, o) => { if (!guest()) C()?.towerHit(m, d, o); };
 
   css.textContent += `
-  .bd-pal{left:12px;bottom:56px;width:228px;background:rgba(12,18,30,.94);border:1px solid rgba(255,255,255,.2);border-radius:14px;padding:8px;display:none;flex-direction:column;gap:5px;pointer-events:auto;z-index:7;backdrop-filter:blur(8px)}
-  .bd-pal h4{margin:0 2px 2px;font:800 12px system-ui,sans-serif;letter-spacing:.08em;color:#9fd8ff;display:flex;justify-content:space-between}.bd-pal h4 span{opacity:.6;font-weight:600}
-  .bd-card{display:grid;grid-template-columns:30px 1fr;gap:1px 8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.06);border:2px solid transparent;cursor:pointer;font:600 12px system-ui,sans-serif}
-  .bd-card.sel{border-color:#ffd34d;background:rgba(255,211,77,.12)}.bd-card.no{opacity:.55}.bd-card:hover{background:rgba(255,255,255,.12)}
-  .bd-card .ic{grid-row:1/3;font-size:22px;text-align:center;position:relative}.bd-card .ic u{position:absolute;left:-4px;top:-8px;font:800 9px system-ui,sans-serif;text-decoration:none;background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px}
-  .bd-card b{font-size:13px}.bd-cost{display:flex;gap:7px;flex-wrap:wrap;font:700 11px system-ui,sans-serif}.bd-cost .lack{color:#ff8a7a}
-  .bd-msg{font:600 11px/1.35 system-ui,sans-serif;color:#cfd8ea;padding:3px 4px 1px;min-height:30px}.bd-msg.bad{color:#ff9a8a}
-  .bd-tab{right:10px;bottom:40px;background:rgba(12,18,30,.88);border:1px solid #ffd34d;border-radius:10px;padding:8px 12px;font:800 13px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:3;color:#ffd34d}
+  .bd-pal{width:292px;padding:9px;display:none;flex-direction:column;gap:5px;color:#eaf2ff}
+  .bd-pal h4{margin:0 2px 2px;font:900 11.5px system-ui,sans-serif;letter-spacing:.06em;color:#ffd34d;display:flex;justify-content:space-between;align-items:center}.bd-pal h4 span{opacity:.65;font-weight:700;cursor:pointer}
+  .bd-upbox{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:10px;background:linear-gradient(135deg,rgba(255,211,77,.16),rgba(255,160,50,.08));border:1.5px solid rgba(255,211,77,.55);cursor:pointer;font:700 11px system-ui;color:#fff}
+  .bd-upbox:hover{background:linear-gradient(135deg,rgba(255,211,77,.25),rgba(255,160,50,.14))}.bd-upbox.no{opacity:.55;border-color:rgba(255,255,255,.18)}
+  .bd-upbox b{display:block;font:900 12px system-ui;color:#ffd34d}.bd-upbox small{display:block;font:600 10px system-ui;color:#cfe0ff;margin-top:1px}
+  .bd-quick{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:9px;background:rgba(125,255,160,.08);border:1px solid rgba(125,255,160,.3);font:700 10.5px system-ui;color:#cfe0ff}
+  .bd-quick button{padding:4px 9px;border-radius:7px;border:0;background:#7dffa0;color:#081610;font:900 10.5px system-ui;cursor:pointer;white-space:nowrap}
+  .bd-quick button[disabled]{opacity:.35;cursor:default}
+  .bd-card{display:grid;grid-template-columns:28px 1fr;gap:1px 8px;align-items:center;padding:5.5px 8px;border-radius:9px;background:rgba(255,255,255,.055);border:1.5px solid transparent;cursor:pointer;font:600 11.5px system-ui,sans-serif}
+  .bd-card.sel{border-color:#ffd34d;background:rgba(255,211,77,.14)}.bd-card.no{opacity:.52}.bd-card:hover{background:rgba(255,255,255,.11)}
+  .bd-card .ic{grid-row:1/3;font-size:20px;text-align:center;position:relative}.bd-card .ic u{position:absolute;left:-4px;top:-6px;font:800 8.5px ui-monospace,monospace;text-decoration:none;background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px}
+  .bd-card b{font-size:12.5px;color:#fff}.bd-cost{display:flex;gap:7px;flex-wrap:wrap;font:700 10.5px system-ui,sans-serif}.bd-cost .lack{color:#ff8a7a}
+  .bd-msg{font:600 10.5px/1.35 system-ui,sans-serif;color:#b8c7e4;padding:3px 4px 1px;min-height:26px}.bd-msg.bad{color:#ff9a8a}
+  .bd-tab{background:rgba(12,18,30,.9);border:1px solid #ffd34d;color:#ffd34d;cursor:pointer;display:none}
   .bd-bar{transform:translate(-50%,-100%);width:44px;background:rgba(8,12,20,.8);border:1px solid #ff6a5a;border-radius:5px;padding:2px;font:700 10px system-ui,sans-serif;text-align:center;white-space:nowrap}
   .bd-bar span{display:none}.bd-bar.site span{display:block;margin-bottom:2px}
   .bd-bar i{display:block;height:4px;border-radius:3px;background:#7dffa0;width:var(--p,100%)}.bd-bar.low i{background:#ff5a4a}.bd-bar.site{border-color:#ffd34d;width:96px;padding:2px 4px 3px}.bd-bar.site i{background:#ffd34d}
-  .bd-ctx{transform:translate(-50%,-100%);display:flex;align-items:center;gap:7px;background:rgba(12,18,30,.88);border:1px solid #9fd8ff;border-radius:999px;padding:2px 9px;font:700 10px system-ui,sans-serif;white-space:nowrap}
+  .bd-ctx{transform:translate(-50%,-100%);display:flex;align-items:center;gap:7px;background:rgba(12,18,30,.9);border:1px solid #9fd8ff;border-radius:999px;padding:2px 9px;font:700 10px system-ui,sans-serif;white-space:nowrap}
   .bd-ctx em{font-style:normal;opacity:.7;font-weight:600}.bd-ctx .a{display:inline-flex;align-items:center;gap:2px}.bd-ctx .a i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:2px}
   .bd-ctx kbd{background:#ffd34d;color:#241a00;border-radius:4px;padding:0 4px;font:800 9px system-ui,sans-serif;margin-right:2px}.bd-ctx .no{opacity:.45}`;
-  const pal = document.createElement('div'); pal.className = 'wx bd-pal'; ui.appendChild(pal);
-  const tab = document.createElement('div'); tab.className = 'wx bd-tab'; tab.textContent = '🔨 Build · B'; (cx.tray || ui).appendChild(tab);
-  tab.onclick = (e) => { e.stopPropagation(); setOpen(true); };
+  const pal = document.createElement('div'); pal.className = 'wx hi-drawer bd-pal'; ui.appendChild(pal);
+  const tab = document.createElement('div'); tab.className = 'wx bd-tab'; tab.title = 'Build & Upgrade Base (B) — place walls/towers, upgrade Command Post & buildings'; tab.innerHTML = '<span class="dk-i">🔨</span><span class="dk-k">B</span>'; (cx.tray || ui).appendChild(tab);
+  tab.onclick = (e) => { e.stopPropagation(); setOpen(!B.open); };
 
   // ---------------------------------------------------------------- shared helpers
   const post = () => EC()?.post;
@@ -307,18 +313,34 @@ export const initBuild = (cx) => {
   let palKey = '', ghost = null, rangeRing = null, zone = null;
   const setMsg = (m, bad, sticky) => { const el = pal.querySelector('.bd-msg'); if (el) { el.textContent = m; el.classList.toggle('bad', !!bad); } if (sticky) B.msgT = 2.5; };
   const defaultMsg = () => TYPES[B.sel]?.tip + ' Click a hex to place it, then stand close to build.';
+  const upgradeableList = () => B.list.filter((S) => S.built && !S.dead && S.level < maxTowerLvlForPost(lvlPost.v) && EC().canPay(upgCost(S)));
   const renderPal = (force) => {
-    const sk = B.sel + '|' + lvlPost.v + '|' + Object.values(EC().stock).join(',');
+    const upgReady = upgradeableList();
+    const sk = B.sel + '|' + lvlPost.v + '|' + upgReady.length + '|' + B.list.length + '|' + Object.values(EC().stock).join(',');
     if (!force && sk === palKey) return; palKey = sk;
-    const up = POST_UP[lvlPost.v], curTier = postTierOf(lvlPost.v);
-    pal.innerHTML = `<h4>BUILD · ${curTier.badge} <span>B · Esc</span></h4>` + ORDER.map((k, i) => {
+    const up = POST_UP[lvlPost.v], curTier = postTierOf(lvlPost.v), maxLv = maxTowerLvlForPost(lvlPost.v);
+    const postCard = up ? `<div class="bd-upbox${EC().canPay(up.cost) ? '' : ' no'}" data-k="post">
+      <div><b>🏰 Upgrade Base → T${lvlPost.v + 1} ${up.name}</b><small>${lvlPost.v === 1 ? 'Unlocks Frost, Cannon, Tower Lv 2 & Hero Lv 12' : 'Unlocks Spire, Shrine, Catapult, Lv 3 & Hero Lv 20'}</small><div class="bd-cost" style="margin-top:3px">${costHtml(up.cost)}</div></div>
+      <span style="font:900 11px ui-monospace;color:#ffd34d">⬆ T${lvlPost.v + 1}</span>
+    </div>` : '';
+    const placedCount = B.list.filter((S) => S.built && !S.dead).length;
+    const quickBar = placedCount > 0 ? `<div class="bd-quick">
+      <span>⬆ Buildings Lv Cap: <b>Lv ${maxLv}</b> · ${upgReady.length} ready</span>
+      <button type="button" data-qupg="1" ${upgReady.length ? '' : 'disabled'}>⬆ Upgrade Next</button>
+    </div>` : '';
+    pal.innerHTML = `<h4>🔨 BUILD &amp; UPGRADE · ${curTier.badge} <span data-x="1">B · Esc ✕</span></h4>${postCard}${quickBar}` + ORDER.map((k, i) => {
       const d = TYPES[k], req = d.tier || 1, locked = lvlPost.v < req, ok = !locked && EC().canPay(d.cost);
-      const lockTag = locked ? `<span style="color:#ffb83a;font-size:10px;font-weight:800">🔒 Tier ${req} ${postTierOf(req).name}</span>` : costHtml(d.cost);
+      const lockTag = locked ? `<span style="color:#ffb83a;font-size:10px;font-weight:800">🔒 Needs T${req} ${postTierOf(req).name}</span>` : costHtml(d.cost);
       return `<div class="bd-card${B.sel === k ? ' sel' : ''}${ok ? '' : ' no'}" data-k="${k}"><div class="ic"><u>${i + 1}</u>${d.icon}</div><b>${d.name}</b><div class="bd-cost">${lockTag}</div></div>`;
     }).join('') +
-      (up ? `<div class="bd-card${EC().canPay(up.cost) ? '' : ' no'}" data-k="post" style="border-color:rgba(255,211,77,.45)"><div class="ic"><u>U</u>🏰</div><b>Post → Tier ${lvlPost.v + 1} ${up.name}</b><div class="bd-cost">${costHtml(up.cost)}</div></div>` : '') +
-      `<div class="bd-msg">${defaultMsg()}</div>`;
-    for (const c of pal.querySelectorAll('.bd-card')) c.onclick = (e) => { e.stopPropagation(); choose(c.dataset.k); };
+      `<div class="bd-msg">${defaultMsg()} · Stand near any building + <b>U</b> upgrade · <b>H</b> repair</div>`;
+    pal.querySelector('[data-x]')?.addEventListener('click', (e) => { e.stopPropagation(); setOpen(false); });
+    pal.querySelector('[data-qupg]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cand = upgradeableList()[0];
+      if (cand) { upgrade(cand); renderPal(true); }
+    });
+    for (const c of pal.querySelectorAll('.bd-card,.bd-upbox')) c.onclick = (e) => { e.stopPropagation(); choose(c.dataset.k); };
     if (B.open && ghost) updateGhost();
   };
   const choose = (k) => { if (k === 'post') { upgradePost(); return; } B.sel = k; renderPal(true); updateGhost(); };
@@ -339,7 +361,10 @@ export const initBuild = (cx) => {
     if (!B.msgT) setMsg(B.why || defaultMsg(), !!B.why);
   };
   const setOpen = (v) => {
-    if (v && !unlocked()) return; if (v === B.open) return; B.open = v;
+    if (v && !unlocked()) return; if (v === B.open) return;
+    if (v) window.__closeDrawers?.('build');
+    B.open = v;
+    tab.classList.toggle('open', B.open);
     if (v) { if (!ghost) mkGhost(); things.add(ghost); things.add(zone); renderPal(true); updateGhost(); sfx.ping?.(1); } else { if (ghost) { things.remove(ghost); things.remove(zone); } }
   };
   dom.addEventListener('pointermove', (e) => { if (!B.open) return; const P = groundHit(e); B.tile = P ? tileAt(P.x, P.z) : null; updateGhost(); });
@@ -714,7 +739,7 @@ export const initBuild = (cx) => {
   onTick((dt) => {
     if (!active()) return;
     const c = C(), liveRun = !!c?.on && !c.run.over, l = getLeader();
-    tab.style.display = unlocked() && !B.open && c?.on ? 'block' : 'none'; if (!unlocked() && B.open) setOpen(false);
+    tab.style.display = unlocked() && c?.on ? 'flex' : 'none'; if (!unlocked() && B.open) setOpen(false);
     if (B.open) { renderPal(false); if (B.msgT > 0 && (B.msgT -= dt) <= 0) { B.msgT = 0; updateGhost(); } }
     pal.style.display = B.open ? 'flex' : 'none';
     // construction: any living hero (human or AI) and any builder bot standing close pushes a site along

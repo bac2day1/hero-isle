@@ -1403,7 +1403,7 @@ export const initCombat = (cx) => {
   .cb-dock .cb-slot{width:72px;height:72px}.cb-dock .cb-slot.basic{width:60px;height:60px}
   .cb-tgt{left:50%;bottom:128px;transform:translateX(-50%);width:300px;background:rgba(12,18,30,.88);border:1px solid #ffb83a;border-radius:12px;padding:6px 10px;display:none}
   .cb-tgt .n{display:flex;justify-content:space-between;align-items:center;font:800 13px system-ui,sans-serif}.cb-tgt em{font:800 9px system-ui,sans-serif;letter-spacing:.08em;background:#ffb83a;color:#111;padding:1px 7px;border-radius:99px;font-style:normal}
-  .cb-boss{left:50%;top:14px;transform:translateX(-50%);width:min(480px,84vw);background:rgba(12,16,28,.9);border:1.5px solid rgba(255,120,74,.65);border-radius:14px;padding:7px 12px 9px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:6}
+  .cb-boss{left:50%;top:52px;transform:translateX(-50%);width:min(460px,54vw);background:rgba(12,16,28,.9);border:1.5px solid rgba(255,120,74,.65);border-radius:14px;padding:7px 12px 9px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:6}
   .cb-boss .bh{display:flex;justify-content:space-between;align-items:center;font:900 12.5px system-ui,sans-serif;letter-spacing:.05em;margin-bottom:5px}
   .cb-boss .bh em{font:800 10px system-ui,sans-serif;font-style:normal;padding:1px 8px;border-radius:999px;background:#ff5a3a;color:#fff}
   .cb-boss .bt{height:13px;border-radius:7px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
@@ -1417,6 +1417,7 @@ export const initCombat = (cx) => {
   .cb-banner{left:50%;top:22%;transform:translateX(-50%);text-align:center;animation:cbban 2.6s ease-out forwards;text-shadow:0 3px 10px #000}.cb-banner b{display:block;font:900 46px system-ui,sans-serif;letter-spacing:.06em}.cb-banner span{font:600 14px system-ui,sans-serif}
   @keyframes cbban{0%{opacity:0;transform:translateX(-50%) scale(.7)}12%{opacity:1;transform:translateX(-50%) scale(1.06)}20%{transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-14px)}}
   .cb-card{left:50%;top:50%;transform:translate(-50%,-50%);z-index:25;pointer-events:auto;background:rgba(12,18,30,.95);border:1px solid rgba(255,255,255,.22);border-radius:16px;padding:20px 22px;box-shadow:0 24px 70px rgba(0,0,0,.6);max-width:min(94%,760px);text-align:center}
+  .cb-card.debrief{width:min(1140px,94vw) !important;max-width:min(1140px,94vw) !important;max-height:92vh;overflow:visible;padding:12px 14px;background:rgba(8,12,22,.96);box-shadow:0 30px 90px rgba(0,0,0,.78),0 0 0 100vmax rgba(4,8,16,.52)}
   .cb-card h3{margin:0 0 4px;font:800 24px system-ui,sans-serif}.cb-card p{margin:0 0 14px;opacity:.75;font-weight:500;font-size:13px}
   .cb-card.pk{width:min(96%,1000px);max-width:min(96%,1000px);max-height:92vh;overflow-y:auto;overflow-x:hidden;text-align:left;padding:12px 16px 12px}
   .cb-card.pk .cb-btns{position:sticky;bottom:-12px;margin:8px -16px -12px;padding:8px 16px 10px;background:rgba(12,18,30,.96);border-top:1px solid rgba(255,255,255,.12);z-index:3}
@@ -1550,7 +1551,12 @@ ${DEBRIEF_CSS}
     xpEl.firstChild.style.width = clamp(H.xp / H.need) * 100 + '%'; xpEl.lastChild.textContent = `TEAM XP  ${H.xp} / ${H.need}  ·  LEVEL ${H.lvl}`;
     const left = R.endless ? null : Math.max(0, R.len - R.t), alive = R.ghost ? (Number(NET.alive) | 0) : live.filter((m) => m.state !== 'dead' && m.state !== 'idle').length;
     runEl.innerHTML = `${R.endless ? '∞ ' + fmt(R.t) : '⏱ ' + fmt(left)}<small>${Number(R.kills) | 0} defeated · ${alive} coming</small><small class="wv">${escHtml(waveHud())}</small>`;
-    const t = H.target; if (t && t.state !== 'dead') { tgtEl.style.display = 'block'; tgtEl.innerHTML = `<div class="n"><span>${escHtml(t.name)}</span>${t.tag ? `<em>${escHtml(t.tag)}</em>` : ''}</div><div class="cb-track" style="height:12px"><u style="width:${clamp(t.hp / t.max) * 100}%;background:${t.d.elite ? '#ffb83a' : '#ff5a4a'}"></u><span>${Math.max(0, Math.ceil(t.hp))} / ${t.max}</span></div>`; } else tgtEl.style.display = 'none';
+    // Only show the bottom Target Frame for Elites, Warlords & Mini-Bosses (never cluttering the HUD for regular skeletons; Raid Boss already has the top bar!)
+    const t = H.target;
+    if (t && t.state !== 'dead' && t.d.elite && !t.d.raidBoss) {
+      tgtEl.style.display = 'block';
+      tgtEl.innerHTML = `<div class="n"><span>${escHtml(t.name)}</span>${t.tag ? `<em>${escHtml(t.tag)}</em>` : ''}</div><div class="cb-track" style="height:12px"><u style="width:${clamp(t.hp / t.max) * 100}%;background:#ffb83a"></u><span>${Math.max(0, Math.ceil(t.hp)).toLocaleString()} / ${Math.round(t.max).toLocaleString()}</span></div>`;
+    } else tgtEl.style.display = 'none';
     // Full-width cinematic Boss Health Bar whenever a Boss Golem or Mini-Boss is actively engaged & visible
     const boss = live.find((m) => (m.d.boss || m.kind === 'mini') && m.state !== 'idle' && m.vis);
     if (boss) {
@@ -2206,7 +2212,7 @@ ${DEBRIEF_CSS}
     if (ATT.on) { R.over = true; banner(title || (win ? 'BOTS VICTORY!' : 'MATCH OVER'), win ? '#7dffa0' : '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win, msg: gg, title }); return; }
     netEv('end', { win, gg, title, r: rsum() });
     R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
-    cardEl.className = 'cb cb-card'; cardEl.style.width = 'min(960px, 94vw)'; cardEl.style.maxHeight = '92vh'; cardEl.style.overflow = 'hidden'; cardEl.style.padding = '12px 14px'; cardEl.style.display = 'block'; rezEl.style.display = 'none';
+    cardEl.className = 'cb cb-card debrief'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflow = ''; cardEl.style.padding = ''; cardEl.style.display = 'block'; rezEl.style.display = 'none';
     const bList = cx.build?.()?.list?.() || [];
     const heroStats = players.map((p, idx) => {
       const s = stOf(p), info = heroInfo(p);

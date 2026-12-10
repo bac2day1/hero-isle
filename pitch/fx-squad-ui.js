@@ -1,29 +1,30 @@
-// Purpose-built AAA In-Game HUD (matching the clean Demo Top Bar & Top-Left Squad Panel):
-// - Unified 40px Top Bar + 4px Team XP progress line (Post HP, Team Level, Towers/Walls/Bots, Resources, Kills/Alive, Active Event/Mutator)
+// Purpose-built AAA In-Game HUD:
+// - Unified 40px Top Bar + 4px Team XP progress line (always live — never stuck at zeros!)
 // - Top-Right Minimap Wave & Match Timer header (snapped cleanly to minimap width)
-// - Top-Left Squad Panel: single-row F1-F5 Stance Bar (Auto / Focus / Defend / Gather / Rally) + clean vertical Hero Bars with 1-click per-bot role locks.
+// - Dual-State Top-Left Squad & Mission Frame (press L or click header to toggle Compact <-> Expanded)
 import { onTick, sfx } from './fx-core.js';
-import { heroIconSvg, ROSTER } from './fx-heroes.js';
+import { heroIconSvg } from './fx-heroes.js';
 import { SQUAD_MODES, squadCmd, setSquadMode, getHeroRole, cycleHeroRole } from './fx-ai.js';
 import { getDifficulty } from './sim/mutators.js';
 import { postTierOf, heroCapForPost } from './sim/progression.js';
 
 const ROLE_BADGE = { auto: '', defend: '🛡', gather: '🪓', rally: '🧲' };
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+const fmtN = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n || 0)));
 
 export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast }) => {
   const style = document.createElement('style');
   style.textContent = `
-  .ig-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;
-    padding:0 52px 0 12px;background:rgba(10,16,28,.86);color:#eaf1ff;font:600 11.5px/1 system-ui,sans-serif;
-    backdrop-filter:blur(8px);pointer-events:none}
+  .ig-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;justify-content:space-between;gap:10px;
+    padding:0 52px 0 12px;background:rgba(10,16,28,.88);color:#eaf1ff;font:600 11.5px/1 system-ui,sans-serif;
+    backdrop-filter:blur(8px);pointer-events:none;overflow:hidden}
   body.in-run .ig-bar{display:flex}
-  .ig-badge{display:inline-flex;align-items:center;gap:6px;font:900 11.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap}
+  .ig-badge{display:inline-flex;align-items:center;gap:6px;font:900 11.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap;flex:none}
   .ig-badge i{width:7px;height:7px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0}
   .ig-diff{font:800 10px system-ui;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:#ffd34d;margin-left:2px}
   .ig-ev{font:800 10px system-ui;padding:2px 8px;border-radius:999px;background:rgba(255,100,100,.22);border:1px solid rgba(255,120,120,.45);color:#ffd0d6;margin-left:6px;display:none}
   .ig-ev.on{display:inline-flex;align-items:center;gap:4px}
-  .ig-center{position:absolute;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+  .ig-center{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;min-width:0;overflow:hidden}
   .ig-sep{width:1px;height:14px;background:rgba(255,255,255,.18);flex:none}
   .ig-kv{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
   .ig-kv span{display:inline-flex;align-items:center;gap:3px}.ig-kv b{color:#fff;font-weight:800}
@@ -33,46 +34,58 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
   .ig-xp u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a9bd8,#7dffa0);transition:width .25s ease-out}
 
   .ig-minibar{position:absolute;right:10px;top:52px;z-index:5;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
-    padding:5px 9px;border-radius:9px 9px 0 0;background:rgba(10,16,28,.82);border:1px solid rgba(159,216,255,.22);border-bottom:none;
-    color:#eaf1ff;font:800 11px/1 system-ui,sans-serif;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap}
+    padding:5px 9px;border-radius:9px 9px 0 0;background:rgba(10,16,28,.84);border:1px solid rgba(159,216,255,.22);border-bottom:none;
+    color:#eaf1ff;font:800 11px/1 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
   body.in-run .ig-minibar{display:flex}
   .ig-minibar .wv{color:#ffb98a}
 
-  .sq-wrap{position:absolute;left:10px;top:52px;z-index:5;width:206px;display:none;flex-direction:column;gap:5px;pointer-events:none;font-family:system-ui,sans-serif}
+  /* Dual-State Top-Left Party & Tactical Frame (Compact default <-> Expanded on click or L) */
+  .sq-wrap{position:absolute;left:10px;top:52px;z-index:6;width:194px;display:none;flex-direction:column;gap:4px;pointer-events:none;font-family:system-ui,sans-serif;transition:width .16s ease}
+  .sq-wrap.exp{width:262px}
   body.in-run .sq-wrap.on{display:flex}
-  .sq-bar{pointer-events:auto;display:grid;grid-template-columns:repeat(5,1fr);gap:3px;padding:4px;background:rgba(10,16,28,.82);border:1px solid rgba(159,216,255,.22);border-radius:10px;backdrop-filter:blur(6px)}
-  .sq-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid transparent;border-radius:7px;background:rgba(255,255,255,.06);color:#dce8ff;font:700 9.5px/1 system-ui,sans-serif;padding:4px 2px;cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s}
+  .sq-hdr{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:9px;background:rgba(10,16,28,.86);border:1px solid rgba(159,216,255,.22);color:#eaf2ff;cursor:pointer;user-select:none}
+  .sq-hdr:hover{border-color:rgba(159,216,255,.45)}
+  .sq-hdr b{font:900 10.5px system-ui;letter-spacing:.06em;color:#9fd8ff;display:inline-flex;align-items:center;gap:5px}
+  .sq-hdr .st-pill{padding:1px 6px;border-radius:999px;background:rgba(125,255,160,.16);border:1px solid rgba(125,255,160,.4);color:#7dffa0;font:800 9.5px system-ui}
+  .sq-hdr .tog{font:800 9.5px ui-monospace,monospace;color:#8fa3c7}
+  .sq-bar{pointer-events:auto;display:none;grid-template-columns:repeat(5,1fr);gap:3px;padding:4px;background:rgba(10,16,28,.86);border:1px solid rgba(159,216,255,.22);border-radius:9px}
+  .sq-wrap.exp .sq-bar.has-ai{display:grid}
+  .sq-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;border:1px solid transparent;border-radius:7px;background:rgba(255,255,255,.06);color:#dce8ff;font:700 9px/1 system-ui,sans-serif;padding:4px 2px;cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s}
   .sq-btn:hover{background:rgba(159,216,255,.16);border-color:rgba(159,216,255,.35)}
   .sq-btn.on{background:#7dffa0;color:#081610;border-color:#7dffa0}
-  .sq-btn i{font-style:normal;font-size:13px;line-height:1}
-  .sq-btn kbd{font:800 8px ui-monospace,monospace;opacity:.7}
-  .sq-list{pointer-events:auto;display:flex;flex-direction:column;gap:3px;background:rgba(10,16,28,.52);border:1px solid rgba(159,216,255,.16);border-radius:10px;padding:5px 6px;backdrop-filter:blur(4px)}
-  .sq-row{display:grid;grid-template-columns:1fr auto;gap:1px 5px;padding:3px 5px;border-radius:6px;background:rgba(12,20,34,.52);border-left:2.5px solid var(--c,#9fd8ff);color:#eaf2ff;text-align:left;cursor:pointer;border-top:0;border-right:0;border-bottom:0;font:600 10px/1.15 system-ui,sans-serif}
-  .sq-row:hover{background:rgba(30,48,78,.7)}
-  .sq-row.me{background:rgba(255,211,77,.12);cursor:default}
-  .sq-row.dead{opacity:.42}
-  .sq-row b{font:800 10px system-ui;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .sq-row small{font:800 9.5px system-ui;color:var(--c,#9fd8ff);text-align:right}
-  .sq-row .hp{grid-column:1/3;height:3px;border-radius:2px;background:rgba(255,255,255,.16);overflow:hidden;margin:1px 0}
+  .sq-btn i{font-style:normal;font-size:12px;line-height:1}
+  .sq-btn kbd{font:800 8px ui-monospace,monospace;opacity:.75}
+  .sq-list{pointer-events:auto;display:flex;flex-direction:column;gap:3px;background:rgba(10,16,28,.64);border:1px solid rgba(159,216,255,.16);border-radius:10px;padding:4px 5px}
+  .sq-row{display:grid;grid-template-columns:1fr auto;gap:2px 5px;padding:3.5px 6px;border-radius:7px;background:rgba(12,20,34,.68);border-left:3px solid var(--c,#9fd8ff);color:#eaf2ff;text-align:left;cursor:pointer;border-top:0;border-right:0;border-bottom:0;font:600 10px/1.15 system-ui,sans-serif}
+  .sq-row:hover{background:rgba(28,44,72,.82)}
+  .sq-row.me{background:rgba(255,211,77,.12)}
+  .sq-row.dead{background:rgba(90,22,22,.55);border-left-color:#ff5a4a}
+  .sq-row b{font:800 10.5px system-ui;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sq-row small{font:800 9.5px ui-monospace,monospace;color:var(--c,#9fd8ff);text-align:right;white-space:nowrap}
+  .sq-row.dead small{color:#ff7a70}
+  .sq-row .hp{grid-column:1/3;height:3.5px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden;margin:1px 0}
   .sq-row .hp u{display:block;height:100%;background:var(--c,#7dffa0);transition:width .2s}
   .sq-row.low .hp u{background:#ff5a4a}
-  .sq-row em{font-style:normal;font:600 9px system-ui;opacity:.82;color:#cfe0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .sq-row .dps{font:700 9px ui-monospace,Consolas,monospace;color:#8fa6cc;text-align:right;white-space:nowrap}
-  .sq-hint{font:600 8.5px system-ui;opacity:.55;text-align:center;padding-top:2px;border-top:1px solid rgba(255,255,255,.09);color:#cfe0ff}`;
+  .sq-sub{grid-column:1/3;display:none;justify-content:space-between;align-items:center;gap:4px;font:700 9.5px ui-monospace,monospace;color:#9eb0d0;margin-top:1px}
+  .sq-wrap.exp .sq-sub{display:flex}
+  .sq-sub em{font-style:normal;font-family:system-ui;color:#cfe0ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sq-obj{pointer-events:auto;display:none;flex-direction:column;gap:4px;padding:6px 8px;border-radius:9px;background:rgba(10,16,28,.82);border:1px solid rgba(159,216,255,.18);color:#cfe0ff;font:700 10.5px system-ui}
+  .sq-wrap.exp .sq-obj{display:flex}
+  .sq-obj-r{display:flex;justify-content:space-between;align-items:center;gap:6px}
+  .sq-obj-r b{color:#ffd34d;font-family:ui-monospace,monospace}
+  .sq-hint{font:600 9px system-ui;opacity:.65;text-align:center;padding-top:3px;border-top:1px solid rgba(255,255,255,.08);color:#9eb0d0}`;
   document.head.appendChild(style);
 
-  // Unified Top HUD Bar
+  // Unified Top HUD Bar (Base pill collapsed cleanly; always live!)
   const topBar = document.createElement('div');
   topBar.className = 'ig-bar';
   topBar.innerHTML = `<span class="ig-badge"><i></i><span>HERO ISLE</span><span class="ig-diff" data-f="diff">⚔ Standard</span><span class="ig-ev" data-f="ev"></span></span>
     <div class="ig-center">
-      <span class="ig-kv"><span title="Command Post HP">🏰<b data-f="post">—</b></span><span title="Team Level">⭐<b data-f="lv">1</b></span></span>
-      <span class="ig-sep"></span>
-      <span class="ig-kv"><span title="Towers">🗼<b data-f="tw">0</b></span><span title="Walls">🧱<b data-f="wl">0</b></span><span title="Helper bots">🤖<b data-f="bots">0</b></span></span>
+      <span class="ig-kv"><span title="Command Post Tier & HP">🏰<b data-f="post">—</b></span><span title="Team Level">⭐<b data-f="lv">1</b></span><span title="Towers / Walls built">🗼<b data-f="base">0</b></span></span>
       <span class="ig-sep"></span>
       <span class="ig-res" data-f="res"></span>
       <span class="ig-sep"></span>
-      <span class="ig-kv"><span title="Enemies defeated">☠<b data-f="kills">0</b></span><span title="Enemies alive">⚔<b data-f="alive">0</b></span></span>
+      <span class="ig-kv"><span title="Total Enemies Killed">💀<b data-f="kills">0</b></span><span title="Active Enemies on Island">⚔<b data-f="alive">0</b></span></span>
     </div>`;
   const xpLine = document.createElement('div');
   xpLine.className = 'ig-xp';
@@ -83,15 +96,32 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
 
   const wrap = document.createElement('div');
   wrap.className = 'sq-wrap';
+  let expanded = false;
+  const hdr = document.createElement('div');
+  hdr.className = 'sq-hdr';
+  hdr.title = 'Click or press L to toggle Compact / Expanded Squad & Objectives view';
   const bar = document.createElement('div');
   bar.className = 'sq-bar';
   const list = document.createElement('div');
   list.className = 'sq-list';
-  wrap.append(bar, list);
+  const objBox = document.createElement('div');
+  objBox.className = 'sq-obj';
+  wrap.append(hdr, bar, list, objBox);
   stage.append(topBar, xpLine, miniBar, wrap);
 
+  const toggleExpand = () => {
+    expanded = !expanded;
+    wrap.classList.toggle('exp', expanded);
+    sfx.ping?.(expanded ? 1.15 : 0.92);
+  };
+  hdr.onclick = (e) => { e.stopPropagation(); toggleExpand(); };
+
   const f = (k) => topBar.querySelector(`[data-f="${k}"]`) || xpLine.querySelector(`[data-f="${k}"]`) || miniBar.querySelector(`[data-f="${k}"]`);
-  const syncMini = () => { const m = stage.querySelector('.wx-mini'); if (m) miniBar.style.width = m.getBoundingClientRect().width + 'px'; };
+  const syncMini = () => {
+    const m = stage.querySelector('.wx-mini');
+    if (m) miniBar.style.width = m.getBoundingClientRect().width + 'px';
+    window.__syncDock?.();
+  };
   new ResizeObserver(syncMini).observe(stage);
 
   const issue = (id) => {
@@ -113,7 +143,8 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
   paintBar();
 
   window.addEventListener('keydown', (e) => {
-    if (!document.body.classList.contains('in-run') || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '')) return;
+    if (!document.body.classList.contains('in-run') || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyL' && !e.repeat) { e.preventDefault(); toggleExpand(); return; }
     const m = SQUAD_MODES.find((x) => x.key === e.code);
     if (m) { e.preventDefault(); issue(m.id); }
   });
@@ -122,11 +153,11 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
   onTick((dt) => {
     acc -= dt; if (acc > 0) return; acc = 0.25;
     const c = combat();
-    const active = !!(c?.on && !c.run.allBots && !c.run.picking);
+    const active = !!(c?.on && !c.run.picking && document.body.classList.contains('in-run'));
     if (!active) { wrap.classList.remove('on'); return; }
     syncMini();
 
-    // Update unified Top Bar
+    // Always populate Top Bar live (works in standard play, co-op, AND Raid Boss demo!)
     const df = getDifficulty(c.run.diff);
     f('diff').textContent = `${df.ico} ${df.label}`;
     const evEl = f('ev');
@@ -138,24 +169,25 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
     f('lv').textContent = H0.lvl >= lvCap && postTier < 3 ? `${H0.lvl}/${lvCap}🔒` : String(H0.lvl || 1);
     f('xp').style.width = `${Math.min(100, Math.round(((H0.xp || 0) / Math.max(1, H0.need || 16)) * 100))}%`;
     const p = econ?.post, st = econ?.stock || {};
-    f('post').textContent = p?.built ? `${postTierOf(postTier).badge} · ${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? '…' : '—';
+    f('post').textContent = p?.built ? `${postTierOf(postTier).badge} · ${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? 'Building…' : 'No Post';
     const bList = build?.list?.() || [];
-    f('tw').textContent = String(bList.filter((s) => s.type !== 'wall' && !s.dead).length);
-    f('wl').textContent = String(bList.filter((s) => s.type === 'wall' && !s.dead).length);
-    f('bots').textContent = String((bots?.bots?.() || []).filter((b) => b.state !== 'dead').length);
+    const twN = bList.filter((s) => s.type !== 'wall' && !s.dead).length;
+    const wlN = bList.filter((s) => s.type === 'wall' && !s.dead).length;
+    f('base').textContent = `${twN}T·${wlN}W`;
     const resKeys = [['wood', '🪵'], ['stone', '🪨'], ['copper', '🟠'], ['iron', '⚙️'], ['silver', '🪙'], ['gold', '👑']];
     f('res').innerHTML = resKeys.filter(([k]) => (st[k] || 0) > 0 || k === 'wood' || k === 'stone').map(([k, ic]) => `<span>${ic}${st[k] || 0}</span>`).join('');
-    f('kills').textContent = String(c.run.kills || 0);
+    f('kills').textContent = fmtN(c.run.kills || 0);
     f('alive').textContent = String(c.comingCount?.() ?? 0);
     f('wv').textContent = c.waveShort?.() || 'W1';
     f('time').textContent = fmt(c.run.t || 0);
 
-    // Update Top-Left Squad Panel (shows when team > 1)
-    const hasTeam = c.players.length > 1;
-    wrap.classList.toggle('on', hasTeam);
-    if (!hasTeam) return;
+    // Always render Dual-State Top-Left Party & Tactical Frame during active run
+    wrap.classList.add('on');
     const hasAi = c.players.some((q) => q.ai);
-    bar.style.display = hasAi ? 'grid' : 'none';
+    bar.classList.toggle('has-ai', hasAi);
+    const curMode = SQUAD_MODES.find((x) => x.id === squadCmd.mode) || SQUAD_MODES[0];
+    hdr.innerHTML = `<b>⚔ SQUAD${hasAi ? ` <span class="st-pill">${curMode.ico} ${curMode.label}</span>` : ''}</b><span class="tog">${expanded ? '▾ L' : '▸ L'}</span>`;
+
     const rows = c.botStatus?.() || [];
     list.innerHTML = '';
     c.players.forEach((P, idx) => {
@@ -164,11 +196,12 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
       const dpsTxt = b.dps >= 100 ? Math.round(b.dps) : b.dps >= 10 ? b.dps.toFixed(0) : b.dps.toFixed(1);
       const isMe = idx === 0 && !P.ai;
       const rl = P.ai ? getHeroRole(P) : 'auto';
+      const perksN = Object.values(P.perks || {}).reduce((s, v) => s + v, 0);
       const btn = document.createElement('button');
       btn.className = `sq-row${isMe ? ' me' : ''}${b.dead ? ' dead' : ''}${!b.dead && pct < 35 ? ' low' : ''}`;
       btn.style.setProperty('--c', b.color);
-      btn.title = isMe ? 'Your Hero' : `${b.name} · Role: ${rl.toUpperCase()} (click to cycle Auto / Defend / Gather / Rally)`;
-      btn.innerHTML = `<b>${heroIconSvg(b.file, 13, b.color)}<span>${b.name}${isMe ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span></b><small>${b.dead ? 'DOWN' : pct + '%'}</small><div class="hp"><u style="width:${pct}%"></u></div><em>${isMe ? 'Player' : b.status}</em><span class="dps">${dpsTxt} dps</span>`;
+      btn.title = isMe ? 'Your Hero' : `${b.name} · Role: ${rl.toUpperCase()} (click to lock Auto / Defend / Gather / Rally)`;
+      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span></b><small>${b.dead ? '💀 DOWN' : pct + '%'}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · ⭐${perksN}</span></div>`;
       if (P.ai) {
         btn.onclick = (e) => {
           e.stopPropagation();
@@ -179,14 +212,19 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
       }
       list.appendChild(btn);
     });
-    if (hasAi) {
-      const hint = document.createElement('div');
-      hint.className = 'sq-hint';
-      hint.textContent = 'F1–F5 squad · Click hero to lock role';
-      list.appendChild(hint);
+
+    if (expanded) {
+      const hunt = c.run.hunt || {};
+      const nextTier = postTier < 3 ? `Upgrade → ${postTierOf(postTier + 1).name} (B)` : 'Max Citadel (Lv 20)';
+      objBox.innerHTML = `
+        <div class="sq-obj-r"><span>🏰 Base Tier</span><b>${postTierOf(postTier).badge}</b></div>
+        <div class="sq-obj-r"><span>🎯 Next Tech</span><b style="color:#7dffa0">${nextTier}</b></div>
+        <div class="sq-obj-r"><span>☠️ Mini-Bosses</span><b>${hunt.minis || 0} / 5</b></div>
+        <div class="sq-obj-r"><span>🌀 Portals Sealed</span><b>${hunt.portals || 0} / 6</b></div>
+        <div class="sq-hint">${hasAi ? 'F1–F5 squad stance · Click hero to lock role · L to collapse' : 'Press L to collapse'}</div>`;
     }
   });
 
-  return { issue, paintBar };
+  return { issue, paintBar, toggleExpand };
 };
 

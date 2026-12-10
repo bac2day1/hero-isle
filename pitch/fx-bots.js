@@ -40,29 +40,35 @@ export const initBots = (cx) => {
   const postTile = () => EC()?.post?.t;
 
   css.textContent += `
-  .bt-tab{left:10px;top:calc(50% + 68px);background:rgba(12,18,30,.88);border:1px solid #6fe3d6;border-radius:10px;padding:8px 12px;font:800 13px system-ui,sans-serif;display:none;cursor:pointer;pointer-events:auto;z-index:3;color:#6fe3d6}
+  .bt-tab{background:rgba(12,18,30,.9);border:1px solid #6fe3d6;color:#6fe3d6;cursor:pointer;display:none}
   .bt-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.85);border:1px solid #6fe3d6;border-radius:8px;padding:1px 6px;font:800 11px system-ui,sans-serif;white-space:nowrap}
   .bt-chip.sel{background:#6fe3d6;color:#0b1220;box-shadow:0 0 12px #6fe3d6}
-  .bt-ros{position:absolute;right:100%;top:6px;margin-right:4px;width:124px;display:flex;flex-direction:column;gap:4px;pointer-events:auto}
-  .bt-r{display:flex;align-items:center;gap:6px;padding:4px 7px;border-radius:9px;border:2px solid rgba(255,255,255,.22);background:rgba(18,28,46,.95);color:#fff;font:800 11px system-ui,sans-serif;cursor:pointer;text-align:left}
+  .bt-wheel{width:284px;padding:10px;display:none;flex-direction:column;gap:8px;color:#eaf2ff;font:600 11.5px system-ui,sans-serif}
+  .bt-hd{display:flex;justify-content:space-between;align-items:center;font:900 12px system-ui;color:#6fe3d6;letter-spacing:.05em}
+  .bt-hd span{opacity:.65;font-weight:700;cursor:pointer}
+  .bt-o.buy{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1.5px solid #ffd34d;background:rgba(255,211,77,.12);color:#fff;font:800 12px system-ui;cursor:pointer;text-align:left}
+  .bt-o.buy:hover{background:rgba(255,211,77,.22)}.bt-o.buy.no{opacity:.48;border-color:rgba(255,255,255,.2)}
+  .bt-o.buy small{font:700 10.5px system-ui;color:#ffd34d;display:block}
+  .bt-ros{display:flex;gap:4px;flex-wrap:wrap}
+  .bt-r{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:8px;border:1.5px solid rgba(255,255,255,.2);background:rgba(18,28,46,.9);color:#fff;font:800 10.5px system-ui;cursor:pointer}
   .bt-r:hover{border-color:#6fe3d6}.bt-r.sel{border-color:#ffd34d;background:rgba(60,48,10,.95)}.bt-r.dead{opacity:.45}
-  .bt-r b{min-width:14px;color:#6fe3d6}.bt-r.sel b{color:#ffd34d}.bt-r small{opacity:.7;font-weight:700;margin-left:auto}
-  .bt-r u{display:block;width:100%;height:3px;border-radius:2px;background:rgba(255,255,255,.18);margin-top:2px;overflow:hidden}.bt-r u i{display:block;height:100%;background:#7dffa0}
-  .bt-wheel{left:50%;top:46%;width:330px;height:330px;margin:-165px 0 0 -165px;display:none;z-index:5;pointer-events:none}
-  .bt-wheel .bt-bg{position:absolute;inset:18px;border-radius:50%;background:rgba(10,16,28,.72);border:2px solid rgba(111,227,214,.5);box-shadow:0 0 40px rgba(0,0,0,.55)}
-  .bt-o{position:absolute;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;border:2px solid rgba(255,255,255,.28);background:rgba(18,28,46,.95);color:#fff;font:800 11px/1.15 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;pointer-events:auto;transition:transform .12s,border-color .12s}
-  .bt-o:hover{transform:scale(1.12);border-color:#6fe3d6}.bt-o b{font-size:24px;line-height:1}.bt-o i{position:absolute;top:3px;left:9px;font:800 10px system-ui,sans-serif;opacity:.6;font-style:normal}
-  .bt-o.buy{width:92px;height:92px;margin:-46px 0 0 -46px;border-color:#ffd34d;background:rgba(40,32,10,.95)}.bt-o.buy.no{opacity:.55;border-color:#777}
+  .bt-r b{color:#6fe3d6}.bt-r.sel b{color:#ffd34d}.bt-r small{opacity:.75;font-weight:700}
+  .bt-r u{display:inline-block;width:24px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden;vertical-align:middle}.bt-r u i{display:block;height:100%;background:#7dffa0}
+  .bt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
+  .bt-o.ord{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#eaf2ff;font:700 11px system-ui;cursor:pointer;text-align:left}
+  .bt-o.ord:hover{border-color:#6fe3d6;background:rgba(111,227,214,.14)}.bt-o.ord b{font-size:15px;line-height:1}.bt-o.ord i{font:800 9.5px ui-monospace,monospace;opacity:.6;font-style:normal;margin-left:auto}
   .bt-hp{display:block;height:4px;margin:2px -3px 1px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.bt-hp i{display:block;height:100%;background:#7dffa0}
-  .bt-st{position:absolute;left:0;right:0;bottom:-22px;text-align:center;font:700 12px system-ui,sans-serif;color:#dff;text-shadow:0 1px 4px #000;pointer-events:none}`;
-  const wheel = document.createElement('div'); wheel.className = 'wx bt-wheel'; ui.appendChild(wheel);
-  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; (cx.tray || ui).appendChild(tab); tab.onclick = () => setWheel(!wheelOpen);
+  .bt-st{font:600 10.5px system-ui;color:#9eb0d0;text-align:center}`;
+  const wheel = document.createElement('div'); wheel.className = 'wx hi-drawer bt-wheel'; ui.appendChild(wheel);
+  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; tab.title = 'Helper Bots (C) — hire worker bots to chop, mine, build & repair'; (cx.tray || ui).appendChild(tab); tab.onclick = (e) => { e.stopPropagation(); setWheel(!wheelOpen); };
   const costTxt = (c) => Object.keys(c).map((k) => `${c[k]} ${RES[k].name.toLowerCase()}`).join(', ');
-  wheel.innerHTML = '<div class="bt-bg"></div><div class="bt-ros"></div>' + ORDERS.map((o, i) => { const a = -Math.PI / 2 + i * Math.PI * 2 / ORDERS.length; return `<button class="bt-o" data-o="${o.id}" style="left:${165 + Math.cos(a) * 118}px;top:${165 + Math.sin(a) * 118}px"><i>${i + 1}</i><b>${o.icon}</b>${o.name}</button>`; }).join('') + '<button class="bt-o buy" data-o="buy" style="left:165px;top:165px"></button><div class="bt-st"></div>';
+  wheel.innerHTML = `<div class="bt-hd"><span>🤖 HELPER BOTS</span><span data-x="1">C · Esc ✕</span></div><button class="bt-o buy" data-o="buy"></button><div class="bt-ros"></div><div class="bt-grid">${ORDERS.map((o, i) => `<button class="bt-o ord" data-o="${o.id}"><b>${o.icon}</b><span>${o.name}</span><i>${i + 1}</i></button>`).join('')}</div><div class="bt-st"></div>`;
   const buyBtn = wheel.querySelector('.buy'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros');
   wheel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (e.target.closest('[data-x]')) { setWheel(false); return; }
     const r = e.target.closest('[data-b]'); if (r) { setSel(+r.dataset.b); return; }
-    const b = e.target.closest('[data-o]'); if (!b) return; if (b.dataset.o === 'buy') buy(); else order(b.dataset.o, { queue: e.shiftKey }); if (!e.shiftKey && b.dataset.o !== 'buy') setWheel(false);
+    const b = e.target.closest('[data-o]'); if (!b) return; if (b.dataset.o === 'buy') buy(); else order(b.dataset.o, { queue: e.shiftKey });
   });
   const setSel = (id) => { sel = id; wheelKey = ''; sfx.ping?.(1.2); paintWheel(); };
   // [ ] or the left/right arrows step through the bots: 0 = "any bot", then each bot by number
@@ -72,11 +78,19 @@ export const initBots = (cx) => {
     if (sel && !bots.some((b) => b.id === sel && b.state !== 'dead')) sel = 0;
     const k = n + '|' + ok + '|' + sel + '|' + bots.map((b) => b.id + b.ord.role + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join(); if (k === wheelKey) return; wheelKey = k;
     buyBtn.classList.toggle('no', !ok);
-    buyBtn.innerHTML = full ? `<b>🤖</b>Full ${n}/${MAX_BOTS}` : `<i>9</i><b>➕</b>Buy bot<br><small>${costTxt(c)}</small>`;
-    rosEl.innerHTML = n ? `<button class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>Any bot</button>` + bots.map((b) => `<button class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}"><div style="flex:1"><span><b>${b.id}</b> ${ICON[b.ord.role]}</span><u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u></div>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`).join('') : '';
-    stEl.textContent = n ? `${sel ? 'Commanding bot ' + sel : 'Any bot'}  ·  [ ] pick a bot  ·  Shift queues` : 'No bots yet · buy one in the middle';
+    buyBtn.innerHTML = full ? `<span><b>🤖 Max Bots Reached (${n}/${MAX_BOTS})</b></span>` : `<span><b>➕ Hire Helper Bot (${n}/${MAX_BOTS})</b><small>${costTxt(c)}</small></span><span style="font:800 10px ui-monospace;opacity:.75">9</span>`;
+    rosEl.innerHTML = n ? `<button class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>All</button>` + bots.map((b) => `<button class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}"><b>#${b.id}</b>${ICON[b.ord.role]}<u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`).join('') : '';
+    stEl.textContent = n ? `${sel ? 'Commanding Bot #' + sel : 'Any idle bot'} · Shift-click queues` : 'Hire a helper bot above to automate gathering & repairs';
   };
-  const setWheel = (on) => { wheelOpen = on && live(); wheel.style.display = wheelOpen ? 'block' : 'none'; wheelKey = ''; if (wheelOpen) paintWheel(); };
+  const setWheel = (on) => {
+    const next = !!(on && live());
+    if (next) window.__closeDrawers?.('bots');
+    wheelOpen = next;
+    wheel.style.display = wheelOpen ? 'flex' : 'none';
+    tab.classList.toggle('open', wheelOpen);
+    wheelKey = '';
+    if (wheelOpen) paintWheel();
+  };
 
   // ------------------------------------------------------------ walking over the hex grid
   const nbr = (t, k) => getW().map.get((t.q + DIRS[k][0]) + ',' + (t.r + DIRS[k][1]));
@@ -250,7 +264,14 @@ export const initBots = (cx) => {
   const slotChip = (i) => chips[i] ||= (() => { const pos = V(), el = addChip('bt-chip', '', '#6fe3d6', pos, () => !!bots[i]); return { el, pos, k: '' }; })();
   onTick((dt0) => {
     const dt = Math.min(dt0, 0.05), on = live();
-    tab.style.display = on && !wheelOpen ? 'block' : 'none'; if (on) tab.textContent = `🤖 Bots · C  ${bots.length}/${MAX_BOTS}`; else if (wheelOpen) setWheel(false);
+    tab.style.display = on ? 'flex' : 'none';
+    if (on) {
+      const k = bots.length + '|' + wheelOpen;
+      if (tab.dataset.k !== k) {
+        tab.dataset.k = k;
+        tab.innerHTML = `<span class="dk-i">🤖</span><span class="dk-k">C</span>${bots.length ? `<span class="dk-b" style="background:#6fe3d6">${bots.length}</span>` : ''}`;
+      }
+    } else if (wheelOpen) setWheel(false);
     if (wheelOpen) paintWheel();
     if (!active()) return;
     if (on && !guest()) hurtBots(dt);

@@ -291,8 +291,14 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   body.in-run .cb-boss{top:52px !important}
   body.in-run .st-gear{top:4px;right:6px;width:32px;height:32px;font-size:16px}
   body.in-run .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}
-  .hi-tray{position:absolute;left:12px;bottom:14px;display:flex;align-items:center;gap:6px;z-index:6;pointer-events:none}
-  .hi-tray > *{position:static !important;transform:none !important;pointer-events:auto;border-radius:999px !important;padding:6px 12px !important;font:800 12px/1 system-ui,sans-serif !important;backdrop-filter:blur(6px)}`;
+  .hi-tray{position:absolute;right:10px;top:var(--dock-top,276px);display:none;grid-template-columns:repeat(4,1fr);gap:5px;z-index:8;pointer-events:none;box-sizing:border-box}
+  body.in-run .hi-tray{display:grid}
+  .hi-tray > *{position:static !important;transform:none !important;pointer-events:auto;border-radius:10px !important;padding:6px 4px !important;font:800 11px/1.05 system-ui,sans-serif !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;gap:2px;min-height:42px;position:relative !important;text-align:center;transition:background .12s,border-color .12s,box-shadow .12s}
+  .hi-tray > *.open{box-shadow:0 0 0 2px currentColor,0 4px 14px rgba(0,0,0,.45);background:rgba(32,46,74,.96) !important}
+  .hi-tray > * .dk-i{font-size:15px;line-height:1}
+  .hi-tray > * .dk-k{font:800 9px ui-monospace,monospace;opacity:.82;letter-spacing:.04em}
+  .hi-tray > * .dk-b{position:absolute;top:-5px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ffd34d;color:#1b1200;font:900 9.5px/16px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .hi-drawer{position:absolute;right:10px;top:var(--dock-bottom,324px);max-height:calc(100vh - var(--dock-bottom,324px) - 14px);overflow-y:auto;overflow-x:hidden;z-index:9;pointer-events:auto;background:rgba(10,16,28,.95);border:1px solid rgba(159,216,255,.26);border-radius:13px;box-shadow:0 16px 44px rgba(0,0,0,.62)}`;
   css.textContent = `.wx{position:absolute;pointer-events:none;font:600 11px/1.2 system-ui,sans-serif;color:#fff}
   ${wxHudHide}
   .wx-hud{left:10px;top:10px;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 10px;min-width:150px;backdrop-filter:blur(3px)}
@@ -309,6 +315,24 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   document.head.appendChild(css);
   const ui = document.createElement('div'); ui.className = 'wx'; ui.style.cssText = 'inset:0;overflow:hidden;display:none'; stage.appendChild(ui);
   const tray = document.createElement('div'); tray.className = 'hi-tray'; ui.appendChild(tray);
+  const syncDockPos = () => {
+    const m = stage.querySelector('.wx-mini');
+    if (!m) return;
+    const mr = m.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    const w = Math.max(196, Math.round(mr.width));
+    const top = Math.max(52, Math.round(mr.bottom - sr.top) + 6);
+    tray.style.width = w + 'px';
+    stage.style.setProperty('--dock-top', top + 'px');
+    stage.style.setProperty('--dock-bottom', (top + 48) + 'px');
+  };
+  new ResizeObserver(syncDockPos).observe(stage);
+  window.__syncDock = syncDockPos;
+  window.__closeDrawers = (keep) => {
+    if (keep !== 'build') window.__build?.open_?.(false);
+    if (keep !== 'perks') window.__upg?.setTeam?.(false);
+    if (keep !== 'gadgets') window.__upg?.setShop?.(false);
+    if (keep !== 'bots') window.__bots?.setWheel?.(false);
+  };
   const hudEl = document.createElement('div'); hudEl.className = 'wx wx-hud'; ui.appendChild(hudEl);
   const toasts = document.createElement('div'); toasts.className = 'wx wx-toasts'; ui.appendChild(toasts);
   const keysEl = document.createElement('div'); keysEl.className = 'wx wx-keys'; const KEYS0 = 'WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map'; keysEl.textContent = KEYS0; ui.appendChild(keysEl);
@@ -911,7 +935,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (!g.visible || !W || typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     if (MOVE_KEYS.includes(e.code)) { keys.add(e.code); e.preventDefault(); if (!e.repeat) { token++; } }
     else if (e.code === 'KeyM' && !e.repeat) toggleMini();
-    else if (e.code === 'KeyP' && !e.repeat) togglePlan();
+    else if (e.code === 'KeyP' && !e.repeat && !document.body.classList.contains('in-run')) togglePlan();
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());

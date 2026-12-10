@@ -233,7 +233,7 @@ export const initRaidBoss = (cx) => {
               S.boss.stun = Math.max(S.boss.stun || 0, 5.0);
               dome(V(S.boss.x, gy(S.boss.x, S.boss.z), S.boss.z), { r: 5.5, color: 0x7dffa0, life: 0.8, mult: 3.5 });
               banner('SHIELD SHATTERED!', '#7dffa0', 'Obsidian Colossus stunned & vulnerable (+45% DMG) for 5.5s!');
-              (sfx.bossSlam || sfx.boom)?.({ x: m.x, z: m.z }); shake(0.55);
+              (sfx.bossSlam || sfx.boom)?.({ x: S.boss.x, z: S.boss.z }); shake(0.55);
             }
           } else {
             toast?.(`<b>Power Crystal shattered!</b> · ${left} remaining`, '#c48bff');
@@ -405,7 +405,7 @@ export const initRaidBoss = (cx) => {
         ring(V(boss.x, by + 0.2, boss.z), { r: 18, color: 0xff5a2a, life: 0.9, mult: 4.5 });
         dome(V(boss.x, by, boss.z), { r: 16, color: 0xff5a2a, life: 0.85, mult: 4.0 });
         flash(V(boss.x, by + 3.0, boss.z), { color: 0xff8a3a, k: 30, life: 0.4, dist: 22 });
-        shake(0.75); (sfx.bossSlam || sfx.boom)?.({ x: m.x, z: m.z });
+        shake(0.75); (sfx.bossSlam || sfx.boom)?.({ x: boss.x, z: boss.z });
         for (const h of living) {
           const hy = gy(h.x, h.z);
           if (isBehindPillar(boss.x, boss.z, h.x, h.z, S.pillars)) {
@@ -447,7 +447,7 @@ export const initRaidBoss = (cx) => {
         setSchool('fire');
         explosion(V(sk.x, sy + 0.5, sk.z), 2.1, { color: 0xff6a20 });
         dome(V(sk.x, sy, sk.z), { r: sk.r * 1.9, color: ev.passed ? 0xffb83a : 0xff4a2a, life: 0.7, mult: 3.5 });
-        (sfx.bossSlam || sfx.boom)?.({ x: sx, z: sz }); shake(0.55);
+        (sfx.bossSlam || sfx.boom)?.({ x: sk.x, z: sk.z }); shake(0.55);
         if (ev.passed) {
           toast?.('<b>☄️ Astral Meteor Soaked!</b> · Squad split the impact cleanly!', '#7dffa0');
           spawnMagmaPool(sk.x, sk.z, 2.2, 10);
@@ -527,7 +527,7 @@ export const initRaidBoss = (cx) => {
         ring(V(cx0, cy + 0.15, cz0), { r: 4.8, color: 0xff8a3a, life: 0.6, mult: 3.8 });
         chunks(V(cx0, cy + 0.3, cz0), V(0, 1, 0), { n: 18, speed: 10, colors: [0x2a2230, 0x524658, 0xff6a2a] });
         spawnMagmaPool(cx0, cz0, 3.2, 16);
-        (sfx.bossSlam || sfx.boom)?.({ x: m.x, z: m.z }); shake(0.6);
+        (sfx.bossSlam || sfx.boom)?.({ x: cx0, z: cz0 }); shake(0.6);
         for (const h of livingInArena(boss)) {
           if (dist(h.x, h.z, cx0, cz0) <= 4.2) hurtHeroByBoss?.(h.P, Math.round(h.P.H.max * 0.62 * crush), boss, 'cleave');
         }
