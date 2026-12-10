@@ -198,7 +198,10 @@ export const initCombat = (cx) => {
       netEv('kill', { id: m.id, by: fromTower ? 0 : CUR.nid });
     }
     debris(V(m.x, 0.6, m.z), { n: m.d.elite ? 16 : 7, speed: 4, colors: [0xe8e2d0, 0xcfc8b4], size: 0.1, life: 2.2 });
-    if (m.d.boss) { hitstop(95); shake(0.65); }
+    if (m.d.boss) {
+      hitstop(95); shake(0.65);
+      if (!gh && R.milestones && !R.milestones.bossDead) R.milestones.bossDead = Math.round(R.t);
+    }
     killFx(m);
     const v = H.v;
     if (!gh && !fromTower) {

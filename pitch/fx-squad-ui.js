@@ -262,7 +262,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
       btn.className = `sq-row${isMe ? ' me' : ''}${b.dead ? ' dead' : ''}${!b.dead && pct < 35 ? ' low' : ''}`;
       btn.style.setProperty('--c', b.color);
       btn.title = isMe ? 'Your Hero' : `${b.name} — ${b.status} · Role: ${rl.toUpperCase()} (click to lock Auto / Defend / Gather / Rally)`;
-      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span><span class="act">${actIco}</span></b><small>${b.dead ? '💀 REZ' : pct + '%'}${locTxt ? `<span class="loc">${locTxt}</span>` : ''}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · ⭐${perksN}</span></div>`;
+      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span><span class="act">${actIco}</span></b><small>${b.dead ? '💀 REZ' : pct + '%'}${locTxt ? `<span class="loc">${locTxt}</span>` : ''}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · Lv ${b.lvl || 1}${perksN ? ` · ${perksN}p` : ''}</span></div>`;
       if (P.ai) {
         btn.onclick = (e) => {
           e.stopPropagation();

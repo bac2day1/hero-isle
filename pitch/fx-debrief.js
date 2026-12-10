@@ -186,17 +186,17 @@ const buildTimelineMoments = (summary, steps) => {
   };
 
   const msMeta = {
-    postBuilt:  { ico: '⛺', short: 'Outpost',   detail: 'Command Post Built',    col: '#7dffa0', prio: 5 },
-    postTier2:  { ico: '🏰', short: 'T2 Keep',   detail: 'Upgraded to Tier 2 Keep', col: '#58b4ff', prio: 5 },
-    firstMini:  { ico: '☠️', short: 'Mini #1',   detail: 'First Mini-Boss Slain', col: '#ff9b4a', prio: 4 },
-    postTier3:  { ico: '👑', short: 'T3 Citadel',detail: 'Upgraded to Tier 3 Citadel', col: '#ffd34d', prio: 5 },
-    bossEngage: { ico: '🌋', short: 'Colossus',  detail: 'Obsidian Colossus Engaged', col: '#d18bff', prio: 5 },
-    bossDead:   { ico: '🏆', short: 'Boss Down', detail: 'Obsidian Colossus Slain!', col: '#ffd34d', prio: 5 },
+    postBuilt:  { ico: '⛺', short: 'Outpost',    detail: 'Command Post Built',    col: '#7dffa0', prio: 5 },
+    postTier2:  { ico: '🏰', short: 'T2 Keep',    detail: 'Upgraded to Tier 2 Keep', col: '#58b4ff', prio: 5 },
+    firstMini:  { ico: '☠️', short: 'Mini #1',    detail: 'First Mini-Boss Slain', col: '#ff9b4a', prio: 4 },
+    postTier3:  { ico: '👑', short: 'T3 Citadel', detail: 'Upgraded to Tier 3 Citadel', col: '#ffd34d', prio: 5 },
+    bossEngage: { ico: '🌋', short: 'Colossus',   detail: 'Obsidian Colossus Engaged', col: '#d18bff', prio: 5 },
+    bossDead:   { ico: '🏆', short: 'Boss Slain', detail: 'Raid Boss Defeated!', col: '#ffd34d', prio: 6, pin: true },
   };
   for (const s of steps) {
     if (s.t !== null && s.t !== undefined) {
       const m = msMeta[s.id] || { ico: s.ico, short: s.label, detail: s.label, col: '#ffd34d', prio: 4 };
-      push(s.t, m.ico, m.short, m.detail, m.col, m.prio);
+      raw.push({ t: Math.max(0, Math.min(T, s.t)), ico: m.ico, short: shortCap(m.short, m.detail), detail: m.detail, col: m.col, prio: m.prio, pin: !!m.pin });
     }
   }
   if (summary.win) push(T, '🛸', 'Extracted', 'Squad Extracted with Core!', '#7dffa0', 5);
@@ -232,11 +232,13 @@ const buildTimelineMoments = (summary, steps) => {
   raw.sort((a, b) => a.t - b.t);
   const picked = [];
   for (const m of raw) {
-    const near = picked.find((p) => Math.abs(p.t - m.t) < T * 0.055);
+    const near = picked.find((p) => Math.abs(p.t - m.t) < T * (m.pin || p.pin ? 0.022 : 0.055));
     if (!near) picked.push(m);
-    else if (m.prio > near.prio) picked[picked.indexOf(near)] = m;
+    else if (m.pin && !near.pin) picked[picked.indexOf(near)] = m;
+    else if (m.pin && near.pin) picked.push(m);
+    else if (!near.pin && m.prio > near.prio) picked[picked.indexOf(near)] = m;
   }
-  return picked.slice(0, 11);
+  return picked.slice(0, 12);
 };
 
 // Full-Width 4-Phase Championship Story Timeline SVG with Labeled Icon Medallions + Instant Hover Crosshair!
@@ -436,7 +438,7 @@ const buildSeriesData = (summary) => {
 const METRICS = [
   { id: 'dps',   ico: '⚡', label: 'DPS',       unit: '/s' },
   { id: 'dmg',   ico: '⚔️', label: 'Total DMG', unit: '' },
-  { id: 'hps',   ico: '💚', label: 'Heals/s',   unit: '/s' },
+  { id: 'hps',   ico: '❤️', label: 'Heals/s',   unit: '/s' },
   { id: 'kills', ico: '💀', label: 'Kills',     unit: '' },
   { id: 'taken', ico: '🛡️', label: 'Taken',     unit: '' },
 ];
@@ -569,43 +571,47 @@ export const renderDebriefHTML = (summary) => {
     awardCard('👑', 'MATCH MVP', mvp, `⚔️ ${fmtK(mvp?.dmg || 0)} · 💀 ${fmtK(mvp?.kills || 0)}`, '#ffd34d'),
     awardCard('⚔️', secondRole, topDmg, `⚡ ${fmtK((topDmg?.dmg || 0) / T)}/s · ⚔️ ${fmtK(topDmg?.dmg || 0)}`, '#ff7a5a'),
     topHeal && (topHeal.heals || 0) > 0
-      ? awardCard('💚', 'LIFESAVER', topHeal, `💚 ${fmtK(topHeal.heals)} · ${fmtK(topHeal.heals / T)}/s`, '#7dffa0')
+      ? awardCard('❤️', 'LIFESAVER', topHeal, `❤️ ${fmtK(topHeal.heals)} · ${fmtK(topHeal.heals / T)}/s`, '#ff6b7a')
       : awardCard('🛡️', 'IRON WALL', topTank, `🛡️ ${fmtK(topTank?.taken || 0)} soaked`, '#58b4ff'),
     fourthHero && fourthHero !== topHeal
       ? awardCard('🛡️', 'BULWARK', fourthHero, `🛡️ ${fmtK(fourthHero.taken || 0)} · ✚ ${fourthHero.rev || 0}`, '#58b4ff')
       : `<div class="ig-aw" style="--c:#ffd34d"><span class="ig-av" style="--c:#ffd34d;width:40px;height:40px">${crestSvg('towers', '#ffd34d', 40)}</span><div class="ig-awt"><i>🏰 FORTRESS</i><b>Castle Towers <em>(${summary.towers || 0})</em></b><span>💀 ${fmtK(summary.towerKills || 0)} (${towerShare}%)</span></div></div>`,
   ].filter(Boolean).join('');
 
-  // Tab 2: Dual-Y-Axis Banded Power Curves + 1-Click Hero/Tower Filter Chips + Ranked Horizontal Bar Table
+  // Tab 2: Dual-Y-Axis Banded Power Curves + 1-Click Hero/Tower Filter Chips + Auto-Sorting Ranked Table
   const seriesData = buildSeriesData({ ...summary, heroes });
-  const metricBtns = METRICS.map((m, i) => `<button type="button" class="ig-mb ${i === 0 ? 'on' : ''}" data-m="${m.id}" onclick="var c=this.closest('.ig-bcard');c.querySelectorAll('.ig-mb').forEach(b=>b.classList.toggle('on',b===this));c.querySelectorAll('.ig-bsvg').forEach(s=>s.classList.toggle('on',s.dataset.bm===this.dataset.m))">${m.ico} ${m.label}</button>`).join('');
+  const sortJs = "var pane=this.closest('.ig-pane'),m=this.dataset.m;pane.querySelectorAll('.ig-mb').forEach(b=>b.classList.toggle('on',b.dataset.m===m));pane.querySelectorAll('.ig-bsvg').forEach(s=>s.classList.toggle('on',s.dataset.bm===m));var tb=pane.querySelector('.ig-tbl tbody');if(tb){var rows=[...tb.querySelectorAll('tr.hrow')],tw=tb.querySelector('tr.twr');rows.sort((a,b)=>(+b.dataset[m]||0)-(+a.dataset[m]||0));var mx=Math.max(1,...rows.map(r=>+r.dataset[m]||0));rows.forEach(r=>{var v=+r.dataset[m]||0,u=r.querySelector('.ig-sbar u');if(u)u.style.width=Math.min(100,Math.round(v/mx*100))+'%';tb.appendChild(r);});if(tw)tb.appendChild(tw);pane.querySelectorAll('.ig-tbl th').forEach(th=>th.classList.toggle('sort-on',th.dataset.m===m));pane.querySelectorAll('.ig-tbl td').forEach(td=>td.classList.toggle('sort-on',td.dataset.m===m));}";
+  const metricBtns = METRICS.map((m, i) => `<button type="button" class="ig-mb ${i === 0 ? 'on' : ''}" data-m="${m.id}" onclick="${sortJs}">${m.ico} ${m.label}</button>`).join('');
   const bandSvgs = METRICS.map((m) => buildMetricBandSvg(seriesData, m.id, win)).join('');
   const heroChips = seriesData.curves.map((c, idx) => `<button type="button" class="ig-chip on ${c.isTower ? 'is-twr' : ''}" data-ci="${idx}" style="--c:${c.color}" onclick="var card=this.closest('.ig-bcard');var chips=[...card.querySelectorAll('.ig-chip')];if(this.classList.contains('is-twr')){this.classList.toggle('on');}else{var hChips=chips.filter(x=>!x.classList.contains('is-twr'));var solo=hChips.filter(x=>x.classList.contains('on')).length===1&&this.classList.contains('on');if(solo){hChips.forEach(x=>x.classList.add('on'));}else if(hChips.every(x=>x.classList.contains('on'))){hChips.forEach(x=>x.classList.toggle('on',x===this));}else{this.classList.toggle('on');if(!hChips.some(x=>x.classList.contains('on')))hChips.forEach(x=>x.classList.add('on'));}}var on=new Set(chips.filter(x=>x.classList.contains('on')).map(x=>x.dataset.ci));card.querySelectorAll('.ig-pline').forEach(g=>g.style.opacity=on.has(g.dataset.ci)?'1':'.06');card.querySelectorAll('.ig-taxis').forEach(g=>g.style.opacity=on.has(g.dataset.ci)?'1':'.12');"><i></i><b>${esc(c.label)}</b><span>${c.isTower ? '(2nd Axis)' : '(' + esc(c.cls) + ')'}</span></button>`).join('');
 
-  // Share bar in the individual squad table scales against TOP HERO (so Castle Towers never dwarfs hero bars!)
-  const ranked = [...heroes].sort((a, b) => (b.dmg || 0) - (a.dmg || 0));
-  const maxHeroD = Math.max(1, ...ranked.map((h) => h.dmg || 0));
+  // Share bar in the individual squad table scales against TOP HERO and re-sorts dynamically by chosen metric!
+  const ranked = [...heroes].sort((a, b) => ((b.dmg || 0) / T) - ((a.dmg || 0) / T));
+  const maxHeroDps = Math.max(1, ...ranked.map((h) => (h.dmg || 0) / T));
   const heroRows = ranked.slice(0, 8).map((h) => {
-    const pct = Math.min(100, Math.round(((h.dmg || 0) / maxHeroD) * 100));
-    return `<tr class="${h.isYou ? 'is-you-row' : ''}">
+    const dpsVal = (h.dmg || 0) / T, hpsVal = (h.heals || 0) / T;
+    const pct = Math.min(100, Math.round((dpsVal / maxHeroDps) * 100));
+    return `<tr class="hrow${h.isYou ? ' is-you-row' : ''}" data-dps="${dpsVal.toFixed(2)}" data-dmg="${Math.round(h.dmg || 0)}" data-hps="${hpsVal.toFixed(2)}" data-kills="${Math.round(h.kills || 0)}" data-taken="${Math.round(h.taken || 0)}">
       <td><div class="ig-who">${avHtml(h, 22)}<b>${esc(h._id.player)}</b><em style="color:${h.color || '#9fd8ff'}">(${esc(h._id.cls)})</em>${h.isYou ? '<u class="ig-you">YOU</u>' : ''}</div></td>
-      <td class="barc"><div class="ig-bar"><u style="width:${pct}%;background:linear-gradient(90deg,${h.color || '#7dffa0'},color-mix(in srgb,${h.color || '#7dffa0'} 70%,#fff))"></u></div></td>
-      <td><b>${fmtK(h.dmg || 0)}</b></td>
-      <td>${fmtK((h.dmg || 0) / T)}/s</td>
-      <td style="color:#7dffa0">${h.heals ? fmtK(h.heals) : '—'}</td>
-      <td style="color:#7dffa0">${h.heals ? fmtK(h.heals / T) + '/s' : '—'}</td>
-      <td>${fmtK(h.kills || 0)}</td>
+      <td class="barc"><div class="ig-sbar"><u style="width:${pct}%;background:linear-gradient(90deg,${h.color || '#7dffa0'},color-mix(in srgb,${h.color || '#7dffa0'} 70%,#fff))"></u></div></td>
+      <td data-m="dmg"><b>${fmtK(h.dmg || 0)}</b></td>
+      <td data-m="dps" class="sort-on">${fmtK(dpsVal)}/s</td>
+      <td data-m="hps" style="color:#ff8090">${h.heals ? fmtK(h.heals) : '—'}</td>
+      <td data-m="hps" style="color:#ff8090">${h.heals ? fmtK(hpsVal) + '/s' : '—'}</td>
+      <td data-m="kills">${fmtK(h.kills || 0)}</td>
+      <td data-m="taken">${fmtK(h.taken || 0)}</td>
       <td>${h.rev || 0}</td>
       <td style="color:${h.deaths ? '#ff7b7b' : '#7f93b8'}">${h.deaths || 0}</td>
     </tr>`;
   }).join('');
   const towerRow = (summary.towerDmg || summary.towerKills) ? `<tr class="twr">
     <td><div class="ig-who"><span class="ig-av" style="--c:#ffd34d;width:22px;height:22px">${crestSvg('towers', '#ffd34d', 22)}</span><b>Castle Towers</b><em style="color:#ffd34d">(${summary.towers || 0} · ${towerShare}% Kills)</em></div></td>
-    <td class="barc"><div class="ig-bar"><u style="width:${towerShare}%;background:linear-gradient(90deg,#f59e0b,#fde047)"></u></div></td>
-    <td><b>${fmtK(summary.towerDmg || 0)}</b></td>
-    <td>${fmtK((summary.towerDmg || 0) / T)}/s</td>
-    <td>—</td><td>—</td>
-    <td>${fmtK(summary.towerKills || 0)}</td>
+    <td class="barc"><div class="ig-sbar"><u style="width:${towerShare}%;background:linear-gradient(90deg,#f59e0b,#fde047)"></u></div></td>
+    <td data-m="dmg"><b>${fmtK(summary.towerDmg || 0)}</b></td>
+    <td data-m="dps" class="sort-on">${fmtK((summary.towerDmg || 0) / T)}/s</td>
+    <td data-m="hps">—</td><td data-m="hps">—</td>
+    <td data-m="kills">${fmtK(summary.towerKills || 0)}</td>
+    <td data-m="taken">—</td>
     <td>—</td><td>—</td>
   </tr>` : '';
 
@@ -634,7 +640,7 @@ export const renderDebriefHTML = (summary) => {
       <div class="ig-pills">
         <span title="Total Enemies Killed">💀 ${fmtK(summary.totalKills || 0)} Kills</span>
         <span title="Total Team + Tower Damage">⚔️ ${fmtK(totalTeamDmg)} DMG</span>
-        <span title="Total Team Healing" style="color:#7dffa0">💚 ${fmtK(totalTeamHeals)} Heals</span>
+        <span title="Total Team Healing" style="color:#ff8090">❤️ ${fmtK(totalTeamHeals)} Heals</span>
         <span title="XP Gems Collected (${100 - gemLossPct}% of ${fmtK(gemsTotal)} dropped)">💎 ${fmtK(gemsCollected)} Gems</span>
       </div>
     </div>
@@ -658,7 +664,7 @@ export const renderDebriefHTML = (summary) => {
       </div>
       <div class="ig-card ig-tcard">
         <table class="ig-tbl">
-          <thead><tr><th>Player · Class</th><th>Hero Share</th><th title="Total Damage">⚔️ DMG</th><th title="Damage per Second">⚡ DPS</th><th title="Total Healing">💚 HEAL</th><th title="Healing per Second">💚/s</th><th title="Killing Blows">💀 KILLS</th><th title="Teammates Revived">✚ REV</th><th title="Times Fallen">💔 FALLS</th></tr></thead>
+          <thead><tr><th>Player · Class</th><th>Share</th><th class="sortable" data-m="dmg" onclick="${sortJs}" title="Sort by Total Damage">⚔️ DMG</th><th class="sortable sort-on" data-m="dps" onclick="${sortJs}" title="Sort by DPS">⚡ DPS</th><th class="sortable" data-m="hps" onclick="${sortJs}" title="Sort by Healing">❤️ HEAL</th><th class="sortable" data-m="hps" onclick="${sortJs}" title="Sort by Heals/s">❤️/s</th><th class="sortable" data-m="kills" onclick="${sortJs}" title="Sort by Kills">💀 KILLS</th><th class="sortable" data-m="taken" onclick="${sortJs}" title="Sort by Damage Taken">🛡️ TAKEN</th><th title="Teammates Revived">✚ REV</th><th title="Times Fallen">💔 FALLS</th></tr></thead>
           <tbody>${heroRows}${towerRow}</tbody>
         </table>
       </div>
@@ -738,12 +744,16 @@ export const DEBRIEF_CSS = `
   .ig-tbl th,.ig-tbl td{padding:3px 6px;border-bottom:1px solid rgba(255,255,255,.06);text-align:right;white-space:nowrap}
   .ig-tbl th:first-child,.ig-tbl td:first-child{text-align:left;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
   .ig-tbl th{font:800 10px system-ui;color:#8fa3c7;letter-spacing:.03em}
-  .ig-tbl td.barc{width:20%}.ig-tbl tr.twr{background:rgba(255,211,77,.055)}.ig-tbl tr.is-you-row{background:rgba(255,211,77,.07)}
+  .ig-tbl th.sortable{cursor:pointer;transition:color .12s}
+  .ig-tbl th.sortable:hover{color:#fff}
+  .ig-tbl th.sort-on{color:#34d399;text-decoration:underline;text-underline-offset:3px}
+  .ig-tbl td.sort-on{background:rgba(52,211,153,.09);color:#fff;font-weight:800}
+  .ig-tbl td.barc{width:17%}.ig-tbl tr.twr{background:rgba(255,211,77,.055)}.ig-tbl tr.is-you-row{background:rgba(255,211,77,.07)}
   .ig-tbl tr:last-child td{border-bottom:0}
   .ig-who{display:inline-flex;align-items:center;gap:5.5px}
   .ig-who b{font:800 11.8px system-ui;color:#fff}
   .ig-who em{font-style:normal;font:700 10.5px system-ui;opacity:.9}
-  .ig-bar{height:7px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
-  .ig-bar u{display:block;height:100%;border-radius:999px}
+  .ig-sbar{position:relative;height:7px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
+  .ig-sbar u{display:block;height:100%;border-radius:999px;transition:width .2s ease}
 `;
 
