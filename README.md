@@ -19,9 +19,9 @@
 - **58 Mastered Spatial SFX + 5-Channel Biome Ambience:** Camera-relative stereo-panned weapons, traveling projectiles, multi-take round-robin pools, and live 5-biome environmental audio (Ocean, River, Forest, Mountain Wind, Portal Rift Hum) plus adaptive combat music.
 - **Hardened Multiplayer Security & Zero-Friction Accounts:** Authoritative anti-teleport, proximity/radius-checked economy & building rules, per-perk stack caps, strict HTTP allow-list & same-origin CSRF guards, HttpOnly Guest cookies, ECDSA P-256 **WebAuthn Passkeys**, optional Google Sign-In, match history, and 12 achievements.
 
-| Live Battlefield Homepage | Expedition & Hero Select |
+| Step 1 · Game & Network (Solo / Host / Join LAN) | Step 2 · Choose Hero (3D Preview & Ability Reel) |
 |---|---|
-| ![Hero Isle Homepage](assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Picker](assets/screenshots/hero-picker.png) |
+| ![Hero Isle Setup & LAN Room](assets/screenshots/hero-homepage.png) | ![Hero Isle Hero Select](assets/screenshots/hero-picker.png) |
 
 ---
 
