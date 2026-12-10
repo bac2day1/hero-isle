@@ -146,7 +146,7 @@ const SLOTS = [
   { id:'meteor_fall', ico:'🌠', name:'Meteor Falling Sky Whistle (Stage 1)', prio:'P2', cat:'Heroes & Combat', key:'meteorFall', arch:'fire', pan:1, dur:1.2, why:'Separate blazing descending whistle before the meteor strikes.', layer:'Travels across stereo field into target spot.', prompt:'Blazing fiery meteor plummeting rapidly down through the sky with roaring flame whistle and rushing wind Doppler descend, 1.2s' },
   { id:'meteor_strike', ico:'☄️', name:'Meteor Molten Explosion (Stage 2)', prio:'P2', cat:'Heroes & Combat', key:'fire', arch:'fire', dur:1.8, why:'Extended deep fiery magma detonation and crackling volcanic rumble.', layer:'Global big-event explosion.', prompt:'Massive blazing fiery meteor crashing into earth with deep rolling magma explosion, crackling roaring flames and volcanic bass tail, 1.8s' },
   { id:'rally_cry', ico:'🎺', name:'Rally Cry / Ethereal Holy Aura', prio:'P2', cat:'Heroes & Combat', key:'charm', arch:'charm', dur:1.4, why:'Organic shimmering ethereal aura breath & warm angel harmonic — less synth.', layer:'Played on Rally Cry & Sanctuary Shrine heal pulse.', prompt:'Warm ethereal celestial healing aura swell, airy breathy harmonic shimmer with gentle angelic resonance, organic fantasy magic, not synthetic, 1.4s' },
-  { id:'tower_upgrade', ico:'🔨', name:'Tower Upgrade (Varied by School)', prio:'P2', cat:'Towers & Castle', key:'chime', arch:'chime', dur:0.9, why:'In-game each tower school now plays its own craft sound (wood/stone/ice/lightning/aura) instead of repeating one harp!', layer:'Frost→ice, Arcane→zap, Shrine→aura, Cannon/Wall→stone lock.', prompt:'Crisp blacksmith anvil strike rising into bright heroic upgrade chime, solid physical craft payoff, 0.9s' },
+  { id:'tower_upgrade', ico:'🔨', name:'Tower Upgrade (Stone Rumble + Chime)', prio:'P2', cat:'Towers & Castle', key:'towerUpgrade', arch:'chime', dur:1.5, why:'Dedicated stone-rumble + rising magical chime for tower upgrades (keeps Level-Up harp separate!).', layer:'Frost→ice, Shrine→aura, Stone/Arrow/Cannon→tower_upgrade.', prompt:'Tower upgrade, magical rising chime with stone rumble, 1.5s' },
   { id:'struct_ruin', ico:'🏚️', name:'Wall / Tower Boulder Collapse', prio:'P2', cat:'Towers & Castle', key:'ruin', arch:'ruin', dur:1.6, why:'Heavy stone castle boulders smashing onto boulders — no plastic tarp pebbles.', layer:'Heavy low-end rubble settle.', prompt:'Massive medieval stone fortress wall shattering as heavy stone boulders smash down onto boulders with deep rocky crunch and heavy rubble settle, 1.6s' },
   { id:'boss_phase', ico:'🔥', name:'Colossal Boss Roar (Deep Bass + Reverb)', prio:'P2', cat:'Waves & Bosses', key:'rumble', arch:'rumble', dur:2.6, why:'Extended cavernous sub-bass titan roar echoing across the entire island.', layer:'Global big-event cue.', prompt:'Colossal ancient stone titan unleashing a deep cavernous sub-bass monstrous roar with heavy canyon reverb and grinding seismic granite rumble, 2.6s' },
   { id:'portal_seal', ico:'🌀', name:'Portal Seal (Crumbling Stone + Air Vacuum)', prio:'P2', cat:'Waves & Bosses', key:'seal', arch:'seal', dur:2.0, why:'Heavy crumbling archway stone + rushing air sucked into a closing seal until locked shut.', layer:'Global strategic triumph cue.', prompt:'Heavy crumbling stone archway collapsing while rushing wind and air are sucked fiercely inward through a shrinking magical seal ending in a crisp airtight lock shut, 2.0s' },
@@ -210,10 +210,10 @@ const FILE_MAP = {
   rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
   chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
   bladeHit: 'blade_hit', meteorFall: 'meteor_fall', bossSlam: 'boss_slam', beamLand: 'beam_land',
-  deposit: 'deposit', squadFlag: 'squad_flag',
+  deposit: 'deposit', squadFlag: 'squad_flag', towerUpgrade: 'tower_upgrade',
 };
-const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
-const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','launch','seal','ruin','chest','dagger','shuriken','arrowHit','bladeHit','meteorFall','bossSlam','beamLand','deposit','squadFlag']);
+const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'] };
+const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','launch','seal','ruin','chest','dagger','shuriken','arrowHit','bladeHit','meteorFall','bossSlam','beamLand','deposit','squadFlag','towerUpgrade']);
 const PENTA = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
 const BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
 let testCtx = null, lastB = -1;
@@ -281,7 +281,7 @@ const refreshExport = () => {
   const cartCr = buyList.reduce((a, s) => a + cr(s), 0);
   const kpiBuy = document.getElementById('kpiBuy');
   if (kpiBuy) kpiBuy.innerHTML = `<b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span>`;
-  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>42 studio ElevenLabs MP3s live + 33 archived previous takes in <code>assets/audio/sfx/archive/</code> (801 / 2,500 approved credits spent · 1,699 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
+  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>43 studio ElevenLabs MP3s live + 33 archived previous takes in <code>assets/audio/sfx/archive/</code> (948 / 2,500 approved credits spent · 1,552 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
   document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id].status !== 'buy').map((s) => s.id).join(', ') + `\n\nREGEN WITH YOUR CUSTOM PROMPTS (${buyList.length}):\n` + (buyList.map((s) => {
     const c = saved[s.id];
     return `[${s.prio}] ${s.id} — ${s.name} (${c.dur}s · ${Math.round(c.influence * 100)}% influence · ${c.takes}× take${c.takes > 1 ? 's' : ''})\n  Prompt: ${c.prompt}`;
@@ -300,7 +300,7 @@ const render = () => {
     <div class="stat p2"><b>${SLOTS.filter((s) => s.prio === 'P2').length}</b><span>P2 High-Impact</span></div>
     <div class="stat p3"><b>${SLOTS.filter((s) => s.prio === 'P3').length}</b><span>P3 Polish</span></div>
     <div class="stat ok" id="kpiBuy"><b>${buyList.length} / ${SLOTS.length}</b><span>Selected to Regen (~${cartCr} cr est.)</span></div>
-    <div class="stat"><b>1,699 cr</b><span>Remaining Approved Budget (of 2,500)</span></div>`;
+    <div class="stat"><b>1,552 cr</b><span>Remaining Approved Budget (of 2,500)</span></div>`;
 
   document.getElementById('prioBar').innerHTML = prios.map((p) => `<button class="${prio === p ? 'on' : ''}" data-p="${p}">${p === 'ALL' ? 'All Priorities' : p}</button>`).join('');
   document.getElementById('catBar').innerHTML = cats.map((c) => `<button class="${cat === c ? 'on' : ''}" data-c="${c}">${c === 'ALL' ? 'All Categories' : c}</button>`).join('');

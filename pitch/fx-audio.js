@@ -245,7 +245,7 @@ const W = { boom: 1, bossSlam: 1, shot: 0.6, thud: 0.4, zap: 0.5, crack: 0.4, bo
 let energy = 0;
 // AAA Audio Mix Governor: keep Heroic Milestones crisp & iconic while governing rapid foley so dense battles stay lush, never annoying!
 const recent = [], last = {}, COOL = { boom: 0.22, shot: 0.16, crack: 0.16, arrowHit: 0.14, bladeHit: 0.14, thud: 0.18, zap: 0.16, bolt: 0.16, twang: 0.15, whiz: 0.18, swish: 0.16, dagger: 0.15, shuriken: 0.15, shatter: 0.15, fire: 0.22, meteorFall: 0.25, ping: 0.10, coin: 0.09, clank: 0.18, hammer: 0.18 };
-const BIG_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'boom', 'bossSlam', 'rumble', 'fire', 'meteorFall', 'ruin', 'squadFlag', 'beamLand']);
+const BIG_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'boom', 'bossSlam', 'rumble', 'fire', 'meteorFall', 'ruin', 'squadFlag', 'beamLand', 'towerUpgrade']);
 const allow = (k) => {
   const now = performance.now() / 1000;
   if (BIG_KEYS.has(k)) {
@@ -262,16 +262,16 @@ const SAMPLE_FILE = {
   rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
   chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
   bladeHit: 'blade_hit', meteorFall: 'meteor_fall', deposit: 'deposit', squadFlag: 'squad_flag',
-  bossSlam: 'boss_slam', beamLand: 'beam_land',
+  bossSlam: 'boss_slam', beamLand: 'beam_land', towerUpgrade: 'tower_upgrade',
 };
 const SAMPLE_KEYS = new Set([
   'swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire',
   'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'launch', 'seal', 'ruin',
-  'chest', 'dagger', 'shuriken', 'arrowHit', 'bladeHit', 'meteorFall', 'deposit', 'squadFlag', 'bossSlam', 'beamLand',
+  'chest', 'dagger', 'shuriken', 'arrowHit', 'bladeHit', 'meteorFall', 'deposit', 'squadFlag', 'bossSlam', 'beamLand', 'towerUpgrade',
 ]);
 const SAMPLE_GAIN = {
   boom: 0.84, bossSlam: 0.90, horn: 0.92, rumble: 0.86, fire: 0.78, meteorFall: 0.72, gong: 0.86,
-  rise: 0.82, launch: 0.88, seal: 0.88, ruin: 0.78, chest: 0.76, chime: 0.86, charm: 0.78,
+  rise: 0.82, launch: 0.88, seal: 0.88, ruin: 0.78, chest: 0.76, chime: 0.86, charm: 0.78, towerUpgrade: 0.78,
   squadFlag: 0.74, deposit: 0.68, beamLand: 0.74, whoosh: 0.42,
   shatter: 0.30, thud: 0.36, shot: 0.24, hammer: 0.46, clank: 0.38, swish: 0.28, twang: 0.28,
   dagger: 0.28, shuriken: 0.30, arrowHit: 0.32, bladeHit: 0.34, crack: 0.42, zap: 0.30, ice: 0.50,
@@ -284,7 +284,6 @@ const PITCH_BANDS = [[0.84, 0.94], [0.95, 1.05], [1.06, 1.18]];
 const MULTI_TAKES = {
   shot: ['shot', 'shot_2', 'shot_3'],
   swish: ['swish', 'swish_2', 'swish_3'],
-  shatter: ['shatter', 'shatter_2', 'shatter_3'],
 };
 const lastBand = {}, lastTake = {}, hitHist = {}, gemChain = { n: 0, t: 0 };
 const buffers = new Map(), loadingBuf = new Set();
@@ -382,12 +381,12 @@ const playSample = (k, arg) => {
   return true;
 };
 
-// School/type-varied tower upgrade cues (instead of one repetitive harp on every upgrade!)
+// School/type-varied tower upgrade cues (dedicated stone+chime tower_upgrade.mp3 + elemental accents!)
+sfx.towerUpgrade = (...a) => { energy += 0.2; if (S.sound && allow('towerUpgrade')) { if (!playSample('towerUpgrade', a[0])) defs.thud?.(); } };
 sfx.upgrade = (type = 'arrow', pos = null) => {
   if (type === 'frost') sfx.ice?.(pos);
-  else if (type === 'cannon' || type === 'mortar') sfx.clank?.(pos);
   else if (type === 'spire' || type === 'sanctuary') sfx.charm?.(pos);
-  else sfx.thud?.(pos);
+  else sfx.towerUpgrade?.(pos);
 };
 // Pre-warm all 20 mastered MP3s once the user unlocks audio (tiny ~278 KB total!)
 const warmAllSamples = () => { for (const k of SAMPLE_KEYS) warmSample(k); };
