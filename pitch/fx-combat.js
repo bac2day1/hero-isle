@@ -120,7 +120,14 @@ export const initCombat = (cx) => {
   // ------------------------------------------------------------------ damage numbers, hit sounds
   let hitSfxT = 0;
   const floater = (x, y, z, text, color = '#fff', k = 1) => { floats.push({ x: x + rand(-0.25, 0.25), y, z, text, color, k, t: 0 }); if (floats.length > 60) floats.shift(); };
-  const hitSound = () => { if (hitSfxT <= 0) { hitSfxT = 0.09; sfx.hammer(); } };
+  const hitSound = (kind = 'blade', pos = null) => {
+    if (kind === 'magic') return;
+    if (hitSfxT <= 0) {
+      hitSfxT = 0.09;
+      if (kind === 'arrow') (sfx.arrowHit || sfx.thud)?.(pos);
+      else (sfx.bladeHit || sfx.crack)?.(pos);
+    }
+  };
 
   // ------------------------------------------------------------------ mobs
   // attract mode (the live bots-only match): runs with real rules and notifies the spectator layer when a match ends
@@ -179,7 +186,7 @@ export const initCombat = (cx) => {
       R.kinds[m.name] = (R.kinds[m.name] || 0) + 1;
     }
     if (H.target === m) H.target = null;
-    play(m, 'Death_A', true); hitSound();
+    play(m, 'Death_A', true); sfx.shatter?.({ x: m.x, z: m.z });
     if (!gh) {
       const n = m.d.gems || 1, big = n >= 8, each = big ? 3 : 1, pieces = Math.ceil(n / each);
       for (let i = 0; i < pieces; i++) dropGem(m.x, m.z, Math.min(each, n - i * each));
@@ -257,7 +264,7 @@ export const initCombat = (cx) => {
     if (R.ghost) { // a guest only shows the hit; the host decides the damage
       const d0 = Math.max(1, Math.round(amt * H.dmg)), crit = !o.raw && !o.noCrit && Math.random() < 0.1; m.hitT = 0.12;
       floater(m.x, mobY(m) + m.sc * 1.0, m.z, String(crit ? Math.round(d0 * 1.8) : d0), crit ? '#ffd34d' : '#fff', crit ? 1.3 : 1);
-      if (!o.quiet) { sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 4, speed: 3, color: crit ? 0xffd34d : 0xfff0c0, mult: 5, life: 0.25 }); hitSound(); }
+      if (!o.quiet) { sparks(V(m.x, mobY(m) + 0.6 * m.sc, m.z), { n: 4, speed: 3, color: crit ? 0xffd34d : 0xfff0c0, mult: 5, life: 0.25 }); hitSound(o.hitKind || 'blade', { x: m.x, z: m.z }); }
       return d0;
     }
     const v = H.v, vm = (v.vsSlow && m.slow ? v.vsSlow : 1) * (v.souls ? 1 + 0.015 * H.souls : 1);
@@ -293,7 +300,7 @@ export const initCombat = (cx) => {
         if (m.c.isVat) m.c.setFlash(0.85);
         else { setEmissive(m.c.wrap, 0xffffff, 0.75); afterCore(0.08, () => { if (m.c?.wrap) setEmissive(m.c.wrap, m.phaseCol || 0, m.phaseGlow || 0); }); }
       }
-      hitSound();
+      hitSound(o.hitKind || (o.tower ? 'arrow' : 'blade'), { x: m.x, z: m.z });
     }
     if (m.hp <= 0) kill(m, !!o.tower);
     else {
@@ -602,7 +609,7 @@ export const initCombat = (cx) => {
         const l = nh.e, d = nh.d, mg = 3.6 * (nh.P || P0).pm.magnet;
         if (p.st === 2 || (p.st === 1 && d < mg)) {
           p.st = 2; const sp = 6 + p.t * 3 + (mg - Math.min(d, mg)) * 4, a = ang(l.x - p.x, l.z - p.z); p.x += Math.sin(a) * sp * dt; p.z += Math.cos(a) * sp * dt; p.y = lerp(p.y, g0y(l) + 0.9, Math.min(1, dt * 8));
-          if (d < 0.55) { if (!R.ghost) { gainXp(p.val); netEv('gget', { id: p.id, n: nh.P.nid }); } pickN = pickT > 0 ? pickN + 1 : 0; pickT = 0.25; sfx.ping(1 + Math.min(pickN, 8) * 0.07); star2(p.x, p.y, p.z); p.o.release(); gems.splice(i, 1); continue; }
+          if (d < 0.55) { if (!R.ghost) { gainXp(p.val); netEv('gget', { id: p.id, n: nh.P.nid }); } pickN = pickT > 0 ? pickN + 1 : 0; pickT = 0.25; sfx.coin?.({ x: p.x, z: p.z, val: p.val }); star2(p.x, p.y, p.z); p.o.release(); gems.splice(i, 1); continue; }
         }
       }
       if (p.t > 38) {
@@ -661,7 +668,7 @@ export const initCombat = (cx) => {
       ab: [
         { name: 'Frost Nova', key: 'Q', icon: 'nova', color: '#9fd8ff', cd: 8, range: 3.4, desc: 'A freezing ring that hurts and slows everything near you for 3 seconds.', auto: true, smart: () => mobsNear(L().x, L().z, 3.4).length >= 3, cast: () => { const l = L(); lockAnim('Ranged_Magic_Spellcasting', 0.6); after(0.2, () => { hitArea(l.x, l.z, 3.4, 13 * H.dmg, { slow: 0.4, slowT: 3 }); ring(pos3(l.x, l.z), { r: 3.4, color: 0x9fd8ff, life: 0.5, mult: 3 }); dome(pos3(l.x, l.z, 0), { r: 3.4, color: 0x9fd8ff, life: 0.4, mult: 2.5 }); coldMist(pos3(l.x, l.z), 3.4, 8); sfx.charm(); }); } },
         { name: 'Blink', key: 'E', icon: 'blink', color: '#c9a6ff', cd: 7, desc: 'Teleport a few steps the way you are heading.', auto: false, free: true, cast: () => { const l = L(); let dx = Math.sin(l.ry), dz = Math.cos(l.ry); lockAnim('Dodge_Forward', 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); let best = 0; for (let s = 0.5; s <= 5.5; s += 0.5) { if (roomAt(l.x + dx * s, l.z + dz * s, l.x, l.z)) best = s; else break; } l.x += dx * best; l.z += dz * best; H.inv = Math.max(H.inv, 0.25); puff(pos3(l.x, l.z, 0.6), { size: 1, grow: 1.5, life: 0.5, color: 0xb48bff, mult: 3, rise: 0.4, a0: 0.5 }); sfx.whoosh(); } },
-        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 16, range: 8.5, desc: 'Call a meteor on a spot: burning rock shivers before it hits 1.1 seconds later.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3.1).length >= 3 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const X = tg.x + (tg.vx || 0) * 0.5, Z = tg.z + (tg.vz || 0) * 0.5, y = gY(tileAt(X, Z), X, Z); const ball = new THREE.Mesh(meteorGeo, meteorMat); ball.position.set(X - 4, y + 12, Z - 3); g.add(ball); let t = 0; telegraph(X, Z, 3.1, 1.1, () => {}, 'fire'); spawn({ update(dt) { t += dt; const k = Math.min(1, t / 1.1); ball.position.set(lerp(X - 4, X, k), lerp(y + 12, y, k * k), lerp(Z - 3, Z, k)); puff(ball.position, { size: 0.7, grow: 1.4, life: 0.5, color: 0xff8a30, fire: true, mult: 3, rise: 0.2, a0: 0.6 }); if (k >= 1) { g.remove(ball); explosion(V(X, y, Z), 1.0); scorch(V(X, y, Z), 2.8, 14); hitArea(X, Z, 3.1, 85 * H.dmg, { kb: 1.5, noCrit: true }); return false; } return true; } }); sfx.rumble(); } },
+        { name: 'Meteor', key: 'R', icon: 'meteor', color: '#ff7a3a', cd: 16, range: 8.5, desc: 'Call a meteor on a spot: burning rock shivers before it hits 1.1 seconds later.', auto: true, smart: (tg) => tg && (mobsNear(tg.x, tg.z, 3.1).length >= 3 || tg.d.elite), cast: (tg) => { faceTo(tg.x, tg.z, 0.8); lockAnim('Ranged_Magic_Spellcasting_Long', 0.9); const X = tg.x + (tg.vx || 0) * 0.5, Z = tg.z + (tg.vz || 0) * 0.5, y = gY(tileAt(X, Z), X, Z); const ball = new THREE.Mesh(meteorGeo, meteorMat); ball.position.set(X - 4, y + 12, Z - 3); g.add(ball); let t = 0; telegraph(X, Z, 3.1, 1.1, () => {}, 'fire'); spawn({ update(dt) { t += dt; const k = Math.min(1, t / 1.1); ball.position.set(lerp(X - 4, X, k), lerp(y + 12, y, k * k), lerp(Z - 3, Z, k)); puff(ball.position, { size: 0.7, grow: 1.4, life: 0.5, color: 0xff8a30, fire: true, mult: 3, rise: 0.2, a0: 0.6 }); if (k >= 1) { g.remove(ball); explosion(V(X, y, Z), 1.0); scorch(V(X, y, Z), 2.8, 14); sfx.fire?.({ x: X, z: Z }); hitArea(X, Z, 3.1, 85 * H.dmg, { kb: 1.5, noCrit: true, hitKind: 'magic' }); return false; } return true; } }); (sfx.meteorFall || sfx.rumble)?.({ x0: X - 4, z0: Z - 3, x1: X, z1: Z, dur: 1.1 }); } },
       ],
     },
   };
@@ -669,17 +676,26 @@ export const initCombat = (cx) => {
   // ------------------------------------------------------------------ hero variants: the same three class kits, but every character has its own basic attack, passive and kill style
   const swing = (o) => ({ name: o.name, icon: o.icon, range: o.range, cd: o.cd, desc: o.desc, cast: (tg) => {
     const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); const alt = (H.alt = !H.alt); lockAnim(o.anims[alt ? 0 : 1], 0.5);
-    after(0.2, () => { const l = L(); hitCone(dx, dz, o.range, o.arc, o.dmg * H.dmg, o.kb ? { kb: o.kb } : undefined); sfx.swish(); sparks(pos3(l.x + dx * 1.2, l.z + dz * 1.2, 0.8), { n: 7, speed: 4, dir: V(dx, 0.2, dz), cone: 0.8, color: o.color, mult: 5, life: 0.25 }); });
+    after(0.2, () => { const l = L(); hitCone(dx, dz, o.range, o.arc, o.dmg * H.dmg, { kb: o.kb || 0, hitKind: 'blade' }); sfx.swish({ x: l.x, z: l.z }); sparks(pos3(l.x + dx * 1.2, l.z + dz * 1.2, 0.8), { n: 7, speed: 4, dir: V(dx, 0.2, dz), cone: 0.8, color: o.color, mult: 5, life: 0.25 }); });
   } });
   const shootBasic = (o) => ({ name: o.name, icon: o.icon, range: o.range, cd: o.cd, desc: o.desc, cast: (tg) => {
     const [dx, dz] = aimDir(tg); faceTo(tg.x, tg.z); lockAnim(o.anim, 0.35);
-    after(o.delay || 0.15, () => { const isKnife = o.pool === 'knife'; if (isKnife) (sfx.dagger || sfx.swish)?.(); const n = o.n || 1; for (let i = 0; i < n; i++) arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: o.dmg * H.dmg, speed: o.speed, life: o.life, pierce: o.pierce, pool: isKnife ? 'knife' : 'arrow', spin: o.spin || 0, scale: o.scale || 1, spread: n > 1 ? (i - (n - 1) / 2) * o.spread : 0, quiet: isKnife }); });
+    after(o.delay || 0.15, () => {
+      const l = L(), isKnife = o.pool === 'knife', isShuriken = isKnife && (o.n || 1) >= 3;
+      const travel = { x0: l.x, z0: l.z, x1: tg.x, z1: tg.z, dur: Math.max(0.14, dist(l.x, l.z, tg.x, tg.z) / Math.max(12, o.speed || 26)) };
+      if (isShuriken) (sfx.shuriken || sfx.dagger)?.(travel);
+      else if (isKnife) (sfx.dagger || sfx.swish)?.(travel);
+      else sfx.twang?.(travel);
+      const n = o.n || 1;
+      for (let i = 0; i < n; i++) arrowShot(dx + (tg.vx || 0) * 0.12, dz + (tg.vz || 0) * 0.12, { dmg: o.dmg * H.dmg, speed: o.speed, life: o.life, pierce: o.pierce, pool: isKnife ? 'knife' : 'arrow', spin: o.spin || 0, scale: o.scale || 1, spread: n > 1 ? (i - (n - 1) / 2) * o.spread : 0, quiet: true, hitKind: 'arrow' });
+    });
   } });
   const boltBasic = (o) => ({ name: o.name, icon: o.icon, range: o.range || 8.5, cd: o.cd, desc: o.desc, cast: (tg) => {
     faceTo(tg.x, tg.z); lockAnim('Ranged_Magic_Shoot', 0.4);
     after(0.14, () => {
       const l = L(), tip = l.tip ||= spot(handBone(l.c, 'r'), 0, o.tipY, 0); lightning(wpos(tip), V(tg.x, mobY(tg) + 0.7, tg.z), { color: o.color, thick: o.thick || 0.12 });
-      const d = hurt(tg, o.dmg * H.dmg, { slow: o.slow, slowT: o.slow ? 2 : 0, dot: o.dot, dotT: o.dotT || 3 }); sfx.zap();
+      const d = hurt(tg, o.dmg * H.dmg, { slow: o.slow, slowT: o.slow ? 2 : 0, dot: o.dot, dotT: o.dotT || 3, hitKind: 'magic' });
+      sfx.zap?.({ x0: l.x, z0: l.z, x1: tg.x, z1: tg.z, dur: 0.18 });
       if (d && H.v.steal && !H.dead) { const h = Math.max(1, Math.round(d * H.v.steal)); H.hp = Math.min(H.max, H.hp + h); floater(l.x, g0y(l) + 1.3, l.z, '+' + h, '#ff7a8a', 0.8); }
       if (o.chain) { let b = null, bd = 3.8; for (const m of live) { if (m === tg || m.state === 'dead') continue; const dd = dist(m.x, m.z, tg.x, tg.z); if (dd < bd) { bd = dd; b = m; } } if (b) { lightning(V(tg.x, mobY(tg) + 0.7, tg.z), V(b.x, mobY(b) + 0.7, b.z), { color: o.color, thick: 0.09 }); hurt(b, o.dmg * 0.7 * H.dmg); } }
     });
@@ -944,7 +960,7 @@ export const initCombat = (cx) => {
     scorch(p, r * 0.7, 14);
     sparks(V(sx, y + 0.3, sz), { n: 20, speed: 7, color: 0xffb060, mult: 6 });
     flash(V(sx, y + 0.8, sz), { color: 0xff8a3a, k: 8, life: 0.2, dist: 8 });
-    shake(boss ? 0.7 : 0.35); sfx.boom(boss ? 0.65 : 0.4);
+    shake(boss ? 0.7 : 0.35); (boss ? (sfx.bossSlam || sfx.boom) : sfx.boom)?.({ x: sx, z: sz });
   };
 
   const updateMob = (m, dt) => {
@@ -1649,7 +1665,7 @@ ${DEBRIEF_CSS}
     ring(p, { r: 3.4, color: 0xbfe6ff, life: 0.65 }); dome(p.clone().setY(p.y), { r: 2.2, color: 0xbfe6ff, life: 0.35, mult: 2, power: 1.4 });
     flash(V(p.x, p.y + 0.5, p.z), { color: 0xbfe6ff, k: 12, life: 0.3, dist: 6 }); shake(0.4); hitstop(60);
     for (let k = 0; k < 5; k++) puff(p.clone().add(V(rand(-0.5, 0.5), 0, rand(-0.5, 0.5))), { size: 0.7, grow: 2.2, life: 1.1, color: 0x8a8070, rise: 0.6, a0: 0.45 });
-    debris(p, { n: 10, speed: 5 }); sfx.thud(); sfx.boom(0.45);
+    debris(p, { n: 10, speed: 5 }); (sfx.beamLand || sfx.thud)?.({ x: p.x, z: p.z });
     l.c.play('Jump_Land', { once: true, fade: 0.04 }); H.lock = 0.5; l.was = 'act';
     popText(V(p.x, p.y + 2.5, p.z), H.name.toUpperCase(), { color: '#bfe6ff', size: 0.55 });
     let a = 0; spawn({ update(d2) { a += d2; if (intro.on) return false; col.k = Math.max(0, 1 - a / 0.9); return a < 0.9; } });

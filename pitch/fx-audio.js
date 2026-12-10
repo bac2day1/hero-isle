@@ -87,9 +87,10 @@ const N = ({ dur = 0.3, f0 = 2000, f1 = f0, q = 0.8, g = 0.5, type = 'lowpass', 
 const bell = (f, { dur = 1.2, g = 0.1, at = 0, verb = 0.5, ratios = [1, 2.76, 5.4, 8.93], ...r } = {}) =>
   ratios.forEach((k, i) => T({ f0: f * k, dur: dur / (1 + i * 0.7), g: g / (1 + i * 0.9), at, verb, j: 0.002, ...r }));
 
+const numArg = (v, fb = 1) => (typeof v === 'number' && Number.isFinite(v) ? v : fb);
 const defs = {
-  boom: (k = 1) => {
-    const p = P();
+  boom: (arg = 1) => {
+    const k = numArg(arg, 1), p = P();
     N({ dur: 1.2, f0: 1800, f1: 60, g: 0.8 * k, q: 0.7, verb: 0.45, pan: p });
     T({ f0: 95, f1: 26, dur: 1, g: 0.95 * k, drive: 2.2, j: 0.05 });
     N({ dur: 0.09, f0: 7000, f1: 1500, type: 'highpass', g: 0.4 * k, pan: p });
@@ -117,7 +118,7 @@ const defs = {
     T({ f0: 700, f1: 170, dur: 0.08, type: 'triangle', g: 0.3 });
     N({ dur: 0.35, f0: 800, f1: 200, g: 0.18, at: 0.03, verb: 0.3, type: 'bandpass', q: 1 });
   },
-  ping: (f = 1) => { bell(1500 * f, { dur: 0.9, g: 0.12, verb: 0.55, ratios: [1, 1.5, 2.01] }); },
+  ping: (arg = 1) => { const f = numArg(arg, 1); bell(1500 * f, { dur: 0.9, g: 0.12, verb: 0.55, ratios: [1, 1.5, 2.01] }); },
   chime: () => [880, 1108, 1318, 1760].forEach((f, i) => bell(f, { dur: 1.6, g: 0.09, at: i * 0.075, verb: 0.65 })),
   hammer: () => {
     bell(1250, { dur: 0.45, g: 0.16, verb: 0.2, ratios: [1, 2.32, 4.1, 6.7] });
@@ -136,9 +137,9 @@ const defs = {
   },
   swish: () => { const p = P(); N({ dur: 0.24, f0: 700, f1: 4800, q: 2.2, g: 0.38, att: 0.07, type: 'bandpass', pan: p }); N({ dur: 0.18, f0: 3000, f1: 8000, g: 0.12, att: 0.06, type: 'highpass', pan: p }); },
   rumble: () => { T({ f0: 48, f1: 32, dur: 1.4, g: 0.5, att: 0.25 }); N({ dur: 1.3, f0: 200, f1: 50, g: 0.6, att: 0.2 }); },
-  coin: (f = 1) => { bell(1568 * f, { dur: 0.55, g: 0.1, verb: 0.35, ratios: [1, 2.01, 3.02] }); bell(2093 * f, { dur: 0.8, g: 0.1, at: 0.07, verb: 0.4, ratios: [1, 2.01, 3.02] }); N({ dur: 0.06, f0: 9000, type: 'highpass', g: 0.08 }); },
+  coin: (arg = 1) => { const f = numArg(arg, 1); bell(1568 * f, { dur: 0.55, g: 0.1, verb: 0.35, ratios: [1, 2.01, 3.02] }); bell(2093 * f, { dur: 0.8, g: 0.1, at: 0.07, verb: 0.4, ratios: [1, 2.01, 3.02] }); N({ dur: 0.06, f0: 9000, type: 'highpass', g: 0.08 }); },
   charm: () => [520, 660, 780, 1040, 1320].forEach((f, i) => { T({ f0: f, f1: f * 1.01, dur: 0.9, type: 'sine', g: 0.1, at: i * 0.09, verb: 0.6, vib: 8 }); T({ f0: f * 2.003, dur: 0.6, g: 0.03, at: i * 0.09, verb: 0.6 }); }),
-  hiss: (d = 0.7) => N({ dur: d, f0: 7500, f1: 5000, type: 'highpass', g: 0.1, q: 0.5, att: 0.1 }),
+  hiss: (arg = 0.7) => { const d = numArg(arg, 0.7); N({ dur: d, f0: 7500, f1: 5000, type: 'highpass', g: 0.1, q: 0.5, att: 0.1 }); },
   ice: () => { [2400, 3100, 3900, 2900, 4700].forEach((f, i) => bell(f, { dur: 0.8, g: 0.05, at: i * 0.035, verb: 0.55, ratios: [1, 1.52, 2.37] })); N({ dur: 0.25, f0: 9000, f1: 3000, type: 'highpass', g: 0.22 }); },
   shatter: () => {
     N({ dur: 0.4, f0: 9000, f1: 1500, type: 'highpass', g: 0.7, verb: 0.3 });
@@ -183,35 +184,104 @@ const defs = {
   ruin: () => defs.boom(0.75),
   chest: () => defs.chime(),
   dagger: () => defs.swish(),
+  shuriken: () => defs.swish(),
+  arrowHit: () => defs.thud(),
+  bladeHit: () => defs.crack(),
+  meteorFall: () => defs.whoosh(),
+  deposit: () => defs.thud(),
+  squadFlag: () => defs.ping(1.1),
+  launch: () => defs.rise(),
+  bossSlam: () => defs.boom(0.95),
+  beamLand: () => defs.whoosh(),
+};
+
+// Live 3D Camera Spatial Listener (updated every frame from fx-world.js!)
+// Projects any world sound origin (x, z) onto camera's left-right axis & computes steep zoom/distance falloff
+// for small rapid foley while keeping big iconic cues loud across the whole island.
+const CAM = { x: 0, y: 18, z: 14, tx: 0, tz: 0, rx: 1, rz: 0, dist: 20 };
+export const setAudioListener = (camPos, targetPos, rightVec) => {
+  if (!camPos || !targetPos) return;
+  CAM.x = camPos.x; CAM.y = camPos.y; CAM.z = camPos.z;
+  CAM.tx = targetPos.x; CAM.tz = targetPos.z;
+  CAM.dist = Math.max(4, Math.hypot(camPos.x - targetPos.x, camPos.y - (targetPos.y || 0), camPos.z - targetPos.z));
+  if (rightVec) {
+    const l = Math.hypot(rightVec.x, rightVec.z) || 1;
+    CAM.rx = rightVec.x / l; CAM.rz = rightVec.z / l;
+  } else {
+    const fx = targetPos.x - camPos.x, fz = targetPos.z - camPos.z, fl = Math.hypot(fx, fz) || 1;
+    CAM.rx = -fz / fl; CAM.rz = fx / fl;
+  }
+};
+sfx.setListener = setAudioListener;
+
+const panAt = (x, z) => {
+  const dx = x - CAM.tx, dz = z - CAM.tz;
+  const proj = dx * CAM.rx + dz * CAM.rz;
+  const halfView = Math.max(6, CAM.dist * 0.46);
+  return Math.max(-0.96, Math.min(0.96, proj / halfView));
+};
+const spatialOf = (k, arg) => {
+  const isBig = BIG_KEYS.has(k);
+  const pos = (arg && typeof arg === 'object' && Number.isFinite(arg.x ?? arg.x0)) ? arg : null;
+  // Zoom falloff: when zoomed high out (>18u), small combat/foley drops sharply while big cues stay epic!
+  const zoomMul = isBig
+    ? Math.max(0.76, Math.min(1.0, 1.0 - Math.max(0, CAM.dist - 28) * 0.005))
+    : Math.max(0.16, Math.min(1.0, Math.pow(15 / Math.max(15, CAM.dist), 1.35)));
+  if (!pos) return { pan0: rnd(-0.2, 0.2), pan1: null, dur: 0, atten: zoomMul, distLP: isBig ? 14000 : Math.max(2400, 8200 - Math.max(0, CAM.dist - 14) * 140) };
+  const x0 = pos.x0 ?? pos.x, z0 = pos.z0 ?? pos.z;
+  const pan0 = panAt(x0, z0);
+  const pan1 = Number.isFinite(pos.x1) ? panAt(pos.x1, pos.z1) : null;
+  const dPlane = Math.hypot(x0 - CAM.tx, z0 - CAM.tz);
+  const maxR = isBig ? 95 : 26;
+  if (!isBig && dPlane > maxR) return { skip: true };
+  const distMul = isBig ? Math.max(0.55, 1 - dPlane / 120) : Math.pow(Math.max(0, 1 - dPlane / maxR), 1.55);
+  const atten = zoomMul * distMul;
+  const distLP = isBig ? 14000 : Math.max(1800, 7800 - dPlane * 180 - Math.max(0, CAM.dist - 14) * 110);
+  return { pan0, pan1, dur: Math.max(0.08, Math.min(0.85, pos.dur || 0.25)), atten, distLP };
 };
 
 // weights: how much each sound pushes the "battle intensity" used by the auto music
-const W = { boom: 1, shot: 0.6, thud: 0.4, zap: 0.5, crack: 0.4, bolt: 0.5, twang: 0.3, shatter: 0.7, fire: 0.4, hammer: 0.15, clank: 0.3, ice: 0.3, whiz: 0.1, swish: 0.25, rumble: 0.3, gong: 0.3, horn: 0.6, seal: 0.7, ruin: 0.6, rise: 0.8 };
+const W = { boom: 1, bossSlam: 1, shot: 0.6, thud: 0.4, zap: 0.5, crack: 0.4, bolt: 0.5, twang: 0.3, arrowHit: 0.3, bladeHit: 0.35, shatter: 0.7, fire: 0.5, meteorFall: 0.4, hammer: 0.15, clank: 0.3, ice: 0.4, whiz: 0.1, swish: 0.25, dagger: 0.25, shuriken: 0.25, rumble: 0.4, gong: 0.4, horn: 0.7, seal: 0.7, ruin: 0.6, rise: 0.8, launch: 0.9 };
 let energy = 0;
-// AAA Audio Mix Governor: keep Heroic Milestones (Horn, Level-Up Harp, Gong, Boss Boom, Portal Seal) crisp & iconic,
-// while heavily governing & softening rapid combat/tower/harvest foley so dense 200-mob battles NEVER sound annoying!
-const recent = [], last = {}, COOL = { boom: 0.22, shot: 0.16, crack: 0.18, thud: 0.18, zap: 0.16, bolt: 0.16, twang: 0.15, whiz: 0.18, swish: 0.16, dagger: 0.16, shatter: 0.15, fire: 0.24, ping: 0.10, coin: 0.11, clank: 0.18, hammer: 0.18 };
+// AAA Audio Mix Governor: keep Heroic Milestones crisp & iconic while governing rapid foley so dense battles stay lush, never annoying!
+const recent = [], last = {}, COOL = { boom: 0.22, shot: 0.16, crack: 0.16, arrowHit: 0.14, bladeHit: 0.14, thud: 0.18, zap: 0.16, bolt: 0.16, twang: 0.15, whiz: 0.18, swish: 0.16, dagger: 0.15, shuriken: 0.15, shatter: 0.15, fire: 0.22, meteorFall: 0.25, ping: 0.10, coin: 0.09, clank: 0.18, hammer: 0.18 };
+const BIG_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'boom', 'bossSlam', 'rumble', 'fire', 'meteorFall', 'ruin', 'squadFlag', 'beamLand']);
 const allow = (k) => {
   const now = performance.now() / 1000;
-  if (ICONIC_KEYS.has(k)) {
+  if (BIG_KEYS.has(k)) {
     if (now - (last[k] ?? -9) < 0.12) return false;
     last[k] = now; return true;
   }
   while (recent.length && now - recent[0] > 0.18) recent.shift();
-  if (recent.length >= 3 || now - (last[k] ?? -9) < (COOL[k] ?? 0.08)) return false;
+  if (recent.length >= 4 || now - (last[k] ?? -9) < (COOL[k] ?? 0.08)) return false;
   last[k] = now; recent.push(now); return true;
 };
-// Real mastered ElevenLabs medieval-fantasy SFX bank (33 studio MP3s) with AAA Anti-Repetition & Anti-Fatigue mix:
-const SAMPLE_FILE = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open', dagger: 'dagger_fan' };
-const SAMPLE_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire', 'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'seal', 'ruin', 'chest', 'dagger']);
-// Mix Hierarchy: Iconic cues (horn, level-up chime, gong, charm, boom, seal, chest) stay rich & loud (0.78-0.92);
-// Rapid combat & harvest foley sits softly in the mix (0.20-0.36) so long battles feel pleasant and atmospheric!
-const SAMPLE_GAIN = { boom: 0.84, horn: 0.90, rumble: 0.78, fire: 0.68, gong: 0.86, rise: 0.82, seal: 0.86, ruin: 0.72, chest: 0.78, chime: 0.86, charm: 0.78, whoosh: 0.42, shatter: 0.26, thud: 0.32, shot: 0.20, hammer: 0.38, swish: 0.24, twang: 0.24, dagger: 0.22, clank: 0.28, crack: 0.30, zap: 0.24, ice: 0.46, coin: 0.24, ping: 0.42 };
-const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap', 'dagger']);
-const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'seal', 'chest']);
+
+// Real mastered ElevenLabs medieval-fantasy SFX bank (42 studio MP3s; prior takes preserved in assets/audio/sfx/archive/)
+const SAMPLE_FILE = {
+  rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
+  chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
+  bladeHit: 'blade_hit', meteorFall: 'meteor_fall', deposit: 'deposit', squadFlag: 'squad_flag',
+  bossSlam: 'boss_slam', beamLand: 'beam_land',
+};
+const SAMPLE_KEYS = new Set([
+  'swish', 'twang', 'shot', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire',
+  'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'launch', 'seal', 'ruin',
+  'chest', 'dagger', 'shuriken', 'arrowHit', 'bladeHit', 'meteorFall', 'deposit', 'squadFlag', 'bossSlam', 'beamLand',
+]);
+const SAMPLE_GAIN = {
+  boom: 0.84, bossSlam: 0.90, horn: 0.92, rumble: 0.86, fire: 0.78, meteorFall: 0.72, gong: 0.86,
+  rise: 0.82, launch: 0.88, seal: 0.88, ruin: 0.78, chest: 0.76, chime: 0.86, charm: 0.78,
+  squadFlag: 0.74, deposit: 0.68, beamLand: 0.74, whoosh: 0.42,
+  shatter: 0.30, thud: 0.36, shot: 0.24, hammer: 0.46, clank: 0.38, swish: 0.28, twang: 0.28,
+  dagger: 0.28, shuriken: 0.30, arrowHit: 0.32, bladeHit: 0.34, crack: 0.42, zap: 0.30, ice: 0.50,
+  coin: 0.30, ping: 0.44,
+};
+const RAPID_KEYS = new Set(['swish', 'twang', 'shot', 'hammer', 'shatter', 'crack', 'clank', 'thud', 'zap', 'dagger', 'shuriken', 'arrowHit', 'bladeHit']);
+const ICONIC_KEYS = new Set(['horn', 'gong', 'chime', 'charm', 'rise', 'launch', 'seal', 'chest', 'bossSlam', 'rumble', 'squadFlag', 'beamLand']);
 const PENTA_SCALE = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
-const PITCH_BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
-const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'], twang: ['twang', 'twang_2', 'twang_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
+const PITCH_BANDS = [[0.84, 0.94], [0.95, 1.05], [1.06, 1.18]];
+const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
 const lastBand = {}, lastTake = {}, hitHist = {}, gemChain = { n: 0, t: 0 };
 const buffers = new Map(), loadingBuf = new Set();
 
@@ -232,16 +302,17 @@ const warmSample = (k) => {
 
 const pickRate = (k, arg) => {
   const now = performance.now() / 1000;
-  if (k === 'coin' || (k === 'ping' && typeof arg !== 'number')) {
-    // Musical pentatonic climb on rapid XP gem streaks, resetting smoothly after 1.1s pause
-    gemChain.n = (now - gemChain.t < 1.1) ? Math.min(PENTA_SCALE.length - 1, gemChain.n + 1) : 0;
+  if (k === 'coin') {
+    // Size-based XP gem pitch (small=high/bright, medium=warm, large boss gem=deep/resonant!) + subtle streak climb
+    const sz = typeof arg === 'number' ? arg : (arg?.val || 1);
+    const sizeBase = sz >= 3 ? 0.78 : sz === 2 ? 1.02 : 1.24;
+    gemChain.n = (now - gemChain.t < 1.0) ? Math.min(5, gemChain.n + 1) : 0;
     gemChain.t = now;
-    return PENTA_SCALE[gemChain.n] * rnd(0.99, 1.01);
+    return sizeBase * Math.pow(1.06, gemChain.n) * rnd(0.98, 1.02);
   }
   if (k === 'ping' && typeof arg === 'number' && arg > 0.4 && arg < 2.2) return arg * rnd(0.98, 1.02);
   if (ICONIC_KEYS.has(k)) return rnd(0.975, 1.025);
   if (RAPID_KEYS.has(k)) {
-    // Pitch-Band No-Repeat Cycling: never play the same Low/Mid/High pitch band twice in a row!
     const prev = lastBand[k] ?? -1;
     let b = Math.floor(Math.random() * 3);
     if (b === prev) b = (b + 1 + Math.floor(Math.random() * 2)) % 3;
@@ -254,15 +325,16 @@ const pickRate = (k, arg) => {
 const playSample = (k, arg) => {
   const pool = buffers.get(k);
   if (!pool || !pool.length) { warmSample(k); return false; }
+  const sp = spatialOf(k, arg);
+  if (sp.skip || sp.atten < 0.03) return true; // Far off-screen tiny sound cleanly culled!
+
   const a = init(), ac = a.ac, now = performance.now() / 1000;
-  // Density Fatigue Ducking: count hits of this exact sound within the last 0.65s
   const hist = (hitHist[k] ||= []);
   while (hist.length && now - hist[0] > 0.65) hist.shift();
   const stacked = hist.length;
   hist.push(now);
-  const duck = stacked > 2 ? Math.max(0.42, Math.pow(0.86, stacked - 2)) : 1;
+  const duck = stacked > 2 ? Math.max(0.40, Math.pow(0.84, stacked - 2)) : 1;
 
-  // No-repeat Round-Robin across multi-take pools (never plays the same studio take twice in a row!)
   let tIdx = 0;
   if (pool.length > 1) {
     const prevT = lastTake[k] ?? -1;
@@ -276,27 +348,42 @@ const playSample = (k, arg) => {
   src.playbackRate.value = pickRate(k, arg);
   const vol = (SAMPLE_GAIN[k] ?? 0.65)
     * (k === 'boom' && typeof arg === 'number' && arg > 0.1 && arg < 1.2 ? Math.max(0.45, arg) : 1)
-    * duck
-    * (RAPID_KEYS.has(k) ? rnd(0.84, 1.04) : 1);
+    * duck * sp.atten
+    * (RAPID_KEYS.has(k) ? rnd(0.85, 1.04) : 1);
   g.gain.value = vol;
 
-  // Dynamic Timbre Tilt on rapid hits so stacked shots & impacts sound organic instead of robotic
   let nodeOut = src;
-  if (RAPID_KEYS.has(k)) {
+  if (RAPID_KEYS.has(k) || sp.distLP < 10000) {
     const flt = ac.createBiquadFilter();
     flt.type = 'lowpass';
-    flt.frequency.value = Math.max(2200, rnd(4200, 7600) - Math.max(0, stacked - 1) * 450);
+    flt.frequency.value = Math.max(1600, Math.min(sp.distLP, rnd(4400, 7600) - Math.max(0, stacked - 1) * 450));
     flt.Q.value = 0.5;
     src.connect(flt);
     nodeOut = flt;
   }
   nodeOut.connect(g);
-  route(a, g, {
-    pan: RAPID_KEYS.has(k) ? rnd(-0.42, 0.42) : rnd(-0.22, 0.22),
-    verb: ICONIC_KEYS.has(k) ? 0.22 : 0.06,
-  });
+  // Real-time stereo panning + traveling projectile sweep (left -> right across screen!)
+  const panNode = ac.createStereoPanner();
+  panNode.pan.setValueAtTime(sp.pan0, ac.currentTime);
+  if (sp.pan1 !== null && Math.abs(sp.pan1 - sp.pan0) > 0.04) {
+    panNode.pan.linearRampToValueAtTime(sp.pan1, ac.currentTime + sp.dur);
+  }
+  g.connect(panNode);
+  panNode.connect(a.sfxBus);
+  if (ICONIC_KEYS.has(k)) {
+    const send = ac.createGain(); send.gain.value = 0.24;
+    panNode.connect(send); send.connect(a.verbIn);
+  }
   src.start(ac.currentTime);
   return true;
+};
+
+// School/type-varied tower upgrade cues (instead of one repetitive harp on every upgrade!)
+sfx.upgrade = (type = 'arrow', pos = null) => {
+  if (type === 'frost') sfx.ice?.(pos);
+  else if (type === 'cannon' || type === 'mortar') sfx.clank?.(pos);
+  else if (type === 'spire' || type === 'sanctuary') sfx.charm?.(pos);
+  else sfx.thud?.(pos);
 };
 // Pre-warm all 20 mastered MP3s once the user unlocks audio (tiny ~278 KB total!)
 const warmAllSamples = () => { for (const k of SAMPLE_KEYS) warmSample(k); };

@@ -1026,6 +1026,7 @@ export const armTip = (arm, spring, local) => {
   return { pos, vel, speed: vel.length(), elev: Math.asin(clamp(vel.y / Math.max(vel.length(), 1e-4), -1, 1)) };
 };
 
+let debrisCount = 0;
 // Bone and body chunks sprayed along a direction (something fast tore through): tumbling, bouncing, then settling.
 export const chunks = (p, dir, { n = 14, colors = [0xe8e2d0, 0xcfc8b4, 0xb7ae98], speed = 9, size = 0.2, life = 4, spread = 0.5 } = {}) => {
   if (!S.juice) n = Math.ceil(n * 0.3);

@@ -116,43 +116,48 @@ const preview = {
 };
 
 const SLOTS = [
-  { id:'sword_swing', ico:'⚔️', name:'Melee Sword / Axe Swing', prio:'P1', cat:'Heroes & Combat', key:'swish', dur:0.5, why:'Heard on every Knight, Paladin & Barbarian swing — needs weighty steel whoosh without harshness.', layer:'Layer subtle air whoosh + crisp steel shimmer; randomize pitch ±6%.', prompt:'Weighty medieval steel sword cleave whoosh, tactile physical air cut, clean studio recording, 0.5s' },
-  { id:'bow_release', ico:'🏹', name:'Bow String Release & Arrow Zip', prio:'P1', cat:'Heroes & Combat', key:'twang', dur:0.5, why:'Signature Ranger & Arrow Tower rhythm — crisp wood-and-string snap.', layer:'Keep dry and tight so rapid volley fans stay distinct.', prompt:'Crisp wooden recurve bow string twang with sharp arrow feather zip, medieval fantasy, dry, 0.5s' },
-  { id:'enemy_hit', ico:'💥', name:'Enemy Flesh / Bone Impact', prio:'P1', cat:'Heroes & Combat', key:'hammer', dur:0.5, why:'Tactile hit-confirmation on every landing attack across all 13 heroes.', layer:'Slightly louder thud on crits; ducked automatically by voice governor.', prompt:'Punchy tactile physical melee hit on skeletal armor, crisp bone thwack with subtle metallic bite, 0.5s' },
-  { id:'skeleton_die', ico:'💀', name:'Skeleton Shatter / Defeat', prio:'P1', cat:'Heroes & Combat', key:'shatter', dur:0.6, why:'Rewarding micro-payoff for every kill during 1,000-mob swarms.', layer:'Short brittle rattle that never muddies dense waves.', prompt:'Crisp dry skeleton bones clattering and collapsing cleanly on stone ground, short satisfying pop, 0.6s' },
-  { id:'arrow_tower', ico:'🗼', name:'Arrow Tower Rapid Shot', prio:'P1', cat:'Towers & Castle', key:'shot', dur:0.5, why:'Constant castle defense soundtrack — must sound mechanical and grounded, never fatiguing.', layer:'Wood-and-cord ballista snap; pitch jitter ±8%.', prompt:'Compact medieval wooden ballista tower firing a sharp bolt, clean mechanical snap, tight decay, 0.5s' },
-  { id:'cannon_blast', ico:'💣', name:'Cannon Tower Boom & Impact', prio:'P1', cat:'Towers & Castle', key:'boom', dur:1.0, why:'Heavy AoE castle payoff that makes iron-tier towers feel epic.', layer:'Punchy low-end cannon thump + brief dirt/stone debris sprinkle.', prompt:'Deep punchy medieval iron cannon fire with crisp explosive stone impact, weighty bass, clean tail, 1.0s' },
-  { id:'tower_place', ico:'🧱', name:'Wall & Tower Lock-In Thud', prio:'P1', cat:'Towers & Castle', key:'thud', dur:0.7, why:'Makes building your fortress feel solid, heavy, and physical.', layer:'Heavy stone drop + subtle timber lock.', prompt:'Heavy carved stone castle block dropping into place on earth with solid timber latch thud, 0.7s' },
-  { id:'wave_horn', ico:'📯', name:'Wave Assault / Warlord Horn', prio:'P1', cat:'Waves & Bosses', key:'horn', dur:2.0, why:'Unmistakable team-wide alert when a wave or Warlord breaches the portals.', layer:'Stands alone as a rare big-event cue.', prompt:'Deep resonant Nordic war horn blast warning of incoming siege wave, warm brassy low swell, cinematic, 2.0s' },
-  { id:'boss_slam', ico:'🌋', name:'Boss / Warlord Ground Slam', prio:'P1', cat:'Waves & Bosses', key:'boom', dur:1.4, why:'Telegraphed danger impact — must feel earth-shattering when a slam lands.', layer:'Sub-bass quake + flying rock debris.', prompt:'Massive stone golem fist slamming earth with deep seismic shockwave and cracking boulder debris, 1.4s' },
-  { id:'wood_chop', ico:'🪓', name:'Wood Chop & Timber Crack', prio:'P1', cat:'Economy & Loot', key:'crack', dur:0.5, why:'Early-game harvesting loop — crisp tactile axe-in-wood thwack.', layer:'Pitch-varied per swing; pairs with tree fall.', prompt:'Clean sharp hatchet chopping solidly into oak timber, crisp outdoor foley, tactile wood knock, 0.5s' },
-  { id:'stone_mine', ico:'⛏️', name:'Pickaxe Stone & Ore Clink', prio:'P1', cat:'Economy & Loot', key:'clank', dur:0.5, why:'Satisfying mineral feedback for stone, copper, iron, silver, and gold nodes.', layer:'Brighter metallic ring for higher-tier ores.', prompt:'Steel pickaxe striking hard granite and metallic ore vein, crisp ringing mineral clink, 0.5s' },
-  { id:'beam_drop', ico:'⚡', name:'Hero Teleport Beam & Touchdown', prio:'P1', cat:'Extraction & Finale', key:'whoosh', dur:1.6, why:'Opening signature moment as heroes break through the cloud blanket.', layer:'Shimmering sky-beam descent + resonant heroic landing thud.', prompt:'Heroic arcane sky-beam descending rapidly and breaking clouds with a solid grounded superhero touchdown, 1.6s' },
+  { id:'sword_swing', ico:'⚔️', name:'Melee Sword / Axe Swing (Air Whoosh)', prio:'P1', cat:'Heroes & Combat', key:'swish', arch:'swish', dur:0.5, why:'Pure airy steel whoosh with zero clang — impact sound plays separately on hit.', layer:'Airy steel cut; pitch jitter ±6%.', prompt:'Pure fast medieval broadsword air whoosh swing slicing empty air, zero metal impact or clang, clean studio foley, 0.5s' },
+  { id:'bow_release', ico:'🏹', name:'Bow String Release & Arrow Zip', prio:'P1', cat:'Heroes & Combat', key:'twang', arch:'twang', pan:1, dur:0.5, why:'Dry wooden bowstring twang + arrow feather zip (traveling L→R stereo pan when zoomed in).', layer:'Dry wood string snap; distinct from arrow land.', prompt:'Dry crisp wooden recurve bowstring release twang and fast feathered arrow zip flying through air, medieval foley, 0.5s' },
+  { id:'arrow_hit', ico:'🎯', name:'Arrow / Dagger Landing in Target', prio:'P1', cat:'Heroes & Combat', key:'arrowHit', arch:'hammer', dur:0.5, why:'Separate from sword hits — sharp feathered arrow thudding into bone & leather armor.', layer:'Variably pitched per hit, panned to target world position.', prompt:'Medieval arrow thudding sharply into dry bone and leather armor with crisp wooden shaft vibration, tight combat foley, 0.5s' },
+  { id:'blade_hit', ico:'🗡️', name:'Sword / Axe Melee Flesh & Bone Impact', prio:'P1', cat:'Heroes & Combat', key:'bladeHit', arch:'hammer', dur:0.5, why:'Weighty steel blade cleaving skeletal bone — zero stapler click.', layer:'Variably pitched per swing; panned to enemy world position.', prompt:'Heavy steel sword blade cleaving solidly into bone and leather armor, weighty physical flesh-and-bone slash impact, tight dry foley, 0.5s' },
+  { id:'skeleton_die', ico:'💀', name:'Skeleton Shatter / Defeat', prio:'P1', cat:'Heroes & Combat', key:'shatter', arch:'shatter', dur:0.6, why:'Rewarding brittle bone collapse for every skeleton kill.', layer:'3 multi-takes + pitch jitter.', prompt:'Crisp dry skeleton bones clattering and collapsing cleanly on stone ground, short satisfying pop, 0.6s' },
+  { id:'arrow_tower', ico:'🗼', name:'Arrow Tower Rapid Shot', prio:'P1', cat:'Towers & Castle', key:'shot', arch:'shot', pan:1, dur:0.5, why:'Mechanical wood-and-cord ballista snap; pans from tower toward target.', layer:'3 multi-takes + zoom-distance fade.', prompt:'Compact medieval wooden ballista tower firing a sharp bolt, clean mechanical snap, tight decay, 0.5s' },
+  { id:'cannon_blast', ico:'💣', name:'Cannon Tower Boom & Impact', prio:'P1', cat:'Towers & Castle', key:'boom', arch:'boom', dur:1.0, why:'Heavy AoE castle payoff that stays audible across the battlefield.', layer:'Punchy cannon thump + stone debris.', prompt:'Deep punchy medieval iron cannon fire with crisp explosive stone impact, weighty bass, clean tail, 1.0s' },
+  { id:'tower_place', ico:'🧱', name:'Wall & Tower Lock-In Thud', prio:'P1', cat:'Towers & Castle', key:'thud', arch:'thud', dur:0.7, why:'Sturdy heavy stone block dropping solidly into bedrock — no hollow rattle.', layer:'Heavy stone drop + solid timber lock.', prompt:'Heavy carved stone castle block dropping solidly onto bedrock with sturdy stone-on-stone lock-in thud, grounded weight, 0.7s' },
+  { id:'wave_horn', ico:'📯', name:'Wave Assault / Warlord Horn (Extended)', prio:'P1', cat:'Waves & Bosses', key:'horn', arch:'horn', dur:2.8, why:'Longer deep resonant Nordic war horn so waves feel unmistakable.', layer:'Global big-event cue (never muted by camera zoom).', prompt:'Deep resonant Nordic bronze war horn blast sustained boldly across a valley, warm brassy low swell with natural outdoor echo, 2.8s' },
+  { id:'boss_slam', ico:'🌋', name:'Boss Ground Slam + Outward Shockwave', prio:'P1', cat:'Waves & Bosses', key:'bossSlam', arch:'boom', dur:2.2, why:'Extended slam with seismic shockwave rippling outward across stone.', layer:'Global big-event cue.', prompt:'Colossal stone golem slamming fists into earth with deep bass impact followed by a rippling seismic shockwave rolling outward across stone, 2.2s' },
+  { id:'wood_chop', ico:'🪓', name:'Wood Chop (Axe Into Solid Oak)', prio:'P1', cat:'Economy & Loot', key:'hammer', arch:'hammer', dur:0.5, why:'Warm dull-sharp steel axe biting deep into solid oak timber — zero tinny metal.', layer:'Spatialized at the chopped tree.', prompt:'Heavy steel woodcutter axe chopping solidly into thick oak tree trunk, deep woody thwack and crisp timber fiber split, zero metallic ring, outdoor forest foley, 0.5s' },
+  { id:'stone_mine', ico:'⛏️', name:'Pickaxe Striking Hard Granite', prio:'P1', cat:'Economy & Loot', key:'clank', arch:'clank', dur:0.5, why:'Heavy steel pick striking hard granite rock face with dry stone chips.', layer:'Spatialized at the stone/ore node.', prompt:'Steel mining pickaxe striking hard solid granite boulder rock face, crisp heavy stone chip impact with dry pebble scatter, rugged quarry foley, 0.5s' },
+  { id:'beam_drop', ico:'⚡', name:'Hero Teleport Sky-Beam Descent', prio:'P1', cat:'Extraction & Finale', key:'whoosh', arch:'whoosh', dur:1.6, why:'Shimmery downward sky-beam whoosh as heroes drop through the clouds.', layer:'Paired with separate Beam Touchdown thud.', prompt:'Heroic arcane sky-beam descending rapidly through clouds, shimmering downward whoosh, 1.6s' },
+  { id:'beam_land', ico:'🦶', name:'Hero Drop-In Ground Touchdown', prio:'P1', cat:'Extraction & Finale', key:'beamLand', arch:'thud', dur:0.6, why:'Separate light heroic landing thud when boots touch island grass.', layer:'Played on exact touchdown frame.', prompt:'Armored medieval hero landing lightly on grass and earth with a crisp grounded boot touchdown thud and soft dust puff, 0.6s' },
 
-  { id:'arcane_bolt', ico:'✨', name:'Mage Arcane / Star Bolt Zap', prio:'P2', cat:'Heroes & Combat', key:'zap', dur:0.5, why:'Distinct crisp magic identity for Mage, Spark Mage, Witch & Necromancer.', layer:'High crystalline crackle + warm harmonic tail.', prompt:'Crisp arcane lightning spell bolt cast, bright crystalline electric snap, clean fantasy magic, 0.5s' },
-  { id:'shield_bash', ico:'🛡️', name:'Knight Shield Bash & Stun', prio:'P2', cat:'Heroes & Combat', key:'clank', dur:0.7, why:'Heavy metallic impact that sells the 1.4s stun and knockback.', layer:'Deep steel shield clang + low concussive thump.', prompt:'Heavy iron knight shield slamming into armored enemy with resonant metallic clang and stun punch, 0.7s' },
-  { id:'frost_nova', ico:'❄️', name:'Frost Nova / Frost Tower Chill', prio:'P2', cat:'Heroes & Combat', key:'ice', dur:0.9, why:'Unmistakable icy shimmer telling players a pack is slowed.', layer:'Crisp crystalline freeze + airy frost whoosh.', prompt:'Burst of magical frost crystals freezing air and shattering ice shards outward, sparkling cold chime, 0.9s' },
-  { id:'meteor_strike', ico:'☄️', name:'Meteor Whistle & Explosion', prio:'P2', cat:'Heroes & Combat', key:'fire', dur:1.5, why:'Ultimate Mage payoff — fiery descent into molten detonation.', layer:'Falling fire whistle + crackling molten burst.', prompt:'Blazing fantasy meteor whistling downward and erupting in fiery magma impact, dramatic clean tail, 1.5s' },
-  { id:'rally_cry', ico:'🎺', name:'Rally Cry / Holy Beacon Heal', prio:'P2', cat:'Heroes & Combat', key:'charm', dur:1.1, why:'Uplifting team heal & buff cue for Knight, Paladin, and Druid.', layer:'Warm golden chord swell + gentle shimmer.', prompt:'Warm heroic golden healing chime swell with subtle uplifting choir harmonic, medieval fantasy, 1.1s' },
-  { id:'tower_upgrade', ico:'🔨', name:'Tower / Post Upgrade Fanfare', prio:'P2', cat:'Towers & Castle', key:'chime', dur:0.9, why:'Celebrates fortifying your castle from Tier 1 to Tier 3.', layer:'Hammer strike + rising metallic anvil chime.', prompt:'Crisp blacksmith anvil strike rising into bright heroic upgrade chime, solid physical craft payoff, 0.9s' },
-  { id:'struct_ruin', ico:'🏚️', name:'Wall / Tower Rupture & Collapse', prio:'P2', cat:'Towers & Castle', key:'ruin', dur:1.2, why:'Urgent defense cue when mobs breach a wall or extraction tears a tower apart.', layer:'Cracking stone + cascading rubble settle.', prompt:'Stone medieval tower cracking loudly and collapsing into tumbling masonry rubble, weighty debris, 1.2s' },
-  { id:'boss_phase', ico:'🔥', name:'Boss Phase Escalation Roar', prio:'P2', cat:'Waves & Bosses', key:'rumble', dur:1.8, why:'Telegraphs Boss Golem Phase 2/3 & Mini-Boss enrage so the squad reacts.', layer:'Deep subterranean stone grind + monstrous bellow.', prompt:'Colossal ancient stone golem roaring with grinding granite rumble and molten ember hiss, epic boss cue, 1.8s' },
-  { id:'portal_seal', ico:'🌀', name:'Portal Sealed Triumph Burst', prio:'P2', cat:'Waves & Bosses', key:'seal', dur:1.8, why:'Major strategic milestone — closing an enemy lane permanently.', layer:'Imploding arcane vacuum + bright triumphant chord.', prompt:'Dark magical rift collapsing inward with a crisp arcane implosion and triumphant crystalline chime, 1.8s' },
-  { id:'xp_gem', ico:'💎', name:'XP Gem Pickup Clink', prio:'P2', cat:'Economy & Loot', key:'coin', dur:0.5, why:'Frequent micro-reward as gems magnetically snap into heroes.', layer:'Tiny glass/crystal plink; rises subtly on streaks.', prompt:'Delicate sparkling crystal gem pickup chime, bright clean glassy plink, short decay, 0.5s' },
-  { id:'level_up', ico:'⭐', name:'Team Level-Up Chord', prio:'P2', cat:'Economy & Loot', key:'chime', dur:1.4, why:'Whole-team celebration before the 3-card upgrade draft pops up.', layer:'Bright medieval harp + brass flourish.', prompt:'Uplifting medieval fantasy level up fanfare, bright harp arpeggio with warm heroic chime, 1.4s' },
-  { id:'extract_charge', ico:'🛸', name:'Extraction Circle Charge & Launch', prio:'P2', cat:'Extraction & Finale', key:'rise', dur:2.0, why:'Climactic finale as the core charges and beams heroes to safety.', layer:'Rising harmonic energy hum culminating in crisp lift burst.', prompt:'Rising celestial extraction beam energy charging smoothly into a bright heroic sky launch burst, 2.0s' },
+  { id:'arcane_bolt', ico:'✨', name:'Electric / Arcane Spell Bolt', prio:'P2', cat:'Heroes & Combat', key:'zap', arch:'zap', pan:1, dur:0.6, why:'Pure electric plasma crackle — zero metal-on-metal clank.', layer:'Travels L→R from mage staff to target.', prompt:'Pure magical electric lightning spell crackle and arcane plasma spark whoosh, high-voltage fantasy magic energy, zero metallic clang, 0.6s' },
+  { id:'shield_bash', ico:'🛡️', name:'Knight Heavy Shield Slam & Bash', prio:'P2', cat:'Heroes & Combat', key:'crack', arch:'crack', dur:0.9, why:'Weighty concussive iron-and-oak shield body slam instead of a thin tink.', layer:'Deep concussive stun punch.', prompt:'Heavy medieval oak and iron kite shield slamming forcefully into an enemy with deep concussive body impact, blunt wooden thump and low iron shudder, 0.9s' },
+  { id:'frost_nova', ico:'❄️', name:'Frost Nova (Ice & Snow Freeze)', prio:'P2', cat:'Heroes & Combat', key:'ice', arch:'ice', dur:1.0, why:'Real biting arctic wind, snow crunch, and crystalline ice-sheet flash freeze.', layer:'Spatialized at Frost Nova / Frost Tower.', prompt:'Flash-freezing burst of arctic winter wind, crunching snow and crystalline ice sheets cracking and freezing outward, chilly magical frost foley, 1.0s' },
+  { id:'meteor_fall', ico:'🌠', name:'Meteor Falling Sky Whistle (Stage 1)', prio:'P2', cat:'Heroes & Combat', key:'meteorFall', arch:'fire', pan:1, dur:1.2, why:'Separate blazing descending whistle before the meteor strikes.', layer:'Travels across stereo field into target spot.', prompt:'Blazing fiery meteor plummeting rapidly down through the sky with roaring flame whistle and rushing wind Doppler descend, 1.2s' },
+  { id:'meteor_strike', ico:'☄️', name:'Meteor Molten Explosion (Stage 2)', prio:'P2', cat:'Heroes & Combat', key:'fire', arch:'fire', dur:1.8, why:'Extended deep fiery magma detonation and crackling volcanic rumble.', layer:'Global big-event explosion.', prompt:'Massive blazing fiery meteor crashing into earth with deep rolling magma explosion, crackling roaring flames and volcanic bass tail, 1.8s' },
+  { id:'rally_cry', ico:'🎺', name:'Rally Cry / Ethereal Holy Aura', prio:'P2', cat:'Heroes & Combat', key:'charm', arch:'charm', dur:1.4, why:'Organic shimmering ethereal aura breath & warm angel harmonic — less synth.', layer:'Played on Rally Cry & Sanctuary Shrine heal pulse.', prompt:'Warm ethereal celestial healing aura swell, airy breathy harmonic shimmer with gentle angelic resonance, organic fantasy magic, not synthetic, 1.4s' },
+  { id:'tower_upgrade', ico:'🔨', name:'Tower Upgrade (Varied by School)', prio:'P2', cat:'Towers & Castle', key:'chime', arch:'chime', dur:0.9, why:'In-game each tower school now plays its own craft sound (wood/stone/ice/lightning/aura) instead of repeating one harp!', layer:'Frost→ice, Arcane→zap, Shrine→aura, Cannon/Wall→stone lock.', prompt:'Crisp blacksmith anvil strike rising into bright heroic upgrade chime, solid physical craft payoff, 0.9s' },
+  { id:'struct_ruin', ico:'🏚️', name:'Wall / Tower Boulder Collapse', prio:'P2', cat:'Towers & Castle', key:'ruin', arch:'ruin', dur:1.6, why:'Heavy stone castle boulders smashing onto boulders — no plastic tarp pebbles.', layer:'Heavy low-end rubble settle.', prompt:'Massive medieval stone fortress wall shattering as heavy stone boulders smash down onto boulders with deep rocky crunch and heavy rubble settle, 1.6s' },
+  { id:'boss_phase', ico:'🔥', name:'Colossal Boss Roar (Deep Bass + Reverb)', prio:'P2', cat:'Waves & Bosses', key:'rumble', arch:'rumble', dur:2.6, why:'Extended cavernous sub-bass titan roar echoing across the entire island.', layer:'Global big-event cue.', prompt:'Colossal ancient stone titan unleashing a deep cavernous sub-bass monstrous roar with heavy canyon reverb and grinding seismic granite rumble, 2.6s' },
+  { id:'portal_seal', ico:'🌀', name:'Portal Seal (Crumbling Stone + Air Vacuum)', prio:'P2', cat:'Waves & Bosses', key:'seal', arch:'seal', dur:2.0, why:'Heavy crumbling archway stone + rushing air sucked into a closing seal until locked shut.', layer:'Global strategic triumph cue.', prompt:'Heavy crumbling stone archway collapsing while rushing wind and air are sucked fiercely inward through a shrinking magical seal ending in a crisp airtight lock shut, 2.0s' },
+  { id:'xp_gem', ico:'💎', name:'XP Gem Pickup (Size-Pitched)', prio:'P2', cat:'Economy & Loot', key:'coin', arch:'coin', dur:0.5, why:'In-game pitch now scales by gem size (small=high bright plink, huge boss gem=deep resonant crystal!).', layer:'Try 8× Burst to hear size pitch variation.', prompt:'Delicate sparkling crystal gem pickup chime, bright clean glassy plink, short decay, 0.5s' },
+  { id:'level_up', ico:'⭐', name:'Team Level-Up Harp Chord', prio:'P2', cat:'Economy & Loot', key:'chime', arch:'chime', dur:1.4, why:'Reserved ONLY for true Team Level-Ups (removed from routine pickups & tower upgrades!).', layer:'Clean celebratory harp.', prompt:'Uplifting medieval fantasy level up fanfare, bright harp arpeggio with warm heroic chime, 1.4s' },
+  { id:'extract_charge', ico:'🛸', name:'Extraction Circle Pulsing Charge', prio:'P2', cat:'Extraction & Finale', key:'rise', arch:'rise', dur:2.0, why:'Building pulsing reverberation while heroes hold the extraction ring.', layer:'Separate from the ascendant sky launch.', prompt:'Building pulsing celestial energy reverberation charging steadily inside an extraction ring, warm resonant hum, 2.0s' },
+  { id:'extract_launch', ico:'🚀', name:'Extraction Sky-Beam Ascendant Launch', prio:'P2', cat:'Extraction & Finale', key:'launch', arch:'extract_charge', dur:2.0, why:'Distinct triumphant ascendant whoosh & radiant sky-beam lift on victory!', layer:'Played on exact Beam-Up takeoff.', prompt:'Triumphant ascendant celestial beam blasting skyward with radiant harmonic lift, soaring angelic whoosh and golden victory shimmer, 2.0s' },
 
-  { id:'dagger_fan', ico:'🗡️', name:'Rogue / Ninja Knife Throw', prio:'P3', cat:'Heroes & Combat', key:'dagger', dur:0.5, why:'Snappy metallic flick for Rogue twin daggers & Ninja kunai fan.', layer:'Quick steel zip.', prompt:'Crisp throwing knives slicing rapidly through air with metallic flick, clean tight foley, 0.5s' },
-  { id:'deposit_clunk', ico:'📦', name:'Resource Deposit at Command Post', prio:'P3', cat:'Economy & Loot', key:'thud', dur:0.5, why:'Satisfying drop-off cue when carrying wood, stone, or ore home.', layer:'Soft wooden crate thud + subtle tally tick.', prompt:'Bundle of logs and ore dropped neatly into a wooden supply depot crate, warm crisp foley, 0.5s' },
-  { id:'chest_open', ico:'🎁', name:'Treasure Chest Unlock & Loot', prio:'P3', cat:'Economy & Loot', key:'chest', dur:1.2, why:'Rewards island exploration and camp clears.', layer:'Heavy wooden latch pop + sparkling gold spill.', prompt:'Medieval wooden treasure chest heavy iron latch opening with bright sparkling coin and gem chime, 1.2s' },
-  { id:'squad_order', ico:'📣', name:'Squad Command Order Ping', prio:'P3', cat:'UI & Squad', key:'ping', dur:0.5, why:'Crisp non-intrusive confirmation when issuing group bot orders (Focus / Rally / Hold).', layer:'Clean tactile tactical blip.', prompt:'Crisp refined tactical command ping, warm wood-and-glass chime, modern strategy game UI, 0.5s' },
-  { id:'hero_down', ico:'💔', name:'Teammate Downed / Revived Cues', prio:'P3', cat:'UI & Squad', key:'gong', dur:1.0, why:'Immediate awareness when a friend needs a tombstone revive.', layer:'Low solemn bell on down; bright rising chime on revive.', prompt:'Solemn low bronze bell toll alerting that an ally hero has fallen in battle, clean dramatic resonance, 1.0s' },
-  { id:'ui_click', ico:'🖱️', name:'Tactile UI Menu Tap', prio:'P3', cat:'UI & Squad', key:'ping', dur:0.5, why:'Polished feel across Homepage, Lobby, Hero Picker, and Settings.', layer:'Soft ceramic/wood micro-click.', prompt:'Subtle premium tactile UI button tap, smooth refined wood-ceramic click, ultra clean, 0.5s' },
+  { id:'dagger_fan', ico:'🔪', name:'Rogue Throwing Knives (Split)', prio:'P3', cat:'Heroes & Combat', key:'dagger', arch:'dagger_fan', pan:1, dur:0.5, why:'Dedicated Rogue throwing knife flick — now separate from Ninja shurikens & travels L→R!', layer:'Clean metallic flick + air slice.', prompt:'Sharp balanced steel throwing knife flicked cleanly through air with taut metallic zip and brisk air slice, dry combat foley, 0.5s' },
+  { id:'shuriken', ico:'✴️', name:'Ninja Spinning Shuriken Stars (Split)', prio:'P3', cat:'Heroes & Combat', key:'shuriken', arch:'dagger_fan', pan:1, dur:0.5, why:'Dedicated Ninja spinning star whirr — distinct from Rogue knives & pans L→R across screen!', layer:'High-RPM spinning blade flutter.', prompt:'Three sharp steel ninja shuriken throwing stars spinning rapidly through the air with high-speed metallic whirr and crisp fluttering air slices, dry foley, 0.5s' },
+  { id:'deposit_clunk', ico:'📦', name:'Resource Bundle Drop Into Supply Bin', prio:'P3', cat:'Economy & Loot', key:'deposit', arch:'thud', dur:0.8, why:'Half-dozen oak logs & quarry stones tumbling into a wooden supply depot bin (not a single brick).', layer:'Multi-piece foley cascade.', prompt:'Half a dozen cut oak logs and rough stones tumbling and clattering together into a sturdy wooden supply depot bin, cascading multi-piece wood and stone foley, 0.8s' },
+  { id:'chest_open', ico:'🎁', name:'Treasure Chest Iron Latch & Lid (Stage 1)', prio:'P3', cat:'Economy & Loot', key:'chest', arch:'chest_open', dur:0.8, why:'Separate chest unlock/creak — loot gem chime fires 0.32s later as Stage 2!', layer:'Iron clasp pop + oak lid creak.', prompt:'Heavy medieval iron treasure chest clasp unlocking with a crisp metallic latch pop and sturdy oak wooden lid creaking open, dry foley only, no chimes, 0.8s' },
+  { id:'squad_order', ico:'🚩', name:'Squad Command Order (Flagpole Plant)', prio:'P3', cat:'UI & Squad', key:'squadFlag', arch:'ping', dur:0.7, why:'Crisp wooden war-banner flagpole thrusting firmly into earth with cloth snap!', layer:'Played on F1–F5 squad orders.', prompt:'Sturdy wooden war-banner flagpole thrust firmly into packed earth with a crisp grounded stake thud and brisk canvas banner snap, medieval tactics foley, 0.7s' },
+  { id:'hero_down', ico:'💔', name:'Teammate Downed Bronze Bell', prio:'P3', cat:'UI & Squad', key:'gong', arch:'gong', dur:1.0, why:'Solemn bronze toll when a teammate falls.', layer:'Global awareness cue.', prompt:'Solemn low bronze bell toll alerting that an ally hero has fallen in battle, clean dramatic resonance, 1.0s' },
+  { id:'ui_click', ico:'🖱️', name:'Tactile UI Menu Tap', prio:'P3', cat:'UI & Squad', key:'ping', arch:'ping', dur:0.5, why:'Subtle wood-ceramic click across menus.', layer:'Dry UI feedback.', prompt:'Subtle premium tactile UI button tap, smooth refined wood-ceramic click, ultra clean, 0.5s' },
 ];
 
-const KEY = 'hi_sfx_shop_v1', TH = 'hi_sfx_theme';
+const KEY = 'hi_sfx_shop_v2', TH = 'hi_sfx_theme';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } })();
-for (const s of SLOTS) if (!saved[s.id]) saved[s.id] = s.prio === 'P1' ? 'buy' : 'keep';
+for (const s of SLOTS) if (!saved[s.id]) saved[s.id] = 'keep';
 
 let syncNote = 'Syncing picks to local server…';
 const syncToServer = () => {
@@ -165,7 +170,6 @@ const syncToServer = () => {
     .catch(() => { syncNote = 'Local browser only (use Copy List to share)'; const el = document.getElementById('syncBadge'); if (el) el.textContent = syncNote; });
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch {} syncToServer(); };
-// Immediately push existing localStorage selections to server so nothing you already picked is lost!
 syncToServer();
 
 let prio = 'ALL', cat = 'ALL', tour = null;
@@ -173,33 +177,43 @@ const cats = ['ALL', ...new Set(SLOTS.map((s) => s.cat))];
 const prios = ['ALL', 'P1', 'P2', 'P3'];
 const cr = (s) => Math.round(s.dur * 40);
 
-const FILE_MAP = { rise: 'extract_charge', seal: 'portal_seal', ruin: 'struct_ruin', chest: 'chest_open', dagger: 'dagger_fan' };
+const FILE_MAP = {
+  rise: 'extract_charge', launch: 'extract_launch', seal: 'portal_seal', ruin: 'struct_ruin',
+  chest: 'chest_open', dagger: 'dagger_fan', shuriken: 'shuriken', arrowHit: 'arrow_hit',
+  bladeHit: 'blade_hit', meteorFall: 'meteor_fall', bossSlam: 'boss_slam', beamLand: 'beam_land',
+  deposit: 'deposit', squadFlag: 'squad_flag',
+};
 const MULTI_TAKES = { shot: ['shot', 'shot_2', 'shot_3'], swish: ['swish', 'swish_2', 'swish_3'], twang: ['twang', 'twang_2', 'twang_3'], shatter: ['shatter', 'shatter_2', 'shatter_3'] };
-const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','seal','ruin','chest','dagger']);
+const REAL_MP3 = new Set(['swish','twang','shot','hammer','shatter','boom','thud','crack','clank','zap','ice','fire','horn','rumble','whoosh','coin','chime','charm','ping','gong','rise','launch','seal','ruin','chest','dagger','shuriken','arrowHit','bladeHit','meteorFall','bossSlam','beamLand','deposit','squadFlag']);
 const PENTA = [1.0, 1.122, 1.26, 1.335, 1.498, 1.682, 1.888, 2.0];
 const BANDS = [[0.85, 0.94], [0.95, 1.05], [1.06, 1.17]];
 let testCtx = null, lastB = -1;
 const decoded = new Map();
-const getBuf = async (key, stepIdx = 0) => {
-  const files = MULTI_TAKES[key] || [FILE_MAP[key] || key];
+const getBuf = async (key, stepIdx = 0, fromArchive = false, archName = '') => {
+  const files = fromArchive ? [archName || FILE_MAP[key] || key] : (MULTI_TAKES[key] || [FILE_MAP[key] || key]);
   const fn = files[Math.abs(stepIdx) % files.length];
-  if (decoded.has(fn)) return decoded.get(fn);
+  const cacheKey = (fromArchive ? 'archive/' : '') + fn;
+  if (decoded.has(cacheKey)) return decoded.get(cacheKey);
   testCtx ||= new (window.AudioContext || window.webkitAudioContext)();
   if (testCtx.state === 'suspended') await testCtx.resume();
-  const r = await fetch(`assets/audio/sfx/${fn}.mp3`);
+  const r = await fetch(`assets/audio/sfx/${cacheKey}.mp3`);
   if (!r.ok) return null;
   const buf = await testCtx.decodeAudioData(await r.arrayBuffer());
-  decoded.set(fn, buf);
+  decoded.set(cacheKey, buf);
   return buf;
 };
-const playOneVaried = async (s, stepIdx = -1) => {
+const playOneVaried = async (s, stepIdx = -1, opts = {}) => {
   if (!REAL_MP3.has(s.key)) { preview[s.key]?.(); return; }
-  const buf = await getBuf(s.key, Math.max(0, stepIdx)).catch(() => null);
+  const buf = await getBuf(s.key, Math.max(0, stepIdx), !!opts.archive, s.arch || '').catch(() => null);
   if (!buf) { preview[s.key]?.(); return; }
   const src = testCtx.createBufferSource(), flt = testCtx.createBiquadFilter(), g = testCtx.createGain(), pan = testCtx.createStereoPanner();
   src.buffer = buf;
-  if (s.key === 'coin' || s.key === 'ping') {
-    src.playbackRate.value = stepIdx >= 0 ? PENTA[stepIdx % PENTA.length] : 1.0;
+  if (s.key === 'coin' && stepIdx >= 0) {
+    // Demonstrate size-based gem pitch (tiny high gem -> huge deep boss gem!)
+    const sizes = [1.26, 1.16, 1.08, 1.0, 0.93, 0.87, 0.82, 0.76];
+    src.playbackRate.value = sizes[stepIdx % sizes.length];
+  } else if (s.key === 'ping' && stepIdx >= 0) {
+    src.playbackRate.value = PENTA[stepIdx % PENTA.length];
   } else if (stepIdx >= 0) {
     let b = Math.floor(Math.random() * 3); if (b === lastB) b = (b + 1) % 3; lastB = b;
     src.playbackRate.value = BANDS[b][0] + Math.random() * (BANDS[b][1] - BANDS[b][0]);
@@ -207,12 +221,18 @@ const playOneVaried = async (s, stepIdx = -1) => {
   flt.type = 'lowpass';
   flt.frequency.value = stepIdx >= 0 ? Math.max(2600, 7200 - stepIdx * 380 + (Math.random() - 0.5) * 1400) : 12000;
   g.gain.value = stepIdx > 2 ? Math.max(0.45, Math.pow(0.87, stepIdx - 2)) : 0.95;
-  pan.pan.value = stepIdx >= 0 ? (Math.random() * 0.8 - 0.4) : 0;
+  const t0 = testCtx.currentTime;
+  if (opts.panSweep) {
+    pan.pan.setValueAtTime(-0.92, t0);
+    pan.pan.linearRampToValueAtTime(0.92, t0 + Math.max(0.25, Math.min(1.1, buf.duration * 0.9)));
+  } else {
+    pan.pan.value = stepIdx >= 0 ? (Math.random() * 0.8 - 0.4) : 0;
+  }
   src.connect(flt); flt.connect(g); g.connect(pan); pan.connect(testCtx.destination);
   src.start();
 };
-const playSlot = (s) => {
-  playOneVaried(s, -1);
+const playSlot = (s, opts = {}) => {
+  playOneVaried(s, -1, opts);
   const el = document.getElementById('slot-' + s.id);
   if (el) { el.classList.add('lit'); setTimeout(() => el.classList.remove('lit'), 520); }
 };
@@ -253,19 +273,23 @@ const render = () => {
       <p class="why">${s.why}</p>
       <div class="meta"><b>Layering:</b> ${s.layer}<div class="prompt">Prompt: "${s.prompt}"</div></div>
       <div class="acts">
-        <button class="play" data-play="${s.id}">▶ Preview</button>
+        <button class="play" data-play="${s.id}">▶ New</button>
+        ${s.arch ? `<button data-prev="${s.id}" title="Play archived previous take for A/B comparison">🔁 Prev</button>` : ''}
+        ${s.pan ? `<button data-pan="${s.id}" title="Hear left-to-right stereo projectile travel!">🎧 Pan L→R</button>` : ''}
         <button data-burst="${s.id}" title="Hear 8 rapid hits with pitch-band cycling, tone tilt & density ducking!">🎛 8× Burst</button>
-        <button class="${st === 'buy' ? 'buy' : ''}" data-set="${s.id}:buy">🛒 Buy / Regen</button>
-        <button class="${st === 'keep' ? 'sel' : ''}" data-set="${s.id}:keep">✓ Keep As-Is</button>
+        <button class="${st === 'buy' ? 'buy' : ''}" data-set="${s.id}:buy">🛒 Regen</button>
+        <button class="${st === 'keep' ? 'sel' : ''}" data-set="${s.id}:keep">✓ Keep</button>
       </div>
     </article>`;
   }).join('');
 
   document.querySelectorAll('[data-play]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.play))));
+  document.querySelectorAll('[data-prev]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.prev), { archive: true })));
+  document.querySelectorAll('[data-pan]').forEach((b) => (b.onclick = () => playSlot(SLOTS.find((x) => x.id === b.dataset.pan), { panSweep: true })));
   document.querySelectorAll('[data-burst]').forEach((b) => (b.onclick = () => playBurst(SLOTS.find((x) => x.id === b.dataset.burst))));
   document.querySelectorAll('[data-set]').forEach((b) => (b.onclick = () => { const [id, v] = b.dataset.set.split(':'); saved[id] = v; save(); render(); }));
 
-  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>33 studio ElevenLabs MP3s live (25 unique slots + 8 Round-Robin multi-takes · 464 / 2,500 approved credits spent · 2,036 remaining). ${buyList.length} marked Buy/Regen · ${SLOTS.length - buyList.length} marked Keep.`;
+  document.getElementById('sumLine').innerHTML = `<b id="syncBadge" style="color:var(--ok)">${syncNote}</b><br>42 studio ElevenLabs MP3s live + 33 archived previous takes in <code>assets/audio/sfx/archive/</code> for side-by-side A/B comparison (762 / 2,500 approved credits spent · 1,738 remaining). ${buyList.length} marked Regen · ${SLOTS.length - buyList.length} marked Keep.`;
   document.getElementById('exportBox').textContent = `KEEP (${SLOTS.length - buyList.length}): ` + SLOTS.filter((s) => saved[s.id] !== 'buy').map((s) => s.id).join(', ') + `\n\nBUY / REGEN (${buyList.length}):\n` + (buyList.map((s) => `[${s.prio}] ${s.id} — ${s.name} (${s.dur}s)\n  Prompt: ${s.prompt}`).join('\n') || 'None');
 };
 

@@ -750,6 +750,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       for (const [ox, oz] of [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const mt = tileAt(cx + ox, cz + oz); if (mt && mt.type === 'mountain') top = Math.max(top, 0.9 + 2.1 * (0.85 + (mt.elev || 0) * 1.25) * (ox || oz ? 0.8 : 1)); }
       if (camera.position.y < top) { const up = top - camera.position.y; camera.position.y += up; controls.target.y += up; } }
     updateMask(dt, viewers(), false); if (miniOn) drawView(dt);
+    sfx.setListener?.(camera.position, controls.target);
     const sfx_x = window.__attract?.active() ? controls.target.x : leader.x, sfx_z = window.__attract?.active() ? controls.target.z : leader.z;
     sun.position.set(sfx_x - 8, 22, sfx_z + 10); sun.target.position.set(sfx_x, 0, sfx_z); sun.target.updateMatrixWorld();
     for (const it of cloudItems) {

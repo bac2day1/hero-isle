@@ -107,7 +107,7 @@ export const initBuild = (cx) => {
     const S = { id, type, def, t, x: t.x, z: t.z, rad: def.rad, hp: 0, max: def.hp, built: false, dead: false, prog: 0, vp: 0, level: 1, ready: false, cd: rand(0, 0.6), name: def.name, segs: [], hurt: 0, fixCd: 0, work: 0 };
     S.hit = (d) => hitS(S, d);
     t.solid = true; byTile.set(t, S); B.list.push(S); evict(t); C()?.refreshFlow?.();
-    if (!instant) { sfx.chime?.(); ring(V(t.x, t.y + 0.1, t.z), { r: 1.8, color: 0xffd34d, life: 0.5, mult: 3 }); mkVisual(S); }
+    if (!instant) { sfx.thud?.({ x: t.x, z: t.z }); ring(V(t.x, t.y + 0.1, t.z), { r: 1.8, color: 0xffd34d, life: 0.5, mult: 3 }); mkVisual(S); }
     return S;
   };
   // src: nothing = this player's own click, 'remote' = the host carrying out another player's request
@@ -215,7 +215,7 @@ export const initBuild = (cx) => {
   const unSolid = (S) => { byTile.delete(S.t); S.t.solid = false; B.list.splice(B.list.indexOf(S), 1); };
   const destroy = (S) => {
     S.dead = true; const { t } = S, v = V(t.x, t.y + 1, t.z);
-    explosion(v, S.type === 'wall' ? 0.7 : 1.1, { color: 0xff9a3a, dirt: false }); debris(v, { n: S.type === 'wall' ? 14 : 24, speed: 7, size: 0.2, colors: [0x8a8f98, 0x6d7683, 0x6b4a2a] }); shake(S.type === 'wall' ? 0.2 : 0.45); (sfx.ruin || sfx.boom)?.(0.55);
+    explosion(v, S.type === 'wall' ? 0.7 : 1.1, { color: 0xff9a3a, dirt: false }); debris(v, { n: S.type === 'wall' ? 14 : 24, speed: 7, size: 0.2, colors: [0x8a8f98, 0x6d7683, 0x6b4a2a] }); shake(S.type === 'wall' ? 0.2 : 0.45); (sfx.ruin || sfx.boom)?.({ x: S.x, z: S.z });
     for (let i = 0; i < 3; i++) puff(v.clone().add(V(rand(-0.6, 0.6), rand(0, 0.8), rand(-0.6, 0.6))), { size: 1, grow: 2, life: 1.3, color: 0x4a4038, rise: 0.8, a0: 0.5 });
     removeVisual(S); unSolid(S); C()?.refreshFlow?.(); emit('dead', { id: S.id });
     prep('building_destroyed.gltf').then((r) => { if (t.solid || rubble.has(t)) return; r.position.set(t.x, t.y, t.z); r.rotation.y = rand(0, 6.28); r.scale.setScalar(S.type === 'wall' ? 0.6 : 0.9); things.add(r); rubble.set(t, r); setTimeout(() => { if (rubble.get(t) === r) clearRubble(t); }, 30000); });
@@ -264,7 +264,7 @@ export const initBuild = (cx) => {
     if (S.type !== 'wall' && !S.orb) { S.orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xffd34d, toneMapped: false })); S.orb.position.set(S.x, S.t.y + S.def.h * 1.02 + 0.5, S.z); things.add(S.orb); }
     if (S.orb) S.orb.material.color.set(S.level === 3 ? 0xff7ad9 : 0xffd34d);
     if (S.type !== 'wall') addRings(S);
-    sfx.chime?.(); ring(V(S.x, S.t.y + 0.1, S.z), { r: 3, color: 0xffd34d, life: 0.6, mult: 3 }); sparks(V(S.x, S.t.y + 1.5, S.z), { n: 20, speed: 5, color: 0xffe08a, mult: 6, life: 0.7 });
+    (sfx.upgrade || sfx.thud)?.(S.type, { x: S.x, z: S.z }); ring(V(S.x, S.t.y + 0.1, S.z), { r: 3, color: 0xffd34d, life: 0.6, mult: 3 }); sparks(V(S.x, S.t.y + 1.5, S.z), { n: 20, speed: 5, color: 0xffe08a, mult: 6, life: 0.7 });
     popText(V(S.x, S.t.y + 2.6, S.z), `LEVEL ${S.level}`, { color: '#ffd34d', size: 0.4 });
   };
   const upgrade = (S, src) => {
@@ -545,7 +545,7 @@ export const initBuild = (cx) => {
     const from = topOf(S), pos = from.clone(), useTr = activeTrails < 28;
     const tr = useTr ? (activeTrails++, trail({ color: S.level >= 2 ? 0xffd27a : 0xdfe8ff, width: 0.06, life: 0.22, mult: 2.5 })) : null;
     if (tr) tr.head.copy(from);
-    h.setAim(pos.x, pos.y, pos.z, m.x, pos.y, m.z, 1); sfx.swish?.(); let life = 0;
+    h.setAim(pos.x, pos.y, pos.z, m.x, pos.y, m.z, 1); sfx.bolt?.({ x0: S.x, z0: S.z, x1: m.x, z1: m.z, dur: 0.24 }); let life = 0;
     spawn({ update(dt) {
       life += dt; const to = chest(m), dx = to.x - pos.x, dy = to.y - pos.y, dz = to.z - pos.z, l = Math.hypot(dx, dy, dz);
       if (l < 0.5 || life > 1.2 || m.state === 'dead') { h.release(); if (tr) { tr.stop(); activeTrails--; } if (m.state !== 'dead') { sparks(to, { n: 4, speed: 4, color: 0xffe0a0, mult: 5, life: 0.25 }); hitMob(m, S.def.dmg * LVL_DMG[S.level - 1]); } return false; }
@@ -561,7 +561,7 @@ export const initBuild = (cx) => {
     const T = 0.85, from = topOf(S).add(V(0, 0.2, 0)), vx = (m.vx || 0) * T * 0.6, vz = (m.vz || 0) * T * 0.6, gx = m.x + vx, gz = m.z + vz, gy = gY(tileAt(gx, gz), gx, gz) + 0.2;
     const useTr = activeTrails < 28, tr = useTr ? (activeTrails++, trail({ color: 0xff8a30, width: 0.14, life: 0.35, mult: 2 })) : null;
     if (tr) tr.head.copy(from);
-    let t = 0; sfx.boom?.(0.25);
+    let t = 0; sfx.shot?.({ x: S.x, z: S.z });
     if (S.batch) S.batch.setTurretYaw(Math.atan2(gx - S.x, gz - S.z));
     flash(from, { color: 0xffb050, k: 18, life: 0.18, dist: 7 }); star(from, { size: 1.0, color: 0xffd090, mult: 6, life: 0.18, v: V() });
     sparks(from, { n: 10, speed: 6, color: 0xffc070, mult: 6, life: 0.35 }); puff(from, { size: 0.5, grow: 2.2, life: 0.9, color: 0x9a9ea8, rise: 0.4, a0: 0.5 });
@@ -572,7 +572,7 @@ export const initBuild = (cx) => {
       if (tr) tr.head.set(px, py, pz);
       if (k < 1) return true;
       h.release(); if (tr) { tr.stop(); activeTrails--; }
-      const v = V(gx, gy, gz); explosion(v.clone().setY(gy + 0.3), 0.95, { color: 0xff9a3a, dirt: false }); scorch(V(gx, gy - 0.1, gz), 1.2 + S.level * 0.25, 12); sfx.boom?.(0.45); shake(0.12);
+      const v = V(gx, gy, gz); explosion(v.clone().setY(gy + 0.3), 0.95, { color: 0xff9a3a, dirt: false }); scorch(V(gx, gy - 0.1, gz), 1.2 + S.level * 0.25, 12); sfx.boom?.({ x: gx, z: gz }); shake(0.12);
       for (const e of mobsIn({ x: gx, z: gz }, 2.6)) { const dd = dist(e.x, e.z, gx, gz); hitMob(e, S.def.dmg * LVL_DMG[S.level - 1] * (1 - Math.min(0.5, dd / 5.2)), { quiet: true }); }
       return false;
     } });
@@ -581,7 +581,7 @@ export const initBuild = (cx) => {
     const p = V(S.x, S.t.y + 0.25, S.z), r = rangeOf(S);
     coldMist(p, r * 0.9, 8);
     for (const m of list.slice(0, 3)) iceSpikes(V(m.x, gY(tileAt(m.x, m.z), m.x, m.z), m.z), 1.2, 4);
-    sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 12, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.();
+    sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 12, speed: 3.5, color: 0xcfefff, mult: 6, life: 0.65 }); sfx.ice?.({ x: S.x, z: S.z });
     for (const m of list) hitMob(m, S.def.dmg * LVL_DMG[S.level - 1], { slow: 0.5, slowT: 2.2, quiet: true });
   };
   // Tier 3 Arcane Spire: 4-target Chain Lightning that melts armored elites!
@@ -611,7 +611,7 @@ export const initBuild = (cx) => {
       prev = targetPos;
     });
     sparks(top, { n: 8, speed: 4, color: 0xd0a6ff, mult: 6, life: 0.35 });
-    sfx.zap?.();
+    sfx.zap?.({ x: S.x, z: S.z });
   };
 
   // Tier 3 Sanctuary Shrine: pulses a warm golden aura healing nearby heroes & repairing damaged walls/towers!
@@ -644,7 +644,7 @@ export const initBuild = (cx) => {
     if (didWork) {
       ring(V(S.x, S.t.y + 0.2, S.z), { r, color: 0xffe07a, life: 0.85, mult: 3 });
       sparks(V(S.x, S.t.y + S.def.h, S.z), { n: 10, speed: 3.5, color: 0xfff0a0, mult: 6, life: 0.65 });
-      sfx.charm?.();
+      sfx.charm?.({ x: S.x, z: S.z });
     }
   };
 

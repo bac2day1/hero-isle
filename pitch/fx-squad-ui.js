@@ -97,7 +97,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast })
   const issue = (id) => {
     setSquadMode(id);
     const m = SQUAD_MODES.find((x) => x.id === id);
-    sfx.ping?.(1.18);
+    (sfx.squadFlag || sfx.ping)?.();
     if (m) toast?.(`<b>Squad: ${m.ico} ${m.label}</b> · ${m.tip}`, '#7dffa0');
     paintBar();
   };

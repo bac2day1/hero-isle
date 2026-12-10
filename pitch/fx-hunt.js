@@ -96,7 +96,7 @@ export const initHunt = (cx) => {
       update(dt) {
         t += dt;
         if (!popped && t >= 0.2) {
-          popped = true; sq.k = 260; sq.to = 0; sq.x = 0.2; sq.v = -14; ls.to = -2.0; ls.k = 520; (sfx.chest || sfx.chime)?.();
+          popped = true; sq.k = 260; sq.to = 0; sq.x = 0.2; sq.v = -14; ls.to = -2.0; ls.k = 520; (sfx.chest || sfx.thud)?.({ x, z }); setTimeout(() => sfx.coin?.({ x, z, val: 24 }), 320);
           const mouth = V(x, y0 + 0.9 * s, z); for (const e of extras) e.visible = false;
           flash(mouth, { color: 0xffe0a0, k: 10, life: 0.4, dist: 6 }); shake(0.25);
           sparks(mouth, { n: 34, speed: 4, color: 0xffd27a, mult: 6, grav: -1.5, life: 1.5, bounce: 0 });
@@ -202,7 +202,7 @@ export const initHunt = (cx) => {
     c?.setExtraction?.(null);
     // from here on the Command Post no longer decides the run: only the last left-behind hero falling does
     c?.coreBeamed?.();
-    sfx.rise?.(); shake(0.55);
+    (sfx.launch || sfx.rise)?.({ x: zx, z: zz }); shake(0.55);
 
     // 1. Pull EVERYTHING around the zone up: mobs + 28 lifted stones/rubble that lose grip & crash back down one by one!
     c?.liftMobsIn?.(zx, zz, cr.r + 3.5);
@@ -322,7 +322,7 @@ export const initHunt = (cx) => {
     if (guest() && !src) { bus.ask('seal', { q: e.t.q, r: e.t.r }); sfx.ping?.(1); return; }
     e.closed = true; C().run.hunt.portals++; loot ||= { res: { [pickOf(METALS)]: 2 }, xp: 18 };
     bus.tell('seal', { q: e.t.q, r: e.t.r, loot }, true, 'seal:' + e.t.q + ',' + e.t.r);
-    const p = e.t, y = gY(p, p.x, p.z); explosion(V(p.x, y + 1.4, p.z), 1.6, { color: 0xb070ff }); shake(0.7); (sfx.seal || sfx.boom)?.(0.8); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
+    const p = e.t, y = gY(p, p.x, p.z); explosion(V(p.x, y + 1.4, p.z), 1.6, { color: 0xb070ff }); shake(0.7); (sfx.seal || sfx.boom)?.({ x: p.x, z: p.z }); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
     ring(V(p.x, y + 0.1, p.z), { r: 4, color: 0xc070ff, life: 0.8, mult: 3 }); debris(V(p.x, y + 1, p.z), { n: 26, speed: 7, size: 0.16, colors: [0x6a5a8a, 0x3a2a5a] });
     for (let k = 0; k < 5; k++) puff(V(p.x + rand(-1, 1), y + rand(0.2, 1.6), p.z + rand(-1, 1)), { size: 1.2, grow: 2.2, life: 1.4, color: 0x4a3a6a, rise: 0.8, a0: 0.5 });
     const gate = e.gate, g0 = { y: gate.position.y, sy: gate.scale.y, stat: e.stat };

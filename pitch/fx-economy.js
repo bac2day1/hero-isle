@@ -131,7 +131,7 @@ export const initEconomy = (cx) => {
     if (!quiet) { popText(V(x, cx.gY(t, x, z) + 1.2, z), 'DROPPED', { color: '#ffb83a', size: 0.5 }); sfx.thud?.(); }
   };
   const pickPile = (p) => {
-    piles.splice(piles.indexOf(p), 1); if (p.o) things.remove(p.o); takeLoad(p.kind, p.n); const l = L(); l.c.play('PickUp', { once: true, fade: 0.05 }); E.anim = 0.7; sfx.chime?.();
+    piles.splice(piles.indexOf(p), 1); if (p.o) things.remove(p.o); takeLoad(p.kind, p.n); const l = L(); l.c.play('PickUp', { once: true, fade: 0.05 }); E.anim = 0.7; sfx.thud?.({ x: l.x, z: l.z });
   };
 
   // handing the load over at the Command Post (or its site)
@@ -144,7 +144,7 @@ export const initEconomy = (cx) => {
     setTimeout(() => {
       if (me !== E.job || E.post !== p) return;
       if (guest()) bus.ask('dep', { k: c.kind, n: c.n }); else { stock[c.kind] += c.n; refreshStock(c.kind); }
-      popText(V(p.t.x, 2.4, p.t.z), `+${c.n} ${RES[c.kind].name}`, { color: RES[c.kind].color, size: 0.6 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); sfx.chime?.(); checkSite();
+      popText(V(p.t.x, 2.4, p.t.z), `+${c.n} ${RES[c.kind].name}`, { color: RES[c.kind].color, size: 0.6 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); (sfx.deposit || sfx.thud)?.({ x: p.t.x, z: p.t.z }); checkSite();
     }, 380);
     return true;
   };
@@ -270,7 +270,7 @@ export const initEconomy = (cx) => {
   };
   const finishWork = async () => {
     const { e, k, T } = E.work, l = L(); E.work = null; E.anim = 0; dropTool(l.c); chipWork.el.style.display = 'none';
-    const n = Math.min(T.n, e.node.amount); e.node.amount -= n; sfx.chime?.();
+    const n = Math.min(T.n, e.node.amount); e.node.amount -= n; (W_.k === 'wood' ? sfx.hammer : sfx.clank)?.({ x: e.t.x, z: e.t.z });
     if (guest()) bus.ask('node', { q: e.t.q, r: e.t.r, n }); else syncNode(e);
     debris(V(l.x, l.c.wrap.position.y + 0.4, l.z), { n: 8, speed: 3, size: 0.1 });
     if (k === 'gems') { if (guest()) bus.ask('xp', { n: n * 2 }); else C()?.addXp?.(n * 2); popText(V(e.t.x, 2, e.t.z), `+${n * 2} team XP`, { color: '#c9a6ff', size: 0.6 }); l.was = null; }
@@ -341,7 +341,7 @@ export const initEconomy = (cx) => {
         W_.t += dt; const f = Math.min(1, W_.t / W_.need), k = Math.min(1, dt * 7); l.x += (W_.sx - l.x) * k; l.z += (W_.sz - l.z) * k; l.ry = Math.atan2(W_.e.t.x - l.x, W_.e.t.z - l.z);
         if (W_.k !== 'gems') { // one "+1" per swing so the load visibly builds up
           const n = Math.min(W_.T.n, W_.e.node.amount), want = f >= 1 ? n : Math.floor(f * n);
-          while (W_.got < want) { W_.got++; popText(V(l.x + rand(-0.3, 0.3), l.c.wrap.position.y + 1.9, l.z), `+1 ${RES[W_.k].name}`, { color: RES[W_.k].color, size: 0.5 }); sfx.thud?.(); }
+          while (W_.got < want) { W_.got++; popText(V(l.x + rand(-0.3, 0.3), l.c.wrap.position.y + 1.9, l.z), `+1 ${RES[W_.k].name}`, { color: RES[W_.k].color, size: 0.5 }); (W_.k === 'wood' ? sfx.hammer : sfx.clank)?.({ x: l.x, z: l.z }); }
         }
         const danger = c?.on && c.mobs().some((m) => m.state !== 'dead' && m.vis && dist(m.x, m.z, l.x, l.z) < 5);
         if (chipWork) { chipWork.pos.set(l.x, l.c.wrap.position.y + 1.7, l.z); chipWork.el.classList.toggle('bad', !!danger); chipWork.el.style.setProperty('--p', f * 100 + '%'); chipWork.el.querySelector('span').textContent = danger ? 'Enemies close!' : W_.T.verb + '…'; }
