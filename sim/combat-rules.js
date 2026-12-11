@@ -61,7 +61,9 @@ export const calcPressure = (players) => calcTeamScale(players);
 // Carnage over bullet sponges: keep regular mobs crisp early while scaling mid/late & 4x-8x threats to test castle walls!
 export const calcHpMul = ({ prog, lvl, pressure, extractCharging = false, dmOn = false, dmRound = 0 }) => {
   const earlyRamp = 0.62 + 0.38 * clamp(prog / 0.22);
-  const base = (1 + 2.15 * prog + 1.85 * prog * prog + 0.16 * Math.max(0, lvl - 1)) * earlyRamp * (1 + 0.18 * Math.max(0, pressure - 0.8));
+  // no team-level term: time already scales HP through prog, and levelling up must feel like getting stronger (lvl kept for callers)
+  void lvl;
+  const base = (1 + 5 * prog + 4 * prog * prog) * earlyRamp * (1 + 0.18 * Math.max(0, pressure - 0.8));
   const ext = extractCharging ? 1.20 : 1;
   const dm = dmOn ? Math.pow(1.26, dmRound) : 1;
   return base * ext * dm;
@@ -69,7 +71,7 @@ export const calcHpMul = ({ prog, lvl, pressure, extractCharging = false, dmOn =
 
 export const calcDmgMul = (m, { prog, extractCharging = false, dmOn = false, dmRound = 0, pressure = 1 }) => {
   const earlyRamp = 0.68 + 0.32 * clamp(prog / 0.22);
-  const base = (m?.d?.boss ? 1 : (1 + 1.45 * Math.min(prog, 1.8)) * earlyRamp * (1 + 0.10 * Math.max(0, pressure - 1.0))) * (m?.tierMul || 1);
+  const base = (m?.d?.boss ? 1 : (1 + 2.6 * Math.min(prog, 1.8)) * earlyRamp * (1 + 0.10 * Math.max(0, pressure - 1.0))) * (m?.tierMul || 1);
   const ext = extractCharging ? 1.25 : 1;
   const dm = dmOn ? Math.pow(1.28, dmRound) : 1;
   return base * ext * dm;
@@ -101,14 +103,65 @@ export const pickMobType = (prog, rng = Math.random) => {
   return 'minion';
 };
 
-// Juiced 1,000+ Mob Horde Director: smooth opening ramp (fair Minute-1 setup for 1x-8x) -> massive 1,000+ mob rivers by Minute 3!
-export const waveGapFor = (len) => (len <= 300 ? 18 : 26);
-export const waveMobCount = (waveN, pressure) => Math.max(20, Math.round((46 + 48 * waveN) * Math.min(pressure, 3.6)));
-export const waveCrowdCap = (prog, pressure) => {
-  const openRamp = 0.42 + 0.58 * clamp(prog / 0.14);
-  return Math.min(1650, Math.round((480 + 560 * Math.min(prog * 3.6, 1)) * openRamp * Math.max(0.68, Math.min(pressure, 2.6))));
+// Budgeted director: waves are the spike, the perimeter trickle is the floor, and every wave's stream is followed by an
+// announced calm "build window" (no trickle) so the squad can spend what it gathered. Sized so offered enemy HP/s stays
+// near what a competent squad's defence can kill (tools/sim-loop.mjs: ratio <= 1.0 to minute 6, 1.0-1.3 to minute 15 on standard).
+// The time-based opening ramp lives in director.js (rampMul / spawnVolume) and is multiplied in by the callers.
+export const BUILD_WINDOW = 12;                                  // seconds of no trickle after a wave's stream ends
+// Spawn budget from team pressure. Defence has a big squad-size-independent part (towers from a one-gatherer economy + the
+// solo/duo garrison bonus), so the budget is affine, not proportional: per-hero pressure stays linear (calcTeamScale), while a
+// solo run still gets a real fight (budget 1x 0.78 · 2x 1.0 · 4x 1.45 · 8x 2.35).
+export const directorBudget = (pressure) => { const p = Math.max(0, pressure); return Math.min(6.4, 0.75 + 0.7 * p + 1.0 * p * p); };
+export const firstWaveAt = (len) => (len <= 300 ? 22 : 60);
+export const waveGapFor = (len) => (len <= 300 ? 18 : 40);
+export const waveMobCount = (waveN, pressure) => Math.max(6, Math.round((18 + 9 * waveN) * directorBudget(pressure)));
+export const waveStreamRate = (waveN, pressure) => (8 + 1.5 * waveN) * directorBudget(pressure); // mobs/s while a wave pours out
+export const waveCrowdCap = (prog, pressure) => Math.round(Math.min(800, 240 + 130 * directorBudget(pressure)) * (0.7 + 0.3 * Math.min(prog * 3, 1)));
+// Anti-cliff mercy: when the Command Post *falls* below 40% during a wave it started above 40%, the rest of that wave's stream is
+// halved and the trickle holds for a few seconds. A dip becomes a scramble, not an instant loss. Not farmable: a post already
+// below 40% at the wave start gets no mercy (so parking it low does not halve every wave), and it fires at most once every 3 waves.
+export const MERCY = { below: 0.4, streamMul: 0.5, holdSec: 6, everyWaves: 3 };
+export const mercyArmed = (waveN, lastMercyWave, postRatioAtStart) => postRatioAtStart >= MERCY.below && waveN - (lastMercyWave ?? -99) >= MERCY.everyWaves;
+export const trickleRate = (prog, pressure) => (1.6 + 4.4 * Math.min(prog * 3, 1)) * directorBudget(pressure);
+export const trickleBatch = (pressure) => 3 + Math.floor(directorBudget(pressure) * 2);
+// Readable spikes on top of the budget (instead of raw count): a warlord every 2nd wave (two from wave 8, down different lanes)
+// and a SIEGE wave every 5th wave (guaranteed mutator, denser & faster stream, plus a warlord), telegraphed one build window ahead.
+export const isSiegeWave = (n) => n >= 5 && n % 5 === 0;
+export const waveSpec = (n, pressure = 1) => {
+  const siege = isSiegeWave(n), lords = n >= 2 && n % 2 === 0 ? 1 + (n >= 8 && pressure >= 1 ? 1 : 0) + (n >= 12 && pressure >= 2 ? 1 : 0) : siege ? 1 : 0;
+  return { siege, lords, countMul: siege ? 1.2 : 1, rateMul: siege ? 1.4 : 1, forceMutator: siege };
 };
-export const trickleRate = (prog, pressure) => {
-  const openRamp = 0.44 + 0.56 * clamp(prog / 0.14);
-  return (4.2 + 10.8 * Math.min(prog * 3.2, 1.4)) * openRamp * Math.max(0.68, pressure);
+export const warlordHp = (lordsKilled, pressure) => Math.round((MOB.warlord.hp + 130 * lordsKilled) * Math.max(0.75, Math.min(1.6, 0.55 + 0.45 * pressure)));
+// unique, stable lane names: compass from the post, with an ordinal for a second lane on the same bearing ("W", "W2")
+export const laneLabels = (lanes, compassOf) => {
+  const seen = new Map(), out = new Map();
+  for (const p of lanes) { const c = compassOf(p), k = (seen.get(c) || 0) + 1; seen.set(c, k); out.set(p, k === 1 ? c : c + k); }
+  return out;
 };
+// Persistent assault lanes: 2 at wave 1, +1 every 2 waves, cap 6 (each sealed lane portal permanently removes one).
+// A lone hero cannot stand on six lanes: solo adds a lane every 3 waves up to 4, a duo every 2 waves up to 5 (same total budget,
+// fewer fronts to cover, so a solo loss reads as "I let a lane leak" rather than "the map out-ran me").
+export const laneCountFor = (waveN, sealed = 0, squad = 4) => {
+  const every = squad <= 1 ? 3 : 2, cap = squad <= 1 ? 4 : squad <= 2 ? 5 : 6;
+  return Math.max(1, Math.min(cap, 2 + Math.floor((Math.max(1, waveN) - 1) / every)) - sealed);
+};
+// Keep every still-open lane, then add the nearest open portals (distOf = march distance to the Command Post) until `want`.
+export const pickLanes = (open, prev, want, distOf) => {
+  const keep = prev.filter((p) => open.includes(p)).slice(0, want);
+  const rest = open.filter((p) => !keep.includes(p)).sort((a, b) => distOf(a) - distOf(b));
+  while (keep.length < want && rest.length) keep.push(rest.shift());
+  return keep;
+};
+
+// Mob aggro "engage in path": wave mobs march on the Command Post but fight heroes standing in their way, and turn on whoever
+// just hit them. Elites (warlords) stay on the Command Post unless a hero is right on top of them.
+// A mob that has reached the post (atPost: within 2.5u of its wall) hits the post, whoever stands there: leaks cost CP hit points.
+export const AGGRO = { engage: 6, engageNearPost: 8, postZone: 13.5, taunt: 10, tauntSec: 2, leash: 12, elite: 3.8, atPost: 2.5 };
+// positional form for the per-mob-per-tick hot loop (no argument object allocated 2,000x a tick)
+export const engagesHero = (elite, dh, nearPost, engaged, tauntD, tauntAgo, pdPost) => {
+  if (pdPost <= AGGRO.atPost) return false;
+  if (elite) return dh <= AGGRO.elite;
+  if (engaged) return dh <= AGGRO.leash;
+  return dh <= AGGRO.engage || (nearPost && dh <= AGGRO.engageNearPost) || (tauntAgo <= AGGRO.tauntSec && tauntD <= AGGRO.taunt);
+};
+export const mobEngagesHero = ({ elite = false, dh = 1e9, nearPost = false, engaged = false, tauntD = 1e9, tauntAgo = 1e9, pdPost = 1e9 }) => engagesHero(elite, dh, nearPost, engaged, tauntD, tauntAgo, pdPost);

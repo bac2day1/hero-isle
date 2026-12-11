@@ -129,7 +129,7 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   const f = (k) => (k === 'phase' ? statusChip : bar.querySelector(`[data-f="${k}"]`) || xpBar.querySelector(`[data-f="${k}"]`) || miniBar.querySelector(`[data-f="${k}"]`));
   const syncMiniBar = () => {
     const m = stage.querySelector('.wx-mini');
-    if (m) miniBar.style.width = m.getBoundingClientRect().width + 'px';
+    if (m) miniBar.style.width = (m.getBoundingClientRect().width / (window.__uiZ || 1)) + 'px';
   };
   new ResizeObserver(syncMiniBar).observe(stage);
 
@@ -148,7 +148,7 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     camera.far = enable ? 450 : 220;
     camera.updateProjectionMatrix();
     controls.minDistance = enable ? 8 : 2.2;
-    controls.maxDistance = enable ? 120 : 24;
+    controls.maxDistance = enable ? 170 : 32; // the 2x island needs ~170u to fit in view; 32 = the hero cam limit (fx-world HERO_ZOOM)
     controls.enablePan = enable;
     controls.enableRotate = true;
     controls.enableZoom = true;

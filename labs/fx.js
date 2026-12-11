@@ -906,10 +906,11 @@ let portalMat; // one shared portal look (Portals and Horde scenes both build th
         float t=uT*uSpin, sw=(1.-r)*3.2+t*.5; float cs=cos(sw), sn=sin(sw); vec2 rp=mat2(cs,-sn,sn,cs)*p;
         vec2 q=vec2(fbm(rp*2.2+t*.12), fbm(rp*2.2+5.2-t*.15)); float f=fbm(rp*2.+2.6*q);
         float body=1.-smoothstep(.45,.98,r+(f-.5)*.55);
-        float ridge=1.-abs(2.*fbm(rp*3.4+vec2(t*.9,-t*.7))-1.); float arcs=pow(ridge,16.)*smoothstep(.0,.35,r)*body;
+        float ridge=clamp(1.-abs(2.*fbm(rp*3.4+vec2(t*.9,-t*.7))-1.),0.,1.); float arcs=pow(ridge,16.)*smoothstep(.0,.35,r)*body;
         float hole=smoothstep(.0,.5,r);
-        vec3 col=mix(uA*.6,uB,smoothstep(.25,.8,f))*(.05+pow(f,2.2)*1.5)*hole*body + uB*arcs*2.2 + vec3(1.)*arcs*.5 + uA*pow(1.-r,4.)*.25;
-        gl_FragColor=vec4(col*(1.+uK*.6),1.); }`,
+        vec3 col=mix(uA*.6,uB,smoothstep(.25,.8,f))*(.05+pow(clamp(f,0.,1.),2.2)*1.5)*hole*body + uB*arcs*2.2 + vec3(1.)*arcs*.5 + uA*pow(clamp(1.-r,0.,1.),4.)*.25;
+        // NaN-safe (pow bases clamped, output clamped): one NaN pixel is smeared over the screen by the bloom
+        gl_FragColor=vec4(clamp(col*(1.+uK*.6),0.,64.),1.); }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const mat = portalMat();
   const disc = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.7), mat); disc.position.set(0, 2.3, -2.6); g.add(disc);

@@ -9,7 +9,7 @@
 ## ✨ Highlights
 
 - **3-Step New Expedition Wizard (Solo, LAN 120Hz & Internet 30Hz):** Zero-scroll, clean 3-step setup (`① Game & Network` → `② Choose Hero` → `③ Squad & Launch`) with 4-letter Host/Join room codes, 1-click invite links, Difficulty, Squad Size (`1×`–`8×`), AI Bot Orders (`Full Auto`, `Base Guard`, `Gatherers`, `Escort Only`), live 3D spinning Hero & Ability Reel, and **strict 1-hero-per-game uniqueness** across all humans and bots.
-- **1,000+ Attacking Mobs at 4K 144 FPS+:** Chunked `26×26` frustum-culled island rendering, direct flat-array GPU Vertex Animation Texture (VAT) crowds up to **2,004 simultaneous animated mobs**, 3-tier mob AI, XP gem auto-merging, and `TCP_NODELAY` WebSockets (`~1.6–3.4 ms/tick` for 1,000–2,000 mobs on the dedicated 120 Hz server).
+- **4K / 144 FPS target, not a guarantee:** Chunked island rendering, GPU-animated crowds, tiered mob AI and binary LAN updates. Host tick time is not client frame time. See the [eight-seat audit and party-night checklist](public/party-audit.html) for measurements and limits.
 - **Open-Ended Expedition & 3-Tier Castle Evolution:** Progress from **Tier 1 Outpost → Tier 2 Keep → Tier 3 Grand Citadel** — unlocking Frost & Cannon Towers (`3.4u` splash), **Arcane Spire** (6-target chain lightning), **Sanctuary Shrine** (heals heroes & repairs walls/towers), **Siege Catapult** (fiery cluster boulders), Command Post Sanctuary Hearth healing, and Hero Mastery Lv 1–20.
 - **Portal Sealing Hyper-Spawns (`F`):** Press `F` near any open portal to ignite an **8-second glowing purple ritual circle** while unleashing a **4-burst Hyper-Spawn + Portal Warden** — move, dodge, cast abilities, and fight alongside rallying AI squadmates inside the circle to permanently shut that lane.
 - **4-Phase Raid Boss (*The Obsidian Colossus*) + Extraction & Death March:** Frontal Seismic Cleave & 3D Obsidian Pillars → Line-of-Sight Cataclysm → Runic Shield Crystals & ≥50% Squad Meteor Soak → Rotating Lava Fissures → **1-Minute Extraction Beam Siege** (bots auto-extract when humans do; early extractors seamlessly switch to free-roam wide-zoom **Spectator Mode**) → optional **1,500-Mob Escalating Death March**.
@@ -62,6 +62,11 @@ HOST=0.0.0.0
 GOOGLE_CLIENT_ID=your-oauth-client-id.apps.googleusercontent.com
 # Set DEDICATED=0 only if you want legacy host-browser relay mode
 DEDICATED=1
+# GitHub Auto-Update: checks every 60s while no rooms or solo runs are active
+# Safely pauses if local uncommitted edits exist; only restarts when server/sim/packages change
+AUTO_UPDATE=1
+AUTO_UPDATE_INTERVAL_MS=60000
+AUTO_UPDATE_BRANCH=main
 ```
 
 ---
@@ -79,7 +84,7 @@ hero-isle/
 ├── assets/     # KayKit 3D models, textures, spatial SFX & biome ambience
 ├── vendor/     # Three.js & addons
 ├── tools/      # Headless balance & pacing simulators
-└── tests/      # 40 automated tests (npm test)
+└── tests/      # Simulation, pathing, netcode, LAN, account and updater tests (npm test)
 ```
 
 ---
@@ -107,6 +112,8 @@ hero-isle/
 When the server is running (`http://localhost:8095`), explore the full producer & engineering suite:
 
 - **Play Hero Isle:** `http://localhost:8095/play.html`
+- **Current eight-seat audit and visual pitches:** `http://localhost:8095/party-audit.html`
+- **Measure a real party:** open `play.html?partyAudit=1` on each PC (add `&partyAudit=1` to an invite link). During battle, capture a minute and save its frame-time summary. This does not change graphics quality.
 - **LAN Readiness & Overnight Audit Report:** `http://localhost:8095/lan-readiness.html`
 - **Showcase Landing Page:** `http://localhost:8095/index.html`
 - **58-SFX & Biome Audio Studio:** `http://localhost:8095/sfx-shopping-list.html`
@@ -117,7 +124,7 @@ When the server is running (`http://localhost:8095`), explore the full producer 
 
 ## 🧪 Automated Testing & Balance Calibration
 
-Run the full 40-test automated suite (WebAuthn Passkeys, security hardening, netcode delta/reconciliation, 120 Hz dedicated server, True TD maze pathing, and ≥50% boss squad checks):
+Run the automated suite (including eight-seat streaming, crowd interpolation, profile integrity and pathing regressions). Test servers use temporary data; a separate manual playtest server can set `HERO_ISLE_DATA_DIR` to a private directory outside the served asset folders.
 
 ```bash
 npm test

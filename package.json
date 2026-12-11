@@ -4,9 +4,10 @@
   "description": "Hero Isle — 1–8 player co-op 3D survival tower defense RPG (120 Hz LAN / 30 Hz Internet)",
   "main": "server/serve.mjs",
   "scripts": {
-    "start": "node server/serve.mjs",
-    "lan": "node server/serve.mjs",
-    "test": "node --test --test-concurrency=1 tests/sim.test.mjs tests/server-sim.test.mjs tests/netcode.test.mjs tests/relay.test.mjs tests/auth.test.mjs"
+    "start": "node server/launcher.mjs",
+    "lan": "node server/launcher.mjs",
+    "serve": "node server/serve.mjs",
+    "test": "node --test --test-concurrency=1 tests/sim.test.mjs tests/pathing.test.mjs tests/server-sim.test.mjs tests/netcode.test.mjs tests/relay.test.mjs tests/auth.test.mjs tests/updater.test.mjs"
   },
   "keywords": [],
   "author": "",

@@ -3,7 +3,7 @@
 // Run: node --test sim.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, fromWorld, DIRS, isWalkable } from '../sim/world-gen.js';
+import { generate, fromWorld, DIRS, isWalkable, hexDist, MAP_R, meadowStats, laneStats } from '../sim/world-gen.js';
 import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, trickleRate, compass, bossSquadCheck } from '../sim/combat-rules.js';
 import { floodFrom, buildPostFlow, nextBreachStep, smoothFlowDir, nearestStruct, canPassTerrain } from '../sim/flow.js';
 import { createGrid } from '../client/fx-spatial.js';
@@ -12,6 +12,7 @@ import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTe
 import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActStatus } from '../sim/progression.js';
 import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from '../sim/raid-math.js';
 import { analyzeDebrief, fmtK } from '../client/fx-debrief.js';
+import { TUNE, TUNE_DEFAULTS, sanitizeTune, setTune, resetTune, tuneDiff, rampMul, spawnVolume } from '../sim/director.js';
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -169,7 +170,7 @@ test('Team Hivemind respects fog-of-war honesty, leaves human-covered jobs alone
 });
 
 test('Loop 2 mutators, dynamic island events, adaptive director & 1-8 player scaling never break', () => {
-  assert.equal(Object.keys(DIFFICULTIES).length, 4);
+  assert.equal(Object.keys(DIFFICULTIES).length, 5);
   assert.equal(pickWaveMutator(1, ''), null, 'Wave 1 is always clean');
   const m2 = pickWaveMutator(2, 'swift', () => 0.1);
   assert.ok(m2 && m2.id !== 'swift', 'never repeats mutator back-to-back');
@@ -236,12 +237,12 @@ test('Squad-Commitment Check: Mini-Bosses & Boss Golem demand >= 50% of squad (s
 
 test('3-Tier Milestone Tech Tree gates Tier 2 Keep & Tier 3 Citadel buildings and Hero Level caps', () => {
   assert.equal(POST_TIERS.length, 4);
-  // Tier 1 Outpost: only walls & arrow towers, Hero Lv cap 6, Tower Lv 1
+  // Tier 1 Outpost: only walls & arrow towers, Hero Lv cap 8, Tower Lv 1
   assert.equal(canBuildType('wall', 1), true);
   assert.equal(canBuildType('arrow', 1), true);
   assert.equal(canBuildType('frost', 1), false);
   assert.equal(canBuildType('spire', 1), false);
-  assert.equal(heroCapForPost(1), 6);
+  assert.equal(heroCapForPost(1), 8);
   assert.equal(maxTowerLvlForPost(1), 1);
 
   // Tier 2 Keep: unlocks frost & cannon, Hero Lv cap 12, Tower Lv 2
@@ -291,12 +292,12 @@ test('Team Tactical Debrief diagnoses root causes (Cataclysm, Unsoaked Meteor, N
   assert.equal(noTw.gemLossPct, 40);
 });
 
-test('Grand Isle (R=25) generates 6 perimeter portals, >=4 mini-bosses, open boss crater & scaled finite resources', () => {
+test('Grand Isle (MAP_R) generates distributed portals, >=6 mini-bosses, open boss crater & scaled finite resources', () => {
   const W = generate(4242);
-  assert.equal(W.R, 25);
+  assert.equal(W.R, MAP_R);
   assert.ok(W.portals.length >= 6, `expected >=6 perimeter portals, got ${W.portals.length}`);
-  assert.ok(W.minis.length >= 4, `expected >=4 mini-bosses, got ${W.minis.length}`);
-  assert.ok(W.nodes.length >= 26, `expected scaled finite resource veins, got ${W.nodes.length}`);
+  assert.ok(W.minis.length >= 6, `expected >=6 mini-bosses, got ${W.minis.length}`);
+  assert.ok(W.nodes.length >= 60, `expected scaled finite resource veins, got ${W.nodes.length}`);
   assert.ok(W.boss, 'Grand Isle has a Boss Lair');
   const bt = W.map.get(`${W.boss.q},${W.boss.r}`);
   const openArenaNbrs = W.nb(bt).filter((n) => isWalkable(n) && n.lv === 0).length;
@@ -312,6 +313,29 @@ test('Grand Isle (R=25) generates 6 perimeter portals, >=4 mini-bosses, open bos
   assert.ok(raidBossHpFor(8, 20) >= 2000000, 'Lv 20 8x Raid Boss has multi-million HP for 3-5m encounter');
 });
 
+test('2x island: raid boss far out, flat open home meadow, wide portal lanes, every portal reaches the post, fast generation', () => {
+  for (const seed of [4242, 7777, 9001, 1234]) {
+    const t0 = performance.now(), W = generate(seed), ms = performance.now() - t0;
+    assert.equal(W.R, MAP_R);
+    assert.ok(ms < 2500, `seed ${seed}: generate() took ${ms.toFixed(0)} ms`);
+    assert.deepEqual(W.checks.filter((c) => !c.ok).map((c) => c.label), [], `seed ${seed}: every pacing check passes`);
+    const bd = hexDist(0, 0, W.boss.q, W.boss.r);
+    assert.ok(bd >= Math.ceil(0.7 * MAP_R), `seed ${seed}: raid boss only ${bd} hexes from the start`);
+    assert.ok(W.portals.every((p) => hexDist(0, 0, p.q, p.r) >= Math.round(0.4 * MAP_R)), `seed ${seed}: a portal sits too close to the start`);
+    const m = meadowStats(W);
+    assert.ok(m.open >= 200 && m.ratio >= 0.8, `seed ${seed}: home meadow ${m.open}/${m.land} open`);
+    for (const t of W.tiles) if (t.d <= W.homeR && t.type !== 'water') assert.ok(t.lv === 0 && t.type !== 'mountain' && t.type !== 'hill', `seed ${seed}: meadow hex ${t.q},${t.r} is not flat`);
+    const l = laneStats(W);
+    assert.ok(W.lanes.length >= 6 && l.wide >= 0.85, `seed ${seed}: ${W.lanes.length} lanes, ${(l.wide * 100).toFixed(0)}% 3+ wide`);
+    for (const ln of W.lanes) {
+      const [q0, r0] = ln.path[0], [q1, r1] = ln.path[ln.path.length - 1], p = W.portals[ln.portal];
+      assert.ok(p.q === q0 && p.r === r0 && W.map.get(q1 + ',' + r1).d <= W.homeR, `seed ${seed}: lane ${ln.portal} runs portal -> meadow`);
+    }
+    const tileAt = tileAtOf(W), center = W.map.get('0,0'), pf = { key: '', d: new Map(), structAt: new Map() };
+    buildPostFlow(W, [{ x: center.x, z: center.z, rad: 1.5 }], tileAt, pf, true);
+    for (const p of W.portals) assert.ok(pf.d.has(p.q + ',' + p.r), `seed ${seed}: portal ${p.q},${p.r} cannot reach the post`);
+  }
+});
 test('16-portal distribution, wide river bridges & fair Minute-1 ramp scaling to 1,500+ mobs', () => {
   for (const seed of [4242, 7777, 9001]) {
     const W = generate(seed);
@@ -319,16 +343,17 @@ test('16-portal distribution, wide river bridges & fair Minute-1 ramp scaling to
     const bridges = W.tiles.filter((t) => t.type === 'bridge').length;
     assert.ok(bridges >= 14, `seed ${seed}: expected >=14 wide river bridges, got ${bridges}`);
   }
-  // Minute-1 opening ramp protects Solo (1x) early while 8x surges to 1,500+ mobs by Minute 3
-  const soloOpenCap = waveCrowdCap(0, 0.72);
-  const soloMidCap = waveCrowdCap(0.35, 0.72);
-  assert.ok(soloOpenCap < soloMidCap * 0.5, `Solo Minute-1 cap (${soloOpenCap}) ramps smoothly into mid-game (${soloMidCap})`);
-  assert.ok(trickleRate(0, 0.72) < trickleRate(0.3, 0.72) * 0.35, 'Solo opening trickle starts fair before accelerating');
-  const lan8MidCap = waveCrowdCap(0.35, 4.6);
-  assert.ok(lan8MidCap >= 1400 && lan8MidCap <= 1650, `8x LAN squad surges to 1,400-1,650 live mobs (got ${lan8MidCap})`);
+  // Budgeted director: the live crowd cap grows into the mid-game and stays in a readable 300-700 band by squad size
+  const soloOpenCap = waveCrowdCap(0, 0.3);
+  const soloMidCap = waveCrowdCap(0.35, 0.3);
+  assert.ok(soloOpenCap < soloMidCap * 0.8, `Solo Minute-1 cap (${soloOpenCap}) ramps into mid-game (${soloMidCap})`);
+  assert.ok(trickleRate(0, 0.3) < trickleRate(0.3, 0.3) * 0.35, 'Solo opening trickle starts fair before accelerating');
+  assert.ok(soloMidCap >= 300 && soloMidCap <= 450, `solo mid-game cap in the 300s (got ${soloMidCap})`);
+  const lan8MidCap = waveCrowdCap(0.35, 2.4);
+  assert.ok(lan8MidCap >= 600 && lan8MidCap <= 800, `8x squad mid-game cap 600-800 live mobs (got ${lan8MidCap})`);
 
-  // Monotonic difficulty progression (Casual < Standard < Heroic < Nightmare)
-  const order = ['casual', 'standard', 'heroic', 'nightmare'].map((k) => DIFFICULTIES[k]);
+  // Monotonic difficulty progression (Cupcake < Casual < Standard < Heroic < Nightmare)
+  const order = ['cupcake', 'casual', 'standard', 'heroic', 'nightmare'].map((k) => DIFFICULTIES[k]);
   for (let i = 1; i < order.length; i++) {
     assert.ok(order[i].hp > order[i - 1].hp, 'difficulty HP scales strictly upward');
     assert.ok(order[i].dmg > order[i - 1].dmg, 'difficulty DMG scales strictly upward');
@@ -349,3 +374,220 @@ test('16-portal distribution, wide river bridges & fair Minute-1 ramp scaling to
 
 
 
+
+test('director: opening ramp is a trickle at 0:00, noticeable by 3:00 and full power at 5:00 (1:00 in 3-min runs)', () => {
+  const r = [0, 60, 180, 300, 400].map((t) => rampMul(t, 1200));
+  for (let i = 1; i < r.length; i++) assert.ok(r[i] >= r[i - 1], 'ramp never dips');
+  assert.ok(r[0] > 0.1 && r[0] < 0.25, `opening trickle, got ${r[0]}`);
+  assert.ok(r[1] < 0.3, `minute 1 still light, got ${r[1]}`);
+  assert.ok(r[2] > 0.4 && r[2] < 0.7, `minute 3 noticeable, got ${r[2]}`);
+  assert.equal(r[3], 1); assert.equal(r[4], 1);
+  assert.equal(rampMul(60, 180), 1, '3-min mode peaks at 1:00');
+  assert.equal(rampMul(0, 1200, { ...TUNE_DEFAULTS, rampSec: 0 }), 1, 'rampSec 0 disables the ramp');
+  assert.equal(spawnVolume(400, 1200, { ...TUNE_DEFAULTS, spawnMul: 2 }), 2);
+});
+
+test('director: sanitizeTune clamps and rejects junk (safe for untrusted network input)', () => {
+  const junk = JSON.parse('{"__proto__":{"polluted":1},"spawnMul":99,"mobHp":"2","mobDmg":null,"heroDmg":NaN,"godMode":"yes","paused":true,"evil":5,"rampSec":-3}'.replace('NaN', '"NaN"'));
+  const clean = sanitizeTune(junk);
+  assert.deepEqual(clean, { spawnMul: 3, paused: true, rampSec: 0 });
+  assert.equal({}.polluted, undefined, 'no prototype pollution');
+  assert.deepEqual(sanitizeTune([1, 2]), {});
+  assert.deepEqual(sanitizeTune(null), {});
+  assert.deepEqual(sanitizeTune({ xpMul: Infinity }), {});
+  setTune({ mobHp: 1.5, bogus: 1 });
+  assert.deepEqual(tuneDiff(), { mobHp: 1.5 });
+  resetTune();
+  assert.deepEqual(TUNE, TUNE_DEFAULTS);
+});
+
+test('Cupcake difficulty is roughly half-strength Standard: fewer, softer, slightly squishier foes & more XP', () => {
+  const c = DIFFICULTIES.cupcake, s = DIFFICULTIES.standard, ca = DIFFICULTIES.casual;
+  assert.ok(c && c.ico && c.label === 'Cupcake' && c.tip);
+  assert.ok(c.count < s.count * 0.75 && c.count < ca.count, 'clearly fewer foes than Standard (but enough for some tension)');
+  assert.ok((c.vol ?? 1) < 0.8, 'trickle & crowd cap are trimmed too');
+  assert.ok(c.dmg <= s.dmg * 0.5 && c.dmg < ca.dmg, 'hits much softer');
+  assert.ok(c.hp < s.hp && c.hp < ca.hp, 'somewhat lower HP');
+  assert.ok(c.xp > ca.xp, 'slightly more XP');
+});
+
+// ---------------------------------------------------------------- balance pass: budgeted director, lanes, aggro, roles, parity
+import { laneCountFor, pickLanes, mobEngagesHero, AGGRO, directorBudget, firstWaveAt, waveGapFor as waveGapFor2, BUILD_WINDOW } from '../sim/combat-rules.js';
+import { autoRolesFor } from '../client/fx-ai.js';
+import { POST_HP, POST_REGEN } from '../sim/progression.js';
+
+test('balance: team scale is linear per hero and team level no longer inflates mob HP', () => {
+  const sq = (n, ai = false) => Array.from({ length: n }, () => ({ ai }));
+  assert.deepEqual([1, 2, 4, 8].map((n) => calcTeamScale(sq(n))), [0.3, 0.6, 1.2, 2.4]);
+  assert.equal(calcHpMul({ prog: 0.2, lvl: 1, pressure: 1 }), calcHpMul({ prog: 0.2, lvl: 12, pressure: 1 }));
+  // the director budget grows with pressure (big squads' hero AoE scales with crowd density) and solo still gets a real fight
+  const b = [0.3, 0.6, 1.2, 2.4].map(directorBudget);
+  assert.ok(b[0] > 0.7 && b.every((v, i) => i === 0 || v > b[i - 1]) && b[3] <= 6.4, `budget ${b}`);
+});
+
+test('balance: waves are spaced spikes with a build window; first wave at 1:00 on the long island', () => {
+  assert.equal(firstWaveAt(2400), 60);
+  assert.equal(waveGapFor2(2400), 40);
+  assert.ok(BUILD_WINDOW >= 10 && BUILD_WINDOW < waveGapFor2(2400) / 2);
+  assert.ok(waveMobCount(1, 1.2) >= 25 && waveMobCount(1, 1.2) <= 90, `4x wave 1 ${waveMobCount(1, 1.2)}`);
+  assert.ok(waveCrowdCap(1, 2.4) <= 800, 'the live crowd stays bounded however big late waves get');
+});
+
+test('balance: persistent lanes grow +1 every 2 waves (cap 6), keep their portals and lose sealed ones', () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 9, 20].map((n) => laneCountFor(n)), [2, 2, 3, 3, 4, 6, 6]);
+  assert.equal(laneCountFor(5, 2), 2, 'each sealed lane portal removes a lane for good');
+  assert.deepEqual([1, 3, 4, 7, 10, 20].map((n) => laneCountFor(n, 0, 1)), [2, 2, 3, 4, 4, 4], 'solo: a lane every 3 waves, never more than 4');
+  assert.equal(laneCountFor(20, 0, 2), 5, 'a duo tops out at 5 lanes');
+  const P = [10, 4, 7, 2, 30].map((d, i) => ({ id: i, d }));
+  const by = (p) => p.d;
+  const w1 = pickLanes(P, [], 2, by);
+  assert.deepEqual(w1.map((p) => p.d), [2, 4], 'nearest portals first');
+  const w3 = pickLanes(P, w1, 3, by);
+  assert.deepEqual(w3.map((p) => p.d), [2, 4, 7], 'old lanes persist, the next nearest joins');
+  const open = P.filter((p) => p.d !== 4);
+  assert.deepEqual(pickLanes(open, w3, 2, by).map((p) => p.d), [2, 7], 'a sealed portal drops out');
+});
+
+test('balance: mobs engage heroes in their path, turn on attackers, leash back; elites stay on the post', () => {
+  assert.equal(mobEngagesHero({ dh: 5.5 }), true);
+  assert.equal(mobEngagesHero({ dh: 7 }), false);
+  assert.equal(mobEngagesHero({ dh: 7.5, nearPost: true }), true);
+  assert.equal(mobEngagesHero({ dh: 9.5, tauntD: 9.5, tauntAgo: 1.5 }), true, 'the hero that hit it within 2 s');
+  assert.equal(mobEngagesHero({ dh: 9.5, tauntD: 9.5, tauntAgo: 2.5 }), false);
+  assert.equal(mobEngagesHero({ dh: 11.5, engaged: true }), true, 'keeps chasing until the leash');
+  assert.equal(mobEngagesHero({ dh: AGGRO.leash + 0.5, engaged: true }), false);
+  assert.equal(mobEngagesHero({ elite: true, dh: 5, nearPost: true }), false);
+  assert.equal(mobEngagesHero({ elite: true, dh: 3.5 }), true);
+  assert.equal(mobEngagesHero({ dh: 1, tauntD: 1, tauntAgo: 0.5, pdPost: 1.5 }), false, 'a mob at the post wall hits the post');
+});
+
+test('balance: landing role call by squad size (1x B · 2x B+H · 4x B,H,H,G · 8x B,B,H,H,H,H,G,G)', () => {
+  const sq = (n) => Array.from({ length: n }, (_, i) => ({ ai: i > 0, file: ['Knight.glb', 'Ranger.glb', 'Paladin.glb', 'Mage.glb'][i % 4] }));
+  const count = (m) => { const c = {}; for (const r of m.values()) c[r] = (c[r] || 0) + 1; return c; };
+  const one = sq(1); assert.equal(autoRolesFor(one).get(one[0]), 'build');
+  const two = sq(2), r2 = autoRolesFor(two); assert.equal(r2.get(two[0]), 'build'); assert.equal(r2.get(two[1]), 'hold');
+  assert.deepEqual(count(autoRolesFor(sq(4))), { build: 1, hold: 2, gather: 1 });
+  assert.deepEqual(count(autoRolesFor(sq(8))), { build: 2, hold: 4, gather: 2 });
+});
+
+test('balance: co-op bots never scout fog before the scout gate opens', () => {
+  const mk = (slot) => ({ ai: true, slot, H: { dead: false, hp: 100, max: 100 }, ent: { x: slot, z: 0, file: 'Ranger.glb' } });
+  const players = [{ ai: false, H: { dead: false, hp: 100, max: 100 }, ent: { x: 0, z: 0 } }, mk(1), mk(2), mk(3)];
+  const W = generate(4242);
+  const base = { players, live: [], structs: [{ x: 0, z: 0, rad: 1.5, hp: 2400, max: 2400 }], nodes: [], sites: [], chests: [], W, posOf: (P) => P.ent, awakeM: () => true, isKnown: (x, z) => Math.hypot(x, z) < 12 };
+  const gated = planCoopHivemind({ ...base, scoutOk: false, holdSpot: (P) => ({ x: 10 + P.slot, z: 0, label: 'Holding E lane' }) });
+  assert.ok([...gated.values()].every((o) => o.kind !== 'scout'), 'no scouting before CP + 120 s');
+  assert.ok([...gated.values()].some((o) => o.kind === 'anchor' && o.label === 'Holding E lane'), 'idle bots hold their lane instead');
+});
+
+test('balance: Command Post HP & regen constants are shared (client fx-economy and server read progression.js)', () => {
+  assert.equal(POST_HP, 2400);
+  assert.ok(POST_REGEN.calmSec === 10 && POST_REGEN.pctPerSec === 0.005);
+});
+
+import { waveSpec, isSiegeWave, laneLabels, MERCY, mercyArmed } from '../sim/combat-rules.js';
+import { postRegenPct, capPostHit } from '../sim/progression.js';
+
+test('round 2: readable spikes (warlords by lane, telegraphed siege waves), unique lane labels, build-window repair', () => {
+  assert.equal(waveSpec(3).lords, 0);
+  assert.equal(waveSpec(4, 0.3).lords, 1);
+  assert.equal(waveSpec(8, 0.3).lords, 1, 'small squads never face a double warlord');
+  assert.equal(waveSpec(8, 1.2).lords, 2);
+  assert.equal(waveSpec(12, 2.4).lords, 3);
+  assert.ok(isSiegeWave(5) && isSiegeWave(10) && !isSiegeWave(4));
+  const s = waveSpec(10, 1.2); assert.ok(s.siege && s.forceMutator && s.countMul > 1 && s.rateMul > 1);
+  const forced = Array.from({ length: 40 }, () => pickWaveMutator(5, '', Math.random, true));
+  assert.ok(forced.every((m) => m && m.id !== 'swarm'), 'a siege always gets a mutator, never Swarm on top');
+  const P = ['a', 'b', 'c', 'd'], cmp = { a: 'W', b: 'E', c: 'W', d: 'W' };
+  assert.deepEqual([...laneLabels(P, (p) => cmp[p]).values()], ['W', 'E', 'W2', 'W3']);
+  assert.equal(postRegenPct(4, true), 0.015, 'build window patches the post up fast');
+  assert.equal(postRegenPct(4, false), 0);
+  assert.equal(postRegenPct(11, false), 0.005);
+  assert.ok(MERCY.below > 0.3 && MERCY.below < 0.5);
+  assert.equal(mercyArmed(6, null, 0.9), true);
+  assert.equal(mercyArmed(6, null, 0.35), false, 'parking the post below 40% never earns halved waves');
+  assert.equal(mercyArmed(7, 6, 0.9), false, 'at most once every 3 waves');
+  assert.equal(mercyArmed(9, 6, 0.9), true);
+  const cp = {}; let lost = 0; for (let i = 0; i < 10; i++) lost += capPostHit(cp, 500, i * 0.1, 2400);
+  assert.equal(lost, 60, 'a flood at the post costs at most 2.5%/s');
+});
+
+import { pickSmartTarget as pickST, findNearbyGem as findGem } from '../client/fx-ai.js';
+test('round 4: bots on an economy job only defend themselves and skip XP-gem detours', () => {
+  const l = { x: 0, z: 0 }, mob = { x: 6, z: 0, rad: 0.3, hp: 10, max: 10, d: {}, state: 'chase' };
+  const P = { brain: { task: 'harvest' }, H: {} };
+  assert.equal(pickST(P, l, [mob], [], [P], l, 12, true, (q) => q, () => true), null, 'a gatherer ignores a fight 6 u away');
+  assert.equal(findGem(l, [{ x: 5, z: 0, st: 1, val: 1, t: 0 }], 18), null, 'and does not wander off for a gem');
+  const F = { brain: { task: 'anchor' }, H: {} }, l2 = { x: 0, z: 0 };
+  assert.equal(pickST(F, l2, [mob], [], [F], l2, 12, true, (q) => q, () => true), mob, 'a defender still engages');
+  assert.ok(findGem(l2, [{ x: 5, z: 0, st: 1, val: 1, t: 0 }], 18));
+});
+
+import { MID_RING, tileIndex, tileAtFast } from '../sim/world-gen.js';
+import { scoutHint, scoutBand } from '../sim/scout-hint.js';
+test('round 5: one silver + one gold in the reachable mid ring on every island; honest scout hint names the ring', () => {
+  for (const seed of [1234, 2024, 4242]) {
+    const W = generate(seed, { R: MAP_R });
+    const lo = MID_RING[0](MAP_R) - 2, hi = MID_RING[1](MAP_R) + 2;
+    for (const k of ['silver', 'gold']) assert.ok(W.nodes.some((n) => n.kind === k && hexDist(0, 0, n.q, n.r) >= lo && hexDist(0, 0, n.q, n.r) <= hi), `seed ${seed}: ${k} in the mid ring`);
+  }
+  const W = generate(4242, { R: MAP_R });
+  const h = scoutHint({ W, kind: 'silver', isKnown: (x, z) => Math.hypot(x, z) < 20 });
+  assert.ok(h && /^Find Silver — scout the mid ring (N|NE|E|SE|S|SW|W|NW)$/.test(h.text), h?.text);
+  assert.equal(scoutBand('gold', MAP_R).ring, 'mid ring');
+  const idx = tileIndex(W);
+  for (let i = 0; i < 500; i++) { const x = Math.sin(i) * 70, z = Math.cos(i * 1.7) * 70, { q, r } = fromWorld(x, z); assert.equal(tileAtFast(idx, x, z), W.map.get(q + ',' + r) || null); }
+});
+
+import { bossReadyRule } from '../sim/progression.js';
+import { goalNeeds } from '../client/fx-ai.js';
+test('final: boss readiness rule, goal needs and the meadow wood guarantee', () => {
+  assert.equal(bossReadyRule({ postLvl: 3, teamLvl: 12, t3Towers: 2 }).ready, false, 'Lv-12 heroes are not boss-ready');
+  assert.match(bossReadyRule({ postLvl: 3, teamLvl: 12, t3Towers: 1 }).need, /Lv 15.*1 more Citadel tower/);
+  assert.equal(bossReadyRule({ postLvl: 3, teamLvl: 15, t3Towers: 2 }).ready, true);
+  const bd = (towers, up) => ({ list: () => Array.from({ length: towers }, () => ({ type: 'arrow' })), postUp: () => up, TYPES: { arrow: { cost: { wood: 6, stone: 4 } } } });
+  const keep = { cost: { wood: 24, stone: 24, copper: 8, iron: 6 } };
+  assert.deepEqual(goalNeeds({ stock: { wood: 2, stone: 9 } }, bd(2, keep)), ['wood'], 'before the tower floor: the next arrow tower');
+  const n = goalNeeds({ stock: { wood: 30, stone: 20, copper: 0, iron: 6 } }, bd(5, keep));
+  assert.equal(n[0], 'copper'); assert.ok(n.includes('stone') && !n.includes('wood') && !n.includes('iron'), n.join());
+  for (const seed of [1234, 2024, 4242]) {
+    const W = generate(seed, { R: MAP_R });
+    assert.ok(W.nodes.filter((x) => x.kind === 'wood' && hexDist(0, 0, x.q, x.r) <= W.homeR + 1).length >= 2, `seed ${seed}: two wood groves at the meadow`);
+  }
+});
+
+import { postUpCost, postUpScale } from '../sim/progression.js';
+test('postUpCost: Command Post tier costs scale with the squad (1.0 / 1.4 / 1.75 / 2.2, interpolated, whole units)', () => {
+  assert.deepEqual(postUpCost(2, 1), POST_TIERS[2].cost, 'solo pays the base Keep cost');
+  assert.deepEqual(postUpCost(3, 1), { stone: 38, iron: 18, silver: 10, gold: 8 }, 'solo is not Citadel-gated, so it pays x1.25 for the Citadel');
+  assert.deepEqual(postUpCost(3, 2), { stone: 42, iron: 20, silver: 11, gold: 8 }, 'gated squads pay only the squad scale (duo x1.4)');
+  assert.deepEqual(postUpCost(3, 4), { stone: 53, iron: 25, silver: 14, gold: 11 }, '4 heroes: Citadel x1.75 (base stone 30)');
+  assert.deepEqual(postUpCost(2, 8), { wood: 53, stone: 53, copper: 18, iron: 13 }, '8 heroes: Keep x2.2');
+  assert.ok(Math.abs(postUpScale(3) - 1.575) < 1e-9 && Math.abs(postUpScale(6) - 1.975) < 1e-9, 'linear between the anchors');
+  assert.equal(postUpScale(0), 1); assert.equal(postUpScale(12), 2.2);
+  assert.equal(postUpCost(1, 4), null); assert.equal(postUpCost(4, 4), null);
+});
+
+import { citadelGate } from '../sim/progression.js';
+test('citadelGate: squads need one Lv 2 tower per active lane (3..5) and the Keep held into wave 12; solo is not gated', () => {
+  assert.equal(citadelGate({ teamSize: 1, lv2Towers: 0, lanes: 4, wave: 3 }).ok, true);
+  const g = citadelGate({ teamSize: 4, lv2Towers: 3, lanes: 5, wave: 14 });
+  assert.equal(g.ok, false); assert.equal(g.need, 2); assert.equal(g.text, 'Upgrade 2 more towers to Lv 2 to unlock the Citadel');
+  assert.equal(citadelGate({ teamSize: 4, lv2Towers: 2, lanes: 1, wave: 14 }).need, 1, 'at least 3');
+  assert.equal(citadelGate({ teamSize: 4, lv2Towers: 5, lanes: 7, wave: 14 }).ok, true, 'at most 5');
+  const w = citadelGate({ teamSize: 4, lv2Towers: 4, lanes: 4, wave: 7 });
+  assert.equal(w.ok, false); assert.equal(w.waveLeft, 5); assert.match(w.text, /through wave 11.*wave 7 now/);
+  assert.equal(citadelGate({ teamSize: 4, lv2Towers: 4, lanes: 4, wave: 12 }).ok, true);
+});
+
+import { watchGatherer, GATHER_STALL_SEC } from '../client/fx-ai.js';
+test('watchGatherer: no delivery for 45 s drops the deposit for a minute; a delivery or a load in hand resets the clock', () => {
+  const node = { node: { kind: 'stone' } }, B = { bl: new Map(), node };
+  const P = { brain: B };
+  for (let t = 0; t < GATHER_STALL_SEC; t += 0.5) assert.equal(watchGatherer(P, t, 'stone'), false);
+  assert.equal(watchGatherer(P, GATHER_STALL_SEC + 0.5, 'stone'), true);
+  assert.ok(B.bl.get(node) > GATHER_STALL_SEC + 50 && B.node === null, 'the stalled deposit is blacklisted');
+  B.node = node; B.lastDel = 60;
+  for (let t = 46; t < 100; t += 0.5) assert.equal(watchGatherer(P, t, 'stone'), false, 'delivered at 60 s: not stalled before 105 s');
+  B.carry = { kind: 'stone', n: 6 }; assert.equal(watchGatherer(P, 120, 'stone'), false, 'carrying a load home');
+});

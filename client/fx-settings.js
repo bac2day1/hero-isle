@@ -1,79 +1,62 @@
-// Settings: a gear button in the top-right corner, always on screen. Sound, music and volume, host bot autonomy controls, fullscreen, and return to live bot match.
-import { S, GFX_PRESETS, getQuality, setQuality } from './fx-core.js';
-import { bgm } from './fx-bgm.js';
-import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset, BOT_SKILLS, getBotSkillId, setBotSkill } from './fx-ai.js';
+// Settings: the ⚙ gear in the top-right corner (always on screen) opens the full settings overlay (fx-settings-ui.js).
+// This file also owns the global UI size (--ui), which the overlay's Graphics tab changes.
+import { createSettingsOverlay } from './fx-settings-ui.js';
 
+// ------------------------------------------------------------------ UI size: one number (--ui) scales every HUD panel with CSS zoom, so the whole HUD grows with the
+// screen like a single picture. World-anchored chips, edge arrows and SOS pointers zoom too but are placed by script (their px are divided by the scale),
+// and the 2D overlay canvas is left alone, so everything still lines up with the 3D world. Auto = fit to a 1920×1080 design, 0.85 … 2.
+const UI_KEY = 'hi-ui-size';
+export const UI_SIZES = [['auto', 'Auto'], ['0.9', '90%'], ['1', '100%'], ['1.15', '115%'], ['1.3', '130%'], ['1.5', '150%']];
+const UI = { mode: 'auto', z: 1 };
+try { const v = localStorage.getItem(UI_KEY); if (v && UI_SIZES.some(([k]) => k === v)) UI.mode = v; } catch { /* private mode */ }
+export const uiAuto = (w = innerWidth, h = innerHeight) => { const s = Math.min(w / 1920, h / 1080); return s >= 1 ? Math.min(2, s) : Math.max(0.85, Math.min(1, s / 0.75)); };
+const HUD_ROOTS = ['.ig-bar', '.ig-xp', '.ig-minibar', '.sq-wrap', '.tn', '.rc-strip', '.st-gear', '.nx-top', '.nx-stat', '.sp-bar', '.sp-xpbar', '.sp-status', '.sp-minibar', '.sp-new', '.sp-squad',
+  '.hi-tray', '.wx-hud', '.wx-toasts', '.wx-keys', '.wx-mini', '.wx-plan', '.hi-spec-pill', '.ec-bar', '.cb-hint', '.cb-tgt', '.cb-boss', '.cb-run', '.cb-card', '.cb-rez', '.cb-xp', '.cb-dock', '.cb-bar', '.cb-cta', '.cb-banner',
+  '.rb-mech', '.bd-pal', '.bd-info', '.up-draft', '.up-team', '.up-hot', '.up-shop', '.up-callout', '.up-lvl', '.up-modal', '.bt-wheel', '.nt-hud', '.nt-chat', '.ht-ext'];
+const applyUi = () => {
+  // a manual size never zooms past what still fits: the top bar needs ~1320 CSS px and the right column ~760 px of height
+  const want = UI.mode === 'auto' ? uiAuto() : Math.max(0.75, Math.min(2.5, Number(UI.mode) || 1)), fit = Math.min(innerWidth / 1320, innerHeight / 760);
+  const z = UI.mode === 'auto' ? want : Math.max(0.75, Math.min(want, Math.max(1, fit))); UI.capped = z < want - 1e-3;
+  const changed = Math.abs(z - UI.z) > 1e-3; UI.z = z; window.__uiZ = z;
+  document.documentElement.style.setProperty('--ui', String(Math.round(z * 1000) / 1000));
+  if (changed) window.dispatchEvent(new Event('ui-scale'));
+};
+export const uiZ = () => UI.z;
+export const setUiSize = (mode) => { UI.mode = mode; try { localStorage.setItem(UI_KEY, mode); } catch { /* ignore */ } applyUi(); };
+{
+  const st = document.createElement('style');
+  // drawers measure their height from the viewport; under zoom the viewport units grow too, so they are divided back
+  // zoom compounds when nested (the ability bar sits inside the dock), so a root inside another root stays at 1
+  const R = HUD_ROOTS.join(',');
+  st.textContent = `:root{--ui:1}${R}{zoom:var(--ui)}:is(${R}) :is(${R}){zoom:1}
+  .hi-drawer{max-height:calc(100vh / var(--ui) - var(--dock-bottom,324px) - 14px)!important}
+  .cb.cb-card.debrief{width:min(1140px,calc(94vw / var(--ui)))!important;max-width:min(1140px,calc(94vw / var(--ui)))!important;max-height:calc(92vh / var(--ui))}
+  .cb.cb-boss{width:min(460px,calc(54vw / var(--ui)))}`;
+  document.head.appendChild(st);
+  applyUi(); addEventListener('resize', applyUi);
+  addEventListener('ui-scale', () => window.__settingsPaint?.());
+}
 const CSS = `
-.st-gear{position:absolute;top:10px;right:10px;z-index:8;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,18,30,.85);color:#fff;font:22px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4);padding:0;line-height:1}
-.st-gear:hover{background:rgba(30,40,64,.95)}
-.st-panel{position:absolute;top:62px;right:10px;z-index:8;display:none;width:276px;max-height:calc(100vh - 80px);overflow-y:auto;gap:8px;background:rgba(12,18,30,.96);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:12px;color:#e9f0ff;font:700 13px system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.5)}
-.st-panel.on{display:grid}
-.st-panel h4{margin:4px 0 0;font:800 11px system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;opacity:.6}
-.st-panel button{background:#18223a;color:#e9f0ff;border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:8px 10px;font:700 13px system-ui,sans-serif;cursor:pointer;text-align:left}
-.st-panel button:hover{background:#22305a}
-.st-panel label{display:grid;gap:4px}
-.st-panel input[type=range]{width:100%}
-.st-pre{display:grid;grid-template-columns:1fr 1fr;gap:5px}
-.st-gfx{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
-.st-gfx button{padding:5px 4px;font-size:11px;text-align:center}
-.st-gfx button.on{background:#7dffa0;color:#0b1220;border-color:#7dffa0}
-.st-pre button{padding:5px 7px;font-size:11px;text-align:center}
-.st-pre button.on{background:#7dffa0;color:#0b1220;border-color:#7dffa0}
-.st-chk{display:flex !important;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:8px;background:rgba(255,255,255,.05);font:600 12px system-ui,sans-serif;cursor:pointer}
-.st-chk input{accent-color:#7dffa0;width:15px;height:15px;margin:0}
+.st-gear{position:absolute;top:10px;right:10px;z-index:8;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,18,30,.85);color:#fff;font:22px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.4);padding:0;line-height:1;transition:background .15s,border-color .15s}
+.st-gear:hover{background:rgba(30,40,64,.95);border-color:rgba(255,211,77,.6)}
 `;
+
+// One settings overlay for the whole game (fx-settings-ui.js): the gear, the home menu's Settings tab and the O key all open it.
+let overlay = null;
+export const openSettings = (tab) => overlay?.open(tab);
+export const closeSettings = () => overlay?.close();
+export const toggleSettings = () => overlay?.toggle();
 
 export const initSettings = ({ stage, leave }) => {
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
-  const gear = document.createElement('button'); gear.className = 'st-gear'; gear.title = 'Settings'; gear.textContent = '⚙';
-  const panel = document.createElement('div'); panel.className = 'st-panel';
-  const FLAGS = [
-    ['harvest', '🪓 Gather & deliver resources'],
-    ['build', '🏰 Build walls, towers & upgrades'],
-    ['helpers', '🤖 Buy & manage helper bots'],
-    ['craft', '⚗️ Craft & use workshop items'],
-    ['hunt', '🧭 Scout fog, chests, camps & Boss'],
-  ];
-  panel.innerHTML = `<h4>Settings</h4>
-    <button data-k="sound"></button>
-    <button data-k="music"></button>
-    <label>🎚 Music volume <b data-k="pct"></b><input data-k="vol" type="range" min="0" max="100" step="1"></label>
-    <button data-k="fs"></button>
-    <h4>Graphics (4K / FPS)</h4>
-    <div class="st-gfx">${Object.entries(GFX_PRESETS).map(([id, p]) => `<button data-gfx="${id}">${p.label}</button>`).join('')}</div>
-    <h4>Bot Skill / Micro Level</h4>
-    <div class="st-pre">${Object.entries(BOT_SKILLS).map(([id, p]) => `<button data-sk="${id}">${p.label}</button>`).join('')}</div>
-    <h4>Bot Autonomy (Host)</h4>
-    <div class="st-pre">${Object.entries(AUTONOMY_PRESETS).map(([id, p]) => `<button data-pre="${id}">${p.label}</button>`).join('')}</div>
-    ${FLAGS.map(([k, lbl]) => `<label class="st-chk"><span>${lbl}</span><input type="checkbox" data-au="${k}"></label>`).join('')}
-    <button data-k="leave">⟲ Back to live bot match</button>`;
-  stage.append(gear, panel);
-  const q = (k) => panel.querySelector(`[data-k="${k}"]`);
-  const paint = () => {
-    q('sound').textContent = S.sound ? '🔊 SFX on' : '🔇 SFX off';
-    q('music').textContent = bgm.on ? '🎵 Music on' : '🎵 Music off';
-    q('vol').value = Math.round(bgm.vol * 100); q('pct').textContent = Math.round(bgm.vol * 100) + '%';
-    q('fs').textContent = document.fullscreenElement ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
-    for (const [k] of FLAGS) { const el = panel.querySelector(`[data-au="${k}"]`); if (el) el.checked = !!autonomy[k]; }
-    for (const [id, p] of Object.entries(AUTONOMY_PRESETS)) {
-      const btn = panel.querySelector(`[data-pre="${id}"]`);
-      if (btn) btn.classList.toggle('on', FLAGS.every(([k]) => !!autonomy[k] === !!p[k]));
-    }
-    const curGfx = getQuality();
-    panel.querySelectorAll('[data-gfx]').forEach((b) => b.classList.toggle('on', b.dataset.gfx === curGfx));
-    const curSk = getBotSkillId();
-    panel.querySelectorAll('[data-sk]').forEach((b) => b.classList.toggle('on', b.dataset.sk === curSk));
-  };
-  gear.onclick = (e) => { e.stopPropagation(); panel.classList.toggle('on'); paint(); };
-  q('sound').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sfxOn', JSON.stringify(S.sound)); } catch {} paint(); };
-  q('music').onclick = () => { bgm.toggle(); paint(); };
-  q('vol').oninput = (e) => { bgm.setVol(e.target.value / 100); paint(); };
-  q('fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen?.(); else document.documentElement.requestFullscreen?.(); };
-  q('leave').onclick = () => { panel.classList.remove('on'); leave(); };
-  panel.querySelectorAll('[data-pre]').forEach((b) => { b.onclick = () => { setAutonomyPreset(b.dataset.pre); paint(); }; });
-  panel.querySelectorAll('[data-gfx]').forEach((b) => { b.onclick = () => { setQuality(b.dataset.gfx); paint(); }; });
-  panel.querySelectorAll('[data-sk]').forEach((b) => { b.onclick = () => { setBotSkill(b.dataset.sk); paint(); }; });
-  panel.querySelectorAll('[data-au]').forEach((c) => { c.onchange = () => { autonomy[c.dataset.au] = c.checked; saveAutonomy(); paint(); }; });
-  document.addEventListener('fullscreenchange', paint);
-  return { paint };
+  const gear = document.createElement('button'); gear.className = 'st-gear'; gear.title = 'Settings (O)'; gear.textContent = '⚙';
+  stage.append(gear);
+  overlay = createSettingsOverlay({
+    stage, leave,
+    ui: { sizes: UI_SIZES, mode: () => UI.mode, z: () => UI.z, capped: () => !!UI.capped, set: setUiSize },
+  });
+  gear.onclick = (e) => { e.stopPropagation(); overlay.toggle(); };
+  window.__settings = overlay;
+  window.__settingsPaint = () => overlay.isOpen() && overlay.paint();
+  return { paint: overlay.paint, open: overlay.open, close: overlay.close };
 };

@@ -5,12 +5,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
 import { WebSocketServer } from 'ws';
 import { createServerSim, NET_MODES, HERO_META, MT } from '../sim/server-sim.js';
 import { DIFFICULTIES } from '../sim/mutators.js';
+import { sanitizeTune, tuneDiff } from '../sim/director.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import { MOB } from '../sim/combat-rules.js';
 import { createAuthStore } from './auth.mjs';
+import { createAutoUpdater, RESTART_EXIT_CODE, DEFAULT_CHECK_INTERVAL_MS } from './updater.mjs';
+
+dotenv.config({ quiet: true });
 
 const DEDICATED = process.env.DEDICATED !== '0';
 const DEFAULT_NET_MODE = NET_MODES[process.env.NET_MODE] ? process.env.NET_MODE : 'lan';
@@ -27,8 +34,12 @@ const types = {
 };
 // Strict allow-list: only client-safe folders are ever served over HTTP (never server/, data/, tests/, tools/, node_modules/, .env, package.json)
 const PUBLIC_TOP = new Set(['public', 'client', 'sim', 'labs', 'archive', 'assets', 'vendor', 'img', 'atlas-img']);
-const BLOCKED_TOP = new Set(['server', 'tests', 'tools', 'data', 'node_modules', 'package.json', 'package-lock.json', 'serve.mjs', 'auth.mjs', 'readme.md', 'start-lan.bat', 'start-lan.sh']);
-const authStore = createAuthStore(path.join(root, 'data'));
+const BLOCKED_TOP = new Set(['server', 'tests', 'tools', 'data', 'node_modules', 'package.json', 'package-lock.json', 'serve.mjs', 'auth.mjs', 'launcher.mjs', 'updater.mjs', 'readme.md', 'start-lan.bat', 'start-lan.sh']);
+const dataDir = path.resolve(process.env.HERO_ISLE_DATA_DIR || path.join(root, 'data'));
+if (PUBLIC_TOP.has(path.relative(root, dataDir).split(path.sep)[0].toLowerCase())) {
+  throw new Error('HERO_ISLE_DATA_DIR must be outside the public asset directories.');
+}
+const authStore = createAuthStore(dataDir);
 const isPublicFile = (relPath) => {
   if (!relPath || relPath.startsWith('..') || path.isAbsolute(relPath)) return false;
   const parts = relPath.split(path.sep);
@@ -61,6 +72,21 @@ const server = http.createServer(async (req, res) => {
   try { rel = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
   catch { res.writeHead(400).end('bad request'); return; }
   if (rel === '/__ping') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': 2, 'Cache-Control': 'no-store' }).end('ok'); return; }
+  if (rel === '/favicon.ico') { res.writeHead(204, { 'Cache-Control': 'public, max-age=86400' }).end(); return; }
+  // Live server health for the diag tools: aggregates only (no room codes, names or IPs — room codes grant entry)
+  if (rel === '/__diag') {
+    const mem = process.memoryUsage();
+    const sims = [...rooms.values()].filter((r) => r.sim).map((r) => ({
+      mode: r.netMode, diff: r.diff || 'standard', players: r.members.size, t: Math.round(r.sim.R?.t || 0),
+      mobs: r.sim.mobs.reduce((n, m) => n + (m.state !== 'dead' ? 1 : 0), 0), towers: r.sim.builds.length,
+      tickMsAvg: +(r.tickAvg || 0).toFixed(3), tickMsMax: +(r.tickMax || 0).toFixed(2),
+    }));
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({
+      up: Math.round(process.uptime()), node: process.version, rssMB: Math.round(mem.rss / 2 ** 20), heapMB: Math.round(mem.heapUsed / 2 ** 20),
+      rooms: rooms.size, sims,
+    }));
+    return;
+  }
   if (rel === '/api/lan') {
     const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
     const body = JSON.stringify({ ips, port });
@@ -68,10 +94,16 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (rel === '/api/sfx-picks') {
-    const picksFile = path.join(root, 'data', 'sfx-picks.json');
+    const picksFile = path.join(dataDir, 'sfx-picks.json');
     if (req.method === 'GET') {
       let data = {};
-      try { data = JSON.parse(fs.readFileSync(picksFile, 'utf8')); } catch {}
+      try { data = JSON.parse(fs.readFileSync(picksFile, 'utf8')); }
+      catch (err) {
+        if (err.code !== 'ENOENT') {
+          console.error('[sfx] Cannot read saved picks:', err.code || 'invalid JSON');
+          res.writeHead(500).end('cannot read saved picks'); return;
+        }
+      }
       const body = JSON.stringify(data);
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
       return;
@@ -88,23 +120,25 @@ const server = http.createServer(async (req, res) => {
       req.on('data', (c) => { raw += c; if (raw.length > 16384) req.destroy(); });
       req.on('end', () => {
         try {
-          const parsed = JSON.parse(raw || '{}');
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            res.writeHead(400).end('expected an object'); return;
+          }
           const clean = Object.create(null);
-          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            for (const [k, v] of Object.entries(parsed).slice(0, 64)) {
-              if (!/^[a-z0-9_]{1,40}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-              if (v === 'buy' || v === 'keep' || v === 'regen') {
-                clean[k] = v;
-              } else if (v && typeof v === 'object' && !Array.isArray(v)) {
-                const st = (v.status === 'buy' || v.status === 'keep' || v.status === 'regen') ? v.status : 'keep';
-                const pr = typeof v.prompt === 'string' ? v.prompt.trim().slice(0, 300) : '';
-                const dur = Math.max(0.5, Math.min(10, Number(v.dur) || 1.0));
-                const inf = Math.max(0.1, Math.min(1.0, Number(v.influence) || 0.3));
-                const takes = Math.max(1, Math.min(4, Math.round(Number(v.takes) || 1)));
-                clean[k] = { status: st, prompt: pr, dur: +dur.toFixed(1), influence: +inf.toFixed(2), takes };
-              }
+          for (const [k, v] of Object.entries(parsed).slice(0, 64)) {
+            if (!/^[a-z0-9_]{1,40}$/.test(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
+            if (v === 'buy' || v === 'keep' || v === 'regen') {
+              clean[k] = v;
+            } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+              const st = (v.status === 'buy' || v.status === 'keep' || v.status === 'regen') ? v.status : 'keep';
+              const pr = typeof v.prompt === 'string' ? v.prompt.trim().slice(0, 300) : '';
+              const dur = Math.max(0.5, Math.min(10, Number(v.dur) || 1.0));
+              const inf = Math.max(0.1, Math.min(1.0, Number(v.influence) || 0.3));
+              const takes = Math.max(1, Math.min(4, Math.round(Number(v.takes) || 1)));
+              clean[k] = { status: st, prompt: pr, dur: +dur.toFixed(1), influence: +inf.toFixed(2), takes };
             }
           }
+          if (Object.keys(parsed).length && !Object.keys(clean).length) { res.writeHead(400).end('no valid picks'); return; }
           fs.mkdirSync(path.dirname(picksFile), { recursive: true });
           const out = { updatedAt: new Date().toISOString(), picks: clean };
           const tmp = picksFile + '.tmp';
@@ -112,10 +146,46 @@ const server = http.createServer(async (req, res) => {
           fs.renameSync(tmp, picksFile);
           const body = JSON.stringify({ ok: true, count: Object.keys(clean).length, ...out });
           res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
-        } catch { res.writeHead(400).end('bad json'); }
+        } catch (err) {
+          if (err.code) { console.error('[sfx] Save failed:', err.code); res.writeHead(500).end('save failed'); }
+          else res.writeHead(400).end('bad json');
+        }
       });
       return;
     }
+  }
+  if (rel === '/api/version') {
+    const body = JSON.stringify(updater.getStatus());
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
+    return;
+  }
+  if (rel === '/api/solo-heartbeat' && req.method === 'POST') {
+    const origin = req.headers.origin || '';
+    const host = req.headers.host || '';
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (!ct.includes('application/json') || (origin && (() => { try { return new URL(origin).host !== host; } catch { return true; } })())) {
+      res.writeHead(403).end('forbidden'); return;
+    }
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 2048) req.destroy(); });
+    req.on('end', () => {
+      try {
+        const parsed = JSON.parse(raw || '{}');
+        const id = typeof parsed?.id === 'string' ? parsed.id.trim().slice(0, 64) : '';
+        if (!id || !/^[a-zA-Z0-9_-]{4,64}$/.test(id)) { res.writeHead(400).end('bad id'); return; }
+        const active = Boolean(parsed?.active);
+        pruneSoloRuns();
+        if (active) {
+          if (soloRuns.size < 200 || soloRuns.has(id)) soloRuns.set(id, Date.now());
+        } else {
+          const had = soloRuns.delete(id);
+          if (had && rooms.size === 0 && soloRuns.size === 0) updater.notifyIdle();
+        }
+        const body = JSON.stringify({ ok: true, soloRuns: soloRuns.size });
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body) }).end(body);
+      } catch { res.writeHead(400).end('bad json'); }
+    });
+    return;
   }
   if (rel === '/api/rooms') {
     const list = [...rooms.values()].map((r) => ({
@@ -145,19 +215,25 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   const { file } = resolved;
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404).end('not found'); return; }
-    const head = { 'Content-Type': types[path.extname(file).toLowerCase()], 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes' };
+  fs.stat(file, (err, stat) => {
+    if (err || !stat.isFile()) { res.writeHead(404).end('not found'); return; }
+    const size = stat.size, tag = `W/"${size}-${stat.mtimeMs}"`;
+    const head = { 'Content-Type': types[path.extname(file).toLowerCase()], 'Cache-Control': 'no-cache', 'Accept-Ranges': 'bytes', ETag: tag };
+    if ((req.method === 'GET' || req.method === 'HEAD') && req.headers['if-none-match'] === tag) { res.writeHead(304, head).end(); return; }
     // audio needs byte ranges so the browser can learn the song length and seek
-    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+    let start = 0, end = size - 1;
     if (m) {
-      const a = m[1] === '' ? Math.max(0, data.length - Number(m[2])) : Number(m[1]), b = m[1] === '' || m[2] === '' ? data.length - 1 : Math.min(Number(m[2]), data.length - 1);
-      if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${data.length}` }).end(); return; }
-      res.writeHead(206, { ...head, 'Content-Range': `bytes ${a}-${b}/${data.length}`, 'Content-Length': b - a + 1 });
-      res.end(data.subarray(a, b + 1)); return;
+      start = m[1] === '' ? Math.max(0, size - Number(m[2])) : Number(m[1]);
+      if (m[1] && m[2]) end = Math.min(end, Number(m[2]));
+      if (start > end) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }).end(); return; }
+      head['Content-Range'] = `bytes ${start}-${end}/${size}`;
     }
-    res.writeHead(200, { ...head, 'Content-Length': data.length });
-    res.end(data);
+    res.writeHead(m ? 206 : 200, { ...head, 'Content-Length': end - start + 1 });
+    if (req.method === 'HEAD' || !size) { res.end(); return; }
+    const stream = fs.createReadStream(file, { start, end });
+    res.once('close', () => stream.destroy());
+    stream.on('error', (error) => res.destroy(error)).pipe(res);
   });
 });
 
@@ -170,7 +246,7 @@ const MAX = 8, MAX_ROOMS = 40, rooms = new Map(), joinMisses = new Map();
 const GUEST_GRACE_MS = Number(process.env.GUEST_GRACE_MS) || 60000;
 const HOST_GRACE_MS = Number(process.env.HOST_GRACE_MS) || 20000;
 const HEARTBEAT_MS = Number(process.env.HEARTBEAT_MS) || 2000;
-const HOST_ONLY_TYPES = new Set(['lob', 'prep', 'go', 'late', 'skip', 's', 'back']);
+const HOST_ONLY_TYPES = new Set(['lob', 'prep', 'go', 'late', 'skip', 's', 'back', 'tune']);
 const GUEST_TO_HOST_TYPES = new Set(['pick', 'ready', 'want', 'resync', 'pos', 'cast', 'tg', 'rs']);
 const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 256 * 1024 });
 server.on('upgrade', (req, sock, head) => {
@@ -197,7 +273,10 @@ const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(
 const open = (m) => !!m && !!m.ws && m.ws.readyState === 1;
 const roster = (r) => [...r.members.values()].map((m) => ({ id: m.id, name: m.name, host: m.id === r.host, away: !open(m) }));
 const live = (r) => [...r.members.values()].filter(open);
-const announce = (r, except, o) => { for (const m of r.members.values()) if (m !== except && open(m)) send(m.ws, o); };
+const announce = (r, except, o) => {
+  const text = JSON.stringify(o);
+  for (const m of r.members.values()) if (m !== except && open(m)) m.ws.send(text);
+};
 const broadcastBin = (r, buf) => { for (const m of r.members.values()) if (open(m)) m.ws.send(buf, { binary: true }); };
 const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, running: r.running, netMode: r.netMode, diff: r.diff || 'standard' });
 const stopSim = (r) => {
@@ -229,9 +308,15 @@ const launchSim = (r) => {
     const now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now; acc += dt; snapAcc += dt;
     let steps = 0;
+    const t0 = performance.now();
     while (acc >= stepSec && steps < 4) { sim.step(stepSec); acc -= stepSec; steps++; }
+    if (steps) {
+      const ms = (performance.now() - t0) / steps;
+      r.tickAvg = r.tickAvg ? r.tickAvg * 0.98 + ms * 0.02 : ms;
+      r.tickMax = Math.max((r.tickMax || 0) * 0.995, ms);
+    }
     if (snapAcc >= snapEvery) {
-      snapAcc = 0;
+      snapAcc %= snapEvery; // keep the fractional interval; never burst-send missed snapshots
       const { json, bin } = sim.packSnapshot();
       announce(r, null, json);
       broadcastBin(r, bin);
@@ -248,7 +333,7 @@ const dropSeat = (r, m) => {
   r.members.delete(m.id);
   delete r.picks[m.id];
   if (r.sim) r.sim.dropHuman(m.id);
-  if (!r.members.size) { stopSim(r); rooms.delete(r.code); return; }
+  if (!r.members.size) { stopSim(r); rooms.delete(r.code); updater.notifyIdle(); return; }
   if (wasHost) r.host = (live(r)[0] ?? [...r.members.values()][0]).id;
   announce(r, null, { t: 'leave', id: m.id, players: roster(r), host: r.host, wasHost: wasHost ? m.id : 0 });
   if (r.dedicated) bcastLob(r);
@@ -264,6 +349,11 @@ const passHost = (r, m) => {
 wss.on('connection', (ws, req) => {
   // Disable Nagle's algorithm so 120 Hz LAN packets flush immediately (<1ms latency!)
   ws._socket?.setNoDelay?.(true);
+  if (updater.isApplying()) {
+    send(ws, { t: 'error', msg: 'Server is installing an update — try again in a few seconds.' });
+    ws.close();
+    return;
+  }
   const ip = req.socket?.remoteAddress || 'unknown';
   const q = new URL(req.url, 'http://x').searchParams, name = (q.get('name') || 'Player').replace(/[\r\n\t<>]/g, '').slice(0, 16) || 'Player', token = (q.get('token') || '').slice(0, 64);
   let room = (q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), r = rooms.get(room), me;
@@ -290,6 +380,7 @@ wss.on('connection', (ws, req) => {
     seat.ws = ws; me = seat;
     if (r.sim) r.sim.uncover(me.id);
     send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, picks: r.picks, len: r.len, running: r.running });
+    if (r.sim) { const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn }); }
     if (wasAway) announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
   } else {
     if (r.members.size >= MAX) { send(ws, { t: 'error', msg: 'That room is full (8 players).' }); ws.close(); return; }
@@ -345,6 +436,7 @@ wss.on('connection', (ws, req) => {
           r.picks[me.id] = f;
           r.sim.addHuman({ nid: me.id, name: me.name, file: f });
           send(ws, { t: 'late', from: 0, seed: r.seed, len: r.len, spot: r.sim.posOf(me.id), picks: r.picks, log: r.sim.worldLog, time: r.sim.R.t });
+          { const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn }); }
           bcastLob(r); break;
         }
         case 'resync': r.sim?.requestResync(); break;
@@ -354,6 +446,18 @@ wss.on('connection', (ws, req) => {
         case 'rs': r.sim?.onRespawn(me.id); break;
         case 'w': if (typeof o.k === 'string' && o.k.startsWith('ask:') && o.d && typeof o.d === 'object' && !Array.isArray(o.d)) r.sim?.onAsk(o.k, o.d, me.id); break;
         case 'back': if (isHost) { stopSim(r); announce(r, null, { t: 'back', from: 0 }); bcastLob(r); } break;
+        case 'tune': {
+          // Host-only live Tuning panel: clamped knob patch and/or one allowlisted quick action, at most ~12 per second
+          if (!isHost || !r.sim || now - (me.tuneMs || 0) < 80) break;
+          me.tuneMs = now;
+          if (o.tune && typeof o.tune === 'object' && !Array.isArray(o.tune)) {
+            announce(r, null, { t: 'tune', from: 0, tune: r.sim.setTune(o.tune) });
+          }
+          if (typeof o.act === 'string' && r.sim.devAct(o.act.slice(0, 8)) && r.sim.hasUrgent) {
+            const urg = r.sim.flushUrgent(); if (urg) announce(r, null, urg);
+          }
+          break;
+        }
       }
       return;
     }
@@ -395,6 +499,8 @@ wss.on('connection', (ws, req) => {
     }
     if (HOST_ONLY_TYPES.has(o.t)) {
       if (!isHost) return;
+      // relay host runs the sim itself; guests only get the clamped knob values (for their badge & local gather/build)
+      if (o.t === 'tune') o = { t: 'tune', tune: sanitizeTune(o.tune) };
       o.from = me.id;
       if (to === 'all') announce(r, me, o);
       else { const m = r.members.get(to); if (open(m)) send(m.ws, o); }
@@ -418,7 +524,100 @@ wss.on('connection', (ws, req) => {
     if (r.host === me.id) me.hostTimer = setTimeout(() => passHost(r, me), HOST_GRACE_MS);
   });
 });
+// Track active solo browser runs via lightweight heartbeats so auto-updates wait for solo runs too
+const soloRuns = new Map();
+const SOLO_TTL_MS = Math.max(5_000, Number(process.env.SOLO_HEARTBEAT_TTL_MS) || 45_000);
+const pruneSoloRuns = () => {
+  const cutoff = Date.now() - SOLO_TTL_MS;
+  let removed = false;
+  for (const [id, ts] of soloRuns) {
+    if (ts < cutoff) { soloRuns.delete(id); removed = true; }
+  }
+  return removed;
+};
+const liveSoloCount = () => { pruneSoloRuns(); return soloRuns.size; };
+
+const AUTO_UPDATE_ENABLED = process.env.AUTO_UPDATE === '1' || (process.env.AUTO_UPDATE !== '0' && !process.env.NODE_TEST_CONTEXT);
+const AUTO_UPDATE_INTERVAL_MS = Number(process.env.AUTO_UPDATE_INTERVAL_MS) || DEFAULT_CHECK_INTERVAL_MS;
+const AUTO_UPDATE_INITIAL_DELAY_MS = process.env.AUTO_UPDATE_INITIAL_DELAY_MS !== undefined
+  ? Number(process.env.AUTO_UPDATE_INITIAL_DELAY_MS)
+  : (process.env.HERO_ISLE_RESTARTED === '1' ? AUTO_UPDATE_INTERVAL_MS : 10_000);
+const AUTO_UPDATE_ROOT = process.env.AUTO_UPDATE_ROOT ? path.resolve(process.env.AUTO_UPDATE_ROOT) : root;
+
+let shuttingDown = false;
+const closeServerGracefully = (onClosed) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  updater.stop();
+  clearInterval(heartbeatTimer);
+  clearInterval(soloPruneTimer);
+  for (const r of rooms.values()) stopSim(r);
+  for (const ws of wss.clients) { try { ws.close(1012, 'Server restarting for update'); } catch {} }
+  let finishing = false;
+  const finish = () => {
+    if (finishing) return;
+    finishing = true;
+    authStore.flush().then(onClosed, (err) => {
+      console.error('[accounts] Shutdown save failed:', err.code || err.message);
+      process.exit(1);
+    });
+  };
+  const forceTimer = setTimeout(finish, 3000);
+  forceTimer.unref?.();
+  wss.close(() => {
+    server.close(() => {
+      clearTimeout(forceTimer);
+      finish();
+    });
+  });
+};
+
+const updater = createAutoUpdater({
+  root: AUTO_UPDATE_ROOT,
+  enabled: AUTO_UPDATE_ENABLED,
+  intervalMs: AUTO_UPDATE_INTERVAL_MS,
+  initialDelayMs: AUTO_UPDATE_INITIAL_DELAY_MS,
+  idleDebounceMs: process.env.AUTO_UPDATE_IDLE_DEBOUNCE_MS ? Number(process.env.AUTO_UPDATE_IDLE_DEBOUNCE_MS) : undefined,
+  minIntervalMs: process.env.AUTO_UPDATE_MIN_INTERVAL_MS ? Number(process.env.AUTO_UPDATE_MIN_INTERVAL_MS) : undefined,
+  getActivity: () => {
+    const soloCount = liveSoloCount();
+    let activeMatches = 0;
+    for (const r of rooms.values()) if (r.running || r.sim) activeMatches++;
+    return { rooms: rooms.size, activeMatches, soloRuns: soloCount, busy: rooms.size > 0 || soloCount > 0 };
+  },
+  onRestart: () => {
+    closeServerGracefully(() => {
+      if (process.env.HERO_ISLE_SUPERVISED === '1') {
+        process.exit(RESTART_EXIT_CODE);
+      } else {
+        // Fallback when launched directly via `node server/serve.mjs` without launcher.mjs
+        const child = spawn(process.execPath, [fileURLToPath(import.meta.url), ...process.argv.slice(2)], {
+          detached: true,
+          stdio: 'inherit',
+          env: { ...process.env, HERO_ISLE_RESTARTED: '1' },
+        });
+        child.unref();
+        process.exit(0);
+      }
+    });
+  },
+});
+
 // heartbeat: a socket that stopped answering pings is terminated, which starts its grace period
-setInterval(() => { for (const ws of wss.clients) { if (ws.isAlive === false) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, HEARTBEAT_MS).unref();
-server.listen(port, bindHost, () => console.log(`Hero Isle server listening on http://localhost:${port}  (play: /play.html)`));
+const heartbeatTimer = setInterval(() => { for (const ws of wss.clients) { if (ws.isAlive === false) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, HEARTBEAT_MS);
+heartbeatTimer.unref();
+
+// prune expired solo run heartbeats and wake the updater if the last solo run just timed out
+const soloPruneTimer = setInterval(() => {
+  if (pruneSoloRuns() && rooms.size === 0 && soloRuns.size === 0) updater.notifyIdle();
+}, Math.min(10_000, Math.max(1_000, Math.floor(SOLO_TTL_MS / 3))));
+soloPruneTimer.unref();
+
+process.on('SIGINT', () => closeServerGracefully(() => process.exit(0)));
+process.on('SIGTERM', () => closeServerGracefully(() => process.exit(0)));
+
+server.listen(port, bindHost, () => {
+  console.log(`Hero Isle server listening on http://localhost:${port}  (play: /play.html)`);
+  updater.start();
+});
 

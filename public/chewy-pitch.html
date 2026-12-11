@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle — Mini-Boss Pitch: Wookar the Bow-Beast</title>
+<script type="importmap">{"imports":{"three":"/vendor/three.module.js","three/addons/":"/vendor/jsm/"}}</script>
+<style>
+  :root{
+    --bg:#f4f7fc; --card:#ffffff; --soft:#edf2fa; --ink:#0f172a; --mut:#52607d; --bd:#d8e1f0;
+    --acc:#b45309; --acc2:#1f6feb; --ok:#0f9d58; --gold:#d97706; --bad:#dc2626; --purp:#7c3aed;
+    --shadow:0 8px 26px rgba(15,23,42,.07);
+    --banner:linear-gradient(135deg,#2b180e 0%,#4e2a14 55%,#1b3b2c 100%);
+  }
+  body.dark{
+    --bg:#0b111e; --card:#131d31; --soft:#1a2740; --ink:#eaf2ff; --mut:#94a7c8; --bd:rgba(159,216,255,.18);
+    --acc:#f59e0b; --acc2:#67c4ff; --ok:#4ade80; --gold:#ffd34d; --bad:#ff7b7b; --purp:#c084fc;
+    --shadow:0 10px 30px rgba(0,0,0,.45);
+    --banner:linear-gradient(135deg,#1d1008 0%,#3a1f0f 55%,#0e2b20 100%);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font:500 14px/1.52 system-ui,-apple-system,Segoe UI,sans-serif;overflow-x:hidden;transition:background .2s,color .2s}
+  main{max-width:1320px;margin:0 auto;padding:18px 18px 64px;display:flex;flex-direction:column;gap:16px}
+
+  /* Banner */
+  .banner{border-radius:20px;padding:20px 24px;background:var(--banner);color:#fff8ef;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .banner::after{content:'';position:absolute;right:-60px;top:-60px;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(255,190,90,.24),transparent 70%);pointer-events:none}
+  .banner h1{margin:0 0 4px;font:900 clamp(22px,2.8vw,30px)/1.1 system-ui;letter-spacing:-.01em}
+  .banner p{margin:0;color:#f5dfc6;max-width:720px;font-size:13.5px}
+  .b-kicker{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(255,208,112,.18);border:1px solid rgba(255,208,112,.4);color:#ffd98a;font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+  .cta-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;z-index:1}
+  .btn{display:inline-flex;align-items:center;gap:6px;padding:9px 15px;border-radius:999px;font:800 13px system-ui;text-decoration:none;border:1px solid transparent;cursor:pointer;transition:transform .12s,filter .12s,background .12s}
+  .btn:hover{transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.gold{background:linear-gradient(180deg,#ffe066,#f59e0b);color:#1f1100;box-shadow:0 4px 14px rgba(245,158,11,.35)}
+  .btn.sec{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.26)}
+  .btn.soft{background:var(--soft);color:var(--ink);border-color:var(--bd)}
+  .btn.soft.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+
+  /* Live 3D Stage Card */
+  .stage-shell{background:var(--card);border:1px solid var(--bd);border-radius:20px;padding:14px;box-shadow:var(--shadow);display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:stretch}
+  @media (max-width:1020px){.stage-shell{grid-template-columns:1fr}}
+  .viewport-wrap{position:relative;border-radius:15px;overflow:hidden;background:#111a26;min-height:470px;height:520px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+  #stage{position:absolute;inset:0;width:100%;height:100%}
+  #stage canvas{width:100%;height:100%;display:block}
+
+  /* In-Stage HUD overlays */
+  .hud-boss{position:absolute;left:50%;top:14px;transform:translateX(-50%);width:min(86%,460px);z-index:5;pointer-events:none;text-align:center}
+  .hud-boss-top{display:flex;justify-content:space-between;align-items:center;font:800 11px system-ui;letter-spacing:.12em;color:#fff6e5;text-shadow:0 1px 4px #000;margin-bottom:4px;padding:0 4px}
+  .hud-tag{background:#f59e0b;color:#1b0e00;padding:1px 8px;border-radius:999px;font-weight:900;letter-spacing:.08em}
+  .hud-tag.enrage{background:#ef4444;color:#fff;animation:pulse .65s infinite alternate}
+  @keyframes pulse{from{transform:scale(1)}to{transform:scale(1.06)}}
+  .hud-hp-track{position:relative;height:14px;border-radius:999px;background:rgba(10,14,22,.82);border:1.5px solid rgba(255,255,255,.35);overflow:hidden;box-shadow:0 4px 16px rgba(0,0,0,.45)}
+  .hud-hp-chip{position:absolute;inset:0;width:100%;background:#fde68a;transition:width .7s .15s}
+  .hud-hp-fill{position:absolute;inset:0;width:100%;background:linear-gradient(90deg,#ea580c,#f59e0b);transition:width .2s}
+  .hud-hp-fill.enrage{background:linear-gradient(90deg,#dc2626,#fb923c)}
+  .hud-hp-tick{position:absolute;left:50%;top:0;bottom:0;width:2px;background:rgba(0,0,0,.75);z-index:2}
+  .hud-hp-num{position:absolute;inset:0;display:grid;place-items:center;font:900 10px ui-monospace,monospace;color:#fff;text-shadow:0 1px 2px #000;z-index:3}
+
+  .hud-callout{position:absolute;left:50%;top:58px;transform:translateX(-50%) translateY(-6px);opacity:0;z-index:6;pointer-events:none;padding:6px 14px;border-radius:999px;background:rgba(12,18,30,.88);border:1.5px solid var(--c,#f59e0b);color:#fff;font:800 12.5px system-ui;white-space:nowrap;box-shadow:0 6px 22px rgba(0,0,0,.5);transition:opacity .2s,transform .2s}
+  .hud-callout.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  .hud-cam{position:absolute;left:12px;bottom:12px;z-index:5;display:flex;gap:5px;flex-wrap:wrap}
+  .cam-pill{padding:5px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(10,16,26,.72);color:#e2eeff;font:700 11.5px system-ui;cursor:pointer;backdrop-filter:blur(6px)}
+  .cam-pill:hover{background:rgba(30,45,70,.85)}
+  .cam-pill.on{background:#f59e0b;color:#1a0d00;border-color:#ffd34d;font-weight:900}
+
+  .hud-sound{position:absolute;right:12px;bottom:12px;z-index:5;display:flex;gap:6px;align-items:center}
+  .hud-hint{position:absolute;left:12px;bottom:48px;z-index:5;padding:3px 9px;border-radius:8px;background:rgba(10,16,26,.62);color:#cbd5e1;font:700 11px system-ui;pointer-events:none;backdrop-filter:blur(4px)}
+  .hud-boot{position:absolute;inset:0;z-index:10;display:grid;place-content:center;justify-items:center;gap:10px;background:#111a26;color:#e2eeff;font:800 14px system-ui;transition:opacity .35s}
+  .hud-boot.off{opacity:0;pointer-events:none}
+  .spin{width:34px;height:34px;border-radius:50%;border:3.5px solid rgba(255,255,255,.18);border-top-color:#f59e0b;animation:sp .8s linear infinite}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .float-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:7}
+  .fpop{position:absolute;transform:translate(-50%,-50%);font:900 15px system-ui;text-shadow:0 2px 5px #000,0 0 2px #000;white-space:nowrap;animation:fup 1.05s cubic-bezier(.2,.8,.2,1) forwards}
+  @keyframes fup{0%{opacity:0;transform:translate(-50%,-20%) scale(.7)}18%{opacity:1;transform:translate(-50%,-60%) scale(1.12)}100%{opacity:0;transform:translate(-50%,-190%) scale(.95)}}
+
+  /* Right Control Deck beside 3D stage */
+  .deck{display:flex;flex-direction:column;gap:10px;min-width:0}
+  .deck-sec{background:var(--soft);border:1px solid var(--bd);border-radius:14px;padding:10px 11px}
+  .deck-sec h3{margin:0 0 7px;font:800 11px system-ui;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);display:flex;justify-content:space-between;align-items:center}
+  .move-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .mbtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 9px;border-radius:11px;border:1.5px solid var(--bd);background:var(--card);color:var(--ink);cursor:pointer;text-align:left;transition:transform .1s,border-color .15s,background .15s;position:relative}
+  .mbtn:hover{border-color:var(--c,var(--acc));transform:translateY(-1px)}
+  .mbtn.firing{border-color:var(--c,var(--acc));background:color-mix(in srgb,var(--c,var(--acc)) 14%,var(--card))}
+  .mbtn .mtop{display:flex;align-items:center;gap:5px;width:100%;font:800 12px/1.15 system-ui}
+  .mbtn .mkey{font:900 10px ui-monospace,monospace;padding:1px 5px;border-radius:5px;background:var(--c,var(--acc));color:#fff}
+  .mbtn small{font:600 10.5px/1.2 system-ui;color:var(--mut)}
+  .look-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .lbtn{padding:7px 6px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);color:var(--ink);cursor:pointer;font:800 11.5px/1.2 system-ui;text-align:center;transition:all .12s}
+  .lbtn span{display:block;width:24px;height:8px;border-radius:99px;margin:0 auto 5px}
+  .lbtn.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 14%,var(--card))}
+  .anim-row{display:flex;flex-wrap:wrap;gap:5px}
+  .apill{padding:4px 9px;border-radius:999px;border:1px solid var(--bd);background:var(--card);color:var(--ink);font:700 11px system-ui;cursor:pointer}
+  .apill:hover,.apill.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+
+  /* Pill Tabs */
+  .tabs{display:flex;gap:7px;flex-wrap:wrap}
+  .tab{padding:9px 16px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--ink);font:800 13px system-ui;cursor:pointer;transition:all .12s;display:inline-flex;align-items:center;gap:6px}
+  .tab:hover{border-color:var(--acc)}
+  .tab.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+  .pane{display:none;flex-direction:column;gap:14px}
+  .pane.on{display:flex}
+
+  /* Content Cards */
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:18px 20px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 6px;font:900 18px system-ui;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .sub{margin:0 0 12px;color:var(--mut);font-size:13.5px}
+  .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:12px}
+  .grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+  .grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  .box{background:var(--soft);border:1px solid var(--bd);border-radius:13px;padding:13px 15px}
+  .box h3{margin:0 0 6px;font:800 14.5px system-ui;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .box ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:5px;font-size:13px}
+  .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font:800 11px system-ui;background:var(--card);border:1px solid var(--bd);color:var(--ink)}
+  .pill.ok{background:rgba(15,157,88,.14);border-color:rgba(15,157,88,.35);color:var(--ok)}
+  .pill.warn{background:rgba(217,119,6,.15);border-color:rgba(217,119,6,.35);color:var(--gold)}
+  .pill.bad{background:rgba(220,38,38,.14);border-color:rgba(220,38,38,.35);color:var(--bad)}
+  .pill.purp{background:rgba(124,58,237,.14);border-color:rgba(124,58,237,.35);color:var(--purp)}
+
+  /* Name Picker */
+  .name-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+  .ncard{background:var(--soft);border:2px solid var(--bd);border-radius:13px;padding:12px 14px;cursor:pointer;transition:all .14s;text-align:left;color:var(--ink)}
+  .ncard:hover{border-color:var(--acc)}
+  .ncard.on{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 12%,var(--card))}
+  .ncard b{display:block;font:900 15px system-ui;margin-bottom:3px}
+  .ncard small{color:var(--mut);font-size:12.5px}
+
+  /* Ability Cards */
+  .ab-card{background:var(--soft);border:1px solid var(--bd);border-left:4px solid var(--c,var(--acc));border-radius:13px;padding:13px 15px;display:flex;flex-direction:column;gap:6px}
+  .ab-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .ab-head b{font:900 15px system-ui}
+  .ab-card ul{margin:0;padding-left:17px;display:flex;flex-direction:column;gap:4px;font-size:12.8px}
+  .ab-foot{margin-top:auto;padding-top:8px;border-top:1px dashed var(--bd);display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px}
+
+  /* Audio Studio Cards */
+  .aud-card{background:var(--soft);border:1px solid var(--bd);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+  .aud-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+  .aud-top h3{margin:0;font:900 15.5px system-ui}
+  .aud-meta{display:flex;gap:6px;flex-wrap:wrap}
+  .wave-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:640px){.wave-pair{grid-template-columns:1fr}}
+  .wave-box{background:var(--card);border:1px solid var(--bd);border-radius:11px;padding:9px 10px}
+  .wave-box .wlbl{display:flex;justify-content:space-between;font:800 11px system-ui;color:var(--mut);margin-bottom:6px}
+  .wave-bars{display:flex;align-items:center;gap:2px;height:44px}
+  .wave-bars i{flex:1;border-radius:2px;background:var(--c,#94a3b8);min-height:3px;transition:height .2s}
+  .aud-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+  .abtn{padding:7px 12px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--ink);font:800 12px system-ui;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+  .abtn:hover{border-color:var(--acc)}
+  .abtn.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
+  .abtn.playing{box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 35%,transparent)}
+
+  /* Roster Comparison Table */
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:left}
+  th{font:800 11px system-ui;text-transform:uppercase;letter-spacing:.05em;color:var(--mut)}
+  tr.hl{background:color-mix(in srgb,var(--acc) 10%,transparent);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <!-- TOP PRODUCER BANNER -->
+  <section class="banner">
+    <div>
+      <div class="b-kicker">🐾 Hero Isle · Mini-Boss Pitch &amp; Live 3D Sandbox</div>
+      <h1 id="heroTitle">Wookar the Bow-Beast</h1>
+      <p>A shaggy woodland powerhouse inspired by Chewbacca — rebuilt from scratch in Hero Isle's KayKit low-poly fantasy style with a custom Runic Bowcaster, explosive Bandolier Casks, 50% Life-Debt Fury, and your 4 leveled battle cries wired directly into the fight.</p>
+    </div>
+    <div class="cta-row">
+      <button class="btn gold" id="btnFullFight">▶ Play Full Mini-Boss Fight</button>
+      <button class="btn sec" id="btnTheme">🌙 Dark Mode</button>
+    </div>
+  </section>
+
+  <!-- LIVE INTERACTIVE 3D ARENA & CONTROL DECK -->
+  <section class="stage-shell">
+    <div class="viewport-wrap">
+      <div id="stage"></div>
+      <div class="hud-hint">Drag to orbit · Scroll to zoom · Keys 1–6 trigger moves</div>
+
+      <!-- In-game style Boss Health Bar -->
+      <div class="hud-boss">
+        <div class="hud-boss-top">
+          <span><span class="hud-tag" id="hudTag">BEASTLORD</span> &nbsp;<b id="hudName">WOOKAR THE BOW-BEAST</b></span>
+          <span id="hudPhase">PHASE 1 · MARKSMAN</span>
+        </div>
+        <div class="hud-hp-track">
+          <div class="hud-hp-chip" id="hpChip"></div>
+          <div class="hud-hp-fill" id="hpFill"></div>
+          <div class="hud-hp-tick" title="50% Enrage Threshold"></div>
+          <div class="hud-hp-num" id="hpNum">3,600 / 3,600 HP</div>
+        </div>
+      </div>
+
+      <!-- Ability Callout Banner -->
+      <div class="hud-callout" id="hudCallout">🐾 Pulls Runic Bowcaster!</div>
+
+      <!-- Camera Presets -->
+      <div class="hud-cam" id="camPills">
+        <button class="cam-pill on" data-cam="battle">⚔️ Battle View</button>
+        <button class="cam-pill" data-cam="closeup">🔎 Close-Up</button>
+        <button class="cam-pill" data-cam="topdown">🗺️ In-Game Top-Down</button>
+        <button class="cam-pill" data-cam="orbit">🔄 360° Turntable</button>
+      </div>
+
+      <!-- Audio Mute Toggle -->
+      <div class="hud-sound">
+        <button class="cam-pill on" id="btnSfxToggle">🔊 Sound ON</button>
+        <button class="cam-pill" id="btnResetScene">↺ Reset</button>
+      </div>
+
+      <div class="hud-boot" id="hudBoot">
+        <div class="spin"></div>
+        <div id="bootMsg">Loading KayKit Chewy, Runic Bowcaster &amp; 4 Heroes…</div>
+      </div>
+    </div>
+
+    <!-- RIGHT INTERACTIVE CONTROL DECK -->
+    <aside class="deck">
+      <div class="deck-sec">
+        <h3>⚡ Trigger Live Combat Moves <span>Keys 1–6</span></h3>
+        <div class="move-grid">
+          <button class="mbtn" data-move="pull" style="--c:#d97706">
+            <div class="mtop"><span class="mkey">1</span> Pull Bellow</div>
+            <small>Rec #2 · Challenge roar</small>
+          </button>
+          <button class="mbtn" data-move="volley" style="--c:#10b981">
+            <div class="mtop"><span class="mkey">2</span> Bowcaster Fan</div>
+            <small>3-bolt runic scatter</small>
+          </button>
+          <button class="mbtn" data-move="keg" style="--c:#ea580c">
+            <div class="mtop"><span class="mkey">3</span> Thermal Keg</div>
+            <small>Rec #3 · Explosive cask</small>
+          </button>
+          <button class="mbtn" data-move="rush" style="--c:#2563eb">
+            <div class="mtop"><span class="mkey">4</span> Wookiee Rush</div>
+            <small>Rec #2 · Charge slam</small>
+          </button>
+          <button class="mbtn" data-move="enrage" style="--c:#dc2626">
+            <div class="mtop"><span class="mkey">5</span> 50% Enrage</div>
+            <small>Rec #1 · Life-Debt Fury</small>
+          </button>
+          <button class="mbtn" data-move="defeat" style="--c:#7c3aed">
+            <div class="mtop"><span class="mkey">6</span> Defeat &amp; Chest</div>
+            <small>Rec #4 · Whimper + Loot</small>
+          </button>
+        </div>
+      </div>
+
+      <div class="deck-sec">
+        <h3>🎨 Live Visual Variant (Click to Swap)</h3>
+        <div class="look-row" id="lookRow">
+          <button class="lbtn on" data-look="classic">
+            <span style="background:linear-gradient(90deg,#5c2d14,#a86432,#22c55e)"></span>
+            Classic Fur
+          </button>
+          <button class="lbtn" data-look="elder">
+            <span style="background:linear-gradient(90deg,#3d2318,#cbd5e1,#f59e0b)"></span>
+            Silverback
+          </button>
+          <button class="lbtn" data-look="cursed">
+            <span style="background:linear-gradient(90deg,#261c24,#6b4f6e,#a855f7)"></span>
+            Cursed Wood
+          </button>
+        </div>
+      </div>
+
+      <div class="deck-sec">
+        <h3>🦴 KayKit Rig Animation Reel</h3>
+        <div class="anim-row" id="animRow">
+          <button class="apill on" data-anim="Idle_A">Idle</button>
+          <button class="apill" data-anim="Skeletons_Taunt_Longer">Roar</button>
+          <button class="apill" data-anim="Ranged_2H_Aiming">Bowcaster Aim</button>
+          <button class="apill" data-anim="Ranged_2H_Shoot">Fire Bolt</button>
+          <button class="apill" data-anim="Throw">Keg Toss</button>
+          <button class="apill" data-anim="Running_A">Charge Run</button>
+          <button class="apill" data-anim="Melee_2H_Attack_Spin">Spin Smash</button>
+          <button class="apill" data-anim="Hit_B">Flinch</button>
+          <button class="apill" data-anim="Death_A">Defeat</button>
+        </div>
+      </div>
+
+      <div class="deck-sec" style="background:color-mix(in srgb,var(--acc) 10%,var(--card));border-color:color-mix(in srgb,var(--acc) 35%,transparent)">
+        <h3>🎬 One-Click Producer Demo</h3>
+        <div style="font-size:12px;color:var(--mut);margin-bottom:8px">Plays the entire arc: Pull Bellow → Bowcaster → Keg Toss → Rush → 50% Enrage + Summons → Defeat Whimper + Loot Chest!</div>
+        <button class="btn gold" style="width:100%;justify-content:center" id="btnFullFight2">▶ Watch the Complete ~30s Battle</button>
+      </div>
+    </aside>
+  </section>
+
+  <!-- PILL NAVIGATION TABS -->
+  <nav class="tabs" id="mainTabs">
+    <button class="tab on" data-p="pitch">🐾 The Pitch &amp; Research</button>
+    <button class="tab" data-p="kit">⚔️ Fantasy Attacks &amp; Fight Flow</button>
+    <button class="tab" data-p="audio">🔊 Leveled Audio Studio (4 Clips)</button>
+    <button class="tab" data-p="build">🛠️ Art Style &amp; Game Integration</button>
+  </nav>
+
+  <!-- TAB 1: THE PITCH & CHEWBACCA RESEARCH -->
+  <section class="pane on" id="pane-pitch">
+    <div class="card">
+      <h2>🐾 Why a Chewy-Inspired Mini-Boss Fits Hero Isle Like a Glove</h2>
+      <p class="sub">All 5 current Hero Isle mini-bosses are elemental casters or heavy melee skeletons. A giant shaggy Bowcaster bruiser fills a huge gameplay gap: <b>our first physical / ranged-hybrid trapper mini-boss</b> with unmistakable personality and comic-epic audio cues.</p>
+
+      <div class="grid2">
+        <div class="box">
+          <h3>📚 Star Wars Chewbacca Research → Key Pillars</h3>
+          <ul>
+            <li><b>The Bowcaster:</b> Signature heavy crossbow firing explosive plasma-sheathed metal quarrels — hits like a cannon, kicks back hard, and punches through cover.</li>
+            <li><b>The Diagonal Bandolier:</b> Iconic leather chest strap packed with silver ammo cells &amp; demolition charges (he served as a Republic combat engineer &amp; sapper!).</li>
+            <li><b>Huge Heart + Hair-Trigger Temper:</b> Calm &amp; calculating until cornered or betrayed, then erupts into terrifying close-range Wookiee fury (ripping arms off, shoulder-tackling enemies).</li>
+            <li><b>Kashyyyk Giant-Tree Roots:</b> Towering woodland guardian who fights from giant hollow-tree clearings with vertical ambush energy.</li>
+            <li><b>Expressive Vocal Storytelling:</b> Every emotion — warning growl, battle bark, full roar, and heartbreaking whimper — tells players what's happening without a single line of text.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>🛡️ Hero Isle Fantasy Translation (IP-Safe Homage)</h3>
+          <ul>
+            <li><b>Runic Heavy Bowcaster:</b> KayKit's 2-handed crossbow rebuilt with a wooden stock, scope, brass bands, dark orb-tipped limbs and a glowing rune rail. It feels fully medieval fantasy while reading instantly as Chewy's.</li>
+            <li><b>Alchemical Keg Bandolier:</b> Stitched leather strap holding glowing rune canisters &amp; hip satchel — fuels his explosive Thermal Rune-Keg throws.</li>
+            <li><b>Two-Phase Identity:</b> Starts as a disciplined ranged marksman &amp; trapper; at <b>50% HP</b> he snaps into <i>Life-Debt Fury</i>, charging straight into melee with blazing fur and woodland raiders!</li>
+            <li><b>Giant Hollow-Oak Stronghold:</b> Guards a mossy forest clearing ringed by giant trees, red war banners, and stacked powder casks.</li>
+            <li><b>Your 4 Custom Recordings:</b> Become his signature audio identity — clear telegraphs you hear across the clearing before red danger zones detonate.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🏷️ Pick Your Favorite Fantasy Name (Updates the 3D Boss Bar Live!)</h2>
+      <p class="sub">Click any card to test how the name looks on the live 3D health bar above.</p>
+      <div class="name-grid" id="nameGrid">
+        <button class="ncard on" data-name="Wookar the Bow-Beast" data-tag="BEASTLORD">
+          <b>Wookar the Bow-Beast <span class="pill ok">Recommended</span></b>
+          <small>Instant friendly nod to Wookiee + Bowcaster, sounds right at home beside Frostlord &amp; Storm Titan.</small>
+        </button>
+        <button class="ncard" data-name="Brambleback the Fur-Lord" data-tag="FURLORD">
+          <b>Brambleback the Fur-Lord</b>
+          <small>Pure classic fantasy woodland title — blends seamlessly into Hero Isle's forest lore.</small>
+        </button>
+        <button class="ncard" data-name="Chewbark the Iron-Mane" data-tag="BEASTLORD">
+          <b>Chewbark the Iron-Mane</b>
+          <small>Playful, cheeky LAN-party favorite — friends immediately laugh and shout "CHEWY!" on sight.</small>
+        </button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>📊 How He Completes the Mini-Boss Roster (6th Stronghold Archetype)</h2>
+      <table>
+        <thead>
+          <tr><th>Mini-Boss</th><th>Role &amp; Flavor</th><th>Signature Telegraph</th><th>50% Enrage Twist</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>🔥 Ember Ravager</td><td>Fast Fire Bruiser</td><td>3 falling burning meteors</td><td>+25% speed + 2 Warriors</td></tr>
+          <tr><td>❄️ Crypt Frostlord</td><td>Area-Control Ice</td><td>Expanding frost freeze ring</td><td>Summons 2 Mages</td></tr>
+          <tr><td>🌊 Abyssal Warden</td><td>Tanky Water Wave</td><td>Sweeping pushback tidal lane</td><td>Summons Warrior + Rogue</td></tr>
+          <tr><td>🧠 Void Necrolord</td><td>Psychic Disrupter</td><td>Mind Tether (sprint to snap)</td><td>Summons Minions + Rogue</td></tr>
+          <tr><td>⚡ Storm Titan</td><td>Heavy Lightning</td><td>3 spread-out thunder pillars</td><td>Summons Warrior + Mage</td></tr>
+          <tr class="hl"><td>🐾 Wookar (NEW!)</td><td>Ranged Marksman + Trapper → Melee Berserker</td><td>Bowcaster Fan + Explosive Rune-Keg + Rush Charge</td><td>Life-Debt Fury: fiery roar, faster bolts, shockwave + 2 Raiders</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TAB 2: FANTASY ATTACKS & FIGHT FLOW -->
+  <section class="pane" id="pane-kit">
+    <div class="card">
+      <h2>⚔️ Full Fantasy Move Kit (Click "Test in 3D" on Any Card!)</h2>
+      <p class="sub">Every ability uses real physical projectiles, weight, knockback, and readable ground warnings — zero cheap overlays.</p>
+      <div class="grid2">
+        <div class="ab-card" style="--c:#10b981">
+          <div class="ab-head"><b>🏹 Runic Bowcaster Fan</b><span class="pill ok">Every 6s · Phase 1 &amp; 2</span></div>
+          <ul>
+            <li><b>What happens:</b> Kneels into a heavy 2-handed brace, charges the bowcaster's twin power-orbs, and fires a <b>3-bolt glowing cone volley</b> (5 bolts when enraged!).</li>
+            <li><b>Physical feel:</b> Visible recoil kickback, bright green/gold bolt trails, heavy wooden spark bursts if blocked by a Knight's shield.</li>
+            <li><b>Counterplay:</b> Sidestep between the glowing lanes or let the Knight shield-soak the center bolt.</li>
+          </ul>
+          <div class="ab-foot"><span>🎬 Anim: <code>Ranged_2H_Shoot</code></span><button class="abtn pri" data-move="volley">▶ Test in 3D</button></div>
+        </div>
+
+        <div class="ab-card" style="--c:#ea580c">
+          <div class="ab-head"><b>💣 Bandolier Thermal Keg</b><span class="pill warn">Every 9s · Area Denial</span></div>
+          <ul>
+            <li><b>What happens:</b> Unclips a glowing rune-keg from his bandolier with a sharp bark and arcs it onto the densest hero cluster.</li>
+            <li><b>Physical feel:</b> Real tumbling barrel on a red pulsing fuse ring (1.4s warning) → huge blast, flying wood splinters, scorch mark &amp; knockback!</li>
+            <li><b>Counterplay:</b> Clear the glowing fuse ring before the 3rd chime — forces ranged heroes to reposition!</li>
+          </ul>
+          <div class="ab-foot"><span>🔊 Cue: <b>Recording (3) · Bark</b></span><button class="abtn pri" data-move="keg">▶ Test in 3D</button></div>
+        </div>
+
+        <div class="ab-card" style="--c:#2563eb">
+          <div class="ab-head"><b>💨 Wookiee Rush &amp; Slam</b><span class="pill">Every 11s · Gap Closer</span></div>
+          <ul>
+            <li><b>What happens:</b> Lets out a deep challenge bellow, paints a glowing charge runway, then barrels straight through the line into a two-handed smash!</li>
+            <li><b>Physical feel:</b> Ground dust puffs under each giant stride, heavy landing shockwave ring, sends caught heroes skidding back.</li>
+            <li><b>Counterplay:</b> Sidestep perpendicular to the lane — if he misses, he briefly pauses to recover (free DPS window!).</li>
+          </ul>
+          <div class="ab-foot"><span>🔊 Cue: <b>Recording (2) · Bellow</b></span><button class="abtn pri" data-move="rush">▶ Test in 3D</button></div>
+        </div>
+
+        <div class="ab-card" style="--c:#dc2626">
+          <div class="ab-head"><b>🔥 50% Enrage: Life-Debt Fury</b><span class="pill bad">One-Time Phase Shift</span></div>
+          <ul>
+            <li><b>What happens:</b> Drops to half HP, throws his head back with the massive 1.7-second crescendo roar, ignites his bandolier runes, and calls 2 woodland raiders out of the earth!</li>
+            <li><b>Physical feel:</b> Big-event camera punch, warm orange-gold emissive aura pulsing across his fur, faster attack cadence (+20%).</li>
+            <li><b>Counterplay:</b> Burn the summoned adds fast while kiting his wider 5-bolt Bowcaster spreads.</li>
+          </ul>
+          <div class="ab-foot"><span>🔊 Cue: <b>Recording (1) · Enrage Roar</b></span><button class="abtn pri" data-move="enrage">▶ Test in 3D</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🎁 Signature Loot &amp; Relic Boon Pitch</h2>
+      <div class="grid3">
+        <div class="box">
+          <h3>📦 Standard Mini-Boss Cache</h3>
+          <ul>
+            <li>Copper, Iron, Silver &amp; Gold ore boost (pushes your team toward the Tier 3 Citadel).</li>
+            <li><b>+45 Team XP</b> + 1 bonus Crafted Power-Up.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>✨ New Unique Relic: "Loyal Bandolier"</h3>
+          <ul>
+            <li><b>Team Blessing:</b> +18% projectile speed &amp; every 5th basic attack explodes like a mini Bowcaster bolt!</li>
+            <li>Visually adds warm golden sparks to every hero's 5th strike.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>💔 Memorable Defeat Moment</h3>
+          <ul>
+            <li>At 0 HP, he drops to one knee with your leveled <b>Recording (4) Whimper</b>, collapses, and drops the golden loot chest from the sky.</li>
+            <li>Every friend at the LAN party will immediately recognize that sad Chewy sound!</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: LEVELED AUDIO STUDIO -->
+  <section class="pane" id="pane-audio">
+    <div class="card">
+      <h2>🔊 Leveled Chewy Audio Studio — A/B Raw vs. Game-Ready Mix</h2>
+      <p class="sub">Your 4 <code>.m4a</code> recordings had a <b>~20 dB loudness gap</b> between them and up to <b>0.76s of dead silence</b> before the sound began. I trimmed leading silence, removed low mic rumble, soft-compressed &amp; matched all 4 clips to Hero Isle's boss SFX loudness (<b>-13.5 to -15.6 dB RMS</b>), converted to game-ready <code>.mp3</code>, and archived untouched raw takes for A/B comparison.</p>
+      <div class="grid2" id="audioGrid"></div>
+    </div>
+
+    <div class="card">
+      <h2>🎯 Anti-Spam &amp; Spatial Mixing Rules (So It Never Gets Annoying)</h2>
+      <div class="grid3">
+        <div class="box">
+          <h3>⏱️ Smart Voice Cooldown</h3>
+          <ul>
+            <li>Chewy only plays one vocal cry every <b>5.5 seconds max</b> (except Enrage &amp; Defeat, which always override cleanly).</li>
+            <li>Adds subtle ±4% pitch variation on repeated barks/bellows so no two cries sound robotic.</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>📡 3D Distance Attenuation</h3>
+          <ul>
+            <li>Full volume when fighting inside his clearing; softly rolls off across the island so base defenders hear a distant woodland roar when teammates pull him!</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>🎚️ Why Whimper Is -2 dB Softer</h3>
+          <ul>
+            <li>Boosted by <b>+26 dB</b> from its whisper-quiet raw take so it's crystal clear in combat, yet mastered 2 dB gentler than the Enrage Roar so it feels emotionally authentic.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: ART STYLE & GAME INTEGRATION -->
+  <section class="pane" id="pane-build">
+    <div class="card">
+      <h2>🛠️ Built Native for Hero Isle — Ready to Ship When You Say Go</h2>
+      <div class="grid2">
+        <div class="box">
+          <h3>✅ Already Forged &amp; Verified Today</h3>
+          <ul>
+            <li><b>Custom 3D Model (v2):</b> <code>assets/chewy/*.glb</code>, built from real KayKit parts (Werewolf head, arms and paws plus the Caveman body) with chibi proportions, a round fur-dome hood, big eyes, a roaring fanged mouth, a beard, an alternating canister bandolier and a hip satchel. 3 skins, 0 holes.</li>
+            <li><b>Zero Animation Rework:</b> Built on Hero Isle's exact 23-bone <code>Rig_Medium</code> skeleton — inherits every existing ranged crossbow, throw, taunt, run, slam, hit, and death animation automatically.</li>
+            <li><b>4 Leveled Game MP3s:</b> Saved in <code>assets/audio/sfx/chewy_*.mp3</code> with raw backups in <code>assets/audio/sfx/archive/</code>.</li>
+            <li><b>3 Ready-to-Use Palettes:</b> Classic Kashyyyk, Elder Silverback, or Cursed Hollow-Wood (test all three live above!).</li>
+            <li><b>Already Imported in Laser League &amp; Portable for Any Game:</b> Passed the 23-bone / 49-clip / 0-hole Hero Foundry QA gate and installed live into Laser League's Hero Locker, plus bundled with <code>manifest.json</code> + all 3 GLBs + all 4 MP3s in <code>laser-league/assets/hero-foundry/models/wookar/</code>.</li>
+            <li><b>Same FX Engine as the Game:</b> Every move above runs on Hero Isle's own <code>fx-core</code> (the Gravity Well's GPU particles, billowing blasts, dust shockwaves, fire, rising rocks, danger-zone decals, hit-stop).</li>
+            <li><b>Crossbow Grip Fixed Game-Wide:</b> Marksman and Wookar now aim level down the sight in every shoot/aim clip and carry it at a low-ready angle while idling, walking, running or getting hit (no more sideways or into-the-ground angles).</li>
+          </ul>
+        </div>
+        <div class="box">
+          <h3>🚀 3 Quick Steps to Promote Into Live Hero Isle</h3>
+          <ul>
+            <li><b>Step 1 — Register Archetype:</b> Add <code>wookar</code> to <code>MINI_ARCHETYPES</code> in <code>sim/combat-rules.js</code> and spawn <code>Chewy_MiniBoss.glb</code> + Runic Bowcaster in one of the forest mini-boss strongholds.</li>
+            <li><b>Step 2 — Wire Combat Kit:</b> Hook his Bowcaster Fan, Thermal Rune-Keg, Wookiee Rush, and 50% Life-Debt Fury into <code>client/fx-combat.js</code>.</li>
+            <li><b>Step 3 — Wire Leveled Audio:</b> Register the 4 MP3 keys in <code>client/fx-audio.js</code> on Pull, Ability Windup, 50% Enrage, and Defeat!</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script type="module">
+
+// =========================================================================
+// 1. REAL MEASURED AUDIO STUDIO DATA (from Blender DSP leveling run)
+// =========================================================================
+const AUDIO_CLIPS = [
+  {
+    id: 'enrage',
+    move: 'enrage',
+    srcName: 'Recording.m4a',
+    title: '50% Enrage Roar — "Life-Debt Fury"',
+    badge: 'PHASE SHIFT',
+    color: '#dc2626',
+    when: 'Fires once when Chewy hits 50% HP and erupts into enraged phase with glowing fur + summoned raiders.',
+    why: 'Longest, biggest building crescendo roar (1.68s) — immediately signals a huge fight escalation.',
+    rawUrl: '/assets/audio/sfx/archive/chewy_raw_1.wav',
+    levUrl: '/assets/audio/sfx/chewy_enrage.mp3',
+    rawDur: '2.50s', newDur: '1.68s', trimMs: 282,
+    rawRms: '-23.1 dB', newRms: '-13.5 dB', gain: '+9.5 dB', newPeak: '-2.0 dB',
+    rawBars: [0.001,0,0,0,0,0.024,0.012,0.006,0.015,0.043,0.054,0.078,0.094,0.1,0.126,0.19,0.207,0.211,0.246,0.371,0.428,0.402,0.366,0.386,0.434,0.451,0.442,0.414,0.461,0.444,0.511,0.414,0.46,0.433,0.395,0.3,0.022,0.007,0.005,0.004,0.003,0.003,0.002,0.001,0.002,0.002,0.001,0.001],
+    newBars: [0.013,0.027,0.01,0.01,0.027,0.083,0.113,0.139,0.162,0.213,0.249,0.249,0.273,0.307,0.499,0.515,0.415,0.548,0.547,0.61,0.567,0.744,0.781,0.746,0.724,0.679,0.718,0.722,0.73,0.716,0.729,0.722,0.707,0.755,0.749,0.703,0.753,0.796,0.735,0.79,0.757,0.747,0.758,0.738,0.554,0.113,0.034,0.011]
+  },
+  {
+    id: 'bellow',
+    move: 'pull',
+    srcName: 'Recording (2).m4a',
+    title: 'Boss Pull & Charge Bellow',
+    badge: 'AGGRO / RUSH',
+    color: '#d97706',
+    when: 'Fires when heroes intentionally pull Chewy out of fog, and as the wind-up cry before his Wookiee Rush charge.',
+    why: 'Deep, authoritative 1.29s baritone growl — unmistakable warning without wearing out the massive Enrage roar.',
+    rawUrl: '/assets/audio/sfx/archive/chewy_raw_2.wav',
+    levUrl: '/assets/audio/sfx/chewy_bellow.mp3',
+    rawDur: '2.03s', newDur: '1.29s', trimMs: 455,
+    rawRms: '-31.8 dB', newRms: '-13.7 dB', gain: '+18.1 dB', newPeak: '-3.0 dB',
+    rawBars: [0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.024,0.039,0.059,0.068,0.068,0.076,0.084,0.089,0.106,0.095,0.103,0.112,0.13,0.128,0.132,0.145,0.147,0.147,0.146,0.132,0.143,0.129,0.126,0.106,0.099,0.084,0.088,0.072,0.022,0.003,0.003,0.001,0.001,0.001,0.001,0.001,0.001],
+    newBars: [0.066,0.145,0.243,0.254,0.35,0.403,0.385,0.429,0.376,0.464,0.43,0.525,0.493,0.595,0.542,0.541,0.598,0.613,0.563,0.649,0.571,0.667,0.558,0.669,0.691,0.647,0.698,0.62,0.712,0.703,0.643,0.669,0.677,0.637,0.564,0.637,0.565,0.601,0.566,0.536,0.497,0.477,0.51,0.429,0.136,0.036,0.015,0.005]
+  },
+  {
+    id: 'bark',
+    move: 'keg',
+    srcName: 'Recording (3).m4a',
+    title: 'Ability Telegraph Bark (Keg Toss / Volley)',
+    badge: 'ABILITY CUE',
+    color: '#ea580c',
+    when: 'Fires instantly when Chewy unclips a Thermal Rune-Keg or braces for a Bowcaster scatter volley.',
+    why: 'Snappy 0.63s rising-pitch bark — trimmed 755 ms of dead lead so it snaps on frame 1 of his throw windup!',
+    rawUrl: '/assets/audio/sfx/archive/chewy_raw_3.wav',
+    levUrl: '/assets/audio/sfx/chewy_bark.mp3',
+    rawDur: '1.66s', newDur: '0.63s', trimMs: 755,
+    rawRms: '-25.8 dB', newRms: '-13.9 dB', gain: '+11.9 dB', newPeak: '-2.6 dB',
+    rawBars: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.078,0.17,0.131,0.136,0.134,0.16,0.193,0.235,0.293,0.319,0.366,0.377,0.435,0.467,0.477,0.249,0.032,0.01,0.013,0.01,0.011,0.006,0.003,0.003,0.003,0.003],
+    newBars: [0,0.119,0.178,0.338,0.317,0.456,0.361,0.332,0.361,0.326,0.315,0.268,0.339,0.341,0.382,0.397,0.407,0.453,0.456,0.541,0.569,0.438,0.634,0.604,0.494,0.657,0.632,0.561,0.703,0.667,0.598,0.662,0.699,0.564,0.741,0.686,0.667,0.72,0.561,0.726,0.617,0.347,0.179,0.07,0.076,0.029,0.01,0.005]
+  },
+  {
+    id: 'whimper',
+    move: 'defeat',
+    srcName: 'Recording (4).m4a',
+    title: 'Defeat / Death Whimper (+ Optional Crit Flinch)',
+    badge: 'DEFEAT',
+    color: '#7c3aed',
+    when: 'Plays right as Chewy drops to one knee at 0 HP before collapsing and spawning the golden loot chest.',
+    why: 'Soft drooping 0.57s whimper — raw take was 20 dB too quiet, now boosted +26 dB so every player hears that classic sad Chewy moment!',
+    rawUrl: '/assets/audio/sfx/archive/chewy_raw_4.wav',
+    levUrl: '/assets/audio/sfx/chewy_whimper.mp3',
+    rawDur: '1.22s', newDur: '0.57s', trimMs: 351,
+    rawRms: '-41.6 dB', newRms: '-15.6 dB', gain: '+26.0 dB', newPeak: '-4.8 dB',
+    rawBars: [0,0.004,0.001,0,0,0,0,0,0,0,0,0,0,0,0.02,0.029,0.031,0.04,0.037,0.053,0.054,0.051,0.042,0.041,0.034,0.033,0.034,0.031,0.031,0.039,0.026,0.012,0.004,0.002,0.002,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.001,0.005,0.002,0.001],
+    newBars: [0,0.005,0.265,0.104,0.358,0.363,0.288,0.446,0.459,0.434,0.484,0.562,0.496,0.456,0.573,0.544,0.495,0.466,0.465,0.477,0.458,0.3,0.345,0.392,0.422,0.418,0.377,0.392,0.418,0.388,0.385,0.374,0.316,0.427,0.395,0.212,0.16,0.156,0.062,0.034,0.033,0.032,0.011,0.021,0.013,0.006,0.003,0.001]
+  }
+];
+
+let soundOn = true;
+const sfxPool = new Map();
+function playUrl(url, vol = 0.92, rate = 1.0) {
+  if (!soundOn) return;
+  try {
+    const a = new Audio(url);
+    a.volume = Math.min(1, Math.max(0, vol));
+    a.playbackRate = rate;
+    a.play().catch(() => {});
+    return a;
+  } catch {}
+}
+const playChewy = (id, rateJitter = 0.03) => {
+  const c = AUDIO_CLIPS.find((x) => x.id === id);
+  if (!c) return;
+  const r = 1 + (Math.random() * 2 - 1) * rateJitter;
+  playUrl(c.levUrl, 0.95, r);
+};
+const playGameSfx = (name, vol = 0.52) => playUrl(`/assets/audio/sfx/${name}.mp3`, vol);
+
+// Build Audio Studio UI cards
+const audioGrid = document.getElementById('audioGrid');
+const renderBars = (arr, col) => arr.map((v) => `<i style="height:${Math.max(8, Math.round(v * 100))}%;--c:${col}"></i>`).join('');
+for (const c of AUDIO_CLIPS) {
+  const card = document.createElement('div');
+  card.className = 'aud-card';
+  card.innerHTML = `
+    <div class="aud-top">
+      <div>
+        <span class="pill" style="border-color:${c.color};color:${c.color};margin-bottom:4px">${c.badge} · ${c.srcName}</span>
+        <h3>${c.title}</h3>
+      </div>
+      <div class="aud-meta">
+        <span class="pill ok">${c.gain} boost</span>
+        <span class="pill">-${c.trimMs}ms dead lead</span>
+      </div>
+    </div>
+    <div style="font-size:12.8px;color:var(--mut)">
+      <b>When:</b> ${c.when}<br>
+      <b>Why:</b> ${c.why}
+    </div>
+    <div class="wave-pair">
+      <div class="wave-box">
+        <div class="wlbl"><span>RAW ORIGINAL</span><span>${c.rawDur} · ${c.rawRms}</span></div>
+        <div class="wave-bars">${renderBars(c.rawBars, '#94a3b8')}</div>
+      </div>
+      <div class="wave-box">
+        <div class="wlbl"><span>LEVELED MP3</span><span>${c.newDur} · ${c.newRms}</span></div>
+        <div class="wave-bars">${renderBars(c.newBars, c.color)}</div>
+      </div>
+    </div>
+    <div class="aud-actions">
+      <button class="abtn" data-play="${c.rawUrl}">▶ Play Raw</button>
+      <button class="abtn pri" data-play="${c.levUrl}">🔊 Play Leveled</button>
+      <button class="abtn" data-move="${c.move}">🎬 Fire Live in 3D</button>
+    </div>
+  `;
+  audioGrid.appendChild(card);
+}
+audioGrid.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.play) {
+    soundOn = true;
+    document.getElementById('btnSfxToggle').classList.add('on');
+    document.getElementById('btnSfxToggle').textContent = '🔊 Sound ON';
+    b.classList.add('playing');
+    const a = playUrl(b.dataset.play, 0.95);
+    if (a) a.addEventListener('ended', () => b.classList.remove('playing'));
+    else setTimeout(() => b.classList.remove('playing'), 900);
+  }
+});
+
+// =========================================================================
+// 2. THEME, TABS & NAME PICKER UI
+// =========================================================================
+const btnTheme = document.getElementById('btnTheme');
+btnTheme.addEventListener('click', () => {
+  const dark = document.body.classList.toggle('dark');
+  btnTheme.textContent = dark ? '☀️ Light Mode' : '🌙 Dark Mode';
+});
+
+document.getElementById('mainTabs').addEventListener('click', (e) => {
+  const t = e.target.closest('.tab'); if (!t) return;
+  document.querySelectorAll('#mainTabs .tab').forEach((x) => x.classList.toggle('on', x === t));
+  document.querySelectorAll('.pane').forEach((p) => p.classList.toggle('on', p.id === 'pane-' + t.dataset.p));
+});
+
+let bossDisplayName = 'Wookar the Bow-Beast';
+let bossTagName = 'BEASTLORD';
+document.getElementById('nameGrid').addEventListener('click', (e) => {
+  const c = e.target.closest('.ncard'); if (!c) return;
+  document.querySelectorAll('#nameGrid .ncard').forEach((x) => x.classList.toggle('on', x === c));
+  bossDisplayName = c.dataset.name;
+  bossTagName = c.dataset.tag;
+  document.getElementById('heroTitle').textContent = bossDisplayName;
+  document.getElementById('hudName').textContent = bossDisplayName.toUpperCase();
+  if (!enraged) document.getElementById('hudTag').textContent = bossTagName;
+});
+
+document.getElementById('btnSfxToggle').addEventListener('click', (e) => {
+  soundOn = !soundOn;
+  e.target.classList.toggle('on', soundOn);
+  e.target.textContent = soundOn ? '🔊 Sound ON' : '🔇 Sound OFF';
+});
+
+// =========================================================================
+// 3. LIVE 3D ARENA: runs on Hero Isle's own FX engine (chewy-arena.js)
+// =========================================================================
+let enraged = false;
+const bootEl = document.getElementById('hudBoot'), bootMsg = document.getElementById('bootMsg');
+function setHp(hp, max, enr, dead) {
+  enraged = enr;
+  const pct = Math.max(0, Math.min(1, hp / max)) * 100;
+  const fill = document.getElementById('hpFill');
+  fill.style.width = pct + '%'; fill.classList.toggle('enrage', enr);
+  document.getElementById('hpChip').style.width = pct + '%';
+  document.getElementById('hpNum').textContent = `${Math.max(0, Math.round(hp)).toLocaleString()} / ${max.toLocaleString()} HP`;
+  const tag = document.getElementById('hudTag');
+  tag.classList.toggle('enrage', enr);
+  tag.textContent = dead ? 'DEFEATED' : enr ? 'ENRAGED' : bossTagName;
+  document.getElementById('hudPhase').textContent = dead ? 'LOOT DROPPED!' : enr ? 'PHASE 2 · LIFE-DEBT FURY' : 'PHASE 1 · MARKSMAN';
+}
+let calloutTimer = 0;
+function showCallout(html, color = '#f59e0b', dur = 2.6) {
+  const el = document.getElementById('hudCallout');
+  el.innerHTML = html; el.style.setProperty('--c', color); el.classList.add('show');
+  clearTimeout(calloutTimer); calloutTimer = setTimeout(() => el.classList.remove('show'), dur * 1000);
+}
+const markCam = (mode) => document.querySelectorAll('#camPills .cam-pill').forEach((b) => b.classList.toggle('on', b.dataset.cam === mode));
+function markMoveBtn(key) {
+  document.querySelectorAll('.mbtn').forEach((b) => b.classList.toggle('firing', b.dataset.move === key));
+  setTimeout(() => document.querySelectorAll('.mbtn').forEach((b) => b.classList.remove('firing')), 1400);
+}
+
+let arena = null;
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-move]');
+  if (!b || !arena) return;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  markMoveBtn(b.dataset.move); arena.run(b.dataset.move);
+});
+window.addEventListener('keydown', (e) => {
+  const map = { '1': 'pull', '2': 'volley', '3': 'keg', '4': 'rush', '5': 'enrage', '6': 'defeat' };
+  if (map[e.key] && arena) { markMoveBtn(map[e.key]); arena.run(map[e.key]); }
+});
+const fight = () => arena && arena.fullFight();
+document.getElementById('btnFullFight').addEventListener('click', fight);
+document.getElementById('btnFullFight2').addEventListener('click', fight);
+document.getElementById('btnResetScene').addEventListener('click', () => { if (arena) { arena.reset(); showCallout('🐾 Arena reset · ready for the pull!', '#94a3b8', 1.6); } });
+document.getElementById('camPills').addEventListener('click', (e) => {
+  const b = e.target.closest('.cam-pill'); if (!b || !arena) return;
+  markCam(b.dataset.cam); arena.setCam(b.dataset.cam);
+});
+document.getElementById('lookRow').addEventListener('click', (e) => {
+  const b = e.target.closest('.lbtn'); if (!b || !arena) return;
+  document.querySelectorAll('#lookRow .lbtn').forEach((x) => x.classList.toggle('on', x === b));
+  arena.setLook(b.dataset.look);
+});
+document.getElementById('animRow').addEventListener('click', (e) => {
+  const b = e.target.closest('.apill'); if (!b || !arena) return;
+  document.querySelectorAll('#animRow .apill').forEach((x) => x.classList.toggle('on', x === b));
+  arena.playAnim(b.dataset.anim);
+});
+
+try {
+  const { initArena } = await import('/chewy-arena.js');
+  arena = await initArena({
+    boot: (m) => { bootMsg.textContent = m; },
+    hp: setHp,
+    callout: showCallout,
+    voice: (id) => playChewy(id),
+    sfx: (name, vol) => playGameSfx(name, vol),
+    name: () => bossDisplayName,
+    cam: markCam,
+  });
+  window.__arena = arena;
+  bootEl.classList.add('off');
+} catch (err) {
+  bootMsg.textContent = 'Load error: ' + err.message;
+  console.error(err);
+}
+
+</script>
+</body>
+</html>

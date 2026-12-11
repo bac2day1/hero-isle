@@ -6,15 +6,17 @@ import {
 // ---------- light shafts: thin soft cones or columns with a shimmer, never flat boards ----------
 const shaftMat = (color, column) => new THREE.ShaderMaterial({
   uniforms: { uC: { value: hot(color, 2) }, uO: { value: 0 }, uT: { value: rand(0, 9) }, uCol: { value: column ? 1 : 0 } },
-  vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
+  // NaN-safe throughout (a NaN pixel here is smeared over the screen by the bloom): zero-length normals/view vectors (zero-scaled
+  // groups, the camera inside a shaft) are guarded, smoothstep edges are in order, pow bases are clamped, and the output is clamped.
+  vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vec3 n=normalMatrix*normal; vN=n*inversesqrt(max(dot(n,n),1e-12)); vV=-mv.xyz*inversesqrt(max(dot(mv.xyz,mv.xyz),1e-12)); gl_Position=projectionMatrix*mv; }',
   fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform vec3 uC; uniform float uO,uT,uCol;
     float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
     float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-    void main(){ float v=vUv.y;
-      float edge=pow(abs(dot(vN,vV)),1.6);
-      float fade=uCol>.5 ? smoothstep(0.,.12,v)*smoothstep(1.,.62,v) : pow(v,1.4)*smoothstep(1.,.9,v);
-      float shimmer=.65+.55*n(vec2(vUv.x*14.,v*3.-uT));
-      gl_FragColor=vec4(uC*edge*fade*shimmer*uO*.85,1.); }`,
+    void main(){ float v=clamp(vUv.y,0.,1.);
+      float edge=pow(clamp(abs(dot(vN,vV)),0.,1.),1.6);
+      float fade=uCol>.5 ? smoothstep(0.,.12,v)*(1.-smoothstep(.62,1.,v)) : pow(v,1.4)*(1.-smoothstep(.9,1.,v));
+      float shimmer=.65+.55*n(vec2(vUv.x*14.,v*3.-mod(uT,512.)));
+      gl_FragColor=vec4(clamp(uC*edge*fade*shimmer*uO*.85,0.,64.),1.); }`,
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
 });
 

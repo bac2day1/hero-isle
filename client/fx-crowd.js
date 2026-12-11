@@ -33,7 +33,7 @@ export const fuseSkinned = (c) => {
     if (!merged) { fusedMeshes.push(...parts); continue; }
     const mesh = new THREE.SkinnedMesh(merged, mat);
     mesh.bind(ref.skeleton, ref.bindMatrix);
-    mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+    mesh.castShadow = true; mesh.receiveShadow = ref.receiveShadow; mesh.frustumCulled = false; mesh.userData.charMesh = !!ref.userData.charMesh;
     ref.parent.add(mesh);
     for (const p of parts) { p.visible = false; origParts.push(p); }
     fusedMeshes.push(mesh);
@@ -240,7 +240,6 @@ class CrowdLayer {
     this._s = new THREE.Vector3();
     this._y = new THREE.Vector3(0, 1, 0);
     this._m = new THREE.Matrix4();
-    this._tmpM = new THREE.Matrix4();
     this.dirtyMat = false;
     this.dirtyAnim = false;
     this.dirtyTint = false;
@@ -258,6 +257,9 @@ class CrowdLayer {
       geo.setAttribute('aTint', this.tintAttr);
       const mat = patchVatMaterial(part.mat, part.tex, fogUni);
       const im = new THREE.InstancedMesh(geo, mat, cap);
+      // Body and equipment use the same slot and pose. Upload one matrix buffer for the whole rig.
+      if (this.meshes.length) im.instanceMatrix = this.meshes[0].instanceMatrix;
+      else im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.count = 0;
       im.frustumCulled = false;
       im.castShadow = false;
@@ -349,28 +351,19 @@ class CrowdLayer {
       commit() {
         if (!h.alive || !h._dirty) return;
         h._dirty = false;
-        const s = h.slot, o = s * 16;
+        const o = h.slot * 16, a = layer.meshes[0].instanceMatrix.array;
         if (!h.visible) {
           if (!h._wasVis) return;
           h._wasVis = false;
-          for (const im of layer.meshes) {
-            const a = im.instanceMatrix.array;
-            a[o] = 0; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0;
-            a[o + 4] = 0; a[o + 5] = 0; a[o + 6] = 0; a[o + 7] = 0;
-            a[o + 8] = 0; a[o + 9] = 0; a[o + 10] = 0; a[o + 11] = 0;
-            a[o + 12] = 0; a[o + 13] = 0; a[o + 14] = 0; a[o + 15] = 1;
-          }
+          a.fill(0, o, o + 15); a[o + 15] = 1;
         } else {
           h._wasVis = true;
           // Direct column-major Y-rotation + uniform scale + translation into Float32Array (zero Vector3/Quaternion/Matrix4 overhead!)
           const sc = h.sc, c = Math.cos(h.ry) * sc, sn = Math.sin(h.ry) * sc, x = h.x, y = h.y, z = h.z;
-          for (const im of layer.meshes) {
-            const a = im.instanceMatrix.array;
-            a[o] = c;   a[o + 1] = 0;  a[o + 2] = -sn; a[o + 3] = 0;
-            a[o + 4] = 0;   a[o + 5] = sc; a[o + 6] = 0;   a[o + 7] = 0;
-            a[o + 8] = sn;  a[o + 9] = 0;  a[o + 10] = c;  a[o + 11] = 0;
-            a[o + 12] = x;  a[o + 13] = y; a[o + 14] = z;  a[o + 15] = 1;
-          }
+          a[o] = c;   a[o + 1] = 0;  a[o + 2] = -sn; a[o + 3] = 0;
+          a[o + 4] = 0; a[o + 5] = sc; a[o + 6] = 0; a[o + 7] = 0;
+          a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
+          a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
         }
         layer.dirtyMat = true;
       },
@@ -385,7 +378,8 @@ class CrowdLayer {
           moved._dirty = true;
           moved._wasVis = !moved.visible;
           // Copy moved instance's matrix, anim & tint into freed slot
-          for (const im of layer.meshes) { im.getMatrixAt(lastIdx, layer._tmpM); im.setMatrixAt(idx, layer._tmpM); }
+          const a = layer.meshes[0].instanceMatrix.array;
+          a.copyWithin(idx * 16, lastIdx * 16, (lastIdx + 1) * 16);
           const d = idx * 4, s = lastIdx * 4;
           for (let k = 0; k < 4; k++) { layer.animArr[d + k] = layer.animArr[s + k]; layer.tintArr[d + k] = layer.tintArr[s + k]; }
           layer.dirtyAnim = true; layer.dirtyTint = true;
@@ -399,19 +393,26 @@ class CrowdLayer {
     this.handles.push(h);
     const o = slot * 4;
     this.tintArr[o] = h.baseR; this.tintArr[o + 1] = h.baseG; this.tintArr[o + 2] = h.baseB; this.tintArr[o + 3] = 0;
-    for (const im of this.meshes) { im.setMatrixAt(slot, this._zero); im.count = this.active; }
+    this.meshes[0].setMatrixAt(slot, this._zero);
+    for (const im of this.meshes) im.count = this.active;
     this.dirtyMat = true;
     this.dirtyTint = true;
     return h;
   }
 
   flush() {
-    if (this.dirtyMat) {
-      for (const im of this.meshes) im.instanceMatrix.needsUpdate = true;
-      this.dirtyMat = false;
+    if (this.active) {
+      if (this.dirtyMat) this.uploadActive(this.meshes[0].instanceMatrix);
+      if (this.dirtyAnim) this.uploadActive(this.animAttr);
+      if (this.dirtyTint) this.uploadActive(this.tintAttr);
     }
-    if (this.dirtyAnim) { this.animAttr.needsUpdate = true; this.dirtyAnim = false; }
-    if (this.dirtyTint) { this.tintAttr.needsUpdate = true; this.dirtyTint = false; }
+    this.dirtyMat = this.dirtyAnim = this.dirtyTint = false;
+  }
+
+  uploadActive(attr) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, this.active * attr.itemSize);
+    attr.needsUpdate = true;
   }
 }
 
@@ -473,8 +474,7 @@ export const createCrowdEngine = (parent, fogUni) => {
       // Phase 4 distance LOD: far crowd mobs (>26u / >42u from camera target) commit transforms every 2nd/3rd frame
       if (hasFocus) {
         const p = h.wrap.position, d2 = (p.x - focusX) ** 2 + (p.z - focusZ) ** 2;
-        if (d2 > 1764 && ((tickN + h.slot) % 3) !== 0) continue;
-        if (d2 > 676 && ((tickN + h.slot) & 1) !== 0) continue;
+        if (d2 > 1764 ? (tickN + h.slot) % 3 !== 0 : d2 > 676 && ((tickN + h.slot) & 1) !== 0) continue;
       }
       h.commit();
     }

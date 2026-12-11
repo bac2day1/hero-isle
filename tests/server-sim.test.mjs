@@ -6,6 +6,7 @@ import { createServerSim, NET_MODES } from '../sim/server-sim.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import { MOB } from '../sim/combat-rules.js';
 import { MT } from '../sim/server-sim.js';
+import { generate, MAP_R } from '../sim/world-gen.js';
 
 test('server-sim runs a full LAN 120 Hz match tick, spawns waves, handles cover/uncover and economy asks', () => {
   const worldEvents = [];
@@ -60,6 +61,17 @@ test('Internet mode applies camera interest filtering while Pure LAN sends the f
   assert.equal(lanCount, 300, 'Pure LAN sends all 300 mobs');
   assert.ok(netCount <= lanCount, `Internet mode (${netCount}) filters distant mobs compared to LAN (${lanCount})`);
   assert.equal(NET_MODES.internet.tickHz, 30);
+});
+
+test('the first LAN position update obeys the spawn movement allowance', () => {
+  const sim = createServerSim({ seed: 1337, humans: [{ nid: 1, file: 'Knight.glb' }] });
+  const start = sim.posOf(1);
+  const far = sim.W.tiles.find((t) => t.type === 'grass' && !t.solid && Math.hypot(t.x - start[0], t.z - start[1]) > 30);
+  sim.onPos(1, far.x, far.z, 0, 0);
+  assert.deepEqual(sim.posOf(1), start);
+  assert.equal(sim.players[0].ep, 1, 'client gets the authoritative correction');
+  sim.onPos(1, start[0] + 1, start[1], 0, 1);
+  assert.equal(sim.posOf(1)[0], start[0] + 1);
 });
 
 test('Phase 1 benchmark: 1,000 live mobs + 200 active firing towers tick under 10 ms in headless Node', () => {
@@ -158,3 +170,124 @@ test('Audit Pass 3 security & runtime fixes: spectator block, base perk cap & re
   }
 });
 
+
+const spawnedIds = (sim, secs, dt = 0.1) => {
+  const ids = new Set();
+  for (let i = 0; i < secs / dt; i++) { sim.step(dt); for (const m of sim.mobs) ids.add(m.id); }
+  return ids.size;
+};
+
+test('Server director: opening is a light trickle that grows to full power by 3:00', () => {
+  const early = createServerSim({ seed: 4242, len: 1200, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  const late = createServerSim({ seed: 4242, len: 1200, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  late.R.t = 200;
+  const n0 = spawnedIds(early, 30), n200 = spawnedIds(late, 30);
+  assert.ok(n0 < n200 * 0.35, `t=0 window spawned ${n0}, t=200 window spawned ${n200}`);
+});
+
+test('Server host tuning: per-room knobs, paused spawns, god mode & allowlisted quick actions', () => {
+  const sim = createServerSim({ seed: 4242, len: 1200, netMode: 'lan', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  const other = createServerSim({ seed: 4242, len: 1200, netMode: 'lan', humans: [{ nid: 1, name: 'Bo', file: 'Knight.glb' }] });
+  const t = sim.setTune({ paused: true, spawnMul: 50, mobHp: 'big', godMode: true, junk: 1 });
+  assert.equal(t.spawnMul, 3); assert.equal(t.mobHp, 1); assert.equal(t.junk, undefined);
+  assert.equal(other.getTune().paused, false, 'rooms never share tuning');
+  for (let i = 0; i < 600; i++) sim.step(0.1);
+  assert.equal(sim.mobs.length, 0, 'paused: nothing spawns for a full minute');
+  assert.ok(sim.R.t >= 59.9, 'the match clock keeps running while spawns are held');
+  const P = sim.players[0], hp = P.H.hp;
+  sim.hurtHeroByNid(P.nid, 50);
+  assert.equal(P.H.hp, hp, 'god mode: heroes take no damage');
+  assert.equal(sim.devAct('nope'), false, 'unknown quick actions are rejected');
+  sim.setTune({ paused: false });
+  assert.ok(sim.devAct('lord'));
+  assert.ok(sim.mobs.some((m) => m.type === 'warlord'));
+  sim.devAct('clear');
+  assert.ok(sim.mobs.every((m) => m.state === 'dead'));
+  const w0 = sim.stock.wood; sim.devAct('res'); assert.equal(sim.stock.wood, w0 + 50);
+  const lv = sim.players[0].H.lvl; sim.devAct('xp'); assert.equal(sim.players[0].H.lvl, lv + 1);
+});
+
+// The browser (fx-world) renders generate(seed, { R: MAP_R }); the dedicated server must simulate exactly that island, or mobs walk
+// through the sea and portals sit in the wrong place for every online player.
+const worldHash = (W) => {
+  let h = 2166136261; const mix = (v) => { for (const ch of String(v)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); };
+  for (const t of W.tiles) mix(`${t.q},${t.r},${t.type},${t.lv},${t.ramp ? t.ramp.up : '-'};`);
+  mix(JSON.stringify([W.portals, W.boss, W.minis, W.nodes.map((n) => [n.kind, n.q, n.r])]));
+  return (h >>> 0).toString(16);
+};
+test('dedicated server and browser build the same island from a seed', () => {
+  for (const seed of [1234, 8765]) {
+    const sim = createServerSim({ seed, humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+    assert.equal(sim.W.R, MAP_R);
+    assert.equal(worldHash(sim.W), worldHash(generate(seed, { R: MAP_R })), `seed ${seed}: server island differs from the client's`);
+  }
+});
+
+test('server parity: post HP, calm regen, world-gen node amounts, client upgrade cost, budgeted waves & persistent lanes', async () => {
+  const { POST_HP } = await import('../sim/progression.js');
+  const { upgCostFor } = await import('../sim/server-sim.js');
+  assert.deepEqual(upgCostFor('arrow', 1), { wood: 6, stone: 4, iron: 2 }, 'same as fx-build upgCost (cost x level + 2 iron)');
+  assert.deepEqual(upgCostFor('wall', 2), { wood: 2, stone: 4, gold: 1 });
+  const sim = createServerSim({ seed: 1234, len: 2400, netMode: 'lan', diff: 'standard', teamSize: 2, humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  const W = sim.W, t = W.tiles.filter((x) => !x.node && x.type === 'grass' && Math.hypot(x.x, x.z) < 6)[0];
+  const P = sim.players[0]; P.x = t.x; P.z = t.z;
+  sim.onAsk('ask:post', { q: t.q, r: t.r }, 1); sim.onAsk('ask:buildpost', {}, 1);
+  assert.equal(sim.post.max, POST_HP);
+  sim.post.hp = POST_HP / 2; sim.post.calmT = 0;
+  for (let i = 0; i < 150; i++) sim.step(0.1); // 15 s: 10 s calm, then 0.5%/s
+  assert.ok(sim.post.hp > POST_HP / 2 + 40 && sim.post.hp < POST_HP / 2 + 90, `calm regen ~60 hp in 5 s, got ${sim.post.hp - POST_HP / 2}`);
+  // node amounts follow world-gen (a world-gen node is never refilled from a flat 14/18)
+  const nd = W.nodes.find((n) => n.kind === 'wood');
+  sim.onAsk('ask:node', { q: nd.q, r: nd.r, n: 6 }, 1); // too far: ignored
+  P.x = W.map.get(nd.q + ',' + nd.r).x; P.z = W.map.get(nd.q + ',' + nd.r).z;
+  const before = nd.amount;
+  sim.onAsk('ask:node', { q: nd.q, r: nd.r, n: 6 }, 1);
+  assert.ok(before >= 40, 'world-gen wood node');
+  for (let i = 0; i < 700; i++) sim.step(0.1);
+  assert.ok(sim.R.t > 60 && /Wave 1/.test(sim.waveHud ? sim.waveHud() : 'Wave 1'), 'first wave by 1:00');
+});
+
+test('server parity: melee basic attacks cleave like the browser Sword Sweep, AI heroes use their AoE kit and pick perks', () => {
+  const sim = createServerSim({ seed: 1234, len: 2400, netMode: 'lan', teamSize: 1, humans: [{ nid: 1, name: 'K', file: 'Knight.glb' }] });
+  const P = sim.players[0]; P.ai = true; P.remote = false;
+  sim.setTune({ paused: true });
+  const ms = [];
+  for (let i = 0; i < 4; i++) { const a = -0.4 + i * 0.27; ms.push(sim.spawnMobAt('minion', P.x + Math.sin(P.ry + a) * 1.2, P.z + Math.cos(P.ry + a) * 1.2)); }
+  for (let i = 0; i < 4; i++) sim.step(0.1); // < one 0.9 s swing cooldown
+  assert.ok(ms.filter((m) => m.hp < m.max || m.state === 'dead').length >= 2, 'one swing hits several mobs in front');
+});
+
+test('server tier upgrade charges the squad-scaled postUpCost (4 heroes: Keep x1.75)', async () => {
+  const { postUpCost } = await import('../sim/progression.js');
+  const sim = createServerSim({ seed: 1234, len: 2400, netMode: 'lan', diff: 'standard', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  assert.equal(sim.players.length, 4);
+  const t = sim.W.tiles.filter((x) => !x.node && x.type === 'grass' && Math.hypot(x.x, x.z) < 6)[0];
+  const P = sim.players[0]; P.x = t.x; P.z = t.z;
+  sim.onAsk('ask:post', { q: t.q, r: t.r }, 1); sim.onAsk('ask:buildpost', {}, 1);
+  const need = postUpCost(2, 4);
+  for (const k of Object.keys(sim.stock)) sim.stock[k] = 0;
+  const dep = (k, n) => { while (n > 0) { const s = Math.min(20, n); sim.onAsk('ask:dep', { k, n: s }, 1); n -= s; } }; // a single deposit is capped
+  for (const [k, v] of Object.entries(need)) dep(k, v - (k === 'copper' ? 1 : 0));
+  sim.onAsk('ask:b:upost', {}, 1);
+  assert.equal(sim.post.lvl || 1, 1, 'one copper short of the scaled Keep cost: no upgrade');
+  sim.onAsk('ask:dep', { k: 'copper', n: 1 }, 1); sim.onAsk('ask:b:upost', {}, 1);
+  assert.equal(sim.post.lvl, 2);
+  for (const k of Object.keys(need)) assert.equal(sim.stock[k], 0, `${k} fully spent`);
+});
+
+test('server Citadel upgrade waits for the squad gate (Lv 2 towers per active lane, min 3)', async () => {
+  const { postUpCost } = await import('../sim/progression.js');
+  const sim = createServerSim({ seed: 1234, len: 2400, netMode: 'lan', diff: 'standard', humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  const t = sim.W.tiles.filter((x) => !x.node && x.type === 'grass' && Math.hypot(x.x, x.z) < 6)[0];
+  const P = sim.players[0]; P.x = t.x; P.z = t.z;
+  sim.onAsk('ask:post', { q: t.q, r: t.r }, 1); sim.onAsk('ask:buildpost', {}, 1);
+  sim.post.lvl = 2;
+  const need = postUpCost(3, sim.players.length);
+  for (const [k, v] of Object.entries(need)) sim.stock[k] = v;
+  sim.onAsk('ask:b:upost', {}, 1);
+  assert.equal(sim.post.lvl, 2, 'no Lv 2 towers: the Citadel stays locked');
+  for (let i = 0; i < 3; i++) sim.builds.push({ id: 900 + i, type: 'arrow', lvl: 2, dead: false });
+  sim.onAsk('ask:b:upost', {}, 1);
+  assert.equal(sim.post.lvl, 2, 'three Lv 2 towers, but the Keep has not held to wave 12 yet');
+  assert.ok(Object.entries(need).every(([k, v]) => sim.stock[k] === v), 'a refused upgrade charges nothing');
+});

@@ -3,7 +3,7 @@
 // Bots do not fight, but they can be hurt: enemies that reach one chew on it, so a bot runs home when an enemy gets close (unless it was told to Defend,
 // which makes it hold the spot you ordered it to and fix what it can reach). A bot that is lost has to be bought again; resting at the Command Post heals it.
 // Shift-click queues a to-do; bots an ability summoned belong to that player only.
-import { V, onTick, sparks, ring, popText, sfx, debris, holdTool, dropTool } from './fx-core.js';
+import { V, onTick, sparks, ring, popText, sfx, debris, holdTool, dropTool, carryLoad, releaseLoad } from './fx-core.js';
 import { RES, DIRS, isWalkable, canStep, hexDist } from '../sim/world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
@@ -48,7 +48,7 @@ export const initBots = (cx) => {
   const postTile = () => EC()?.post?.t;
 
   css.textContent += `
-  .bt-tab{background:rgba(12,18,30,.9);border:1px solid #6fe3d6;color:#6fe3d6;cursor:pointer;display:none}
+  .bt-tab{--c:#6fe3d6;display:none}
   .bt-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.85);border:1px solid #6fe3d6;border-radius:8px;padding:1px 6px;font:800 11px system-ui,sans-serif;white-space:nowrap}
   .bt-chip.sel{background:#6fe3d6;color:#0b1220;box-shadow:0 0 12px #6fe3d6}
   .bt-wheel{width:284px;padding:10px;display:none;flex-direction:column;gap:8px;color:#eaf2ff;font:600 11.5px system-ui,sans-serif}
@@ -71,7 +71,7 @@ export const initBots = (cx) => {
   .bt-hp{display:block;height:4px;margin:2px -3px 1px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.bt-hp i{display:block;height:100%;background:#7dffa0}
   .bt-st{font:600 10.5px system-ui;color:#9eb0d0;text-align:center}`;
   const wheel = document.createElement('div'); wheel.className = 'wx hi-drawer bt-wheel'; ui.appendChild(wheel);
-  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; tab.title = 'Helper Bots (C) — hire worker bots to chop, mine, build & repair'; (cx.tray || ui).appendChild(tab); tab.onclick = (e) => { e.stopPropagation(); setWheel(!wheelOpen); };
+  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; tab.dataset.tip = 'Hire helper bots to chop, mine, build & repair'; tab.setAttribute('aria-label', 'Bots (C)'); (cx.tray || ui).appendChild(tab); tab.onclick = (e) => { e.stopPropagation(); setWheel(!wheelOpen); };
   const costTxt = (c) => Object.keys(c).map((k) => `${c[k]} ${RES[k].name.toLowerCase()}`).join(', ');
   const taskOrders = TASK_ORDER_IDS.map((id) => ORDERS.find((o) => o.id === id)).filter(Boolean);
   wheel.innerHTML = `<div class="bt-hd"><span>🤖 HELPER BOTS</span><span data-x="1">C · Esc ✕</span></div><button class="bt-o buy" data-o="buy"></button><div class="bt-ros"></div><div class="bt-sec">⛏️ Found Resources</div><div class="bt-grid bt-rgrid"></div><div class="bt-sec">⚙️ Base &amp; Squad Orders</div><div class="bt-grid">${taskOrders.map((o, i) => `<button class="bt-o ord" data-o="${o.id}"><b>${o.icon}</b><span>${o.name}</span><i>${i + 1}</i></button>`).join('')}</div><div class="bt-st"></div>`;
@@ -163,8 +163,8 @@ export const initBots = (cx) => {
     return best && { type: 'harvest', ref: best };
   };
 
-  const dropProp = (b) => { if (b.prop) { cx.things.remove(b.prop); b.prop = null; } };
-  const loadProp = (b, kind) => cx.inst(TOOL[kind].prop).then((o) => { cx.patchObj(o); if (!b.carry || b.carry.kind !== kind || b.prop || bots.indexOf(b) < 0) return; o.scale.setScalar(TOOL[kind].sc * 0.8); cx.things.add(o); b.prop = o; });
+  const dropProp = (b) => { if (b.prop) { releaseLoad(b.prop); b.prop.parent?.remove(b.prop); b.prop = null; } };
+  const loadProp = (b, kind) => cx.inst(TOOL[kind].prop).then((o) => { cx.patchObj(o); if (!b.carry || b.carry.kind !== kind || b.prop || bots.indexOf(b) < 0) return; carryLoad(b.c, o); b.prop = o; });
   const nextOrder = (b) => { b.ord = b.queue.shift() || auto(); };
   const goal = (b, T, tail) => {
     const here = tileAt(b.x, b.z); if (!here) return false;
@@ -223,7 +223,7 @@ export const initBots = (cx) => {
     }
     if (j.type === 'deliver') {
       const k = b.carry.kind, n = b.carry.n; EC().pay({ [k]: n }, 1); b.carry = null; dropProp(b); const p = EC().post;
-      popText(V(p.t.x, p.t.y + 2.6, p.t.z), `+${n} ${RES[k].name}`, { color: RES[k].color, size: 0.45 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); sfx.chime?.();
+      const rp = C()?.resPop; if (rp) rp(p.t.x, p.t.y + 2.6, p.t.z, n, RES[k].name, RES[k].color, 'cp:' + k); else popText(V(p.t.x, p.t.y + 2.6, p.t.z), `+${n} ${RES[k].name}`, { color: RES[k].color, size: 0.45 }); ring(V(p.t.x, p.t.y + 0.1, p.t.z), { r: 1.6, color: 0xffe08a, life: 0.4, mult: 3 }); sfx.chime?.();
       if (b.ord.role === 'harvest' && --b.ord.left <= 0) nextOrder(b); b.state = 'think'; return;
     }
     if (j.type === 'home') { b.state = 'idle'; return; }
@@ -314,7 +314,7 @@ export const initBots = (cx) => {
       const k = bots.length + '|' + wheelOpen;
       if (tab.dataset.k !== k) {
         tab.dataset.k = k;
-        tab.innerHTML = `<span class="dk-i">🤖</span><span class="dk-k">C</span>${bots.length ? `<span class="dk-b" style="background:#6fe3d6">${bots.length}</span>` : ''}`;
+        tab.innerHTML = cx.tray?.btn ? cx.tray.btn('bots', 'Bots', 'C', bots.length || '', 'background:#6fe3d6;color:#05201c') : `<span class="dk-i">🤖</span><span class="dk-k">C</span>${bots.length ? `<span class="dk-b" style="background:#6fe3d6">${bots.length}</span>` : ''}`;
       }
     } else if (wheelOpen) setWheel(false);
     if (wheelOpen) paintWheel();
@@ -350,7 +350,6 @@ export const initBots = (cx) => {
       b.c.wrap.position.set(b.x, b.y, b.z); b.c.wrap.rotation.y = b.ry;
       const want = b.anim === 'Chopping' ? toolFile('wood') : b.anim === 'Pickaxing' ? toolFile('stone') : null;
       if (want) holdTool(b.c, want); else if (b.c.__tool || b.c.__held) dropTool(b.c);
-      if (b.prop) { b.prop.position.set(b.x, b.y + 1.15, b.z); b.prop.rotation.y += dt * 2; }
       const ch = slotChip(i), hpq = Math.round(b.hp / BOT_HP * 10), k = `${i + 1}${ICON[b.ord.role]}${b.carry ? RES[b.carry.kind].name : ''}|${hpq}|${sel === b.id}`; ch.pos.set(b.x, b.y + 1.55, b.z);
       if (k !== ch.k) { ch.k = k; ch.el.classList.toggle('sel', sel === b.id); ch.el.innerHTML = `${b.id} ${ICON[b.ord.role]}${b.carry ? ` <small>${b.carry.n} ${RES[b.carry.kind].name}</small>` : ''}${hpq < 10 ? `<span class="bt-hp"><i style="width:${hpq * 10}%;background:${hpq < 4 ? '#ff6a5a' : '#7dffa0'}"></i></span>` : ''}`; }
     });

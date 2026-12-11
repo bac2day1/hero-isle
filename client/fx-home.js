@@ -1,9 +1,8 @@
 // Hyper-polished props.html-inspired floating glass-pill Homepage, Account Manager (Guest cookie + Passkey + Google),
-// Profile / Match History, 12 Achievements, Open LAN Rooms, and Host/Player Settings for Hero Isle.
-import { S, GFX_PRESETS, getQuality, setQuality, sfx } from './fx-core.js';
+// Profile / Match History, 12 Achievements and Open LAN Rooms for Hero Isle. The Settings tab opens the shared settings overlay.
+import { GFX_PRESETS, setQuality, migrateQuality, hasSavedQuality, sfx } from './fx-core.js';
 import { ROSTER, heroIconSvg } from './fx-heroes.js';
-import { bgm } from './fx-bgm.js';
-import { autonomy, AUTONOMY_PRESETS, saveAutonomy, setAutonomyPreset, BOT_SKILLS, getBotSkillId, setBotSkill } from './fx-ai.js';
+import { openSettings } from './fx-settings.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -38,7 +37,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
   .hm-nav .hm-user{background:rgba(38,120,255,.12);border-color:rgba(38,120,255,.28)}
   .hm-nav.dark .hm-user{background:rgba(125,255,160,.14);border-color:rgba(125,255,160,.32)}
 
-  .hm-modal{position:absolute;inset:0;z-index:26;display:none;place-items:center;background:rgba(8,14,26,.55);backdrop-filter:blur(6px);pointer-events:auto;font-family:system-ui,sans-serif}
+  .hm-modal{position:absolute;inset:0;z-index:26;display:none;place-items:center;background:rgba(8,14,26,.74);pointer-events:auto;font-family:system-ui,sans-serif}
   .hm-modal.on{display:grid}
   .hm-card{width:min(920px,95vw);max-height:86vh;overflow-y:auto;border-radius:20px;padding:clamp(14px,3vw,24px);background:#f7f9fe;color:#142038;border:1.5px solid #d5dff2;box-shadow:0 24px 70px rgba(0,0,0,.45)}
   .hm-card.dark{background:#111a2e;color:#eaf2ff;border-color:#263658}
@@ -101,7 +100,8 @@ export const initHome = ({ stage, combat, net, toast }) => {
       achievements = data.achievements || [];
       googleClientId = data.googleClientId || '';
       if (user.name && net()) net().state.name = user.name;
-      if (user.prefs?.gfx && GFX_PRESETS[user.prefs.gfx]) setQuality(user.prefs.gfx);
+      if (GFX_PRESETS[user.prefs?.gfx2]) setQuality(user.prefs.gfx2);
+      else if (!hasSavedQuality() && user.prefs?.gfx && user.prefs.gfx !== 'high' && migrateQuality(user.prefs.gfx)) setQuality(user.prefs.gfx);
       paintNav();
     }
   };
@@ -116,7 +116,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
       <button class="hm-play" data-tab="play">⚔ Start a Run</button>
       <button data-tab="profile" class="hm-user">${kindBadge} ${esc(user?.name || 'Guest')}</button>
       <button data-tab="ach" title="Achievements">🏆 ${achN}</button>
-      <button data-tab="settings" title="Host &amp; Player Settings">⚙ Settings</button>
+      <button data-tab="settings" title="Settings (O)">⚙ Settings</button>
       <button data-sfx="1" title="SFX Shopping List">🔊 SFX</button>
       <button data-theme="1" title="Toggle light / dark menus">${dark ? '☀ Light' : '🌙 Dark'}</button>`;
     nav.querySelectorAll('[data-tab]').forEach((b) => {
@@ -333,7 +333,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
         </div>
         ${achSubTab === 'ach'
           ? `<div class="hm-ach">${achievements.map((a) => `<div class="hm-ac${got.has(a.id) ? ' got' : ''}"><i>${a.ico}</i><div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>`
-          : `<div class="hm-box"><table class="hm-tab"><tr><th>Rank</th><th>Player</th><th>Wins / Runs</th><th>Total Slays</th><th>Death March Best</th><th>Fastest Clear</th></tr>${lbRows}</table></div>`}`;
+          : `<div class="hm-box"><p>Casual standings from player-reported runs. Scores are not server-verified.</p><table class="hm-tab"><tr><th>Rank</th><th>Player</th><th>Wins / Runs</th><th>Total Slays</th><th>Death March Best</th><th>Fastest Clear</th></tr>${lbRows}</table></div>`}`;
       card.querySelectorAll('[data-asub]').forEach((b) => {
         b.onclick = async () => {
           achSubTab = b.dataset.asub;
@@ -344,45 +344,13 @@ export const initHome = ({ stage, combat, net, toast }) => {
           renderTab();
         };
       });
-    } else if (activeTab === 'settings') {
-      const curGfx = getQuality();
-      card.innerHTML = `<div class="hm-top"><h2>⚙ Host &amp; Player Settings</h2><button class="hm-close" id="hm-x">Close</button></div>
-        <div class="hm-grid">
-          <div class="hm-box">
-            <h3>Graphics (4K / 144 Hz)</h3>
-            <div class="hm-row">${Object.entries(GFX_PRESETS).map(([k, p]) => `<button class="hm-btn ${curGfx === k ? 'ok' : 'alt'}" data-g="${k}">${p.label}</button>`).join('')}</div>
-            <h3 style="margin-top:12px">Audio</h3>
-            <div class="hm-row">
-              <button class="hm-btn ${S.sound ? 'ok' : 'alt'}" id="hm-sfx">${S.sound ? '🔊 SFX On' : '🔇 SFX Off'}</button>
-              <button class="hm-btn ${bgm.on ? 'ok' : 'alt'}" id="hm-bgm">${bgm.on ? '🎵 Music On' : '🎵 Music Off'}</button>
-              <input type="range" id="hm-vol" min="0" max="100" value="${Math.round(bgm.vol * 100)}">
-            </div>
-          </div>
-          <div class="hm-box">
-            <h3>Host Bot Autonomy</h3>
-            <div class="hm-row">${Object.entries(AUTONOMY_PRESETS).map(([id, p]) => `<button class="hm-btn alt" data-au="${id}">${p.label}</button>`).join('')}</div>
-            <h3 style="margin-top:12px">Bot Skill / Micro Level</h3>
-            <div class="hm-row">${Object.entries(BOT_SKILLS).map(([id, p]) => `<button class="hm-btn ${getBotSkillId() === id ? 'ok' : 'alt'}" data-sk="${id}">${p.label}</button>`).join('')}</div>
-            <h3 style="margin-top:12px">Interface Theme</h3>
-            <div class="hm-row">
-              <button class="hm-btn ${!dark ? 'ok' : 'alt'}" id="hm-lt">☀ Light Mode</button>
-              <button class="hm-btn ${dark ? 'ok' : 'alt'}" id="hm-dk">🌙 Dark Mode</button>
-            </div>
-          </div>
-        </div>`;
-      card.querySelectorAll('[data-g]').forEach((b) => (b.onclick = () => { setQuality(b.dataset.g); apiFetch('/api/profile', { method: 'PATCH', body: JSON.stringify({ prefs: { gfx: b.dataset.g } }) }); renderTab(); }));
-      card.querySelector('#hm-sfx').onclick = () => { S.sound = !S.sound; try { localStorage.setItem('sfxOn', JSON.stringify(S.sound)); } catch {} renderTab(); };
-      card.querySelector('#hm-bgm').onclick = () => { bgm.toggle(); renderTab(); };
-      card.querySelector('#hm-vol').oninput = (e) => bgm.setVol(e.target.value / 100);
-      card.querySelectorAll('[data-au]').forEach((b) => (b.onclick = () => { setAutonomyPreset(b.dataset.au); saveAutonomy(); toast?.(`Bot autonomy: <b>${AUTONOMY_PRESETS[b.dataset.au].label}</b>`, '#7dffa0'); }));
-      card.querySelectorAll('[data-sk]').forEach((b) => (b.onclick = () => { setBotSkill(b.dataset.sk); toast?.(`Bot skill: <b>${BOT_SKILLS[b.dataset.sk].label}</b>`, '#7dffa0'); renderTab(); }));
-      card.querySelector('#hm-lt').onclick = () => { applyTheme(false); renderTab(); };
-      card.querySelector('#hm-dk').onclick = () => { applyTheme(true); renderTab(); };
     }
     card.querySelector('#hm-x')?.addEventListener('click', close);
   };
 
   const openTab = async (tab) => {
+    // settings live in the shared full-screen overlay (fx-settings-ui.js), the same one the in-game gear opens
+    if (tab === 'settings') { if (activeTab) close(); openSettings(); return; }
     sfx.ping?.(1.1);
     activeTab = tab;
     modal.classList.add('on');
@@ -406,5 +374,9 @@ export const initHome = ({ stage, combat, net, toast }) => {
 
   paintNav();
   loadAccount();
-  return { openTab, close, recordRun, getUser: () => user };
+  const setTheme = (isDark) => {
+    applyTheme(isDark); paintNav();
+    if (user) apiFetch('/api/profile', { method: 'PATCH', body: JSON.stringify({ prefs: { theme: dark ? 'dark' : 'light' } }) });
+  };
+  return { openTab, close, recordRun, getUser: () => user, setTheme, isDark: () => dark };
 };

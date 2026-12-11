@@ -3,6 +3,7 @@
 import { bus } from './fx-bus.js';
 import { sfx } from './fx-core.js';
 import { heroIconSvg } from './fx-heroes.js';
+import { TUNE_DEFAULTS, sanitizeTune, setTune } from '../sim/director.js';
 
 export const initNet = (cx) => {
   const { ui, css, toast } = cx;
@@ -17,7 +18,7 @@ export const initNet = (cx) => {
   S.name = saved() || 'Hero' + Math.floor(100 + Math.random() * 900);
 
   css.textContent += `
-  .nt{position:absolute;inset:0;z-index:30;display:none;place-items:center;background:rgba(8,12,22,.72);backdrop-filter:blur(4px);pointer-events:auto;font-family:system-ui,sans-serif;color:#eaf2ff}
+  .nt{position:absolute;inset:0;z-index:30;display:none;place-items:center;background:rgba(8,12,22,.86);pointer-events:auto;font-family:system-ui,sans-serif;color:#eaf2ff}
   .nt.on{display:grid}
   .nt-card{width:min(980px,96vw);max-height:94vh;overflow:auto;background:rgba(16,24,40,.97);border:1px solid rgba(255,255,255,.18);border-radius:18px;padding:18px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
   .nt h2{margin:0 0 4px;font:900 24px system-ui}.nt h3{margin:14px 0 6px;font:800 13px system-ui;letter-spacing:.08em;text-transform:uppercase;opacity:.7}
@@ -132,7 +133,7 @@ export const initNet = (cx) => {
   };
   const teardown = () => {
     clearInterval(pingT); pingT = 0;
-    const was = S.phase; S.phase = 'off'; S.id = 0; S.host = false; S.room = ''; S.players = []; S.picks = {}; S.busy = false; S.running = false; S.seed = 0; S.ready.clear(); S.reconnecting = false; S.reconnect = null; S.hostAway = false; S.dedicated = false; S.netMode = 'lan'; prepping = false; prepSkip = false;
+    const was = S.phase; S.phase = 'off'; S.id = 0; S.host = false; S.room = ''; S.players = []; S.picks = {}; S.busy = false; S.running = false; S.seed = 0; S.ready.clear(); S.reconnecting = false; S.reconnect = null; S.hostAway = false; S.dedicated = false; S.netMode = 'lan'; S.tune = null; prepping = false; prepSkip = false;
     bus.online = false; bus.host = false; bus.reset(); bus.out = null; N().end(); N().setSender(null); hud.classList.remove('on');
     if (was === 'run' || was === 'loading') { try { C().endRun(); } catch { /* run already over */ } }
     if (el.classList.contains('on') || was === 'run') { el.classList.add('on'); }
@@ -203,9 +204,9 @@ export const initNet = (cx) => {
           else { S.phase = 'lobby'; open(); toast('The run started before you finished loading. Hit <b>Join the fight</b> to jump in.', '#ffd34d'); }
         }
         break;
-      case 'prep': if (isFromHost) guestPrep(m); break;
+      case 'prep': if (isFromHost) { S.tune = null; guestPrep(m); } break;
       case 'ready': if (simHost()) S.ready.add(m.from); break;
-      case 'go': if (isFromHost) guestGo(m); break;
+      case 'go': if (isFromHost) { S.tune = null; guestGo(m); } break;
       case 'late': if (isFromHost) guestLate(m); break;
       case 'want': if (simHost()) hostWant(m); break;
       case 's': if (isFromHost) N().apply(m); break;
@@ -219,6 +220,12 @@ export const initNet = (cx) => {
         break;
       case 'chat': toast(`<b style="color:${colorOf(S.picks[m.from])}">${esc(nameOf(m.from))}</b>: ${esc(m.txt)}`, '#9fd8ff'); sfx.ping?.(1.3); break;
       case 'back': if (isFromHost) backToLobby(); break;
+      // Host Tuning panel values (already clamped by the server). The host's own panel owns its local TUNE, so it ignores the echo.
+      case 'tune':
+        if (!isFromHost || !m.tune || typeof m.tune !== 'object') break;
+        S.tune = { ...TUNE_DEFAULTS, ...sanitizeTune(m.tune) };
+        if (!S.host) setTune(S.tune);
+        break;
     }
   };
   let pingT = 0;
@@ -306,7 +313,7 @@ export const initNet = (cx) => {
     const link = `${baseOrigin}${location.pathname}?join=${S.room}`, slots = Array.from({ length: 8 }, (_, i) => S.players[i]);
     const status = S.phase === 'loading' ? 'Building the island…' : S.running ? 'A run is in progress.' : '';
     const srvTag = S.dedicated ? (S.netMode === 'lan' ? '⚡ Dedicated · Pure LAN (120 Hz)' : '🌐 Dedicated · Internet (30 Hz)') : (S.host ? 'Host' : 'Host: ' + esc(nameOf(S.hostId)));
-    const DIFFS = [['casual', '🌱 Casual'], ['standard', '⚔️ Standard'], ['heroic', '🔥 Heroic'], ['nightmare', '💀 Nightmare']];
+    const DIFFS = [['cupcake', '🧁 Cupcake'], ['casual', '🌱 Casual'], ['standard', '⚔️ Standard'], ['heroic', '🔥 Heroic'], ['nightmare', '💀 Nightmare']];
     el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${esc(S.room)}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy LAN invite</button> <small style="opacity:.68;margin-left:4px">${esc(link)}</small></div><div style="margin-left:auto;text-align:right;opacity:.85">${srvTag}<br>ping ${S.ping || '…'} ms</div></div>
       <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>AI fills slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? '👑 ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
       <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
@@ -362,7 +369,16 @@ export const initNet = (cx) => {
     render();
   };
   const setSimLatency = (ms) => { S.simPing = Math.max(0, Math.min(300, Number(ms) || 0)); N().setPing?.(S.ping + S.simPing); return S.simPing; };
-  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, pick, setNetMode, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
+  // Host Tuning panel -> server room (dedicated: server applies & echoes) or relay guests (badge + local gather/build knobs)
+  const sendTune = (tune, act) => {
+    if (!S.host || S.phase === 'off') return false;
+    const o = { t: 'tune' };
+    if (tune) o.tune = sanitizeTune(tune);
+    if (S.dedicated) { if (typeof act === 'string') o.act = act; send(o); return true; }
+    if (o.tune) toPlayers(o);
+    return false;
+  };
+  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, sendTune, pick, setNetMode, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
   window.__net = api;
   return api;
 };

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle · Health Check</title>
+<script>(() => { let t = null; try { t = localStorage.getItem('hi-diag-theme'); } catch {} document.documentElement.dataset.theme = t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); })();</script>
+<link rel="stylesheet" href="diag.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">🏝️</span><div><h1>Hero Isle Health Check</h1><p>Checks your graphics, CPU and connection, benchmarks the game, and makes a report to send back.</p></div></div>
+  <button id="theme" class="ghost" title="Switch light / dark">🌓</button>
+</header>
+
+<main>
+  <section id="intro" class="card hero">
+    <div class="intro-text">
+      <h2>Ready when you are</h2>
+      <ul class="tips">
+        <li>Close other games, videos and heavy apps first.</li>
+        <li>Plug in your laptop charger.</li>
+        <li>Keep this window <b>in front</b> and don't touch the mouse while it runs. The game will take over the screen for a few minutes.</li>
+        <li>Your screen will flash and the game will play by itself. That's normal.</li>
+      </ul>
+      <div class="len" role="radiogroup" aria-label="Test length">
+        <label><input type="radio" name="len" value="8"> Quick <small>≈ 2 min</small></label>
+        <label><input type="radio" name="len" value="20" checked> Full <small>≈ 4 min</small></label>
+      </div>
+    </div>
+    <button id="run" class="big">▶ Run Health Check</button>
+  </section>
+
+  <section id="progress" class="card" hidden>
+    <ol id="stepper" class="stepper"></ol>
+    <div class="now"><i class="spin"></i><span id="now-t">Starting…</span></div>
+    <div class="pbar"><u id="pbar"></u></div>
+  </section>
+
+  <section id="results" hidden>
+    <div id="overall" class="card overall"></div>
+    <div class="actions">
+      <button id="copy" class="primary">📋 Copy report</button>
+      <button id="dl" class="primary">⬇ Download report (.json)</button>
+      <button id="again" class="ghost">↻ Run again</button>
+      <span id="copied" class="toast" hidden>Copied!</span>
+    </div>
+    <div id="findings" class="card"></div>
+    <div class="grid">
+      <div id="c-system" class="card"></div>
+      <div id="c-gpu" class="card"></div>
+      <div id="c-net" class="card"></div>
+    </div>
+    <div id="c-game" class="card"></div>
+    <details class="card raw"><summary>Raw report (what gets sent)</summary><pre id="raw"></pre></details>
+  </section>
+</main>
+
+<div id="hud" class="hud" hidden></div>
+<script type="module" src="diag.js"></script>
+</body>
+</html>

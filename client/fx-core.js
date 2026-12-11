@@ -22,22 +22,42 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const randUnit = () => { const v = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)); return v.lengthSq() < 1e-4 ? V(0, 1, 0) : v.normalize(); };
 export const hot = (c, m = 1) => new THREE.Color(c).multiplyScalar(m);
 
-// ---------- 4K / 144Hz graphics presets (matching laser-league's proven LAN 4K setup + Phase 4 dynamic 4K scale) ----------
+// ---------- graphics quality ladder ----------
+// Each tier caps the INTERNAL render resolution by pixel budget (maxH = height of a 16:9 frame with the same pixel count), so a 4K panel at
+// any Windows scaling and a 1080p panel both land sensibly; the browser upscales the canvas. The scene renders into one multisampled
+// HalfFloat target (canvas MSAA is wasted behind the composer), bloom always runs at the same screen-relative size so the glow looks the
+// same on every tier, and tone mapping is untouched. A tier change reallocates targets once; nothing resizes per frame.
 export const GFX_PRESETS = {
-  comp:  { label: '⚡ 144Hz MAX', dpr: 1.0, bloomDiv: 2, direct: true,  shadow: 1024, shadowSkip: 4, dynRes: true },
-  high:  { label: '✨ 4K High',   dpr: 1.5, bloomDiv: 2, direct: false, shadow: 1024, shadowSkip: 3, dynRes: true },
-  ultra: { label: '💎 Ultra',     dpr: 2.0, bloomDiv: 2, direct: false, shadow: 2048, shadowSkip: 1, dynRes: false },
+  auto:     { label: '🤖 Auto',        desc: 'Matches screen & GPU, adapts to your FPS' },
+  ultra:    { label: '💎 Ultra',       desc: 'Native up to 4K · MSAA · max shadows', maxH: 2160, samples: 4, shadow: 2048, shadowSkip: 1 },
+  high:     { label: '✨ High',        desc: '1440p-class render · 4× MSAA · 2K shadows', maxH: 1440, samples: 4, shadow: 2048, shadowSkip: 1 },
+  balanced: { label: '⚖️ Balanced',   desc: '1080p-class render · 4× MSAA · smooth 60+', maxH: 1080, samples: 4, shadow: 1024, shadowSkip: 1 },
+  perf:     { label: '⚡ Performance', desc: '900p-class render · 2× MSAA · lighter shadows', maxH: 900, samples: 2, shadow: 1024, shadowSkip: 2 },
+  low:      { label: '🔋 Low',         desc: '720p-class render · for iGPUs & battery', maxH: 720, samples: 2, shadow: 1024, shadowSkip: 2 },
 };
-let gfxName = (() => { try { const v = localStorage.getItem('hi-gfx'); return GFX_PRESETS[v] ? v : 'high'; } catch { return 'high'; } })();
-let gfxCfg = GFX_PRESETS[gfxName];
-let resScale = 1.0, dynTimer = 0;
+// shadowSkip > 1 reuses the sun's shadow map for that many frames. Anything that moves then samples its own depth from an earlier frame,
+// so animated characters strobe light/dark every other frame (measured: ~13/255 luma on a running hero at High). Discrete-GPU tiers redraw it
+// every frame; the iGPU tiers keep the saving but characters stop receiving shadows there (see charShadows), which removes the strobe.
+const TIERS = ['ultra', 'high', 'balanced', 'perf', 'low'];
+const LEGACY_GFX = { comp: 'perf', high: 'auto', ultra: 'ultra' }; // old 'hi-gfx' ids ('high' was the default, so it becomes Auto)
+export const migrateQuality = (q) => (GFX_PRESETS[q] ? q : LEGACY_GFX[q] || null);
+let gfxName = (() => {
+  try {
+    const v = localStorage.getItem('hi-gfx2');
+    if (GFX_PRESETS[v]) return v;
+    const m = LEGACY_GFX[localStorage.getItem('hi-gfx')];
+    if (m) { localStorage.setItem('hi-gfx2', m); return m; }
+  } catch {}
+  return 'auto';
+})();
+export const hasSavedQuality = () => { try { return !!GFX_PRESETS[localStorage.getItem('hi-gfx2')]; } catch { return false; } };
+let gfxTier = gfxName === 'auto' ? 'balanced' : gfxName, gfxCfg = GFX_PRESETS[gfxTier];
 export const getQuality = () => gfxName;
-export const getResScale = () => resScale;
+export const getTier = () => gfxTier;
 
 // ---------- renderer, camera, glow ----------
 export const stage = document.getElementById('stage');
-export const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio || 1, gfxCfg.dpr));
+export const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
@@ -58,11 +78,24 @@ controls.minDistance = 3;
 controls.maxDistance = 22;
 controls.target.set(0, 1, 0);
 
-export const composer = new EffectComposer(renderer);
+export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: gfxCfg.samples }));
 composer.addPass(new RenderPass(scene, camera));
 export const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.5, 1.05);
+// NaN/Inf guard on the bloom input: one bad pixel anywhere in the scene (a degenerate normal, a pow of a negative) gets blurred by the bloom
+// mip chain over half the screen (the "solid light-blue screen" on far cameras). The high-pass already reads every pixel, so dropping
+// non-finite texels there costs nothing extra (no new pass, no new render target).
+{
+  const m = bloom.materialHighPassFilter, from = 'vec4 texel = texture2D( tDiffuse, vUv );';
+  if (m.fragmentShader.includes(from)) {
+    m.fragmentShader = m.fragmentShader.replace(from, from + '\n\t\t\tif ( any( equal( floatBitsToUint( texel ) & 0x7f800000u, uvec4( 0x7f800000u ) ) ) ) texel = vec4( 0.0 );\n\t\t\ttexel = min( texel, vec4( 512.0 ) );');
+    m.needsUpdate = true;
+  }
+}
 composer.addPass(bloom);
-composer.addPass(new OutputPass());
+// OutputPass draws to the canvas, so nothing needs to swap: the scene always renders into renderTarget1 and renderTarget2 is never
+// allocated (with the default swap both full-size multisampled targets were alive, doubling VRAM at 4K).
+const outputPass = new OutputPass(); outputPass.needsSwap = false;
+composer.addPass(outputPass);
 
 scene.add(new THREE.HemisphereLight(0xcfdcff, 0x5a4a38, 1.1));
 export const sun = new THREE.DirectionalLight(0xfff0dc, 1.25);
@@ -73,33 +106,120 @@ Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near:
 sun.shadow.bias = -0.0004;
 scene.add(sun);
 
+const gpuName = (() => { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } })();
+const gpuClass = /swiftshader|llvmpipe|software|basic render/i.test(gpuName) ? 'soft'
+  : /nvidia|geforce|quadro|rtx|radeon rx|radeon pro|arc\(tm\)|arc a\d/i.test(gpuName) ? 'discrete'
+  : /intel|iris|uhd|hd graphics|radeon\(tm\)|vega \d|mali|adreno|powervr|apple/i.test(gpuName) ? 'integrated' : 'discrete';
+// Internal render size for a tier: never above the screen's own pixels (or 2x), and never above the tier's pixel budget.
+const tierRatio = (cfg, w, h) => Math.max(0.25, Math.min(devicePixelRatio || 1, 2, Math.sqrt((cfg.maxH * cfg.maxH * 16 / 9) / (w * h))));
+const BLOOM_H = 540; // bloom works at a fixed screen-relative size: identical glow width on every tier, and it costs almost nothing
+let fitKey = '', pixRatio = 1;
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);
-  const dpr = Math.min(devicePixelRatio || 1, gfxCfg.dpr) * (gfxCfg.dynRes ? resScale : 1);
-  renderer.setPixelRatio(Math.max(0.6, dpr));
-  renderer.setSize(w, h, false);
-  composer.setSize(w, h);
-  // Half-res bloom slashes 4K bloom pixel fill-rate by 75% while keeping identical soft glow
-  bloom.setSize(Math.max(1, Math.ceil(w / gfxCfg.bloomDiv)), Math.max(1, Math.ceil(h / gfxCfg.bloomDiv)));
   camera.aspect = w / h;
   camera.fov = camera.aspect >= 1.5 ? 32 : Math.min(62, 32 * (1.5 / camera.aspect) ** 0.8);
   camera.updateProjectionMatrix();
+  const pr = tierRatio(gfxCfg, w, h), px = w * h * pr * pr;
+  // 4x MSAA on a native-4K HalfFloat target is ~400 MB and its first allocation stalls the driver for ~1 s; at that pixel density 2x looks the same
+  const samples = px > 4.2e6 ? Math.min(2, gfxCfg.samples) : gfxCfg.samples, key = `${w}x${h}@${pr.toFixed(4)}x${samples}`;
+  if (key === fitKey) return; // every resize reallocates the full-size render targets, so only do it when something really changed
+  fitKey = key; pixRatio = pr;
+  for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== samples) { rt.samples = samples; rt.dispose(); }
+  renderer.setPixelRatio(pr);
+  renderer.setSize(w, h, false);
+  composer.setPixelRatio(pr); // also sizes the composer targets (the old code never updated these, so the scene kept rendering at full res)
+  composer.setSize(w, h);
+  const bh = Math.min(BLOOM_H, Math.round(h * pr));
+  bloom.setSize(Math.max(2, Math.round(bh * w / h)) * 2, bh * 2); // UnrealBloomPass halves internally
 };
-export const setQuality = (q) => {
-  if (!GFX_PRESETS[q]) return gfxName;
-  gfxName = q; gfxCfg = GFX_PRESETS[q]; resScale = 1.0;
-  try { localStorage.setItem('hi-gfx', q); } catch {}
+export const getResScale = () => pixRatio / (devicePixelRatio || 1);
+const applyTier = (tier) => {
+  const skip0 = gfxCfg.shadowSkip;
+  gfxTier = tier; gfxCfg = GFX_PRESETS[tier];
+  if (skip0 !== gfxCfg.shadowSkip) { const v = charRecv(); scene.traverse((m) => { if (m.userData.charMesh) m.receiveShadow = v; }); }
   if (sun.shadow.mapSize.x !== gfxCfg.shadow) {
     sun.shadow.mapSize.set(gfxCfg.shadow, gfxCfg.shadow);
     sun.shadow.map?.dispose(); sun.shadow.map = null;
   }
   renderer.shadowMap.needsUpdate = true;
   fit();
+};
+// Auto: start from screen size + GPU class, then only step on sustained, measured slowness, with a settle period after each change.
+// A tier it stepped down from is banned for the session, so it can never ping-pong (each step reallocates render targets once).
+const AUTO = { banned: new Set(), iv: [], js: [], gpu: [], acc: 0, settle: 6, calm: 0 };
+const autoStart = () => {
+  const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight), native = w * h * Math.min(devicePixelRatio || 1, 2) ** 2;
+  if (gpuClass === 'soft') return 'low';
+  if (gpuClass === 'integrated') return native > 2.6e6 ? 'low' : 'perf'; // measured: Iris Xe needs ~20 ms of GPU for a 900p frame of a big fight
+  return native > 2.6e6 ? 'high' : 'ultra'; // on 1080p-class screens ultra is still native 1080p (just better shadows)
+};
+const autoReset = () => { AUTO.iv.length = 0; AUTO.js.length = 0; AUTO.gpu.length = 0; AUTO.acc = 0; AUTO.calm = 0; AUTO.settle = 6; };
+export const setQuality = (q) => {
+  q = migrateQuality(q);
+  if (!q) return gfxName;
+  gfxName = q;
+  try { localStorage.setItem('hi-gfx2', q); } catch {}
+  AUTO.banned.clear(); autoReset();
+  applyTier(q === 'auto' ? autoStart() : q);
   return gfxName;
 };
-window.__gfx = { presets: GFX_PRESETS, get: getQuality, set: setQuality, getResScale };
+const median = (a) => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[b.length >> 1] : 0; };
+const pixelsOf = (tier) => { const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight), r = tierRatio(GFX_PRESETS[tier], w, h); return w * h * r * r; };
+const autoTick = (frameMs, jsMs, real) => {
+  if (gfxName !== 'auto' || document.hidden) return;
+  if (AUTO.settle > 0) { AUTO.settle -= real; return; }
+  if (frameMs > 1000) { autoReset(); return; } // tab was in the background or the page was loading: start a fresh window
+  AUTO.iv.push(frameMs); AUTO.js.push(jsMs); AUTO.acc += real;
+  if (AUTO.acc < 4) return;
+  const iv = median(AUTO.iv), js = median(AUTO.js), gpu = AUTO.gpu.length >= 20 ? median(AUTO.gpu) : null, i = TIERS.indexOf(gfxTier);
+  AUTO.iv.length = 0; AUTO.js.length = 0; AUTO.gpu.length = 0; AUTO.acc = 0;
+  // below ~48 fps for a whole window and the GPU, not the game's own JS, is the bottleneck: only then do fewer pixels help. (The timer
+  // query alone can't tell: when draw-call submission is slow the GPU sits idle inside the query and it reads high.)
+  if (iv > 21 && js < iv * 0.7 && (gpu === null || gpu > iv * 0.5) && i < TIERS.length - 1) { AUTO.banned.add(gfxTier); autoReset(); applyTier(TIERS[i + 1]); return; }
+  // step up only with large measured GPU headroom for the bigger tier, held for 3 windows in a row
+  const up = TIERS[i - 1];
+  if (up && !AUTO.banned.has(up) && gpu !== null && iv < 18 && gpu * pixelsOf(up) / pixelsOf(gfxTier) < 8) { if (++AUTO.calm >= 3) { autoReset(); applyTier(up); } } else AUTO.calm = 0;
+};
+// GPU time of the frame (EXT_disjoint_timer_query_webgl2, where the browser exposes it); only feeds Auto
+const gl0 = renderer.getContext(), tq = { ext: gl0.getExtension('EXT_disjoint_timer_query_webgl2'), pend: [], last: 0 };
+const composerRender = composer.render;
+const timedRender = () => {
+  const ok = tq.ext && gfxName === 'auto' && composer.render === composerRender && tq.pend.length < 4; // a lab may wrap composer.render with its own query
+  let q = null;
+  if (ok) { q = gl0.createQuery(); gl0.beginQuery(tq.ext.TIME_ELAPSED_EXT, q); }
+  composer.render();
+  if (q) { gl0.endQuery(tq.ext.TIME_ELAPSED_EXT); tq.pend.push(q); }
+  while (tq.pend.length && gl0.getQueryParameter(tq.pend[0], gl0.QUERY_RESULT_AVAILABLE)) {
+    const p = tq.pend.shift();
+    if (!gl0.getParameter(tq.ext.GPU_DISJOINT_EXT)) { tq.last = gl0.getQueryParameter(p, gl0.QUERY_RESULT) / 1e6; if (AUTO.settle <= 0) AUTO.gpu.push(tq.last); }
+    gl0.deleteQuery(p);
+  }
+};
+// Keep every compiled shader program alive for the session. Effects create and dispose their own materials (ribbons, popups, flashes);
+// when the last user of a program goes, three.js deletes it and the next effect recompiles it: a 0.5-0.8 s freeze on an iGPU at 4K.
+let pinned = 0;
+const pinPrograms = () => { const ps = renderer.info.programs; if (!ps || pinned >= 400) return; for (const p of ps) if (!p.__pin) { p.__pin = true; p.usedTimes++; pinned++; } };
+// Custom shaders (ShaderMaterial) are keyed by numbers from a source cache that forgets a source when its last material is disposed; the
+// next material with that source gets a new number, a new program key, and a fresh compile. The first compiled ShaderMaterial of each
+// source pair to be disposed is kept instead (a handful of small objects), so the numbers and the pinned programs stay valid.
+const keptShaders = new Set(), shaderDispose = THREE.ShaderMaterial.prototype.dispose;
+// three.js draws every transparent DoubleSide material twice (back faces, then front) and flags it needsUpdate before each pass, so the
+// program is re-resolved twice per object per frame (~300 lookups a frame in a big fight). For additive, no-depth-write effects the
+// order of the two halves cannot change the result, so they draw once.
+Object.defineProperty(THREE.Material.prototype, 'forceSinglePass', {
+  configurable: true,
+  get() { return this._singlePass || (this.blending === THREE.AdditiveBlending && this.depthWrite === false); },
+  set(v) { this._singlePass = !!v && !(this.blending === THREE.AdditiveBlending && this.depthWrite === false); }, // copy()/clone() pass the implied value through
+});
+THREE.ShaderMaterial.prototype.dispose = function () {
+  const k = this.vertexShader + '\0' + this.fragmentShader;
+  if (!keptShaders.has(k) && keptShaders.size < 200 && renderer.properties.get(this).currentProgram) { keptShaders.add(k); return; }
+  shaderDispose.call(this);
+};
+window.__gfx = { presets: GFX_PRESETS, get: getQuality, set: setQuality, getResScale, tier: getTier,
+  info: () => ({ q: gfxName, tier: gfxTier, gpu: gpuName, gpuClass, w: renderer.domElement.width, h: renderer.domElement.height, rt: [composer.renderTarget1.width, composer.renderTarget1.height, composer.renderTarget1.samples], gpuMs: +tq.last.toFixed(2), banned: [...AUTO.banned], programs: renderer.info.programs?.length }) };
 new ResizeObserver(fit).observe(stage);
-fit();
+applyTier(gfxName === 'auto' ? autoStart() : gfxName);
 
 // ---------- loading ----------
 const loader = new GLTFLoader();
@@ -116,10 +236,41 @@ export const ownMats = (o) => o.traverse((m) => {
   for (const x of [].concat(m.material)) x.userData.base = x.color ? x.color.clone() : null;
 });
 export const shadowize = (o) => o.traverse((m) => { if (m.isMesh || m.isSkinnedMesh) { m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; } });
-export const inst = async (f) => { const g = await load(f); const o = cloneSkinned(g.scene); ownMats(o); shadowize(o); return o; };
+// characters (and what they hold) only receive shadows on tiers that redraw the shadow map every frame (see TIERS)
+const charRecv = () => (gfxCfg.shadowSkip || 1) <= 1;
+export const charShadows = (o) => { const v = charRecv(); o.traverse((m) => { if (m.isMesh) { m.userData.charMesh = true; m.receiveShadow = v; } }); };
+// Compile a new model's shaders in the background (KHR_parallel_shader_compile) before it is first drawn. Without this the first frame that
+// shows it blocks the main thread until the driver has linked every new program: 0.3-1 s per model on an iGPU. Compiled for the composer's
+// target (not the canvas) so the program keys match what the real render will ask for.
+export const prewarm = (o) => {
+  const prev = renderer.getRenderTarget();
+  try { renderer.setRenderTarget(composer.readBuffer); return renderer.compileAsync(o, camera, scene).catch(() => {}); } catch { return Promise.resolve(); } finally { renderer.setRenderTarget(prev); }
+};
+export const inst = async (f) => { const g = await load(f); const o = cloneSkinned(g.scene); ownMats(o); shadowize(o); prewarm(o); return o; };
 export const node = (o, name) => o.getObjectByName(name);
 const mats = (o) => { const a = []; o.traverse((m) => { if (m.material) a.push(...[].concat(m.material)); }); return a; };
 export const setEmissive = (o, color, k) => { for (const m of mats(o)) if (m.emissive) { m.emissive.set(color); m.emissiveIntensity = k; } };
+// Hit flash on a character: one decaying glow per character, driven by the frame loop (no timers racing each other). A new hit only
+// raises it (never restarts it from zero), so a stream of hits holds a steady warm tint that fades out smoothly instead of strobing.
+// Each material's own emissive comes back when it has faded.
+const flashes = new Map(), _fc = new THREE.Color();
+export const hitFlash = (c, color = 0xff2236, k = 0.6) => {
+  let f = flashes.get(c);
+  if (!f) {
+    const ms = mats(c.wrap).filter((m) => m.emissive);
+    f = { ms, base: ms.map((m) => [m.emissive.clone(), m.emissiveIntensity]), k: 0, col: new THREE.Color() };
+    flashes.set(c, f);
+  }
+  f.col.set(color); f.k = Math.max(f.k, k);
+};
+const flashTick = (dt) => {
+  for (const [c, f] of flashes) {
+    f.k *= Math.exp(-dt * 9);
+    const done = f.k < 0.01;
+    f.ms.forEach((m, i) => { const [e0, k0] = f.base[i]; if (done) { m.emissive.copy(e0); m.emissiveIntensity = k0; } else { m.emissive.copy(e0).multiplyScalar(k0).add(_fc.copy(f.col).multiplyScalar(f.k)); m.emissiveIntensity = 1; } });
+    if (done) flashes.delete(c);
+  }
+};
 export const tint = (o, k) => { for (const m of mats(o)) if (m.color && m.userData.base) m.color.copy(m.userData.base).multiplyScalar(k); };
 
 // shared animation clips (every medium-rig hero and mob uses the same skeleton)
@@ -146,6 +297,7 @@ const MESH_FIX = { 'Mage.glb': { Mage_Hat: [0.2, 0, 0.25] } }; // [lift, forward
 export const char = async (file, h) => {
   await ready;
   const o = await inst(file);
+  charShadows(o);
   const box = new THREE.Box3().setFromObject(o);
   const wrap = new THREE.Group();
   o.scale.setScalar(h / (box.getSize(V()).y || 1));
@@ -197,7 +349,7 @@ export const char = async (file, h) => {
     return a;
   };
   const resetPose = () => { for (const k in acts) { acts[k].stop(); acts[k].enabled = false; acts[k].setEffectiveWeight(0); } mixer.stopAllAction(); cur = null; };
-  return { wrap, body: o, play, resetPose, mixer, large, skel, dur: (n) => set[pick(n)]?.duration || 1 };
+  return { wrap, body: o, play, resetPose, mixer, large, skel, dur: (n) => set[pick(n)]?.duration || 1, clip: () => cur?.getClip().name || '' };
 };
 
 // ---------- tiny spring ----------
@@ -268,18 +420,22 @@ const litMat = (color) => {
   return matCache.get(k);
 };
 
-export const ground = { y: 0 };
+// ground.at(x, z), when the game registers it, is the real terrain height: sparks bounce and debris lands on the tile under them.
+export const ground = { y: 0, at: null };
+export const floorAt = (x, z) => (ground.at ? ground.at(x, z) : ground.y);
 export const gpuFx = createGpuFx(scene);
 
 // ---------- sparks: GPU-pooled glowing particles with real gravity (zero per-particle draw calls or GC!) ----------
-export const sparks = (p, { n = 20, speed = 6, dir = null, cone = 1, color = 0xffa040, mult = 5, life = 0.7, grav = 14, size = 1, bounce = 0.4 } = {}) => {
+// Physical sparks: velocity-stretched streaks (streak = seconds of motion blur, 0 for round motes) that fall, bounce on the terrain
+// (bounce = restitution, 0 to just fade on contact) and skid to a stop with friction.
+export const sparks = (p, { n = 20, speed = 6, dir = null, cone = 1, color = 0xffa040, mult = 5, life = 0.7, grav = 14, size = 1, bounce = 0.4, streak = 0.04, floor = null } = {}) => {
   if (!S.juice) n = Math.ceil(n * 0.15);
-  const dn = dir ? dir.clone().normalize() : null;
+  const dn = dir ? dir.clone().normalize() : null, fl = floor ?? floorAt(p.x, p.z);
   for (let i = 0; i < n; i++) {
     const v = randUnit(); if (v.y < 0) v.y *= -0.4;
     if (dn) v.lerp(dn, 1 - cone * 0.7).normalize();
     v.multiplyScalar(speed * rand(0.45, 1.2));
-    gpuFx.emitGlow(p.x, p.y, p.z, v.x, v.y, v.z, life * rand(0.6, 1.2), 0.24 * size * rand(0.7, 1.3), color, Math.min(mult, 4.5), grav, 0.4, -0.55);
+    gpuFx.emitGlow(p.x, p.y, p.z, v.x, v.y, v.z, life * rand(0.6, 1.2), 0.24 * size * rand(0.7, 1.3), color, Math.min(mult, 4.5), grav, 0.4, -0.55, fl, bounce, streak, 0.55);
   }
 };
 
@@ -356,35 +512,57 @@ export const star = (p, { size = 0.5, color = 0xffe08a, mult = 4, life = 0.7, v 
 // ---------- fresnel shell (glowing rim) ----------
 const fresnelMat = (color, power = 2.5, mult = 3) => new THREE.ShaderMaterial({
   uniforms: { uC: { value: new THREE.Color(color) }, uA: { value: 1 }, uP: { value: power }, uM: { value: mult } },
-  vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
-  fragmentShader: 'uniform vec3 uC; uniform float uA,uP,uM; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.-abs(dot(vN,vV)),uP); gl_FragColor=vec4(uC*uM*f*uA,1.); }',
+  // NaN-safe: a zero-scaled object has a zero normal (normalize(0) is NaN) and |dot| can round past 1 (pow of a negative is NaN)
+  vertexShader: 'varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.); vec3 n=normalMatrix*normal; vN=n*inversesqrt(max(dot(n,n),1e-12)); vV=-mv.xyz*inversesqrt(max(dot(mv.xyz,mv.xyz),1e-12)); gl_Position=projectionMatrix*mv; }',
+  fragmentShader: 'uniform vec3 uC; uniform float uA,uP,uM; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(clamp(1.-abs(dot(vN,vV)),0.,1.),uP); gl_FragColor=vec4(clamp(uC*uM*f*uA,0.,64.),1.); }',
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
 });
-// A blast is a ball of billowing light: many soft lumps thrown outward, never a glass sphere.
+// A blast is a soft swell of light: a hazy glow that blooms and thins at the middle, with a few billowing lumps drifting out inside it.
+// Nothing marks its outline, so it never reads as a sphere or a shell.
 export const dome = (p, { r = 2, color = 0xffa040, life = 0.4, mult = 3 } = {}) => {
-  const n = Math.round(clamp(5 + r * 3, 6, 18)), m = Math.min(mult * 0.3 + 0.8, 4.5);
+  const n = Math.round(clamp(3 + r * 1.6, 4, 10)), m = Math.min(mult * 0.3 + 0.8, 4.5);
+  gpuFx.emitGlow(p.x, p.y, p.z, 0, r * 0.15, 0, life * 1.3, r * 0.9, color, m * 0.3, 0, 0, 0.7);
   for (let i = 0; i < n; i++) {
-    const d = randUnit().multiplyScalar(r * rand(0.35, 0.95)), L = life * rand(0.9, 1.1), sp = 1 / (L * 0.6);
-    gpuFx.emitGlow(p.x, p.y, p.z, d.x * sp, d.y * sp, d.z * sp, L, r * rand(0.45, 0.85) * 0.6, color, m, 0, 2.4, 0.4);
+    const d = randUnit().multiplyScalar(r * rand(0.1, 0.6)), L = life * rand(0.8, 1.2), sp = 1 / (L * 0.7);
+    gpuFx.emitGlow(p.x + d.x * 0.2, p.y + d.y * 0.2, p.z + d.z * 0.2, d.x * sp, d.y * sp, d.z * sp, L, r * rand(0.4, 0.75) * 0.7, color, m * 0.7, 0, 3, -0.2);
+  }
+  if (r >= 1.2 && S.juice) flash(p, { color, k: Math.min(8, 2 + r * 1.2), life: life * 0.8, dist: Math.min(12, r * 2.2) });
+};
+// A ground shockwave is light washing over the ground, never a drawn circle: a feathered, noise-broken band of glow on the terrain
+// (gaussian on both sides, gpuFx.emitWave) rushes out and thins, a soft light rides it, a few embers and sparks skid out at random
+// distances (so they never line up into a ring), and a skirt of real dust is kicked up behind the front.
+// It sits on the terrain under p (floorAt), not on the world's zero.
+export const ring = (p, { r = 3, color = 0xffc070, life = 0.55, mult = 3, from = 0.1, dust = true } = {}) => {
+  const n = Math.round(clamp(10 + r * 5, 12, 34)), m = Math.min(mult * 0.28 + 0.6, 4.5), y0 = floorAt(p.x, p.z) + 0.06;
+  gpuFx.emitWave(p.x, y0, p.z, r, life * 1.25, color, Math.min(mult * 0.15 + 0.2, 1.1), from);
+  if (r >= 3 && S.juice) flash(V(p.x, y0 + 0.8, p.z), { color, k: Math.min(6, 1 + r * 0.5), life: life * 0.7, dist: Math.min(12, r * 1.6) });
+  const ne = Math.round(n * 0.35);
+  for (let i = 0; i < ne; i++) {
+    const a = rand(0, Math.PI * 2), L = life * rand(0.6, 1.1), reach = r * rand(0.25, 0.95), sp = reach * (1 - from) / (L * 0.5);
+    gpuFx.emitGlow(p.x, y0 + 0.06, p.z, Math.cos(a) * sp, rand(0.2, 0.6), Math.sin(a) * sp, L, rand(0.5, 1) * (0.2 + r * 0.05), color, m * 0.6, 0, 2.8, 0.4);
+  }
+  sparks(V(p.x, y0 + 0.06, p.z), { n: Math.round(n * 0.3), speed: r * 1.5, color, mult: 4, life: life * 1.2, grav: 5, size: 0.6, floor: y0 - 0.06 });
+  if (!dust || !S.juice) return;
+  const nd = Math.round(n * (gfxTier === 'low' || gfxTier === 'perf' ? 0.3 : 0.5));
+  for (let i = 0; i < nd; i++) {
+    const a = rand(0, Math.PI * 2), sp = r * rand(0.9, 2.0);
+    gpuFx.emitMatte(p.x + Math.cos(a) * r * 0.12, y0 + 0.06, p.z + Math.sin(a) * r * 0.12, Math.cos(a) * sp, rand(0.25, 0.6), Math.sin(a) * sp, life * rand(1.8, 2.6), (0.26 + r * 0.08) * rand(0.8, 1.3), i % 2 ? 0x7d6f54 : 0x928670, -0.15, 2.6, 2.2, 0.4);
   }
 };
-// A ground shockwave is a rushing bank of glowing dust and sparks, never a drawn circle.
-export const ring = (p, { r = 3, color = 0xffc070, life = 0.55, mult = 3, from = 0.1 } = {}) => {
-  const n = Math.round(clamp(10 + r * 5, 12, 34)), m = Math.min(mult * 0.28 + 0.6, 4.5), y0 = ground.y + 0.12;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2), L = life * rand(0.8, 1.1), reach = r * rand(0.65, 1.05), sp = reach * (1 - from) / (L * 0.5);
-    gpuFx.emitGlow(p.x + Math.cos(a) * r * from * 0.5, y0, p.z + Math.sin(a) * r * from * 0.5, Math.cos(a) * sp, rand(0.2, 0.6), Math.sin(a) * sp, L, rand(0.5, 1.0) * (0.25 + r * 0.06) * 0.9, color, m, 0, 2.5, 0.5);
-  }
-  sparks(V(p.x, y0, p.z), { n: Math.round(n * 0.8), speed: r * 1.8, color, mult: 5, life: life * 1.4, grav: 5, size: 0.7 });
-};
+// A feathered ring of light for halo-style FX (gaussian band, no edge): on a plane 2 units wide the band sits at radius 0.75.
+export const softRingTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), im = g.createImageData(256, 256);
+  for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const d = Math.hypot(x - 127.5, y - 127.5) / 128, o = (y * 256 + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = 255; im.data[o + 3] = Math.round(255 * Math.exp(-(((d - 0.75) / 0.13) ** 2))); }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
 // Scorch is a few soft smoky smudges that thin out within seconds, not a decal circle (capped for 100-tower battles).
 let liveScorches = 0;
 export const scorch = (p, r = 1, life = 14) => {
   if (liveScorches >= 18) { puff(V(p.x, ground.y + 0.2, p.z), { size: r * 0.65, grow: 1.6, life: 1.6, color: 0x3a3c44, rise: 0.45, a0: 0.32 }); return; }
   liveScorches++;
-  const L = Math.min(life, 3 + r * 0.8), blobs = [], mat = new THREE.MeshBasicMaterial({ map: softTex, color: 0x050607, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(blobGeo, mat), a = rand(0, 6.28), d = r * rand(0, 0.55); m.rotation.x = -Math.PI / 2; m.rotation.z = rand(0, 6); m.position.set(p.x + Math.cos(a) * d, ground.y + 0.02 + i * 0.002, p.z + Math.sin(a) * d); m.scale.set(r * rand(0.9, 1.6), r * rand(0.7, 1.3), 1); scene.add(m); blobs.push(m); }
-  for (let i = 0; i < 2; i++) puff(V(p.x + rand(-r, r) * 0.4, ground.y + 0.2, p.z + rand(-r, r) * 0.4), { size: r * 0.6, grow: 1.6, life: L * 0.7, color: 0x3a3c44, rise: 0.5, a0: 0.3 });
+  const gy = floorAt(p.x, p.z), L = Math.min(life, 3 + r * 0.8), blobs = [], mat = new THREE.MeshBasicMaterial({ map: softTex, color: 0x050607, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(blobGeo, mat), a = rand(0, 6.28), d = r * rand(0, 0.55); m.rotation.x = -Math.PI / 2; m.rotation.z = rand(0, 6); m.position.set(p.x + Math.cos(a) * d, gy + 0.02 + i * 0.002, p.z + Math.sin(a) * d); m.scale.set(r * rand(0.9, 1.6), r * rand(0.7, 1.3), 1); scene.add(m); blobs.push(m); }
+  for (let i = 0; i < 2; i++) puff(V(p.x + rand(-r, r) * 0.4, gy + 0.2, p.z + rand(-r, r) * 0.4), { size: r * 0.6, grow: 1.6, life: L * 0.7, color: 0x3a3c44, rise: 0.5, a0: 0.3 });
   let age = 0;
   spawn({ update(dt) { age += dt; const t = age / L; mat.opacity = 0.42 * Math.min(1, age / 0.15) * (1 - t) ** 1.4; return t < 1; }, dispose() { liveScorches--; for (const m of blobs) scene.remove(m); mat.dispose(); } });
 };
@@ -394,13 +572,20 @@ const blobGeo = new THREE.PlaneGeometry(2, 2);
 const lights = Array.from({ length: 4 }, () => { const l = new THREE.PointLight(0xffffff, 0, 10, 2); scene.add(l); return l; });
 let lightI = 0;
 export const flash = (p, { color = 0xffa040, k = 30, life = 0.3, dist = 9 } = {}) => {
+  k = Math.min(k, 60); dist = Math.min(dist, 16);
   const l = lights[lightI++ % lights.length]; l.position.copy(p); l.color.set(color); l.distance = dist; let age = 0;
   spawn({ update(dt) { age += dt; const t = age / life; l.intensity = k * (1 - t) ** 2; if (t >= 1) { l.intensity = 0; return false; } return true; } });
 };
 
 // ---------- camera-facing ribbons (projectile trails + lightning) ----------
+// Ribbons are pooled by length and share one material (colour lives in the vertex colours): a big fight fires several bolts a second,
+// each 9 ribbons, and every new geometry meant fresh GPU buffer uploads (bufferData) on the next render.
+const ribbonMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+const ribbonFree = new Map();
 export class Ribbon {
   constructor(max, color = 0xffffff, mult = 4) {
+    const free = ribbonFree.get(max);
+    if (free?.length) { const r = free.pop(); r.c.set(color).multiplyScalar(mult); r.geo.setDrawRange(0, 0); r.dead = false; scene.add(r.mesh); return r; }
     this.max = max;
     this.pos = new Float32Array(max * 6); this.col = new Float32Array(max * 6);
     const idx = [];
@@ -409,7 +594,7 @@ export class Ribbon {
     this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     this.geo.setIndex(idx);
-    this.mesh = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false }));
+    this.mesh = new THREE.Mesh(this.geo, ribbonMat);
     this.mesh.frustumCulled = false; this.c = new THREE.Color(color).multiplyScalar(mult);
     scene.add(this.mesh);
   }
@@ -417,15 +602,22 @@ export class Ribbon {
     const n = Math.min(pts.length, this.max), t = V(), c = V(), s = V();
     for (let i = 0; i < n; i++) {
       const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
-      t.subVectors(b, a); c.subVectors(camera.position, pts[i]); s.crossVectors(t, c).normalize().multiplyScalar(widths[i] / 2);
-      const o = i * 6, p = pts[i], k = alphas[i];
+      // bloom-safe: a ribbon point close to the camera (a bolt aimed past the lens, a stale endpoint) is capped to ~3% of the view
+      // height and fades out within ~10 m of the lens (the game camera is 20+ m away), so it can never fill the screen; non-finite points collapse instead of poisoning the frame
+      t.subVectors(b, a); c.subVectors(camera.position, pts[i]); const w = Math.min(widths[i], c.length() * 0.03);
+      s.crossVectors(t, c).normalize().multiplyScalar(Number.isFinite(w) ? w / 2 : 0);
+      const dc = c.length(), o = i * 6, p = Number.isFinite(pts[i].x + pts[i].y + pts[i].z) ? pts[i] : pts[0], k = alphas[i] * clamp((dc - 3) / 7);
       this.pos.set([p.x + s.x, p.y + s.y, p.z + s.z, p.x - s.x, p.y - s.y, p.z - s.z], o);
       this.col.set([this.c.r * k, this.c.g * k, this.c.b * k, this.c.r * k, this.c.g * k, this.c.b * k], o);
     }
     this.geo.setDrawRange(0, Math.max(0, n - 1) * 6);
     this.geo.attributes.position.needsUpdate = true; this.geo.attributes.color.needsUpdate = true;
   }
-  dispose() { scene.remove(this.mesh); this.geo.dispose(); this.mesh.material.dispose(); }
+  dispose() {
+    if (this.dead) return; this.dead = true; scene.remove(this.mesh);
+    let f = ribbonFree.get(this.max); if (!f) ribbonFree.set(this.max, f = []);
+    if (f.length < 64) f.push(this); else this.geo.dispose();
+  }
 }
 
 // a trail that lags behind its owner (follow-through); call .head.copy(pos) every frame, .stop() when done
@@ -446,7 +638,9 @@ export const trail = ({ color = 0xffb060, width = 0.22, life = 0.45, mult = 4 } 
 
 // Lightning following the 7-step recipe: jagged path, sharp corners, thick at bends, wide soft glow under a
 // narrow bright core with a white sliver on top, 4 variants swapped every 2 frames, over about 1/4 second.
-export const lightning = (a, b, { color = 0x58a6ff, life = 0.27, jag = 0.55, segs = 11, branches = 2, thick = 0.16 } = {}) => {
+export const lightning = (a, b, { color = 0x58a6ff, life = 0.27, jag = 0.55, segs = 11, branches = 2, thick = 0.16, glow = 1 } = {}) => {
+  // a bolt with a broken endpoint (NaN, or a cached hand spot on a model that left the scene) is skipped, never drawn across the map
+  if (!Number.isFinite(a.x + a.y + a.z + b.x + b.y + b.z) || a.distanceToSquared(b) > 30 * 30) return spawn({ update: () => false });
   const mk = (from, to, sg, jg, th) => {
     const variants = [];
     for (let v = 0; v < 4; v++) {
@@ -465,7 +659,7 @@ export const lightning = (a, b, { color = 0x58a6ff, life = 0.27, jag = 0.55, seg
       }
       variants.push({ pts, bend });
     }
-    return { variants, th, rs: [new Ribbon(sg + 1, color, 1.1), new Ribbon(sg + 1, color, 3.2), new Ribbon(sg + 1, 0xffffff, 6)] };
+    return { variants, th, rs: [new Ribbon(sg + 1, color, 0.8 * glow), new Ribbon(sg + 1, color, 2.4 * glow), new Ribbon(sg + 1, 0xffffff, 3.6 * glow)] };
   };
   const paths = [mk(a, b, segs, jag, thick)];
   for (let i = 0; i < branches; i++) {
@@ -475,7 +669,7 @@ export const lightning = (a, b, { color = 0x58a6ff, life = 0.27, jag = 0.55, seg
   let age = 0;
   return spawn({ update(dt) {
     age += dt; const t = age / life, vi = Math.floor(age / 0.066) % 4;
-    const flashK = t < 0.2 ? 1.35 : 1, thin = t < 0.25 ? 1 : 1 - (t - 0.25) / 0.75, fade = (1 - t) ** 1.2;
+    const flashK = t < 0.2 ? 1 + 0.2 * glow : 1, thin = t < 0.25 ? 1 : 1 - (t - 0.25) / 0.75, fade = (1 - t) ** 1.2;
     for (const p of paths) {
       const { pts, bend } = p.variants[vi], n = pts.length;
       const gap = t > 0.55 ? 0.35 : 0; // late on, the bolt breaks apart
@@ -508,15 +702,43 @@ export const popText = (p, text, { color = '#ffd34d', size = 0.7 } = {}) => {
 };
 
 // ---------- the big one ----------
+// A real fireball: a short white-hot core, then a volume of fire lumps thrown out that brake hard on the air (drag) and float up
+// (buoyancy) while they cool from yellow to deep red; dark smoke rolls up out of it a beat later and keeps climbing and spreading after
+// the fire is gone; the blast skirts a bank of dust along the ground; heavy embers fall and light ones drift. Everything rides the
+// shared GPU pools (no materials or draw calls per blast). Under heavy spam (many cannons) the smoke and dust thin out by themselves.
+const XP = { heat: 0, t: 0 };
+const FIRE_COLS = [0xffd070, 0xffa040, 0xff7a20, 0xd84a10];
 export const explosion = (p, s = 1, { color = 0xff8a30, dirt = true } = {}) => {
-  const c = p.clone();
-  flash(c.clone().setY(c.y + 0.8), { color, k: 45 * s, life: 0.38, dist: 10 * s });
-  dome(c, { r: 2.4 * s, color, life: 0.42, mult: 3.5, power: 2.0 });
-  dome(c, { r: 1.4 * s, color: 0xffe6b0, life: 0.22, mult: 5, power: 1.4 });
-  ring(c, { r: 3.4 * s, color: 0xffd08a, life: 0.6 });
-  for (let i = 0; i < 4; i++) puff(c.clone().add(V(rand(-0.3, 0.3), 0.2 + i * 0.12, rand(-0.3, 0.3))), { size: 1.1 * s, grow: 1.6, life: 0.4, color, fire: true, mult: 3.5, rise: 1.6, a0: 0.9 });
-  sparks(c, { n: Math.round(30 * s), speed: 10 * s, color: 0xffb050, mult: 6, life: 0.9 });
-  for (let i = 0; i < 9; i++) puff(c.clone().add(V(rand(-0.5, 0.5), 0.3, rand(-0.5, 0.5))), { size: 0.9 * s, grow: 2.6, life: rand(1.3, 2.1), color: 0x3a3d47, rise: 1.4, drift: 0.9, a0: 0.5 });
+  const c = p.clone(), gy = Math.max(ground.y + 0.05, c.y - 0.35 * s);
+  XP.heat = XP.heat * Math.exp(-(S.time - XP.t) * 1.2) + 1; XP.t = S.time;
+  const tierK = gfxTier === 'low' || gfxTier === 'perf' ? 0.6 : 1, q = (S.juice ? 1 : 0.3) * tierK * Math.min(1, 5 / XP.heat), cnt = (n) => Math.max(1, Math.round(n * q));
+  flash(c.clone().setY(c.y + 0.8), { color, k: 15 * s, life: 0.34, dist: 7 * s });
+  dome(c, { r: 1.0 * s, color: 0xffe6b0, life: 0.16, mult: 3 });
+  // the fireball body: fast at first, stopped by the air within ~0.25 s, then rising as it cools
+  const nf = cnt(11 * Math.min(1.6, s));
+  for (let i = 0; i < nf; i++) {
+    const d = randUnit(); d.y = Math.abs(d.y) * 0.8 + 0.2; d.normalize();
+    const k = i / nf, sp = s * rand(2.8, 4.4) * (0.55 + 0.6 * k), L = rand(0.45, 0.7) * (0.8 + 0.4 * k);
+    gpuFx.emitGlow(c.x, c.y + 0.1 * s, c.z, d.x * sp, d.y * sp, d.z * sp, L, s * rand(0.65, 0.95), i % 3 === 0 ? color : FIRE_COLS[Math.min(3, Math.floor(k * 4))], rand(1.0, 1.45), -2.2, 4.2, 1.1);
+  }
+  ring(V(c.x, Math.max(ground.y, gy - 0.12), c.z), { r: 3.0 * s, color: 0xffd08a, life: 0.5, mult: 1.8 });
+  sparks(c, { n: cnt(24 * s), speed: 10 * s, color: 0xffa040, mult: 3.4, life: 0.9 });
+  sparks(c, { n: cnt(8 * s), speed: 3 * s, color: 0xff8a30, mult: 4, life: 1.6, grav: 2.5, size: 0.6 });
+  // dust skirt: kicked off the ground, rushes out low and stops on the air
+  const nd = cnt(12 * Math.min(1.6, s));
+  for (let i = 0; i < nd; i++) {
+    const a = (i / nd) * 6.283 + rand(-0.25, 0.25), sp = s * rand(3.8, 5.6);
+    gpuFx.emitMatte(c.x + Math.cos(a) * 0.3 * s, gy + 0.12, c.z + Math.sin(a) * 0.3 * s, Math.cos(a) * sp, rand(0.3, 0.8), Math.sin(a) * sp, rand(1.2, 1.7), s * rand(0.45, 0.62), i % 2 ? 0x8a7a5c : 0x6e634f, -0.2, 3.4, 2.4, 0.52);
+  }
+  // rolling smoke: born inside the fireball a beat later, climbs (buoyant), spreads and shears; higher puffs are lighter (lit from above)
+  const ns = cnt(11 * Math.min(1.6, s)), wx = rand(-0.5, 0.5), wz = rand(-0.5, 0.5);
+  after(0.05, () => {
+    for (let i = 0; i < ns; i++) {
+      const d = randUnit(), hk = i / ns, r = s * rand(0.2, 0.7);
+      gpuFx.emitMatte(c.x + d.x * r, c.y + 0.2 * s + hk * 0.6 * s, c.z + d.z * r, d.x * 1.1 * s + wx * (0.4 + hk), rand(1.3, 2.1) * s, d.z * 1.1 * s + wz * (0.4 + hk),
+        rand(2.3, 3.2), s * rand(0.7, 1.0), hk > 0.65 ? 0x5d5853 : hk > 0.3 ? 0x3a383a : 0x262529, -0.35, 1.0, 2.3, rand(0.68, 0.82));
+    }
+  });
   if (dirt) debris(c, { n: Math.round(12 * s), speed: 7 * s });
   scorch(c, 1.2 * s);
   shake(0.55 * s); hitstop(70 * s);
@@ -582,9 +804,37 @@ Object.assign(sfx, {
 export const handBone = (c, side = 'r') => c.body.getObjectByName('handslot' + side) || c.body.getObjectByName('handslot.' + side);
 // held metal needs the same de-chroming as the armour, or a gold hammer renders black
 export const tameMetal = (o) => o.traverse((m) => { for (const mt of [].concat(m.material || [])) if (mt.isMeshStandardMaterial && mt.metalness > 0.2) { mt.metalness = 0.15; mt.roughness = Math.max(mt.roughness, 0.55); } });
-export const equip = async (c, file, side = 'r', { pos = [0, 0, 0], rot = [0, 0, 0], scale = 1 } = {}) => {
-  const g = await load(file), w = cloneSkinned(g.scene); ownMats(w); tameMetal(w); shadowize(w);
-  w.position.set(...pos); w.rotation.set(...rot); w.scale.setScalar(scale); handBone(c, side).add(w); return w;
+// Two-handed shooters (measured from Rig_Medium): in every Ranged_2H/1H clip the right hand-slot's local +X points down the aim line and +Y
+// points up, but crossbow meshes run barrel-along-+Z, so they mount turned 90° about Y. Outside those clips the hand hangs and rolls
+// (Idle/Walk/Run/Hit point that axis at the ground), so a carried crossbow is steered to a low-ready hold in the hero's own frame:
+// barrel forward and a little down, limbs level. It blends with the clip cross-fade and follows the hand again for aiming, reloads and deaths.
+const GRIPS = {
+  'crossbow_2handed.gltf': { rot: [0, Math.PI / 2, 0], carry: true },
+  'bowcaster.glb': { rot: [0, Math.PI / 2, 0], carry: true },
+};
+const HAND_DRIVEN = /^Ranged_(2H|1H)_|Death|Spawn/;
+const LOW_READY = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.42, 0, 0));
+const carried = [];
+const _gq = new THREE.Quaternion(), _hq = new THREE.Quaternion();
+const gripTick = (dt) => {
+  for (let i = carried.length - 1; i >= 0; i--) {
+    const g = carried[i], w = g.w;
+    if (!w.parent) { carried.splice(i, 1); continue; }
+    if (!g.c.wrap.visible || g.c.mixer.sleep) continue;
+    const want = HAND_DRIVEN.test(g.c.clip()) ? 0 : 1;
+    g.k += (want - g.k) * Math.min(1, dt * 10);
+    if (g.k < 0.002) { w.quaternion.copy(g.base); continue; }
+    g.c.body.getWorldQuaternion(_gq).multiply(LOW_READY);
+    w.parent.getWorldQuaternion(_hq).invert().multiply(_gq);
+    w.quaternion.copy(g.base).slerp(_hq, g.k);
+  }
+};
+export const equip = async (c, file, side = 'r', { pos = [0, 0, 0], rot = null, scale = 1 } = {}) => {
+  const grip = GRIPS[file];
+  const g = await load(file), w = cloneSkinned(g.scene); ownMats(w); tameMetal(w); shadowize(w); charShadows(w);
+  w.position.set(...pos); w.rotation.set(...(rot || grip?.rot || [0, 0, 0])); w.scale.setScalar(scale); handBone(c, side).add(w);
+  if (grip?.carry && c.clip) carried.push({ c, w, base: w.quaternion.clone(), k: 1 });
+  return w;
 };
 // Work tools: hide whatever the hero holds, show an axe or pickaxe, and put it all back afterwards.
 export const dropTool = (c) => {
@@ -600,6 +850,81 @@ export const holdTool = async (c, file) => {
   const w = await equip(c, file, 'r');
   if (c.__tt !== tok) { w.parent?.remove(w); return; }
   c.__tool = w;
+};
+// Carried loads (logs, stone, ore): held in both hands in front of the chest. The load hangs off the chest bone and both arms are
+// steered into the Holding_A pose on top of whatever clip plays (run, idle, hit), so the hands stay on the load with no lag and the
+// load never swings into the body. carryLoad(c, o) takes a loaded prop; releaseLoad(c or the load) hands it back upright in world space (or null).
+const ARM = ['upperarm', 'lowerarm', 'wrist', 'hand'].flatMap((b) => [b + 'l', b + 'r']);
+const loads = new Map();
+let holdPose = null;
+const holdQ = () => {
+  if (holdPose || !clips.Holding_A) return holdPose;
+  const q = {};
+  for (const t of clips.Holding_A.tracks) {
+    const i = t.name.lastIndexOf('.'), b = t.name.slice(0, i);
+    if (t.name.slice(i + 1) === 'quaternion' && ARM.includes(b)) q[b] = new THREE.Quaternion().fromArray(t.createInterpolant(new Float32Array(4)).evaluate(0.5));
+  }
+  return (holdPose = ARM.every((b) => q[b]) ? q : null);
+};
+const boneOf = (c, n) => c.body.getObjectByName(n) || c.body.getObjectByName(n.slice(0, -1) + '.' + n.slice(-1));
+const _ca = new THREE.Vector3(), _cb = new THREE.Vector3(), _cm = new THREE.Matrix4(), _cq = new THREE.Quaternion(), _cs = new THREE.Vector3();
+export const releaseLoad = (c) => {
+  let r = c && loads.get(c);
+  if (!r && c) for (const q of loads.values()) if (q.o === c) { r = q; break; }
+  if (!r) return null;
+  loads.delete(r.c); c = r.c;
+  const { o, holder } = r;
+  o.getWorldPosition(_ca); o.getWorldScale(_cs);
+  holder.parent?.remove(holder); holder.remove(o);
+  o.position.copy(_ca); o.quaternion.identity(); o.rotation.set(0, c.wrap.rotation.y, 0); o.scale.copy(_cs);
+  for (const h of r.held) h.visible = true;
+  return o;
+};
+export const carrying = (c) => loads.get(c)?.o || null;
+export const carryLoad = (c, o, { across = 'z' } = {}) => {
+  releaseLoad(c);
+  const pose = holdQ(), B = { chest: boneOf(c, 'chest'), sl: handBone(c, 'l'), sr: handBone(c, 'r') };
+  for (const n of ARM) B[n] = boneOf(c, n);
+  if (!pose || !B.chest || !B.sl || !B.sr || ARM.some((n) => !B[n])) { o.position.set(0, 0.62, 0.34); c.wrap.add(o); return o; } // not a medium rig
+  // hands are full: whatever they held is put away while carrying
+  const held = [];
+  for (const s of ['r', 'l']) for (const h of handBone(c, s).children) if (h.visible) { h.visible = false; held.push(h); }
+  // measure the grip with the arms in the hold pose
+  const saved = ARM.map((n) => B[n].quaternion.clone());
+  for (const n of ARM) B[n].quaternion.copy(pose[n]);
+  c.wrap.updateMatrixWorld(true);
+  const hl = B.sl.getWorldPosition(new THREE.Vector3()), hr = B.sr.getWorldPosition(new THREE.Vector3()), mid = hl.clone().add(hr).multiplyScalar(0.5);
+  const chestP = B.chest.getWorldPosition(new THREE.Vector3());
+  ARM.forEach((n, i) => B[n].quaternion.copy(saved[i]));
+  const x = hl.clone().sub(hr), gap = x.length(); x.divideScalar(gap || 1);
+  const y = new THREE.Vector3(0, 1, 0); y.addScaledVector(x, -y.dot(x)).normalize();
+  const z = new THREE.Vector3().crossVectors(x, y); if (z.dot(mid.clone().sub(chestP)) < 0) { z.negate(); x.negate(); }
+  // the load spans the grip (its own z axis runs hand to hand: log stacks are modelled along z), sits between the palms, and is kept low
+  // enough not to reach the chin and shallow enough that its back stays clear of the belly
+  o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
+  const turn = across === 'z'; if (turn) { o.rotation.y = Math.PI / 2; [sz.x, sz.z] = [sz.z, sz.x]; ctr.set(ctr.z, ctr.y, -ctr.x); }
+  const reach = z.dot(mid.clone().sub(chestP)), s = Math.min(gap * 1.08 / (sz.x || 1), 0.26 / (sz.y || 1), Math.max(0.12, 2 * (reach - 0.11) + 0.08) / (sz.z || 1));
+  o.scale.setScalar(s); o.position.copy(ctr).multiplyScalar(-s);
+  const holder = new THREE.Object3D();
+  B.chest.add(holder);
+  B.chest.updateWorldMatrix(true, false); B.chest.matrixWorld.decompose(_ca, _cq, _cs);
+  holder.position.copy(B.chest.worldToLocal(mid.clone().addScaledVector(z, Math.max(0, 0.11 + sz.z * s * 0.5 - reach)).addScaledVector(y, -0.02)));
+  holder.quaternion.copy(_cq).invert().multiply(new THREE.Quaternion().setFromRotationMatrix(_cm.makeBasis(x, y, z)));
+  holder.scale.set(1 / _cs.x, 1 / _cs.y, 1 / _cs.z);
+  holder.add(o);
+  loads.set(c, { c, o, holder, B, pose, held, k: 0 });
+  return o;
+};
+const CARRY_FREE = /^(Death|Spawn)/;
+const carryTick = (dt) => {
+  for (const r of loads.values()) {
+    const { c, B, pose } = r;
+    if (!r.holder.parent) { releaseLoad(c); continue; }
+    if (!c.wrap.visible || c.mixer.sleep) continue;
+    r.k += ((CARRY_FREE.test(c.clip()) ? 0 : 1) - r.k) * Math.min(1, dt * 14);
+    for (const n of ARM) B[n].quaternion.slerp(pose[n], r.k);
+  }
 };
 export const spot = (parent, x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); return o; };
 export const wpos = (o) => o.getWorldPosition(new THREE.Vector3());
@@ -745,7 +1070,7 @@ const flameGeo = (() => { const pts = []; for (let i = 0; i <= 14; i++) { const 
 export const flameBolt = (color = 0xff7a1a, size = 0.5) => {
   const m = new THREE.ShaderMaterial({
     uniforms: { uT: { value: 0 }, uC: { value: hot(color, 1.5) } },
-    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }',
+    vertexShader: 'varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv=uv; vec4 mv=modelViewMatrix*vec4(position,1.); vec3 n=normalMatrix*normal; vN=n*inversesqrt(max(dot(n,n),1e-12)); vV=-mv.xyz*inversesqrt(max(dot(mv.xyz,mv.xyz),1e-12)); gl_Position=projectionMatrix*mv; }',
     fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; uniform float uT; uniform vec3 uC;
       float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
@@ -753,7 +1078,7 @@ export const flameBolt = (color = 0xff7a1a, size = 0.5) => {
         float lick=n(vec2(vUv.x*9.,along*4.+uT*7.))*.7+n(vec2(vUv.x*20.,along*9.+uT*13.))*.5;
         float a=edge*(1.-along*.85)*(.55+lick);
         vec3 col=mix(uC,vec3(1.,.72,.3),pow(1.-along,3.)*edge*.8)*(.8+lick*.6);
-        gl_FragColor=vec4(col*a*1.0,1.); }`,
+        gl_FragColor=vec4(clamp(col*a,0.,64.),1.); }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const g = new THREE.Group(), body = new THREE.Mesh(flameGeo, m); body.scale.set(size, size, size * 2.6); body.position.z = size * 0.5; g.add(body);
   const core = new THREE.Mesh(flameGeo, m); core.scale.set(size * 0.55, size * 0.55, size * 1.5); core.position.z = size * 0.3; g.add(core);
@@ -902,10 +1227,13 @@ const streakTex = mkTex(128, 256, (x, w, h) => {
   for (let i = 0; i < 46; i++) { const gr = x.createLinearGradient(0, 0, 0, h), a = 0.2 + Math.random() * 0.8; gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(Math.random() * w, 0, 1 + Math.random() * 3, h * (0.5 + Math.random() * 0.5)); }
 });
 export const poolTex = mkTex(128, 128, (x, w, h) => { const gr = x.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = gr; x.fillRect(0, 0, w, h); });
-export const poolGlow = (c, r, life, peak = 0.7) => {
-  const m = new THREE.MeshBasicMaterial({ map: poolTex, color: hot(BLUE, 1.3), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
-  const d = new THREE.Mesh(new THREE.CircleGeometry(r, 40), m); d.rotation.x = -Math.PI / 2; d.position.set(c.x, 0.04, c.z); scene.add(d); let a = 0;
-  spawn({ update(dt) { a += dt; const k = clamp(a / life); m.opacity = peak * Math.sin(Math.PI * Math.pow(k, 0.7)); if (k >= 1) { scene.remove(d); d.geometry.dispose(); m.dispose(); return false; } return true; } });
+// pooled: a P4 raid fissure lights ~60 of these a second, so meshes and materials are recycled (one shared unit disc), never rebuilt
+const pgGeo = new THREE.CircleGeometry(1, 40), pgFree = [];
+export const poolGlow = (c, r, life, peak = 0.7, color = BLUE) => {
+  let o = pgFree.pop();
+  if (!o) { const m = new THREE.MeshBasicMaterial({ map: poolTex, color: hot(BLUE, 1.3), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); const d = new THREE.Mesh(pgGeo, m); d.rotation.x = -Math.PI / 2; o = { d, m }; }
+  const { d, m } = o; m.opacity = 0; m.color.set(color).multiplyScalar(1.3); d.scale.setScalar(r); d.position.set(c.x, floorAt(c.x, c.z) + 0.04, c.z); scene.add(d); let a = 0;
+  spawn({ update(dt) { a += dt; const k = clamp(a / life); m.opacity = peak * Math.sin(Math.PI * Math.pow(k, 0.7)); if (k >= 1) { scene.remove(d); if (pgFree.length < 64) pgFree.push(o); else m.dispose(); return false; } return true; } });
 };
 // onY(top, bottom) gets the band's leading and trailing edges. rim adds a bright thin 3D collar on the trailing edge: the seam where one version turns into the next.
 export const glowRise = (c, r, top, dur, onY, band = 1.6, { rim = false } = {}) => new Promise((res) => {
@@ -1069,8 +1397,8 @@ export const machCone = (len = 2.6, r = 0.55, color = 0xbfd8ff) => {
 let prevT = performance.now(), frameN = 0;
 const camOff = V();
 renderer.setAnimationLoop(() => {
-  const t0 = performance.now();
-  const real = Math.min(Math.max(0, (t0 - prevT) / 1000), 0.05);
+  const t0 = performance.now(), frameMs = t0 - prevT;
+  const real = Math.min(Math.max(0, frameMs / 1000), 0.05);
   prevT = t0;
   S.time += real;
   let dt = real * S.slow;
@@ -1080,32 +1408,25 @@ renderer.setAnimationLoop(() => {
     if (m.sleep) continue;
     if (m.skip > 1) { m.acc = (m.acc || 0) + dt; if (((m.n = (m.n || 0) + 1)) % m.skip) continue; m.update(m.acc); m.acc = 0; } else m.update(dt);
   }
+  carryTick(dt);
+  gripTick(dt);
+  flashTick(dt);
   for (let i = live.length - 1; i >= 0; i--) if (!live[i].update(dt)) { live[i].dispose?.(); live.splice(i, 1); }
-  gpuFx.tick(dt, ground.y);
+  gpuFx.tick(dt, ground.y, ground.at);
   S.trauma = Math.max(0, S.trauma - real * 1.5);
   controls.update();
   const tr = S.trauma * S.trauma;
   camOff.set(Math.sin(S.time * 63) + Math.sin(S.time * 41.7), Math.sin(S.time * 57.3 + 2) + Math.sin(S.time * 37), Math.sin(S.time * 49 + 5)).multiplyScalar(0.16 * tr);
   camera.position.add(camOff); camera.rotation.z += Math.sin(S.time * 71) * 0.01 * tr;
-  // On 144Hz MAX (comp), shadow maps update every 2nd frame and direct render bypasses multi-pass 4K bloom for maximum FPS
+  // lower tiers refresh the sun's shadow map every 2nd-4th frame (shadows barely move between frames)
   if (++frameN % gfxCfg.shadowSkip === 0) renderer.shadowMap.needsUpdate = true;
-  if (gfxCfg.direct) renderer.render(scene, camera);
-  else composer.render();
+  timedRender();
+  pinPrograms();
   camera.position.sub(camOff); camera.rotation.z -= Math.sin(S.time * 71) * 0.01 * tr;
   S.cpu = S.cpu * 0.9 + (performance.now() - t0) * 0.1;
   const gap = Math.min(0.25, Math.max(0.0005, (t0 - (S.last || t0)) / 1000)); S.last = t0;
   S.gap = (S.gap || gap) * 0.95 + gap * 0.05;
-  // Phase 4 dynamic 4K resolution scaling: keeps 4K displays silky when GPU/CPU load spikes, while HTML HUD stays native 4K
-  if (gfxCfg.dynRes && (dynTimer += real) >= 1.5) {
-    dynTimer = 0;
-    const rawW = stage.clientWidth * Math.min(devicePixelRatio || 1, gfxCfg.dpr);
-    if (rawW > 1920) {
-      const prev = resScale;
-      if (S.cpu > 11 && resScale > 0.72) resScale = Math.max(0.72, +(resScale - 0.07).toFixed(2));
-      else if (S.cpu < 5.5 && resScale < 1.0) resScale = Math.min(1.0, +(resScale + 0.07).toFixed(2));
-      if (resScale !== prev) fit();
-    }
-  }
+  autoTick(frameMs, performance.now() - t0, real);
 });
 
 // ground made of the real hex tiles

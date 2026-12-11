@@ -1,11 +1,13 @@
 // Pure replayability, difficulty tiers, adaptive director, wave mutators, and dynamic mid-run island events.
 // Zero Three.js, zero DOM — shared identically by browser Solo/Co-op and the dedicated 120 Hz Node server.
 
+// `vol` (optional, default 1) scales the between-wave trickle & live crowd cap on top of `count` (which sizes the waves).
 export const DIFFICULTIES = {
+  cupcake:   { id: 'cupcake',   ico: '🧁', label: 'Cupcake',   hp: 0.55, dmg: 0.45, count: 0.80, vol: 0.75, xp: 1.25, tip: 'Half-strength hordes · relaxed & sweet' },
   casual:    { id: 'casual',    ico: '🌱', label: 'Casual',    hp: 0.78, dmg: 0.70, count: 0.88, xp: 1.15, tip: 'Forgiving pace for new squads' },
-  standard:  { id: 'standard',  ico: '⚔️', label: 'Standard',  hp: 1.00, dmg: 1.02, count: 1.18, xp: 0.94, tip: 'Crisp hordes & 20-min thrills' },
-  heroic:    { id: 'heroic',    ico: '🔥', label: 'Heroic',    hp: 1.24, dmg: 1.28, count: 1.44, xp: 0.90, tip: 'Massive waves for sharp teams' },
-  nightmare: { id: 'nightmare', ico: '💀', label: 'Nightmare', hp: 1.32, dmg: 1.36, count: 1.58, xp: 0.88, tip: 'Razor-edge pro carnage!' },
+  standard:  { id: 'standard',  ico: '⚔️', label: 'Standard',  hp: 1.00, dmg: 1.02, count: 1.24, xp: 0.94, tip: 'Crisp hordes & 20-min thrills' },
+  heroic:    { id: 'heroic',    ico: '🔥', label: 'Heroic',    hp: 1.25, dmg: 1.32, count: 1.45, xp: 0.90, tip: 'Massive waves for sharp teams' },
+  nightmare: { id: 'nightmare', ico: '💀', label: 'Nightmare', hp: 1.55, dmg: 1.60, count: 1.85, xp: 0.88, tip: 'Razor-edge pro carnage!' },
 };
 export const DIFF_LIST = Object.values(DIFFICULTIES);
 
@@ -36,9 +38,10 @@ export const ISLAND_EVENTS = [
 export const getDifficulty = (id) => DIFFICULTIES[id] || DIFFICULTIES.standard;
 
 // Pick a fresh wave mutator (Wave 1 is always clean; never repeats back-to-back)
-export const pickWaveMutator = (waveN, lastId = '', rng = Math.random) => {
-  if (waveN <= 1 || rng() > 0.62) return null;
-  const pool = WAVE_MUTATORS.filter((m) => m.id !== lastId);
+export const pickWaveMutator = (waveN, lastId = '', rng = Math.random, force = false) => {
+  if (waveN <= 1 || (!force && rng() > 0.62)) return null;
+  // a forced (siege) mutator never stacks Swarm's extra bodies on top of the siege's own
+  const pool = WAVE_MUTATORS.filter((m) => m.id !== lastId && !(force && m.id === 'swarm'));
   return pool[Math.floor(rng() * pool.length)] || null;
 };
 
@@ -64,9 +67,9 @@ export const calcAdaptiveMul = ({ avgHeroHpRatio = 1, postHpRatio = 1, recentDea
 };
 
 // Smooth 1-8 player scaling curve: fair 20-min survival for Solo (1) & Duo (2), escalating fiercely for 4x-8x squads
+// Linear: every hero adds the same 0.30 of pressure (bots 0.88 of a hero); the small-squad tower bonus covers solo/duo.
 export const calcTeamScale = (players) => {
   const eff = players.reduce((s, P) => s + (P.ai ? 0.88 : 1.0), 0);
-  if (eff <= 1.05) return 0.28;
-  if (eff <= 2.1) return +(0.28 + (eff - 1) * 0.20).toFixed(3);
-  return +(0.48 + Math.pow(eff - 2, 1.09) * 0.45).toFixed(3);
+  if (eff <= 1.05) return 0.3;
+  return +(0.3 + 0.3 * (eff - 1)).toFixed(3);
 };

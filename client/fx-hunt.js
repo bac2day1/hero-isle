@@ -6,7 +6,8 @@
 import { V, rand, clamp, easeOut, onTick, spawn, sparks, ring, puff, debris, popText, sfx, explosion, shake, flash, inst, Spring, node, star, THREE } from './fx-core.js';
 import { lightFan, lightColumn } from './fx-kit.js';
 import { tremble, blob } from './fx-earth.js';
-import { RES } from '../sim/world-gen.js';
+import { RES, hexDist, MID_RING, MAP_R } from '../sim/world-gen.js';
+import { compass } from '../sim/combat-rules.js';
 import { bus } from './fx-bus.js';
 
 const SEAL_TIME = 8, SEAL_R = 7.5, REACH = 3.4, CLEAR_R = 5.5;
@@ -50,19 +51,27 @@ export const initHunt = (cx) => {
     const spec = { res: {}, item: null, xp: 0, relic: false }, r = Math.random();
     const add = (k, n) => { spec.res[k] = (spec.res[k] || 0) + n; };
     if (tier === 'chest') {
-      const kinds = ['wood', 'stone', 'copper', 'iron'];
-      if (r < 0.45) { add(pickOf(kinds), int(4, 6)); add(pickOf(kinds), int(3, 5)); }
-      else if (r < 0.78) { spec.item = pickOf(craftIds()); add(pickOf(kinds), 3); }
+      // metal-weighted: the chest is where T2/T3 metals come from early, the meadow already has plenty of wood & stone
+      // Citadel metals (silver/gold) only come out of chests once the Keep stands: a lucky gold chest at 0:50 let a 4x squad skip
+      // straight to T3 at 2:55; before T2 the same rolls pay the Keep's copper/iron instead
+      const basic = ['wood', 'stone'], keep = (cx.build?.()?.level || 1) >= 2;
+      if (r < 0.60) { add(keep && Math.random() < 0.2 ? pickOf(['silver', 'gold']) : pickOf(['copper', 'iron']), int(4, 6)); add(pickOf(basic), 4); }
+      else if (r < 0.80) { spec.item = pickOf(craftIds()); add(pickOf(basic), 3); }
       else if (r < 0.92) spec.xp = 20;
-      else { add('gold', 2); add('silver', 3); spec.xp = 12; }
+      else if (keep) { add('gold', 2); add('silver', 3); spec.xp = 12; }
+      else { add('copper', 3); add('iron', 2); spec.xp = 12; }
     } else if (tier === 'mini') {
       // Mini-Boss Dual Boon: major Tech Resource cache (accelerating Tier 2 Keep / Tier 3 Citadel) + Hero Relic Blessing + big XP!
-      add('copper', int(4, 6)); add('iron', int(4, 6)); add('silver', int(3, 5)); add('gold', int(2, 4));
+      // always enough silver + gold that one mini-boss and the mid-ring nodes cover the Tier 3 Citadel (8 silver, 6 gold);
+      // before the Keep stands the same cache pays Keep metals instead (a pre-T2 silver/gold haul let co-op squads rush the Citadel)
+      if ((cx.build?.()?.level || 1) >= 2) { add('copper', int(4, 6)); add('iron', int(4, 6)); add('silver', int(4, 6)); add('gold', int(3, 5)); }
+      else { add('copper', int(6, 8)); add('iron', int(6, 8)); }
       spec.xp = 45;
       spec.item = pickOf(craftIds());
       spec.relic = true;
     } else {
-      add(pickOf(['stone', 'copper', 'iron', 'silver']), int(4, 6)); add(pickOf(METALS), 3); spec.xp = 16;
+      const keep = (cx.build?.()?.level || 1) >= 2;
+      add(pickOf(keep ? ['stone', 'copper', 'iron', 'silver'] : ['stone', 'copper', 'iron']), int(4, 6)); add(pickOf(keep ? METALS : ['copper', 'iron']), 3); spec.xp = 16;
       if (Math.random() < 0.6) spec.item = pickOf(craftIds());
     }
     if (!spec.item) delete spec.item;
@@ -411,7 +420,48 @@ export const initHunt = (cx) => {
   }, true);
 
   const stopSeal = (msg) => { S.seal = null; barShow = false; clearSealRing(); if (msg) { toast(msg, '#ff8a7a'); sfx.thud?.(); } };
+  // Keep watchtower: reaching Tier 2 reveals the nearest silver and gold in the mid ring (one of each is guaranteed there by world-gen),
+  // so the Tier 3 Citadel never hinges on a lucky scouting trip to the rim. Same rule for humans, co-op bots and the all-bot commander.
+  // the fog must really clear (the HUD and the minimap read the fog map, not e.found), so go through combat's fog control
+  const revealAt = (x, z, r) => (cx.revealFog || C()?.revealFog)?.(x, z, r, 1);
+  let towerSeen = 0;
+  const keepWatchtower = () => {
+    const c = C(), lvl = cx.build?.()?.level || 1;
+    if (!c?.on) { towerSeen = 0; return; }
+    if (lvl < 2 || towerSeen >= 2) { if (lvl < 2) towerSeen = 0; return; }
+    towerSeen = 2;
+    const post = EC()?.post?.t; if (!post) return;
+    const lo = MID_RING[0](MAP_R) - 2, hi = MID_RING[1](MAP_R) + 2, spotted = [];
+    for (const kind of ['silver', 'gold']) {
+      const e = getEnts().filter((q) => q.kind === 'node' && q.node?.kind === kind && q.node.amount > 0).map((q) => ({ q, h: hexDist(0, 0, q.t.q, q.t.r) }))
+        .filter((o) => o.h >= lo && o.h <= hi).sort((a, b) => Math.hypot(a.q.t.x - post.x, a.q.t.z - post.z) - Math.hypot(b.q.t.x - post.x, b.q.t.z - post.z))[0]?.q;
+      if (!e) continue;
+      revealAt(e.t.x, e.t.z, 7); e.found = true;
+      spotted.push(`${RES[kind].name} (${compass(e.t.x - post.x, e.t.z - post.z)})`);
+    }
+    if (spotted.length) toast(`<b style="color:#d8dde6">🗼 KEEP WATCHTOWER</b> · spotted ${spotted.join(' and ')} in the mid ring — the Citadel's metals`, '#d8dde6');
+  };
+  // Command Post scouts: the moment the post is built, the nearest copper and iron are revealed (the Keep's metals), so a solo player
+  // never stalls at T1 hunting for copper in the fog. Same mechanism and toast style as the Keep Watchtower.
+  let cpScouted = false;
+  const commandPostScouts = () => {
+    const c = C(), post = EC()?.post;
+    if (!c?.on || !post) { cpScouted = false; return; }
+    if (cpScouted || !post.built) return;
+    cpScouted = true;
+    const spotted = [];
+    for (const kind of ['copper', 'iron']) {
+      const e = getEnts().filter((q) => q.kind === 'node' && q.node?.kind === kind && q.node.amount > 0)
+        .sort((a, b) => Math.hypot(a.t.x - post.t.x, a.t.z - post.t.z) - Math.hypot(b.t.x - post.t.x, b.t.z - post.t.z))[0];
+      if (!e) continue;
+      revealAt(e.t.x, e.t.z, 6); e.found = true;
+      spotted.push(`${RES[kind].name} (${compass(e.t.x - post.t.x, e.t.z - post.t.z)})`);
+    }
+    if (spotted.length) toast(`<b style="color:#ffcf8a">🔭 COMMAND POST SCOUTS</b> · spotted ${spotted.join(' and ')}`, '#ffcf8a');
+  };
   onTick((dt) => {
+    commandPostScouts();
+    keepWatchtower();
     for (let i = fxs.length - 1; i >= 0; i--) if (!fxs[i].update(dt)) fxs.splice(i, 1);
     for (const d of drops) {
       if (!d.fell) continue;

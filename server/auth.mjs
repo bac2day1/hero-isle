@@ -37,27 +37,33 @@ export function createAuthStore(dataDir) {
   }
 
   let db = { users: {} };
-  try {
-    if (fs.existsSync(dbPath)) {
-      const parsed = JSON.parse(fs.readFileSync(dbPath, 'utf8'));
-      if (parsed && typeof parsed.users === 'object') db = parsed;
-    }
-  } catch { /* fresh store */ }
+  if (fs.existsSync(dbPath)) {
+    try { db = JSON.parse(fs.readFileSync(dbPath, 'utf8')); }
+    catch { throw new Error('Cannot read accounts.json. Restore the account store before restarting.'); }
+    if (!db?.users || typeof db.users !== 'object' || Array.isArray(db.users))
+      throw new Error('Invalid accounts.json. Restore the account store before restarting.');
+  }
 
-  let saveTimer = null;
-  const save = () => {
-    if (saveTimer) return;
-    saveTimer = setTimeout(() => {
-      saveTimer = null;
+  let saveTimer = null, saving = null, dirty = false;
+  const flush = () => {
+    clearTimeout(saveTimer); saveTimer = null;
+    if (saving) return saving;
+    saving = (async () => {
       const tmp = dbPath + '.tmp';
-      fs.promises.writeFile(tmp, JSON.stringify(db, null, 2)).then(() => fs.promises.rename(tmp, dbPath)).catch(() => {});
-    }, 150);
+      while (dirty) {
+        dirty = false;
+        await fs.promises.writeFile(tmp, JSON.stringify(db, null, 2), { mode: 0o600 });
+        await fs.promises.rename(tmp, dbPath);
+      }
+    })().catch((err) => { dirty = true; throw err; }).finally(() => { saving = null; });
+    return saving;
   };
-  const saveSync = () => {
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    const tmp = dbPath + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
-    fs.renameSync(tmp, dbPath);
+  const save = () => {
+    dirty = true;
+    if (saveTimer || saving) return;
+    saveTimer = setTimeout(() => {
+      flush().catch((err) => console.error('[accounts] Save failed:', err.code || err.message));
+    }, 150);
   };
 
   const SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
@@ -108,7 +114,7 @@ export function createAuthStore(dataDir) {
       email: '',
       avatar: '',
       favHero: 'Knight.glb',
-      prefs: { theme: 'light', gfx: 'high', len: 180, team: 4, netMode: 'lan' },
+      prefs: { theme: 'light', gfx: 'high', gfx2: 'auto', len: 180, team: 4, netMode: 'lan' },
       stats: { runs: 0, wins: 0, kills: 0, towerKills: 0, lords: 0, portals: 0, bosses: 0, bestTime: 0, bestDmRound: 0, fastestWin: 0 },
       achievements: [],
       history: [],
@@ -175,6 +181,16 @@ export function createAuthStore(dataDir) {
   const handleHttp = async (req, res, pathname) => {
     const method = req.method || 'GET';
     const googleClientId = process.env.GOOGLE_CLIENT_ID || '';
+    if (method !== 'GET' && method !== 'HEAD') {
+      let sameHost = true;
+      if (req.headers.origin) {
+        try { sameHost = new URL(req.headers.origin).host === req.headers.host; }
+        catch { sameHost = false; }
+      }
+      if (!sameHost || req.headers['sec-fetch-site'] === 'cross-site') {
+        sendJson(res, 403, { error: 'foreign origin' }); return true;
+      }
+    }
 
     if (pathname === '/api/auth/config' && method === 'GET') {
       sendJson(res, 200, { googleClientId, passkeyReady: true, achievements: ACHIEVEMENTS });
@@ -251,6 +267,7 @@ export function createAuthStore(dataDir) {
       if (body.prefs && typeof body.prefs === 'object') {
         if (['light', 'dark'].includes(body.prefs.theme)) user.prefs.theme = body.prefs.theme;
         if (['comp', 'high', 'ultra'].includes(body.prefs.gfx)) user.prefs.gfx = body.prefs.gfx;
+        if (['auto', 'ultra', 'high', 'balanced', 'perf', 'low'].includes(body.prefs.gfx2)) user.prefs.gfx2 = body.prefs.gfx2;
         if ([180, 1200].includes(Number(body.prefs.len))) user.prefs.len = Number(body.prefs.len);
         if (Number(body.prefs.team) >= 1 && Number(body.prefs.team) <= 8) user.prefs.team = Math.round(Number(body.prefs.team));
         if (['lan', 'internet'].includes(body.prefs.netMode)) user.prefs.netMode = body.prefs.netMode;
@@ -468,5 +485,5 @@ export function createAuthStore(dataDir) {
     return false;
   };
 
-  return { handleHttp, saveSync, ACHIEVEMENTS, clearCookieHeader };
+  return { handleHttp, flush, ACHIEVEMENTS, clearCookieHeader };
 }

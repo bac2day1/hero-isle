@@ -37,6 +37,16 @@ test('a delta carries only what changed, and a killed mob is sent once as a remo
   assert.equal(d3.list.length, 0, 'a removal is not repeated');
 });
 
+test('a peak LAN crowd arrives in one complete keyframe and the last mob keeps receiving deltas', () => {
+  const codec = createNetCodec(MOB, STATES), map = new Map();
+  const crowd = Array.from({ length: 2004 }, (_, i) => mob(i + 1, { x: 0 }));
+  const key = codec.decodeMobs(codec.encodeMobs(crowd, true, map, 5));
+  assert.deepEqual(key.list.map((q) => q.id), crowd.map((m) => m.id));
+  crowd.at(-1).hp--;
+  const delta = codec.decodeMobs(codec.encodeMobs(crowd, false, map, 5));
+  assert.deepEqual(delta.list.map((q) => [q.id, q.hp, q.isFull]), [[2004, 19, false]]);
+});
+
 test('a keyframe clears the delta baseline, so stale records never survive a resync', () => {
   const codec = createNetCodec(MOB, STATES), map = new Map();
   codec.encodeMobs([mob(1)], false, map, 1); // a delta with no keyframe first still registers the mob
@@ -68,6 +78,24 @@ test('a big jump snaps instead of gliding across the island', () => {
   pushNet(o, 0, 0, 0, 1000);
   pushNet(o, 40, 0, 0, 1100);
   assert.equal(samplePos(o, 1100 + NET_DELAY)[0], 40);
+});
+
+test('at 144 fps remote movement advances between 60 Hz packets, including after history wraps', () => {
+  for (const delay of [NET_DELAY_LAN, NET_DELAY_MAX]) {
+    const o = {};
+    let packet = 0;
+    for (let f = 0; f < 144; f++) {
+      const t = f * 1000 / 144;
+      while (packet * 1000 / 60 <= t) {
+        pushNet(o, packet / 60, -packet / 60, 0, packet * 1000 / 60);
+        packet++;
+      }
+      const [x, z] = samplePos(o, t, delay), expected = Math.max(0, t - delay) / 1000;
+      assert.ok(Math.abs(x - expected) < 1e-8 && Math.abs(z + expected) < 1e-8, `frame ${f} at delay ${delay}`);
+    }
+    pushNet(o, 1.1, 0, 0, 1000, true);
+    assert.deepEqual(samplePos(o, 1000, delay), [1.1, 0], 'new epoch discards old positions');
+  }
 });
 
 test('smoothing delay stays tight on LAN and widens smoothly on higher ping', () => {

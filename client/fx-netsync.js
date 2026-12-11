@@ -3,7 +3,7 @@
 
 // Remote things are drawn slightly behind the newest snapshot, so motion glides between two real samples
 // instead of chasing the latest packet (that chase is what looks like rubber-banding). Own hero is predicted, never delayed.
-// Snapshots run at 20 Hz (50 ms apart): on LAN a ~55 ms buffer gives smooth, ultra-snappy motion; on higher ping it widens automatically.
+// Snapshots run at 60 Hz on dedicated LAN and 20 Hz on Internet.
 export const NET_DELAY_LAN = 55;
 export const NET_DELAY_MAX = 130;
 export const NET_DELAY = NET_DELAY_LAN;
@@ -13,22 +13,38 @@ export const NET_TELEPORT = 6;
 // Choose a smoothing buffer for the current round-trip ping: tight on LAN (~55 ms), wider on jittery remote links (up to 130 ms).
 export const interpDelay = (pingMs = 0) => Math.max(NET_DELAY_LAN, Math.min(NET_DELAY_MAX, Math.round(52 + Math.max(0, Number(pingMs) || 0) * 0.75)));
 
-// Record a new sample for an entity. `snap` forces an immediate jump (first sample, epoch change, teleport).
+// Enough history to bracket even the maximum 130 ms delay at 60 snapshots/s plus jitter.
+const SLOTS = 16, MASK = SLOTS - 1;
 export const pushNet = (o, x, z, ry, now, snap = false) => {
+  const buf = o.netSamples ??= new Float64Array(SLOTS * 3);
   if (snap || o.tx === undefined || Math.hypot(x - o.tx, z - o.tz) > NET_TELEPORT) {
-    o.px = o.tx = x; o.pz = o.tz = z; o.pt = o.rt = now;
-  } else {
-    o.px = o.tx; o.pz = o.tz; o.pt = o.rt;
-    o.tx = x; o.tz = z; o.rt = now;
+    o.netSlot = 0; o.netCount = 1;
+  } else if (now !== buf[o.netSlot * 3]) {
+    o.netSlot = (o.netSlot + 1) & MASK;
+    o.netCount = Math.min(SLOTS, o.netCount + 1);
   }
-  o.try = ry;
+  const i = o.netSlot * 3;
+  buf[i] = now; buf[i + 1] = o.tx = x; buf[i + 2] = o.tz = z; o.try = ry;
   return o;
 };
 
 // Position to draw at `now`: interpolated between the two samples that bracket now - delay, held at the newest one when late.
-export const samplePos = (o, now, delay = NET_DELAY) => {
-  const k = Math.min(1, Math.max(0, (now - delay - o.pt) / Math.max(1, o.rt - o.pt)));
-  return [o.px + (o.tx - o.px) * k, o.pz + (o.tz - o.pz) * k];
+export const samplePos = (o, now, delay = NET_DELAY, out = [0, 0]) => {
+  const t = now - delay, buf = o.netSamples;
+  let slot = o.netSlot, i = slot * 3;
+  if (t < buf[i]) for (let n = 1; n < o.netCount; n++) {
+    slot = (slot - 1) & MASK;
+    const j = slot * 3;
+    if (buf[j] <= t) {
+      const k = (t - buf[j]) / (buf[i] - buf[j]);
+      out[0] = buf[j + 1] + (buf[i + 1] - buf[j + 1]) * k;
+      out[1] = buf[j + 2] + (buf[i + 2] - buf[j + 2]) * k;
+      return out;
+    }
+    i = j;
+  }
+  out[0] = buf[i + 1]; out[1] = buf[i + 2];
+  return out;
 };
 
 // A delta snapshot only means something on top of the keyframe it was built from.

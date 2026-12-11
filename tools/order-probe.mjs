@@ -1,6 +1,6 @@
 import { generate } from '../sim/world-gen.js';
 for (const seed of [7, 1000, 1234, 2024, 5555, 42, 99]) {
-  const w = generate(seed, { R: 20 });
+  const w = generate(seed);
   const bad = w.checks.filter((c) => !c.ok).map((c) => c.label);
   const touch = w.rivers.filter((rv) => w.nb(rv[0]).some((n) => n.type === 'mountain' && n.snow)).length;
   const ms = w.tiles.filter((t) => t.type === 'mountain');

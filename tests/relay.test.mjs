@@ -4,16 +4,20 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import WebSocket from 'ws';
 
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const base = `ws://127.0.0.1:${PORT}/ws`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let proc;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hero-isle-relay-test-'));
 
 before(async () => {
   proc = spawn(process.execPath, [fileURLToPath(new URL('../server/serve.mjs', import.meta.url))], {
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', GUEST_GRACE_MS: '700', HOST_GRACE_MS: '400', HEARTBEAT_MS: '300' },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', HERO_ISLE_DATA_DIR: dataDir, AUTO_UPDATE: '0', DEDICATED: '1', GUEST_GRACE_MS: '700', HOST_GRACE_MS: '400', HEARTBEAT_MS: '300' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   await new Promise((res, rej) => {
@@ -21,7 +25,13 @@ before(async () => {
     proc.once('error', rej);
   });
 });
-after(() => proc?.kill());
+after(async () => {
+  if (proc && proc.exitCode === null && proc.signalCode === null) {
+    const closed = new Promise((resolve) => proc.once('exit', resolve));
+    proc.kill(); await closed;
+  }
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
 
 // A test client: collects JSON messages and lets a test wait for the next message that matches.
 const connect = async (qs) => {
@@ -181,6 +191,18 @@ test('security: relay rejects cross-origin WebSocket upgrades and blocks guest s
     ws.once('open', () => { ws.close(); res(101); });
     ws.once('error', () => {});
   });
+
+  test('LAN clients can revalidate a model or request its header without downloading the whole asset', async () => {
+    const url = `http://127.0.0.1:${PORT}/assets/Knight.glb`;
+    const head = await fetch(url, { method: 'HEAD' });
+    assert.ok(Number(head.headers.get('content-length')) > 12);
+    const cached = await fetch(url, { headers: { 'If-None-Match': head.headers.get('etag') } });
+    assert.equal(cached.status, 304);
+    const part = await fetch(url, { headers: { Range: 'bytes=0-3' } });
+    assert.equal(part.status, 206);
+    assert.equal(await part.text(), 'glTF');
+    assert.equal(part.headers.get('content-range'), `bytes 0-3/${head.headers.get('content-length')}`);
+  });
   assert.equal(status, 403, 'cross-origin WebSocket upgrade must be rejected');
 
   // Guest attempts to spoof server control frames, host snapshots, world writes, and binary OP_MOBS
@@ -235,6 +257,31 @@ test('dedicated server runs authoritative match loop, streams snapshots & binary
   assert.ok(snap2.s.r.t > snap1.s.r.t, 'match clock keeps advancing on dedicated server even while leader is away');
   assert.ok(binMobs > 0, 'guest received binary OP_MOBS frames stamped from server (0)');
   guest.ws.close();
+});
+
+test('all eight LAN seats enter the same island and receive advancing world and crowd updates', async (t) => {
+  const { host, room } = await newRoom('eight-host');
+  const seats = [host], frames = new Map();
+  t.after(() => { for (const seat of seats) seat.ws.terminate(); });
+  for (let i = 2; i <= 8; i++) {
+    const guest = await connect(`room=${room}&name=Seat${i}&token=eight-${i}`);
+    seats.push(guest);
+    assert.equal((await guest.next((m) => m.t === 'hello')).id, i);
+  }
+  for (const s of seats) s.ws.on('message', (d, bin) => {
+    if (bin && d[0] === 1) frames.set(s, (frames.get(s) || 0) + 1);
+  });
+  host.ws.send(JSON.stringify({ t: 'start' }));
+  const preps = await Promise.all(seats.map((s) => s.next((m) => m.t === 'prep')));
+  assert.equal(new Set(preps.map((m) => m.seed)).size, 1);
+  for (const s of seats) s.ws.send(JSON.stringify({ t: 'ready' }));
+  await Promise.all(seats.map(async (s) => {
+    await s.next((m) => m.t === 'go');
+    const a = await s.next((m) => m.t === 's' && m.s);
+    const b = await s.next((m) => m.t === 's' && m.s?.r.t > a.s.r.t + 0.2);
+    assert.deepEqual(b.s.h.map((h) => h[0]), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.ok(frames.get(s) > 1, 'this seat receives binary crowd frames');
+  }));
 });
 
 

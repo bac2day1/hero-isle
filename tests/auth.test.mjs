@@ -8,14 +8,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { createAuthStore } from '../server/auth.mjs';
 
 const PORT = 18600 + Math.floor(Math.random() * 600);
 const base = `http://127.0.0.1:${PORT}`;
 let proc;
+const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hero-isle-accounts-test-'));
 
 before(async () => {
   proc = spawn(process.execPath, [fileURLToPath(new URL('../server/serve.mjs', import.meta.url))], {
-    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1' },
+    env: { ...process.env, PORT: String(PORT), HOST: '127.0.0.1', HERO_ISLE_DATA_DIR: dataDir, AUTO_UPDATE: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   await new Promise((res, rej) => {
@@ -23,9 +25,47 @@ before(async () => {
     proc.once('error', rej);
   });
 });
-after(() => proc?.kill());
+after(async () => {
+  if (proc && proc.exitCode === null && proc.signalCode === null) {
+    const closed = new Promise((resolve) => proc.once('exit', resolve));
+    proc.kill(); await closed;
+  }
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('an unreadable profile database is preserved rather than replaced by an empty store', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hero-isle-store-test-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'accounts.json');
+  for (const content of ['{', '{"users":null}', '{"users":[]}']) {
+    fs.writeFileSync(file, content);
+    assert.throws(() => createAuthStore(dir), /accounts\.json/);
+    assert.equal(fs.readFileSync(file, 'utf8'), content);
+  }
+});
 
 const cookieFrom = (r) => (r.headers.get('set-cookie') || '').split(';')[0];
+
+test('profile changes require a same-site browser request', async () => {
+  const me = await fetch(`${base}/api/auth/me`), cookie = cookieFrom(me);
+  const { user } = await me.json();
+  const update = await fetch(`${base}/api/profile`, {
+    method: 'PATCH', headers: { Cookie: cookie, Origin: 'https://other.invalid', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Different' }),
+  });
+  assert.equal(update.status, 403);
+  const current = await (await fetch(`${base}/api/auth/me`, { headers: { Cookie: cookie } })).json();
+  assert.equal(current.user.name, user.name);
+});
+
+test('malformed sound selections do not erase a saved producer choice', async () => {
+  const url = `${base}/api/sfx-picks`, headers = { 'Content-Type': 'application/json' };
+  assert.equal((await fetch(url, { method: 'POST', headers, body: '{"bell":"keep"}' })).status, 200);
+  for (const body of ['[]', '{"ignored-field":"keep"}']) {
+    assert.equal((await fetch(url, { method: 'POST', headers, body })).status, 400);
+  }
+  assert.deepEqual((await (await fetch(url)).json()).picks, { bell: 'keep' });
+});
 
 test('guest cookie persists account, profile edits, match history, and unlocks achievements', async () => {
   const r1 = await fetch(`${base}/api/auth/me`);

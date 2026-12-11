@@ -1,10 +1,10 @@
 // World scene: a random landscape built from the real KayKit hex tiles, with fog of war.
-// Terrain is drawn with instancing (a few dozen draw calls for ~1,260 hexes). Fog of war is a small mask texture that every terrain and building
+// Terrain is drawn with instancing (a few dozen draw calls for the ~5,600 hexes of a MAP_R island). Fog of war is a small mask texture that every terrain and building
 // material reads, so unexplored land is dark under a cloud blanket, explored land is remembered dim, and what a hero or tower can see is lit.
 import {
-  THREE, S, rand, clamp, lerp, easeOut, V, scene, camera, controls, stage, renderer, load, inst, char, onTick, spawn, sun, sparks, debris, puff, star, ring, flash, popText, sfx, poolGlow, glowRise, equip, lightning, ownMats,
+  THREE, S, rand, clamp, lerp, easeOut, V, scene, camera, controls, stage, renderer, load, inst, char, onTick, spawn, sun, sparks, debris, puff, star, ring, flash, popText, sfx, poolGlow, glowRise, equip, lightning, ownMats, gpuFx, getTier, after, scorch, floorAt,
 } from './fx-core.js';
-import { generate, toWorld, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H } from '../sim/world-gen.js';
+import { generate, toWorld, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H, MAP_R } from '../sim/world-gen.js';
 import { lightColumn } from './fx-kit.js';
 import { initCombat } from './fx-combat.js';
 import { ROSTER } from './fx-heroes.js';
@@ -16,6 +16,7 @@ import { initHunt } from './fx-hunt.js';
 import { initNet } from './fx-net.js';
 import { initTouch } from './fx-touch.js';
 import { initCoach } from './fx-coach.js';
+import { initNudge } from './fx-nudge.js';
 import { initSpectate } from './fx-spectate.js';
 import { initSquadBar } from './fx-squad-ui.js';
 import { initHome } from './fx-home.js';
@@ -24,7 +25,8 @@ import { initCoords } from './fx-coords.js';
 import { initSettings } from './fx-settings.js';
 import { fuseSkinned } from './fx-crowd.js';
 
-const N = 192, SZ = 88, O0 = -44, CELL = SZ / N;
+// fog-of-war film: covers the whole island (land reaches ~2*(MAP_R+1) world units from the middle) at ~0.54u per texel
+const SZ = 4 * (MAP_R + 3), O0 = -SZ / 2, N = Math.min(384, Math.ceil(SZ / 0.54 / 16) * 16), CELL = SZ / N;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 // One silhouette per resource (24x24 boxes) so each is told apart by shape as well as colour; shared by the list, map chips and minimap.
 // Layers: the first is the silhouette (outlined, in the resource colour 'c'); the rest add highlights, shade and detail.
@@ -96,6 +98,9 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const Rf = new Float32Array(N * N), Gf = new Float32Array(N * N), tg = new Float32Array(N * N), tmp = new Float32Array(N * N), pixHex = new Int32Array(N * N);
   let W = null, visHex = null, lastKey = '', revealAll = false, Gsaved = null, hold = false;
   window.fxWorld = { get W() { return W; } };
+  // hero camera zoom-out limit (room to look over the home meadow and plan a maze), hero sight radius in hexes, and how far from the
+  // middle the camera may wander before it is pulled back over the island (set per island once it is built)
+  const HERO_ZOOM = 32, HERO_SIGHT = 5; let islandR = 54;
   const px = (x, z) => { const i = Math.floor((x - O0) / CELL), j = Math.floor((z - O0) / CELL); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   const seenAt = (x, z) => { const p = px(x, z); return p < 0 ? 0 : Rf[p]; };
   const knownAt = (x, z) => { const p = px(x, z); return p < 0 ? 0 : Gf[p]; };
@@ -299,13 +304,27 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   body.in-run .cb-boss{top:64px !important}
   body.in-run .st-gear{top:7px;right:8px;width:38px;height:38px;font-size:19px}
   body.in-run .wx-mini{top:88px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}
-  .hi-tray{position:absolute;right:10px;top:var(--dock-top,276px);display:none;grid-template-columns:repeat(4,1fr);gap:5px;z-index:8;pointer-events:none;box-sizing:border-box}
+  /* B · P · V · C tray under the minimap: equal columns for whichever buttons are live (no empty slot), each an obvious button:
+     a big tinted glyph, a one-word label and a gold keycap; --c is the button's accent (set by its owner module) */
+  .hi-tray{position:absolute;right:10px;top:var(--dock-top,276px);display:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;z-index:8;pointer-events:none;box-sizing:border-box}
   body.in-run .hi-tray{display:grid}
-  .hi-tray > *{position:static !important;transform:none !important;pointer-events:auto;border-radius:10px !important;padding:6px 4px !important;font:800 11px/1.05 system-ui,sans-serif !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;gap:2px;min-height:42px;position:relative !important;text-align:center;transition:background .12s,border-color .12s,box-shadow .12s}
-  .hi-tray > *.open{box-shadow:0 0 0 2px currentColor,0 4px 14px rgba(0,0,0,.45);background:rgba(32,46,74,.96) !important}
-  .hi-tray > * .dk-i{font-size:15px;line-height:1}
-  .hi-tray > * .dk-k{font:800 9px ui-monospace,monospace;opacity:.82;letter-spacing:.04em}
-  .hi-tray > * .dk-b{position:absolute;top:-5px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:#ffd34d;color:#1b1200;font:900 9.5px/16px system-ui,sans-serif;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}
+  .hi-tray > *{--c:#9fd8ff;position:relative !important;transform:none;pointer-events:auto;cursor:pointer;user-select:none;box-sizing:border-box;min-width:0;min-height:60px;padding:9px 3px 7px !important;border-radius:12px !important;
+    display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;gap:4px;text-align:center;color:#eef4ff !important;font:800 12px/1 system-ui,sans-serif !important;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--c) 15%,#162033),#0b111d 88%) !important;border:1.5px solid color-mix(in srgb,var(--c) 50%,transparent) !important;
+    box-shadow:0 6px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09);transition:transform .22s cubic-bezier(.3,1.7,.5,1),border-color .12s,box-shadow .15s,background .15s}
+  .hi-tray > *:hover{transform:translateY(-2px);border-color:var(--c) !important;box-shadow:0 10px 22px rgba(0,0,0,.5),0 0 14px -4px var(--c),inset 0 1px 0 rgba(255,255,255,.14)}
+  .hi-tray > *:active{transform:translateY(1px) scale(.96);transition-duration:.06s}
+  .hi-tray > *.open{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 34%,#162033),color-mix(in srgb,var(--c) 10%,#0b111d)) !important;border-color:var(--c) !important;box-shadow:0 0 0 1.5px var(--c),0 8px 20px rgba(0,0,0,.5)}
+  .hi-tray .dk-i{display:block;width:26px;height:26px;color:var(--c);filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+  .hi-tray .dk-i svg{display:block;width:100%;height:100%}
+  .hi-tray .dk-l{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:800 12px/1.1 system-ui,sans-serif;letter-spacing:.01em;color:#eef4ff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+  .hi-tray .dk-k{position:absolute;left:5px;top:5px;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;display:grid;place-items:center;border-radius:5px;
+    background:linear-gradient(180deg,#fff6cf,#ffd34d 58%,#eab01c);color:#241a00;font:900 11.5px/1 system-ui,sans-serif;border-bottom:2px solid #a8740a;box-shadow:0 1px 3px rgba(0,0,0,.55)}
+  .hi-tray .dk-b{position:absolute;top:-7px;right:-5px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:999px;background:#ffd34d;color:#1b1200;font:900 11px/20px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #0b111d,0 2px 6px rgba(0,0,0,.5)}
+  .hi-tray > [data-tip]::after{content:attr(data-tip);position:absolute;right:0;top:calc(100% + 8px);width:max-content;max-width:250px;padding:7px 10px;border-radius:9px;background:rgba(10,16,28,.97);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);
+    color:#e8f0ff;font:600 12px/1.35 system-ui,sans-serif;text-align:left;white-space:normal;box-shadow:0 10px 24px rgba(0,0,0,.55);opacity:0;transform:translateY(-4px);pointer-events:none;transition:opacity .1s,transform .14s;z-index:3}
+  .hi-tray > [data-tip]:hover::after{opacity:1;transform:none;transition-delay:.25s}
+  .hi-tray > .open[data-tip]::after{display:none}
   .hi-drawer{position:absolute;right:10px;top:var(--dock-bottom,324px);max-height:calc(100vh - var(--dock-bottom,324px) - 14px);overflow-y:auto;overflow-x:hidden;z-index:9;pointer-events:auto;background:rgba(10,16,28,.95);border:1px solid rgba(159,216,255,.26);border-radius:13px;box-shadow:0 16px 44px rgba(0,0,0,.62)}
   .hi-spec-pill{position:absolute;left:50%;top:50px;transform:translateX(-50%);display:none;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:rgba(10,18,34,.9);border:1.5px solid rgba(159,216,255,.6);color:#dff4ff;font:800 11.5px system-ui,sans-serif;letter-spacing:.02em;box-shadow:0 8px 24px rgba(0,0,0,.45);z-index:12;pointer-events:none;white-space:nowrap}
   .hi-spec-pill b{color:#7dffa0}
@@ -332,27 +351,41 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   .wx-hud{left:10px;top:10px;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 10px;min-width:150px;backdrop-filter:blur(3px)}
   .wx-hud b{display:block;font-size:13px;margin-bottom:2px}.wx-hud small{opacity:.7;display:block;margin-bottom:5px}
   .wx-row{display:flex;justify-content:space-between;gap:10px;opacity:.45;margin-top:2px}.wx-row.on{opacity:1}.wx-row i{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-  .wx-toasts{right:10px;top:330px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:5}
+  .wx-toasts{right:calc(var(--mini-w,290px) + 22px);top:122px;max-width:min(520px,34vw);transition:top .25s ease;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:5}
   .wx-toast{background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.22);border-left:4px solid var(--c);border-radius:8px;padding:5px 10px;font-size:12px;animation:wxin .35s ease-out, wxout .5s 3.2s forwards;backdrop-filter:blur(4px)}
   @keyframes wxin{from{transform:translateY(-14px);opacity:0}}@keyframes wxout{to{opacity:0;transform:translateY(-8px)}}
+  body.rc-open .wx-toasts{top:250px}
+  /* a centre banner (fx-combat, ~22% down) can reach under the toasts on narrow screens: toasts step below it while it shows */
+  body.nx-ban .wx-toasts{top:calc(22vh / var(--ui,1) + 100px)}
   .wx-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.8);border:1px solid var(--c);border-radius:6px;padding:1px 5px;font-size:10px;white-space:nowrap}
   .wx-name{transform:translate(-50%,-100%);background:rgba(12,18,30,.78);border-radius:5px;padding:1px 6px;font-size:10px;border:1px solid rgba(255,255,255,.25);white-space:nowrap;display:inline-flex;align-items:center;gap:4px}.wx-lv{margin-left:4px;padding:0 5px;border-radius:4px;background:#ffd34d;color:#241a00;font-weight:800}
-  .wx-mini{right:10px;top:64px;width:var(--mw,156px);height:var(--mh,135px);background:rgba(12,18,30,.32);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px;pointer-events:auto;opacity:.82}
+  /* solid dark backdrop (no backdrop blur: too costly at 4K) so the 3D world never shows through the map; it sits above the 2D overlay canvas too */
+  .wx-mini{right:10px;top:64px;width:var(--mw,156px);height:var(--mh,135px);background:radial-gradient(120% 90% at 50% 40%,#16233a 0%,#0d1626 70%,#0a111e 100%);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px;pointer-events:auto;z-index:6;box-shadow:0 8px 22px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.35)}
   .wx-mini canvas{display:block;border-radius:6px;width:var(--mw,156px);height:var(--mh,135px)}
+  .wx-mini-z{position:absolute;left:7px;bottom:7px;width:26px;height:26px;padding:0;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(10,16,28,.82);color:#fff;font:800 15px/1 system-ui,sans-serif;cursor:pointer;pointer-events:auto;z-index:2}.wx-mini-z:hover{background:rgba(40,60,96,.95)}
   .wx-keys{left:50%;bottom:158px;transform:translateX(-50%);background:rgba(10,16,28,.82);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:5px 14px;font:600 11px/1 system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .6s;pointer-events:none;z-index:5}.wx-keys.on{opacity:.92}`;
   document.head.appendChild(css);
   const ui = document.createElement('div'); ui.className = 'wx'; ui.style.cssText = 'inset:0;overflow:hidden;display:none'; stage.appendChild(ui);
   const tray = document.createElement('div'); tray.className = 'hi-tray'; ui.appendChild(tray);
+  // one look for every tray button (fx-build B, fx-upgrades P/V, fx-bots C): glyph + one-word label + gold keycap (+ optional count badge)
+  const TRAY_ICO = {
+    build: '<rect x="9.5" y="6.5" width="11" height="5" rx="1.3" transform="rotate(45 15 9)" fill-opacity=".9"/><path d="M5 19.5 13.4 11.1" stroke-width="2.8"/><path d="M3.6 20.9l1.6-1.6" stroke-width="3.4"/>',
+    perks: '<path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z" fill-opacity=".55"/>',
+    gadgets: '<path d="M9.2 2.8h5.6M10.4 3v5.4L5.1 18.2A1.9 1.9 0 0 0 6.8 21h10.4a1.9 1.9 0 0 0 1.7-2.8L13.6 8.4V3" fill="none"/><path d="M7.4 15h9.2l1.8 3.4a.9.9 0 0 1-.8 1.3H6.4a.9.9 0 0 1-.8-1.3z" fill-opacity=".9" stroke="none"/><circle cx="11" cy="12.4" r=".9" fill-opacity="1" stroke="none"/>',
+    bots: '<rect x="4.6" y="8" width="14.8" height="11.4" rx="3.2" fill-opacity=".3"/><path d="M12 8V4.8M2.6 12.2v3.4M21.4 12.2v3.4" fill="none"/><circle cx="12" cy="3.9" r="1.5" fill-opacity="1" stroke="none"/><circle cx="9.2" cy="13.4" r="1.7" fill-opacity="1" stroke="none"/><circle cx="14.8" cy="13.4" r="1.7" fill-opacity="1" stroke="none"/>',
+  };
+  tray.btn = (icon, label, key, badge = '', badgeStyle = '') => `<span class="dk-i"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="currentColor" fill-opacity=".3">${TRAY_ICO[icon] || TRAY_ICO.perks}</svg></span><span class="dk-l">${label}</span><kbd class="dk-k">${key}</kbd>${badge !== '' && badge != null ? `<span class="dk-b"${badgeStyle ? ` style="${badgeStyle}"` : ''}>${badge}</span>` : ''}`;
   const specPill = document.createElement('div'); specPill.className = 'hi-spec-pill'; specPill.innerHTML = '<b>✦ EXTRACTED · SPECTATING</b><span>WASD / Right-Drag to roam · Scroll to zoom</span>'; ui.appendChild(specPill);
   const syncDockPos = () => {
     const m = stage.querySelector('.wx-mini');
     if (!m) return;
     const mr = m.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-    const w = Math.max(196, Math.round(mr.width));
-    const top = Math.max(52, Math.round(mr.bottom - sr.top) + 6);
-    tray.style.width = w + 'px';
+    // the tray and the drawers zoom with the HUD (--ui), so visual px measured here go back to their own CSS px
+    const Z = window.__uiZ || 1, w = Math.max(196, Math.round(mr.width / Z));
+    const top = Math.max(52, Math.round((mr.bottom - sr.top) / Z) + 6);
+    tray.style.width = w + 'px'; stage.style.setProperty('--mini-w', Math.round(mr.width / Z) + 'px');
     stage.style.setProperty('--dock-top', top + 'px');
-    stage.style.setProperty('--dock-bottom', (top + 48) + 'px');
+    stage.style.setProperty('--dock-bottom', (top + 68) + 'px');
   };
   new ResizeObserver(syncDockPos).observe(stage);
   window.__syncDock = syncDockPos;
@@ -364,19 +397,25 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   };
   const hudEl = document.createElement('div'); hudEl.className = 'wx wx-hud'; ui.appendChild(hudEl);
   const toasts = document.createElement('div'); toasts.className = 'wx wx-toasts'; ui.appendChild(toasts);
-  const keysEl = document.createElement('div'); keysEl.className = 'wx wx-keys'; const KEYS0 = 'WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map'; keysEl.textContent = KEYS0; ui.appendChild(keysEl);
+  const keysEl = document.createElement('div'); keysEl.className = 'wx wx-keys'; const KEYS0 = 'WASD move · Q E R cast · F harvest · B build · F1–F5 squad · M map · O settings'; keysEl.textContent = KEYS0; ui.appendChild(keysEl);
   // short one-line reminder that fades out cleanly after 6 seconds
   let keysT = 0; const showKeys = (t, sec = 6) => { keysEl.textContent = t || KEYS0; keysEl.classList.add('on'); clearTimeout(keysT); keysT = setTimeout(() => keysEl.classList.remove('on'), sec * 1000); };
   showKeys(KEYS0, 6);
   const miniEl = document.createElement('div'); miniEl.className = 'wx wx-mini'; const mini = document.createElement('canvas'); mini.width = 520; mini.height = 450; mini.style.cssText = ''; miniEl.appendChild(mini); ui.appendChild(miniEl);
   // the minimap grows with the screen (about a fifth of the width, never taller than a third of the height)
-  const fitMini = () => { const w = stage.clientWidth, h = stage.clientHeight; let mw = Math.max(156, Math.min(440, w * 0.21)); if (mw * 135 / 156 > h * 0.34) mw = Math.max(156, h * 0.34 * 156 / 135); miniEl.style.setProperty('--mw', Math.round(mw) + 'px'); miniEl.style.setProperty('--mh', Math.round(mw * 135 / 156) + 'px'); };
+  const fitMini = () => { const Z = window.__uiZ || 1, w = stage.clientWidth / Z, h = stage.clientHeight / Z; let mw = Math.max(156, Math.min(440, w * 0.21)); if (mw * 135 / 156 > h * 0.34) mw = Math.max(156, h * 0.34 * 156 / 135); miniEl.style.setProperty('--mw', Math.round(mw) + 'px'); miniEl.style.setProperty('--mh', Math.round(mw * 135 / 156) + 'px'); };
   let miniOn = true; miniEl.style.display = 'block';
   // camera view box on the minimap (drawn every frame on its own layer) with a yellow arrow on its top edge showing which way the camera looks; the minimap itself always keeps north at the top
-  const viewC = document.createElement('canvas'); viewC.width = 520; viewC.height = 450; viewC.style.cssText = 'position:absolute;left:4px;top:4px;width:var(--mw,156px);height:var(--mh,135px);pointer-events:none'; miniEl.appendChild(viewC); fitMini(); new ResizeObserver(fitMini).observe(stage);
+  const viewC = document.createElement('canvas'); viewC.width = 520; viewC.height = 450; viewC.style.cssText = 'position:absolute;left:4px;top:4px;width:var(--mw,156px);height:var(--mh,135px);pointer-events:none'; miniEl.appendChild(viewC); fitMini(); new ResizeObserver(fitMini).observe(stage); addEventListener('ui-scale', () => { fitMini(); requestAnimationFrame(() => syncDockPos()); });
   const chips = [];
   const addChip = (cls, html, color, pos, vis) => { const el = document.createElement('div'); el.className = 'wx ' + cls; el.style.setProperty('--c', color); el.innerHTML = html; ui.appendChild(el); chips.push({ el, pos, vis }); return el; };
-  const toast = (html, color) => { const t = document.createElement('div'); t.className = 'wx-toast'; t.style.setProperty('--c', color); t.innerHTML = html; toasts.appendChild(t); while (toasts.children.length > 3) toasts.firstChild.remove(); setTimeout(() => t.remove(), 4000); };
+  // toasts are for passing events only: the Next strip swallows the ones that repeat it, and a repeat of a showing toast just restarts it
+  const toast = (html, color) => {
+    if (window.__nudge?.swallow?.(html)) return;
+    const same = [...toasts.children].find((x) => x._h === html);
+    if (same) { same.remove(); clearTimeout(same._t); }
+    const t = document.createElement('div'); t.className = 'wx-toast'; t.style.setProperty('--c', color); t.innerHTML = html; t._h = html; toasts.appendChild(t); while (toasts.children.length > 3) toasts.firstChild.remove(); t._t = setTimeout(() => t.remove(), 4000);
+  };
   HERO.forEach((h) => { addChip('wx-name', h.name, '#fff', V(), () => h.c.wrap.visible)._h = h; });
   // extra heroes (AI teammates now, other players online): they are driven by the combat layer, which sets x, z, ry and the animation
   const ALLY = [];
@@ -486,7 +525,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   };
   const buildWorld = async (s, my) => {
     if (my !== gen) return;
-    seed = s; found = null; ents = []; W = generate(s, { R: 20 }); W.tiles.forEach((t, i) => { t.i = i; });
+    seed = s; found = null; ents = []; miniView = null; W = generate(s, { R: MAP_R }); W.tiles.forEach((t, i) => { t.i = i; }); // the dedicated server generates with the same MAP_R, so both see one island
+    islandR = W.tiles.reduce((m, t) => (t.type === 'water' ? m : Math.max(m, Math.hypot(t.x, t.z))), 0) + 4;
     visHex = new Uint8Array(W.tiles.length); pixHex.fill(-1);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const h = fromWorld(O0 + (i + 0.5) * CELL, O0 + (j + 0.5) * CELL), t = W.map.get(h.q + ',' + h.r); if (t) pixHex[j * N + i] = t.i; }
     Rf.fill(0); Gf.fill(0); tg.fill(0); lastKey = ''; revealAll = false; fogOn = true; uni.fogOn.value = 1; clock = 0; clearWorld();
@@ -537,8 +577,9 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     { // open sea beyond the generated rim, so the coast never shows a hex-shaped edge against the empty backdrop
       // only a few rings of sea; the shader fades them into the backdrop (see applyFog), so there is no visible edge
-      const have = new Set(W.tiles.map((t) => t.q + ',' + t.r)), RS = W.R + 9;
-      uni.edgeA.value = W.R + 1.5; uni.edgeB.value = RS - 1;
+      // the fade runs by hex distance, and a round coast reaches ~1.15x R hexes on the diagonals: start it past the farthest land
+      const have = new Set(W.tiles.map((t) => t.q + ',' + t.r)), maxHD = W.tiles.reduce((m, t) => (t.type === 'water' ? m : Math.max(m, hexDist(0, 0, t.q, t.r))), 0), RS = maxHD + 9;
+      uni.edgeA.value = maxHD + 1.5; uni.edgeB.value = RS - 1;
       for (let q = -RS; q <= RS; q++) for (let r = -RS; r <= RS; r++) {
         if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) > RS || have.has(q + ',' + r)) continue;
         const it = add('hex_water.gltf', 2 * q + r, 0, 1.7320508 * r, 1, 0); it.col = new THREE.Color(0.97, 0.97, 0.97);
@@ -563,7 +604,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
         const e = { kind: 'portal', t, name: 'Spawn portal', color: '#c070ff', abbr: '☠' }, gate = await mk('arch_gate.gltf', t.x, t.z, 0.55, Math.atan2(-t.x, -t.z)); e.stat = [gate]; e.gate = gate; ents.push(e);
         const gl = gate.getObjectByName('arch_gate_left'), gr = gate.getObjectByName('arch_gate_right'); if (gl && gr) { gl.position.x *= 1.9; gr.position.x *= 1.9; }
         const pm = portalMat(); pm.uniforms.uA.value.set(0x7a2cff); pm.uniforms.uB.value.set(0xd08aff); pm.uniforms.uT.value = rng() * 50; portalMats.push(pm);
-        const disc = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.7), pm); disc.position.set(0, 2.1, 0); gate.add(disc);
+        const disc = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.7), pm); disc.position.set(0, 2.1, 0); gate.add(disc); e.pm = pm;
       }
       if (t.boss) { const e = { kind: 'boss', t, name: 'Boss lair', color: '#ff5a5a', abbr: '♛' }, tw = await mk('building_watchtower_red.gltf', t.x + 0.9, t.z + 0.6, 1.2, 0); const b = golemC || (golemC = await char('Skeleton_Golem.glb', 2.6)); b.wrap.position.set(t.x - 0.2, t.y, t.z - 0.2); b.wrap.rotation.y = Math.atan2(-t.x, -t.z); b.play('Idle_A'); g.add(b.wrap); e.stat = [tw]; e.live = [b.wrap]; e.chars = [b]; e.golem = b; ents.push(e); }
       if (t.mini) {
@@ -602,7 +643,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     for (const e of ents) {
       e.found = false; e.pos = V(e.t.x, 0.4 + (e.t.y || 0), e.t.z);
       const amtHtml = e.node ? ` <b class="n-amt" style="margin-left:3px;color:#fff">${e.node.amount}</b>` : '';
-      e.chip = addChip('wx-chip', `${iconSvg(e.kind === 'node' ? e.node.kind : e.kind, e.color, 12)}${e.abbr}${amtHtml}`, e.color, e.pos.clone().setY(1.7 + (e.t.y || 0)), () => (revealAll || e.found) && !e.closed && !e.opened && (!e.node || e.node.amount > 0));
+      // deposit labels sit low on the node so harvest pops (which rise from head height) never land on them
+          e.chip = addChip('wx-chip', `${iconSvg(e.kind === 'node' ? e.node.kind : e.kind, e.color, 12)}${e.abbr}${amtHtml}`, e.color, e.pos.clone().setY((e.kind === 'node' ? 0.8 : 1.7) + (e.t.y || 0)), () => (revealAll || e.found) && !e.closed && !e.opened && (!e.node || e.node.amount > 0));
     }
     // heroes start in the middle
     for (const h of HERO) { h.x = 0; h.z = 0; h.c.wrap.position.set(0, 0, 0); h.c.play('Idle_A'); }
@@ -745,7 +787,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     });
   };
   const viewers = () => [
-    ...HERO.concat(ALLY.filter((h) => !h.gone)).map((h) => { const t = fromWorld(h.x, h.z); return { q: t.q, r: t.r, rad: 4, x: h.x, z: h.z }; }),
+    ...HERO.concat(ALLY.filter((h) => !h.gone)).map((h) => { const t = fromWorld(h.x, h.z); return { q: t.q, r: t.r, rad: HERO_SIGHT, x: h.x, z: h.z }; }),
     ...buildings.map((b) => ({ q: b.t.q, r: b.t.r, rad: b.rad })),
   ];
 
@@ -781,17 +823,26 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // ------------------------------------------------------------------ per-frame
   const camDelta = V(); let lastLx = 0, lastLz = 0, slow = 0, acc = 0, miniN = 0, miniAcc = 0;
   // Camera modes: hero cam (default) stays on the leader with limited turn / tilt / zoom; free camera (dev button), reveal-map, all-bot spectate, and post-extraction spectator roam freely with wider zoom.
+  // camera peek (window.__world.peek): eases in over 0.45 s, holds while hold() says so (or for `sec`), eases back; any WASD walking ends it
+  const peek = { x: 0, z: 0, k: 0, on: false, hold: null, until: 0, back: 0 };
+  const peekK = (dt) => {
+    const now = performance.now() / 1000;
+    if (peek.on && (keys.size > 0 || (peek.hold ? !peek.hold() : now > peek.until))) { peek.on = false; peek.back = 0.6; }
+    peek.k = Math.max(0, Math.min(1, peek.k + (peek.on ? dt : -dt) / 0.45)); if (peek.back > 0) peek.back -= dt;
+    const e = peek.k * peek.k * (3 - 2 * peek.k); return e;
+  };
+  const startPeek = (x, z, o = {}) => { const k = o.frame ?? 0.62; peek.x = leader.x + (x - leader.x) * k; peek.z = leader.z + (z - leader.z) * k; peek.on = true; peek.hold = o.hold || null; peek.until = performance.now() / 1000 + (o.sec || 2); };
   const lockOn = () => !freeCam && !revealAll && !window.__attract?.active() && !combat?.allBots?.() && !combat?.extracted;
   const applyCam = () => {
     const lk = lockOn();
     controls.enablePan = !lk; controls.zoomToCursor = !lk;
     controls.mouseButtons.LEFT = THREE.MOUSE.ROTATE;
     controls.mouseButtons.RIGHT = lk ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN;
-    controls.minDistance = lk ? 4.5 : 4; controls.maxDistance = lk ? 24 : revealAll ? 180 : 85;
+    controls.minDistance = lk ? 4.5 : 4; controls.maxDistance = lk ? HERO_ZOOM : revealAll ? 260 : 130;
     controls.minPolarAngle = lk ? 0.22 : 0.1; controls.maxPolarAngle = lk ? 1.28 : revealAll ? Math.PI * 0.49 : 1.3;
   };
   const enterSpectatorCam = () => {
-    scene.fog.near = 90; scene.fog.far = 235; camera.far = 275; camera.updateProjectionMatrix();
+    scene.fog.near = 120; scene.fog.far = 340; camera.far = 380; camera.updateProjectionMatrix();
     applyCam();
     // Pull camera smoothly upward & back for a big free-roam spectator overview
     const T = controls.target;
@@ -802,12 +853,102 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const lockHeroCam = () => {
     window.__attract?.stop?.();
     freeCam = false; revealAll = false; fogOn = true;
-    scene.fog.near = 70; scene.fog.far = 190; camera.far = 220; camera.updateProjectionMatrix();
+    scene.fog.near = 75; scene.fog.far = 200; camera.far = 230; camera.updateProjectionMatrix();
     applyCam();
     const lt = tileAt(leader.x, leader.z), ty = (lt ? groundY(lt, leader.x, leader.z) : 0) + 0.9;
     controls.target.set(leader.x, ty, leader.z);
     camera.position.set(leader.x, ty + 13, leader.z + 11);
     controls.update();
+  };
+  // ------------------------------------------------------------------ portals: a live rift, not a looping decal
+  // Idle: the rift breathes in. Streams of violet light and a dark dust body (two particle layers, like the gravity well) are drawn
+  // from the rim into the vortex on curling chords, with a little ground dust creeping toward the gate.
+  // Emergence: when mobs come through, the disc flares, light and dark matter spray out of it and dust is blown off the ground.
+  // Sealing ritual (hero channel or AI bot): the pull grows with progress — the vortex spins faster and brighter, ground dust and
+  // grit are dragged in from farther out, the gate trembles harder. Seal: the rift implodes (everything nearby rushes into the
+  // centre as fx-hunt's blast goes off) and leaves a lingering mark: a burn on the ground with violet embers and wisps of smoke
+  // rising from it that thin out over ~12 s.
+  const PQ = () => { const t = getTier(); return t === 'low' || t === 'perf' ? 0.5 : t === 'balanced' ? 0.8 : 1; };
+  const portalSeen = new WeakSet();
+  const portalFrame = (e) => {
+    const ry = e.gate.rotation.y, gy = e.gate.position.y;
+    return { cx: e.t.x, cy: gy + 1.16, cz: e.t.z, rx: Math.cos(ry), rz: -Math.sin(ry), gy };
+  };
+  // one stream mote on a chord from the rim into the eye (light or dark layer)
+  const riftMote = (F, R, L, dark, k = 1) => {
+    const a = rand(0, 6.283), b = a + rand(0.7, 1.3), r1 = R * 0.12;
+    const x0 = F.cx + F.rx * Math.cos(a) * R, y0 = F.cy + Math.sin(a) * R, z0 = F.cz + F.rz * Math.cos(a) * R;
+    const x1 = F.cx + F.rx * Math.cos(b) * r1, y1 = F.cy + Math.sin(b) * r1, z1 = F.cz + F.rz * Math.cos(b) * r1;
+    if (dark) gpuFx.emitMatte(x0, y0, z0, (x1 - x0) / L, (y1 - y0) / L, (z1 - z0) / L, L, rand(0.18, 0.3) * k, 0x231436, 0, 0, -0.6, 0.55);
+    else gpuFx.emitGlow(x0, y0, z0, (x1 - x0) / L, (y1 - y0) / L, (z1 - z0) / L, L, rand(0.07, 0.12) * k, Math.random() < 0.3 ? 0xe6c4ff : 0xa45cff, 2.2, 0, 0, -0.5);
+  };
+  // ground dust dragged in toward the gate from radius R
+  const riftDust = (F, R, L) => {
+    const a = rand(0, 6.283), x0 = F.cx + Math.cos(a) * R, z0 = F.cz + Math.sin(a) * R, y0 = floorAt(x0, z0) + 0.1;
+    gpuFx.emitMatte(x0, y0, z0, (F.cx - x0) / L * 0.9, rand(0.3, 0.9), (F.cz - z0) / L * 0.9, L, rand(0.3, 0.5), Math.random() < 0.5 ? 0x7d6f54 : 0x4a3a5a, 0, 0, 1.2, 0.4);
+  };
+  const portalBurst = (e, F) => {
+    const q = PQ(); e.burst = 1;
+    for (let i = 0, n = Math.round(14 * q); i < n; i++) {
+      const a = rand(0, 6.283), sp = rand(2.5, 5), fx = rand(-0.4, 0.4);
+      const vx = -F.rz * sp * 0.8 + F.rx * Math.cos(a) * 1.5 + fx, vz = F.rx * sp * 0.8 + F.rz * Math.cos(a) * 1.5, vy = Math.sin(a) * 1.5 + 0.8;
+      const s = Math.random() < 0.5 ? 1 : -1;
+      gpuFx.emitGlow(F.cx, F.cy, F.cz, vx * s, vy, vz * s, rand(0.5, 0.8), rand(0.1, 0.16), 0xb070ff, 2.6, 2, 2.2, -0.5);
+      if (i % 2) gpuFx.emitMatte(F.cx, F.cy, F.cz, vx * s * 0.6, vy * 0.6, vz * s * 0.6, rand(1, 1.5), rand(0.35, 0.55), 0x2a1840, -0.2, 2.4, 2.2, 0.55);
+    }
+    for (let i = 0, n = Math.round(10 * q); i < n; i++) { const a = (i / n) * 6.283, sp = rand(2.2, 3.4); gpuFx.emitMatte(F.cx + Math.cos(a) * 0.6, F.gy + 0.12, F.cz + Math.sin(a) * 0.6, Math.cos(a) * sp, rand(0.2, 0.5), Math.sin(a) * sp, rand(1.2, 1.7), rand(0.35, 0.5), i % 2 ? 0x7d6f54 : 0x5a4a66, -0.15, 2.8, 2.2, 0.45); }
+  };
+  const portalSealed = (e, F) => {
+    e.sealFx = true; const q = PQ();
+    // implosion: the rift swallows its surroundings as it shuts
+    for (let i = 0, n = Math.round(26 * q); i < n; i++) {
+      const a = rand(0, 6.283), R = rand(2.2, 4.2), L = rand(0.22, 0.38), x0 = F.cx + Math.cos(a) * R, z0 = F.cz + Math.sin(a) * R, y0 = F.gy + rand(0.2, 2.4);
+      if (i % 2) gpuFx.emitMatte(x0, y0, z0, (F.cx - x0) / L, (F.cy - y0) / L, (F.cz - z0) / L, L, rand(0.35, 0.6), 0x1d1028, 0, 0, -0.7, 0.6);
+      else gpuFx.emitGlow(x0, y0, z0, (F.cx - x0) / L, (F.cy - y0) / L, (F.cz - z0) / L, L, rand(0.1, 0.16), 0xd0a0ff, 2.6, 0, 0, -0.6);
+    }
+    scorch(V(F.cx, F.gy, F.cz), 1.6, 14);
+    // aftermath: the burn keeps smouldering, embers and wisps rising from it and thinning out
+    let age = 0, et = 0; const LIFE = 12;
+    spawn({ update(dt) {
+      age += dt; if (!g.visible || age >= LIFE) return false;
+      if ((et -= dt) > 0) return true; et = 0.09 / q;
+      const k = (1 - age / LIFE) ** 1.5; if (Math.random() > k) return true;
+      const a = rand(0, 6.283), d = Math.sqrt(rand(0, 1)) * 1.3, x = F.cx + Math.cos(a) * d, z = F.cz + Math.sin(a) * d, y = floorAt(x, z) + 0.06;
+      gpuFx.emitGlow(x, y, z, rand(-0.15, 0.15), rand(0.5, 1.1), rand(-0.15, 0.15), rand(1.2, 2), rand(0.08, 0.13), Math.random() < 0.4 ? 0xff9ad8 : 0xb070ff, 2.4, -0.2, 0.6, -0.5);
+      if (Math.random() < 0.35) gpuFx.emitMatte(x, y + 0.1, z, rand(-0.1, 0.1), rand(0.35, 0.7), rand(-0.1, 0.1), rand(2.2, 3.2), rand(0.25, 0.4), 0x3a3040, -0.15, 0.6, 2.6, 0.35 * k + 0.1);
+      return true;
+    } });
+  };
+  const tickPortals = (dt) => {
+    const now = performance.now() / 1000, hs = hunt?.sealingPortal?.(), q = PQ();
+    for (const e of ents) {
+      if (e.kind !== 'portal' || !e.gate) continue;
+      if (e.closed) { if (!e.sealFx && e.gate.visible && knownAt(e.t.x, e.t.z) > 0.45) portalSealed(e, portalFrame(e)); continue; }
+      if (e.sealFx) e.sealFx = false;
+      if (knownAt(e.t.x, e.t.z) <= 0.45) continue;
+      const seen = seenAt(e.t.x, e.t.z) > 0.3, F = portalFrame(e);
+      // ritual progress: the hero's own channel, or an AI bot's (its ticks ping the portal)
+      const human = hs && hs.e === e ? clamp(hs.t / 8) : -1, ai = e.sealPing && now - e.sealPing < 0.35;
+      e.ritual = human >= 0 ? human : ai ? Math.min(1, (e.ritual || 0) + dt / 5) : Math.max(0, (e.ritual || 0) - dt * 0.8);
+      const rk = e.ritual; e.burst = Math.max(0, (e.burst || 0) - dt * 2.5);
+      if (e.pm) { e.pm.uniforms.uK.value = rk * 1.4 + e.burst * 0.8; e.pm.uniforms.uSpin.value = 1 + rk * 2.5; }
+      if (rk > 0.01) e.gate.rotation.z = Math.sin(now * 37) * 0.012 * rk + Math.sin(now * 23) * 0.006 * rk; else if (e.gate.rotation.z) e.gate.rotation.z = 0;
+      if (!seen || !S.juice) continue;
+      // emergence: newly arrived mobs near the gate set off a burst (10 Hz check, first look only primes the set)
+      if ((e.qT = (e.qT || 0) - dt) <= 0 && combat?.queryMobs) {
+        e.qT = 0.1; let fresh = 0; const prime = !e.primed; e.primed = true;
+        combat.queryMobs(e.t.x, e.t.z, 3.4, (m) => { if (!portalSeen.has(m)) { portalSeen.add(m); if (!prime && m.state !== 'dead') fresh++; } });
+        if (fresh && now - (e.burstAt || 0) > 0.35) { e.burstAt = now; portalBurst(e, F); }
+      }
+      e.puffT = (e.puffT || 0) - dt; if (e.puffT > 0) continue;
+      e.puffT = 0.05 / q;
+      const pull = 1 + rk * 4;
+      for (let i = 0, n = Math.random() < 0.5 * pull ? Math.ceil(pull) : 0; i < n; i++) riftMote(F, rand(1.0, 1.5) + rk * 0.8, rand(0.55, 0.8) / (1 + rk * 0.6), false);
+      if (Math.random() < 0.35 * pull) riftMote(F, rand(1.1, 1.6) + rk, rand(0.7, 0.95), true, 1 + rk * 0.5);
+      if (Math.random() < 0.06 + rk * 0.5) riftDust(F, 2.5 + rk * 3, rand(0.9, 1.3));
+      if (Math.random() < 0.16) { const a = rand(-0.8, 0.8); puff(V(F.cx + F.rx * a, F.gy + rand(0.3, 1.4), F.cz + F.rz * a), { size: 0.7, grow: 1.8, life: 1.4, color: 0x7a2cff, mult: 2.4, rise: 0.5, drift: 0.25, a0: 0.4 }); }
+      if (Math.random() < 0.05 + rk * 0.12) lightning(V(F.cx - F.rx * 0.9, F.gy + rand(0.2, 1.6), F.cz - F.rz * 0.9), V(F.cx + F.rx * 0.9, F.gy + rand(0.2, 1.6), F.cz + F.rz * 0.9), { color: 0xc07bff, jag: 0.25, thick: 0.05, branches: 1, segs: 7, glow: 0.6 });
+    }
   };
   const pv = V();
   onTick((dt, real) => {
@@ -816,24 +957,27 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const cine = window.__attract?.pose(dt);
     if (cine) { camera.position.copy(cine.p); controls.target.copy(cine.t); }
     else if (lockOn()) { // hero cam: the view is pinned to the leader's chest; the player can only turn, tilt and zoom within [4.5..24u]
-      const fp = combat?.camFocus?.() || null, fx = fp ? fp.x : leader.x, fz = fp ? fp.z : leader.z, pan = fp ? Math.min(1, dt * 3) : 1; // while down, the view glides to the Command Post so you watch the fight there
+      // peek: the Next strip can ask the view to glide toward an off-screen build spot (framing hero and spot together) and glide back
+      const pk = peekK(dt), fp = combat?.camFocus?.() || null; let fx = fp ? fp.x : leader.x, fz = fp ? fp.z : leader.z, pan = fp ? Math.min(1, dt * 3) : 1;
+      if (pk > 0 && !fp) { fx += (peek.x - fx) * pk; fz += (peek.z - fz) * pk; pan = Math.min(1, dt * 9); } else if (peek.back > 0) { pan = Math.min(1, dt * 9); } // while down, the view glides to the Command Post so you watch the fight there
       const lt = tileAt(fx, fz), ty = (lt ? groundY(lt, fx, fz) : 0) + 0.9, T = controls.target;
       const ex = (fx - T.x) * pan, ey = (ty - T.y) * Math.min(1, dt * 8), ez = (fz - T.z) * pan;
       camera.position.x += ex; camera.position.y += ey; camera.position.z += ez; T.x += ex; T.y += ey; T.z += ez;
       // Enforce bounded hero zoom-out (never stays stuck out at spectate/god distance)
       const distNow = camera.position.distanceTo(T);
-      if (distNow > 24.5) {
-        pv.copy(camera.position).sub(T).setLength(24);
+      if (distNow > HERO_ZOOM + 0.5) {
+        pv.copy(camera.position).sub(T).setLength(HERO_ZOOM);
         camera.position.copy(T).add(pv);
       }
     }
     lastLx = leader.x; lastLz = leader.z;
     { const tx = controls.target.x, tz = controls.target.z, d = Math.hypot(tx, tz); // zooming toward open sea must not carry the view off the island
-      if (d > 54) { const k = 54 / d, sx = tx * k - tx, sz = tz * k - tz; controls.target.x += sx; controls.target.z += sz; camera.position.x += sx; camera.position.z += sz; } }
+      if (d > islandR) { const k = islandR / d, sx = tx * k - tx, sz = tz * k - tz; controls.target.x += sx; controls.target.z += sz; camera.position.x += sx; camera.position.z += sz; } }
     { const cx = camera.position.x, cz = camera.position.z; let top = 0; // tall peaks are solid: lift the view over them instead of cutting through
       for (const [ox, oz] of [[0, 0], [1.1, 0], [-1.1, 0], [0, 1.1], [0, -1.1]]) { const mt = tileAt(cx + ox, cz + oz); if (mt && mt.type === 'mountain') top = Math.max(top, 0.9 + 2.1 * (0.85 + (mt.elev || 0) * 1.25) * (ox || oz ? 0.8 : 1)); }
       if (camera.position.y < top) { const up = top - camera.position.y; camera.position.y += up; controls.target.y += up; } }
     if (updateMask(dt, viewers(), false)) {
+      miniFogDirty = true;
       for (const it of cloudItems) {
         const k = knownAt(it.t.x, it.t.z), c = fogOn ? 1 - smooth(0.1, 0.85, k) : 0;
         if (Math.abs(c - it.cur) > 0.003) { const y = it.y; it.y = it.y0 + (1 - c) * 2.2; setItem(it, Math.max(0.0001, c)); it.y = y; it.cur = c; }
@@ -910,22 +1054,24 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     for (const pm of portalMats) pm.uniforms.uT.value += dt;
     if (S.juice) for (const t of springs) if (knownAt(t.x, t.z) > 0.45 && seenAt(t.x, t.z) > 0.3 && Math.random() < dt * 3) puff(V(t.x + rand(-0.4, 0.4), t.y + 0.15, t.z + rand(-0.4, 0.4)), { size: 0.5, grow: 1.6, life: 2.2, color: 0xdff4ff, mult: 1.2, rise: 0.45, drift: 0.15, a0: 0.22 });
-    for (const e of ents) if (e.kind === 'portal' && !e.closed && knownAt(e.t.x, e.t.z) > 0.45) {
-      e.puffT = (e.puffT || 0) - dt; if (e.puffT <= 0 && seenAt(e.t.x, e.t.z) > 0.3) {
-        e.puffT = 0.16; const a = rand(-0.8, 0.8), c = Math.cos(e.gate.rotation.y), s = Math.sin(e.gate.rotation.y);
-        puff(V(e.t.x + c * a, rand(0.3, 1.4), e.t.z - s * a), { size: 0.7, grow: 1.8, life: 1.4, color: 0x7a2cff, mult: 2.4, rise: 0.5, drift: 0.25, a0: 0.4 });
-        if (Math.random() < 0.16) lightning(V(e.t.x - c * 0.9, rand(0.2, 1.6), e.t.z + s * 0.9), V(e.t.x + c * 0.9, rand(0.2, 1.6), e.t.z - s * 0.9), { color: 0xc07bff, jag: 0.25, thick: 0.05, branches: 1, segs: 7 });
-      }
-    }
+    tickPortals(dt);
     const w = stage.clientWidth, h = stage.clientHeight, far = camera.position.distanceTo(controls.target) > 30;
+    // world chips never draw over the minimap or its button tray (the point sits under the panel = it is off-view); they zoom with the HUD, so their px are divided by --ui
+    const UZ = window.__uiZ || 1, sR = stage.getBoundingClientRect(), mr = miniEl.getBoundingClientRect(), tr = tray.getBoundingClientRect();
+    const mL = miniOn ? mr.left - sR.left - 6 : 1e9, mT = mr.top - sR.top - 6, mR = mr.right - sR.left + 6, mB = Math.max(mr.bottom, tr.bottom) - sR.top + 6;
     for (const c of chips) {
       const hero = c.el._h; let p = c.pos;
       // Team level is shared across all heroes and shown in the top bar — no redundant Lv chip floating above each hero's head
       if (hero) { c.el.style.display = 'none'; continue; }
       p = c.pos;
-      const show = g.visible && c.vis() && (hero ? !far : true); c.el.style.display = show ? (hero ? 'inline-flex' : 'block') : 'none'; if (!show) continue;
+      const show = g.visible && c.vis() && (hero ? !far : true); if (!show) { c.el.style.display = 'none'; continue; }
       pv.copy(p).project(camera); if (!hero) { pv.copy(c.pos); pv.project(camera); }
-      c.el.style.left = ((pv.x * 0.5 + 0.5) * w) + 'px'; c.el.style.top = ((-pv.y * 0.5 + 0.5) * h) + 'px';
+      const sx = (pv.x * 0.5 + 0.5) * w, sy = (-pv.y * 0.5 + 0.5) * h;
+      if (sx > mL && sx < mR && sy > mT && sy < mB) { c.el.style.display = 'none'; continue; }
+      c.el.style.display = hero ? 'inline-flex' : 'block';
+      // chips sit in the 3D view: they grow with the HUD only up to 125% so a 4K screen does not get billboard-sized pills over the battlefield
+      const CZ = Math.min(UZ, 1.25); if (c.z !== CZ) { c.z = CZ; c.el.style.zoom = CZ; }
+      c.el.style.left = (sx / CZ) + 'px'; c.el.style.top = (sy / CZ) + 'px';
     }
   });
 
@@ -949,13 +1095,13 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     plane.constant = 0; if (!hit) return;
     if (build?.tileClick(t)) return;
     if (econ?.tileClick(t)) return;
-    if (t && fogOn && !revealAll && knownAt(t.x, t.z) < 0.2) { popText(V(t.x, t.y + 1.4, t.z), 'unexplored', { color: '#cfe0ff', size: 0.45 }); sfx.thud(); return; }
+    if (t && fogOn && !revealAll && knownAt(t.x, t.z) < 0.2) { worldText(V(t.x, t.y + 1.4, t.z), 'unexplored', '#cfe0ff'); sfx.thud(); return; }
     if (!t || !isWalkable(t)) {
       // a click on water or rock walks to the closest dry, reachable spot instead of refusing (a click on a bridge plank lands on the bridge)
       let best = null, bd = 1e9;
       for (const c of W.tiles) { if (!isWalkable(c) || !W.flood.dist.has(c.q + ',' + c.r)) continue; const dd = Math.hypot(c.x - hit.x, c.z - hit.z) - (c.type === 'bridge' ? 0.8 : 0); if (dd < bd) { bd = dd; best = c; } }
       if (!best || bd > 7) { sfx.thud(); return; }
-      popText(V(t ? t.x : hit.x, (t ? t.y : 0) + 1.4, t ? t.z : hit.z), t && t.type === 'water' ? 'nearest crossing' : 'nearest way round', { color: '#ffd0a0', size: 0.5 }); t = best;
+      worldText(V(t ? t.x : hit.x, (t ? t.y : 0) + 1.4, t ? t.z : hit.z), t && t.type === 'water' ? 'nearest crossing' : 'nearest way round', '#ffd0a0'); t = best;
     }
     ring(V(t.x, t.y + 0.1, t.z), { r: 0.9, color: 0x9fd8ff, life: 0.5, mult: 3 }); sfx.ping(0.8); await walkTo(t);
   });
@@ -1006,26 +1152,54 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   window.addEventListener('blur', () => keys.clear());
 
   // ------------------------------------------------------------------ minimap: low-fidelity terrain plus icons, respects the fog
-  const MS = 520 / 84, mxp = (x) => (x + 42) * MS, myp = (z) => (z + 36.35) * MS;
+  // Two views: "local" (104 world units across, following you: the scale the whole old island had) and "island" (everything at once).
+  // M cycles local -> island -> off; the corner button flips local / island. Positions go through mxp/myp, which follow the current view.
+  const MW = 520, MH = 450, LOCAL_W = 104;
+  let miniMode = 'local', miniView = null, mv = { x0: -42, z0: -36.35, w: 84, h: 72.7 };
+  const mxp = (x) => (x - mv.x0) * (MW / mv.w), myp = (z) => (z - mv.z0) * (MH / mv.h);
+  // the island's box (land plus a little sea), stretched to the minimap's aspect; also the sampling grid for the terrain layer
+  const isleView = () => {
+    if (miniView && miniView.W === W) return miniView;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    for (const t of W.tiles) if (t.type !== 'water' || t.river) { x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
+    let w = x1 - x0 + 10, h = z1 - z0 + 10; if (w / h < MW / MH) w = h * MW / MH; else h = w * MH / MW;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, v = { W, x0: cx - w / 2, z0: cz - h / 2, w, h };
+    // terrain samples (~0.68u apart, as before) with their tile and fog-texel indices worked out once per island
+    v.OW = Math.round(w / 0.68); v.OH = Math.round(h / 0.68); v.tile = new Int32Array(v.OW * v.OH).fill(-1); v.fog = new Int32Array(v.OW * v.OH).fill(-1);
+    for (let j = 0; j < v.OH; j++) for (let i = 0; i < v.OW; i++) {
+      const x = v.x0 + (i + 0.5) * (w / v.OW), z = v.z0 + (j + 0.5) * (h / v.OH), hh = fromWorld(x, z), t = W.map.get(hh.q + ',' + hh.r), k = j * v.OW + i;
+      if (t) v.tile[k] = t.i; v.fog[k] = px(x, z);
+    }
+    off.width = v.OW; off.height = v.OH;
+    return (miniView = v);
+  };
+  const syncMiniView = () => {
+    if (!W) return;
+    const I = isleView();
+    if (miniMode === 'island' || I.w <= LOCAL_W * 1.15) { mv = I; return; }
+    const w = LOCAL_W, h = w * MH / MW, f = window.__attract?.active() ? controls.target : leader;
+    const cx = clamp(f.x, I.x0 + w / 2, I.x0 + I.w - w / 2), cz = clamp(f.z, I.z0 + h / 2, I.z0 + I.h - h / 2);
+    mv = { x0: cx - w / 2, z0: cz - h / 2, w, h };
+  };
   const HEXC = { water: '#2f6fb0', bridge: '#c18a4a', mountain: '#8d909a', hill: '#a68b55', forest: '#2f6b3a', grass: '#86b653' };
-  // Smooth 30 FPS minimap: cache the blurred terrain layer into an offscreen canvas (rebuilt at ~3 Hz when fog updates),
-  // then composite + draw crisp moving entities, team & graves at 30 FPS with <0.15ms cost!
-  const OW = 126, OH = 109, off = document.createElement('canvas'); off.width = OW; off.height = OH;
-  const terrainMini = document.createElement('canvas'); terrainMini.width = 520; terrainMini.height = 450;
-  let terrainMiniDirty = true;
+  // Smooth 30 FPS minimap: cache the blurred terrain layer of the whole island into an offscreen canvas (rebuilt at most ~2-3 Hz while the
+  // fog changes), then crop the current view out of it and draw crisp moving entities, team & graves on top at 30 FPS.
+  const off = document.createElement('canvas');
+  const terrainMini = document.createElement('canvas'); terrainMini.width = 2 * MW; terrainMini.height = 2 * MH;
+  let terrainMiniDirty = true, miniFogDirty = false, miniTerrAt = 0;
   const drawMiniTerrain = () => {
     if (!W) return;
-    const tc = terrainMini.getContext('2d'), oc = off.getContext('2d'), img = oc.createImageData(OW, OH), d = img.data;
-    for (let j = 0; j < OH; j++) for (let i = 0; i < OW; i++) {
-      const x = -42 + (i + 0.5) * (84 / OW), z = -36.35 + (j + 0.5) * (72.7 / OH), kn = revealAll ? 1 : knownAt(x, z);
+    const v = isleView(), tc = terrainMini.getContext('2d'), oc = off.getContext('2d'), img = oc.createImageData(v.OW, v.OH), d = img.data, tl = W.tiles;
+    for (let k = 0; k < v.tile.length; k++) {
+      const ti = v.tile[k]; if (ti < 0) continue;
+      const fp = v.fog[k], kn = revealAll ? 1 : fp < 0 ? 0 : Gf[fp];
       if (kn < 0.15) continue;
-      const h = fromWorld(x, z), t = W.map.get(h.q + ',' + h.r); if (!t) continue;
-      const col = tileRGB(t), dim = revealAll || seenAt(x, z) > 0.4 ? 1 : 0.6, p = (j * OW + i) * 4;
+      const col = tileRGB(tl[ti]), dim = revealAll || (fp >= 0 && Rf[fp] > 0.4) ? 1 : 0.6, p = k * 4;
       d[p] = col[0] * dim; d[p + 1] = col[1] * dim; d[p + 2] = col[2] * dim; d[p + 3] = 255 * Math.min(1, kn * 1.5);
     }
     oc.putImageData(img, 0, 0);
-    tc.globalAlpha = 1; tc.clearRect(0, 0, 520, 450); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.filter = 'blur(5px)'; tc.drawImage(off, 0, 0, 520, 450); tc.filter = 'none';
-    terrainMiniDirty = false;
+    tc.globalAlpha = 1; tc.clearRect(0, 0, 2 * MW, 2 * MH); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.filter = 'blur(5px)'; tc.drawImage(off, 0, 0, 2 * MW, 2 * MH); tc.filter = 'none';
+    terrainMiniDirty = false; miniFogDirty = false; miniTerrAt = performance.now();
   };
   const RGB = Object.fromEntries(Object.entries(HEXC).map(([k, v]) => [k, [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)]]));
   const SEASC = [[134, 182, 83], [112, 176, 70], [200, 150, 66], [226, 234, 240]], mixc = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -1040,12 +1214,22 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (t.type === 'hill') return mixc(s, [170, 140, 90], 0.45);
     return s;
   };
+  // a marker for something important that is off the local view: pinned to the minimap edge, on its bearing
+  const edgePin = (X, Y, col) => {
+    if (X >= 0 && X <= MW && Y >= 0 && Y <= MH) return false;
+    const cx = MW / 2, cy = MH / 2, dx = X - cx, dy = Y - cy, k = Math.min((cx - 18) / Math.abs(dx || 1e-6), (cy - 18) / Math.abs(dy || 1e-6)), ex = cx + dx * k, ey = cy + dy * k, a = Math.atan2(dy, dx);
+    const c = mini.getContext('2d'); c.save(); c.translate(ex, ey); c.rotate(a);
+    c.beginPath(); c.moveTo(14, 0); c.lineTo(-8, 10); c.lineTo(-4, 0); c.lineTo(-8, -10); c.closePath();
+    c.globalAlpha = 1; c.fillStyle = col; c.lineWidth = 3; c.strokeStyle = 'rgba(10,16,28,.9)'; c.fill(); c.stroke(); c.restore();
+    return true;
+  };
   const drawMini = (rebuildTerrain = false) => {
     if (!W) return;
-    if (rebuildTerrain || terrainMiniDirty) drawMiniTerrain();
-    const c = mini.getContext('2d');
-    c.globalAlpha = 1; c.clearRect(0, 0, 520, 450);
-    c.drawImage(terrainMini, 0, 0);
+    syncMiniView();
+    if (rebuildTerrain || terrainMiniDirty || (miniFogDirty && performance.now() - miniTerrAt > 400)) drawMiniTerrain();
+    const c = mini.getContext('2d'), I = miniView, sk = (2 * MW) / I.w;
+    c.globalAlpha = 1; c.clearRect(0, 0, MW, MH);
+    c.drawImage(terrainMini, (mv.x0 - I.x0) * sk, (mv.z0 - I.z0) * sk, mv.w * sk, mv.h * sk, 0, 0, MW, MH);
     c.globalAlpha = 1; c.lineWidth = 2.5; c.strokeStyle = 'rgba(10,16,28,.9)';
     // Clean, prioritized tactical minimap:
     // 1) Found Resources (tiny subtle pips for Wood/Stone, crisp pips for Ores/Gems — gone when exhausted)
@@ -1097,6 +1281,10 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       }
     }
     c.globalAlpha = 1;
+    if (mv !== miniView) {
+      for (const e of ents) if (e.kind === 'boss' && (revealAll || e.found) && !e.cleared) edgePin(mxp(e.t.x), myp(e.t.z), '#ff2a3c');
+      const pt = econ?.post?.t; if (pt) edgePin(mxp(pt.x), myp(pt.z), '#7fd4ff');
+    }
     // Draw enemies, Command Post, buildings & helper bots underneath your team
     combat?.mini(c, mxp, myp); econ?.mini(c, mxp, myp); build?.mini(c, mxp, myp); bots?.mini(c, mxp, myp);
     // MOST IMPORTANT LAYER (drawn LAST so nothing ever covers your squad!): YOU + Teammates + pulsing SOS alerts!
@@ -1146,10 +1334,19 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       HERO.concat(ALLY).forEach((h, i) => { if (!h.c.wrap.visible || h.gone) return; c.fillStyle = h.ally ? '#7fd4ff' : i ? '#fff' : '#ffe14d'; c.strokeStyle = '#000'; c.beginPath(); c.arc(mxp(h.x), myp(h.z), i && !h.ally ? 7 : h.ally ? 9 : 11, 0, 6.3); c.fill(); c.stroke(); });
     }
   };
-  const toggleMini = () => { miniOn = !miniOn; miniEl.style.display = miniOn ? 'block' : 'none'; if (miniOn) drawMini(); };
+  // M cycles: around you -> whole island -> hidden -> around you
+  const setMiniMode = (m) => { miniMode = m; miniZoomBtn.textContent = m === 'island' ? '\u25CE' : '\u2922'; miniZoomBtn.title = m === 'island' ? 'Zoom in around you (M)' : 'Show the whole island (M)'; if (miniOn && W) { drawMini(); drawView(); } };
+  const toggleMini = () => {
+    if (miniOn && miniMode === 'local') { setMiniMode('island'); return; }
+    miniOn = !miniOn; miniEl.style.display = miniOn ? 'block' : 'none'; if (miniOn) setMiniMode('local');
+  };
+  const miniZoomBtn = document.createElement('button'); miniZoomBtn.className = 'wx-mini-z'; miniZoomBtn.type = 'button'; miniEl.appendChild(miniZoomBtn);
+  miniZoomBtn.addEventListener('click', (e) => { e.stopPropagation(); setMiniMode(miniMode === 'island' ? 'local' : 'island'); });
+  setMiniMode('local');
   const _vd = V(), VCORN = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
   let viewSm = null;
   const drawView = (dt = 0.016) => {
+    syncMiniView();
     const c = viewC.getContext('2d'); c.clearRect(0, 0, 520, 450);
     camera.updateMatrixWorld();
     const cp = camera.position, maxReach = Math.max(140, cp.y * 5), raw = VCORN.map(([nx, ny]) => {
@@ -1211,8 +1408,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   };
   const reveal = () => {
     revealAll = !revealAll; if (revealAll) Gsaved = Gf.slice(); else if (Gsaved) Gf.set(Gsaved);
-    scene.fog.near = revealAll ? 400 : 70; scene.fog.far = revealAll ? 800 : 190; camera.far = revealAll ? 600 : 220; camera.updateProjectionMatrix();
-    goCam(...(revealAll ? [[0, 100, 84], [0, 0, 0]] : [[leader.x, 8, leader.z + 7], [leader.x, 1, leader.z]])); applyCam(); drawMini();
+    scene.fog.near = revealAll ? 400 : 75; scene.fog.far = revealAll ? 900 : 200; camera.far = revealAll ? 800 : 230; camera.updateProjectionMatrix();
+    goCam(...(revealAll ? [[0, 100 * MAP_R / 20, 84 * MAP_R / 20], [0, 0, 0]] : [[leader.x, 8, leader.z + 7], [leader.x, 1, leader.z]])); applyCam(); drawMini();
   };
   const nearest = (type) => { let best = null, bd = 1e9; for (const t of W.tiles) if (t.type === type && !t.node && !t.portal && !t.camp && !t.poi && !t.scenery && !t.boss && !t.i0 && t.d > 1) { const d = Math.hypot(t.x - leader.x, t.z - leader.z); if (d < bd) { bd = d; best = t; } } return best; };
 
@@ -1230,10 +1427,12 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       for (const it of trees) setItem(it, 1 - k / 3 * 0.95); knight.c.play('Melee_1H_Attack_Chop', { once: true });
     }
     for (const it of trees) setItem(it, 0.0001); t.type = 'grass'; sfx.thud();
-    ring6.material.color.set(0x58b4ff); sparks(V(t.x, 0.3, t.z), { n: 20, speed: 5, color: 0x9fd8ff, mult: 5 }); popText(V(t.x, 1.8, t.z), 'SPACE CLEARED', { color: '#bfe6ff', size: 0.7 });
+    ring6.material.color.set(0x58b4ff); sparks(V(t.x, 0.3, t.z), { n: 20, speed: 5, color: 0x9fd8ff, mult: 5 }); worldText(V(t.x, 1.8, t.z), 'SPACE CLEARED', '#bfe6ff');
     await wait(0.8); if (me !== token) { things.remove(ring6); return; }
     await buildOn(t, file, rad, label); things.remove(ring6); speedMul = 1;
   };
+  // world labels are drawn as fixed-size overlay text (combat's resPop), never as 3D sprites that balloon near the camera
+  const worldText = (v, text, color) => { if (combat?.resPop) combat.resPop(v.x, v.y, v.z, 0, text, color); else popText(v, text, { color, size: 0.3 }); };
   const buildOn = async (t, file, rad, label) => {
     const o = await inst(file); patchObj(o); o.position.set(t.x, 0, t.z); o.scale.setScalar(file.includes('watchtower') ? 1.3 : 1.15); things.add(o);
     const sc = await inst('building_scaffolding.gltf'); patchObj(sc); sc.position.set(t.x, 0, t.z); things.add(sc);
@@ -1241,7 +1440,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     clip(o, below); clip(sc, above); below.constant = 0.01; above.constant = -0.01; sfx.creak();
     await glowRise(V(t.x, 0, t.z), 0.95, 3.2, 1.5, (y) => { below.constant = y; above.constant = -y; });
     clip(o, null); things.remove(sc); sfx.boom(0.5); ring(V(t.x, 0.1, t.z), { r: 3.2, color: 0x9fd8ff, life: 0.7, mult: 3 }); flash(V(t.x, 1.5, t.z), { color: 0x9fd8ff, k: 9, life: 0.35, dist: 6 });
-    popText(V(t.x, 2.6, t.z), label, { color: '#bfe6ff', size: 0.8 }); buildings.push({ t, rad, obj: o }); toast(`<b>${label}</b> · reveals ${rad} hexes around it`, '#9fd8ff');
+    worldText(V(t.x, 2.6, t.z), label, '#bfe6ff'); buildings.push({ t, rad, obj: o }); toast(`<b>${label}</b> · reveals ${rad} hexes around it`, '#9fd8ff');
     t.solid = true; evict(t); return o;
   };
   // a building takes the whole hex: anyone standing on it when it finishes is moved to the nearest open hex beside it
@@ -1401,7 +1600,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     g, ui, css, things, toast, getLeader: () => leader, getW: () => W, getEnts: () => ents, tileAt, roomAt, walkTo, cancelWalk, keysDown: () => keys.size > 0, addChip, iconSvg, setItem, buildOn, groundHit, dom,
     combat: () => combat, camPos: () => camera.position, setSlow: (f) => { slowMul = f; }, gY, patchObj, revealAll: () => revealAll, active: () => g.visible && !!W, coach: () => coach?.tip(),
   });
-  window.__econ = econ;   window.__world = { tileAt, roomAt, slideMove, unstick, walkTo, ...cloudCtl, seed: () => seed, newSeed: (s) => { token++; cancelWalk(); return newWorld(s); }, teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; }, leader: () => leader, W: () => W, info: () => new Promise((ok) => { const i = renderer.info; i.autoReset = false; i.reset(); requestAnimationFrame(() => requestAnimationFrame(() => { const r = { calls: i.render.calls / 2, tris: Math.round(i.render.triangles / 2) }; i.autoReset = true; ok(r); })); }) };
+  window.__econ = econ;   window.__world = { tileAt, roomAt, slideMove, unstick, walkTo, ...cloudCtl, seed: () => seed, newSeed: (s) => { token++; cancelWalk(); return newWorld(s); }, teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; }, leader: () => leader, W: () => W, reveal, miniMode: setMiniMode, isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2, peek: (x, z, o) => startPeek(x, z, o), peeking: () => peek.k > 0, info: () => new Promise((ok) => { const i = renderer.info; i.autoReset = false; i.reset(); requestAnimationFrame(() => requestAnimationFrame(() => { const r = { calls: i.render.calls / 2, tris: Math.round(i.render.triangles / 2) }; i.autoReset = true; ok(r); })); }) };
   // Instant stress-test helper: spawns N animated GPU mobs + M firing instanced towers around the base for benchmarking
   window.__stress = (mobCount = 1000, towerCount = 100) => {
     if (!W || !combat?.on) return { error: 'run not active' };
@@ -1443,8 +1642,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   commander = createCommander({
     combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, bots: () => bots, hunt: () => hunt, getW: () => W, getEnts: () => ents, getLeader: () => leader,
     isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2,
-    onSealTick: (e) => sparks(V(e.t.x + rand(-0.9, 0.9), 1.1 + rand(0, 1.5), e.t.z), { n: 3, speed: 2, color: 0xd9a6ff, mult: 5, life: 0.4 }),
-    onSealStart: (e) => { ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 }); popText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', { color: '#d9a6ff', size: 0.42 }); sfx.ping?.(1.1); },
+    onSealTick: (e) => (e.sealPing = performance.now() / 1000) && sparks(V(e.t.x + rand(-0.9, 0.9), 1.1 + rand(0, 1.5), e.t.z), { n: 3, speed: 2, color: 0xd9a6ff, mult: 5, life: 0.4 }),
+    onSealStart: (e) => { ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 }); worldText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', '#d9a6ff'); sfx.ping?.(1.1); },
   });
   window.__commander = commander;
   // 1-Click Live 3D Late-Game Raid Boss Showcase (?demo=raidboss):
@@ -1503,8 +1702,9 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   initSettings({ stage, leave: () => { combat.reset(); window.__attract.start(); } });
   net = initNet({ ui, css, toast, combat: () => combat });
   window.__touch = initTouch({ ui, css });
-  coach = initCoach({ combat: () => combat, build: () => build, upg: () => upg, bots: () => bots, toast });
+  coach = initCoach({ combat: () => combat, build: () => build, upg: () => upg, bots: () => bots, econ: () => econ, toast });
   window.__coach = coach;
+  initNudge({ stage, ui, things, combat: () => combat, econ: () => econ, build: () => build, coach: () => coach, world: window.__world, toast });
 
   scenes.world = {
     group: g, title: 'Landscape and fog of war', noGround: true,

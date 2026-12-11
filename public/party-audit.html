@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Isle | Eight-seat party audit</title>
+<style>
+  :root{color-scheme:light;--bg:#f4f3ed;--paper:#fffefa;--ink:#172a2c;--sub:#485f60;--line:#c8d3ce;--accent:#006963;--soft:#dfefea}
+  :root[data-theme=dark]{color-scheme:dark;--bg:#111d21;--paper:#192a30;--ink:#f2f5ee;--sub:#bbcecc;--line:#395257;--accent:#85dfc7;--soft:#213e3d}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+  main{max-width:1080px;padding:clamp(16px,4vw,48px);margin:auto}header,nav,.choices{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  header{border-bottom:1px solid var(--line);padding-bottom:12px}.eyebrow,dt{font:800 .73rem/1.4 system-ui;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+  h1{font:650 clamp(2.4rem,6vw,4.6rem)/.99 Georgia,serif;letter-spacing:-.05em;margin:28px 0 12px;max-width:17ch}
+  h2{font:650 clamp(1.55rem,4vw,2.1rem)/1.1 Georgia,serif;margin:36px 0 12px}h3{margin:0;font-size:1.04rem}p{margin:8px 0;color:var(--sub)}
+  nav,.choices{justify-content:flex-start}button,nav a,.action{font:700 .88rem system-ui;cursor:pointer;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:24px;padding:8px 13px;text-decoration:none}
+  button[aria-pressed=true],.action{color:var(--paper);background:var(--accent)}a{color:var(--accent)}:focus-visible{outline:3px solid #d59814;outline-offset:3px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+  .card,details,.stage{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .stat{display:block;font:650 2rem/1.1 Georgia,serif;margin:5px 0}.card p,li,.note{font-size:.92rem}details{margin-top:8px}summary{cursor:pointer;font-weight:720}
+  ul,ol{padding-left:22px;margin-bottom:0}li{margin:5px 0}dl{margin:10px 0}dd{margin:0 0 12px}.stage{padding:0;overflow:hidden;margin:12px 0}.stage img{width:100%;height:clamp(160px,32vw,315px);object-fit:cover;display:block}
+  figcaption{padding:18px}.cue{display:block;background:var(--soft);border-left:4px solid var(--accent);padding:10px 14px;margin:12px 0;border-radius:4px}
+  .call{font-weight:750}.muted{color:var(--sub)}code{overflow-wrap:anywhere}footer{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:.85rem;color:var(--sub)}
+</style>
+<main>
+  <header><span class="eyebrow">Hero Isle &nbsp;/&nbsp; Playtest notebook &nbsp;/&nbsp; 11 Dec 2026</span><button id="theme" type="button" aria-pressed="false">Dark theme</button></header>
+  <h1>Eight seats. One island.</h1>
+  <p><b>Private playtest: yes. A 4K / 144 FPS promise: not yet.</b> Eight local seats stayed in sync in the test. The browser missed its frame budget. No art, animations or effects were removed to improve the numbers.</p>
+  <nav aria-label="Report sections"><a href="#evidence">Measurements</a><a href="#integrity">Fair play &amp; data</a><a href="#pitch">Design pitch</a><a href="#gate">Party-night test</a></nav>
+
+  <h2 id="evidence">What actually ran</h2>
+  <div class="grid">
+    <article class="card"><span class="eyebrow">Dedicated game / 8 seats</span><b class="stat">59.7 FPS</b><p>Actual 4K Ultra, one rendered client + seven local network peers. A full minute, up to 1,688 live enemies sampled. 99% within 16.9 ms; worst 66.7 ms.</p></article>
+    <article class="card"><span class="eyebrow">Heavy battle / local AI</span><b class="stat">51.7 FPS</b><p>Ultra at a verified 3840 &times; 2160 on an RTX 4080 Laptop GPU. Eight AI heroes; 1,000 extra mobs and 60 towers added.</p></article>
+    <article class="card"><span class="eyebrow">Frame pacing</span><b class="stat">33.5 ms</b><p>99% of browser frames arrived within this time. The 144 FPS budget is <b>6.94 ms</b>. Worst: 66.6 ms. Three frames exceeded 50 ms.</p></article>
+    <article class="card"><span class="eyebrow">Dedicated host / stress</span><b class="stat">2.55 ms</b><p>99% of measured simulation + packing ticks under this time, versus 8.33 ms available. The slowest tick took 12.48 ms: average headroom is not a hitch guarantee.</p></article>
+  </div>
+  <details open><summary>Test conditions and limits</summary><ul>
+    <li><b>Dedicated capture:</b> increased spawns and host invulnerability for a sustained fight. All eight seats remained active and the tab visible across 3,585 intervals. One interval exceeded 50 ms; highest sampled round-trip ping was 87 ms on loopback. A separate untuned sample ended in defeat after 44 seconds and was not counted as a full minute of combat.</li>
+    <li><b>Where to optimize next:</b> during a separate four-second sample with 1,712 live mobs, the GPU took 6.1 ms median and the smoothed main frame callback took 11.42 ms median. These overlap; do not add them. Profile guest simulation, drawing submission and HUD work before cutting visual detail.</li>
+    <li><b>Graphics baseline:</b> 517 animation intervals over 10 seconds, in a visible embedded browser. The median was 16.7 ms. The crowd was being killed, not held at a constant 1,000. 4K was the actual render target, not proof of a 144 Hz physical display.</li>
+    <li><b>Host:</b> i7-13800H, Node 24, 120 ticks/sec. Eight simulated heroes (seven AI-covered); 24 seconds normal, 10 seconds with 600 mobs + 60 towers injected. Stress outbound payload estimate: about 20 Mbit/s for eight clients, not measured Wi-Fi throughput.</li>
+    <li><b>Network:</b> real server, eight separate loopback WebSockets, matching island seed, eight heroes, advancing snapshots and binary crowd updates at every seat. Leader-drop and reconnect have separate regression tests.</li>
+    <li><b>Not tested:</b> eight independent GPUs, crowded Wi-Fi, display scanout, a whole party night, or an end-to-end dedicated raid victory. Don't interpret CPU time as displayed FPS.</li>
+  </ul></details>
+  <details><summary>What changed without changing the game rules</summary><ul>
+    <li>83 automated checks passed. The compact wave clock now follows server wave updates on guests rather than the idle local wave director.</li>
+    <li>Full crowd update: <b>1,927 of 2,004 enemies before; 2,004 of 2,004 after.</b> The last enemy now receives subsequent updates too.</li>
+    <li>Guests keep enough position samples to animate between LAN updates. A synthetic 144 Hz render test checks every rendered position, including after the history buffer wraps.</li>
+    <li>The server encodes each shared JSON announcement once, preserves the fractional snapshot interval, and streams only the requested asset bytes. Unchanged models can be reused on reload.</li>
+    <li>Mob bodies and equipment now share transform uploads: <b>18 mesh parts, five matrix buffers</b> in the browser. The same poses, materials, animation and effects still render.</li>
+  </ul></details>
+
+  <h2 id="integrity">What the party can trust</h2>
+  <div class="grid">
+    <article class="card"><h3>Island &amp; art data</h3><p>258 glTF documents, 517 external buffer/image references: none missing; buffer lengths and views checked. All 72 GLB headers had the expected format and file size. All 13 server hero models resolved.</p><p>Four map seeds passed portal-to-post path tests. This is not a visual inspection of every animation or every seed.</p></article>
+    <article class="card"><h3>Profiles &amp; movement</h3><p>Tests use throwaway profiles. An unreadable account file now stops startup instead of being replaced. Saves are serialized and flushed on graceful shutdown. Foreign-origin profile writes are rejected.</p><p>Movement allowance now accrues with time, including on the first update, instead of renewing with every packet.</p></article>
+    <article class="card"><h3>Ranked play: hold</h3><p>History and leaderboard totals still originate from browser-reported results. Some resource and XP awards also rely on client claims. Host tuning is legitimate for a party, not evidence of a fair ranked run.</p><p><b>Recommendation:</b> keep casual history; award verified scores once per finished match from the server. Keep tuned sessions in a separate category. Use a trusted private LAN for now.</p></article>
+  </div>
+
+  <h2 id="pitch">Pitch: one decision at a time</h2>
+  <p>The dedicated server can currently award victory at its 3- or 20-minute timer. The client already has richer raid mechanics. <b>Proposal, not a shipped change:</b> keep timed survival as an explicit mode, and make the expedition end on extraction rather than on the clock.</p>
+  <div class="choices" aria-label="Preview a player decision">
+    <button type="button" data-scene="0" aria-pressed="true">01 &middot; Hold the lane</button>
+    <button type="button" data-scene="1" aria-pressed="false">02 &middot; Pick a path</button>
+    <button type="button" data-scene="2" aria-pressed="false">03 &middot; Call the raid</button>
+  </div>
+  <figure class="stage">
+    <img id="shot" src="../assets/screenshots/hero-battle.png" alt="Existing game art behind the proposed lane callout">
+    <figcaption aria-live="polite"><span class="eyebrow">Illustrative HUD &middot; existing game art, proposed callouts</span>
+      <div class="cue"><span class="call" id="call">NORTH BRIDGE &middot; Wave in 18s</span><br><span id="order">Builder: extend the bend. Ranger: cover the exit.</span></div>
+      <p id="why">Show the threatened lane, who owns it, and one next action. Keep the centre clear so the squad can see enemies turn through the maze.</p>
+    </figcaption>
+  </figure>
+  <div class="grid">
+    <article class="card"><h3>Lobby</h3><p>Eight fixed seats. Show hero, role and readiness together. Put room code and invite in one place; diagnostics and tuning live under Host tools.</p></article>
+    <article class="card"><h3>In battle</h3><p>Top: one team objective. Edge: party exceptions (down, separated, needs a soak). Bottom: your next useful action. Expand for stock, perks and full numbers.</p></article>
+    <article class="card"><h3>After defeat</h3><p>Show the first costly mistake, not just who dealt the most damage: &ldquo;Two leaks at North Bridge before the meteor.&rdquo; Offer one rematch experiment: add frost at the bend.</p></article>
+  </div>
+
+  <h2 id="gate">What earns a release sign-off</h2>
+  <ol>
+    <li>On each of eight PCs, use a 144 Hz or faster display, full screen, <b>Ultra</b>, native 3840 &times; 2160. Record GPU, refresh rate and wired/Wi-Fi. Don't use Auto or a lower resolution to pass.</li>
+    <li>Open the instrumented game from the running game server. Join the same room and select <b>Measure 60 seconds</b> during a crowded lane, overlapping spells, and the busiest encounter. Save each local sample; it contains no room codes or player names.</li>
+    <li>Look for 144+ average, 99% of frames within roughly one 6.94 ms refresh, and no visible hitch. Inspect the worst frames, not just the average. Watch the real display during camera pans for tearing or black frames; browser timing cannot prove their absence.</li>
+    <li>Test a late join, a sleeping guest returning, and a lost leader during combat. Each seat must agree on living mobs, structures, rewards and the outcome. Repeat through extraction once the dedicated raid path exists.</li>
+  </ol>
+  <p><a class="action" href="play.html?partyAudit=1">Open game with local frame capture</a></p>
+  <footer>Run the game server for playable links. This notebook can also be opened as a local file; its design previews do not modify the game.</footer>
+</main>
+<script>
+  if (location.protocol === 'file:') document.querySelector('.action').href = 'http://localhost:8095/play.html?partyAudit=1';
+  const shots = [
+    ['hero-battle', 'lane', 'NORTH BRIDGE \u00b7 Wave in 18s', 'Builder: extend the bend. Ranger: cover the exit.', 'Show the threatened lane, who owns it, and one next action. Keep the centre clear so the squad can see enemies turn through the maze.'],
+    ['hero-picker', 'hero specialization', 'RANGER \u00b7 Choose your job for the next wave', 'Pin the front runner  /  Sweep the pack  /  Break the elite', 'Show three choices with their effect on the lane, not just stat percentages. Auto-attacks continue; the player decides which weakness to cover.'],
+    ['hero-raidboss', 'raid', 'METEOR \u00b7 Rally at the marked ally', '3 of 4 in position \u00b7 You are the fourth', 'Teach cover, stacking and movement separately, then overlap them while towers hold the lane. Give the squad a preparation check before pulling and a clear extraction choice after victory.'],
+  ];
+  for (const button of document.querySelectorAll('[data-scene]')) button.onclick = () => {
+    const [image, name, call, order, why] = shots[Number(button.dataset.scene)];
+    for (const b of document.querySelectorAll('[data-scene]')) b.setAttribute('aria-pressed', String(b === button));
+    const shot = document.getElementById('shot'); shot.src = `../assets/screenshots/${image}.png`; shot.alt = `Existing game art behind the proposed ${name} callout`;
+    for (const [id, value] of Object.entries({ call, order, why })) document.getElementById(id).textContent = value;
+  };
+  document.getElementById('theme').onclick = (e) => {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light'; e.currentTarget.setAttribute('aria-pressed', String(dark));
+  };
+</script>
+</html>

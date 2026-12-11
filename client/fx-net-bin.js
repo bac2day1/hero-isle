@@ -16,9 +16,8 @@ export const createNetCodec = (MOB, STATES) => {
   const typeToId = new Map(types.map((k, i) => [k, i]));
   const stateToId = new Map(STATES.map((k, i) => [k, i]));
 
-  // Reusable scratch buffer (up to ~24 KB = 1,500+ mobs in one zero-GC pass)
-  const scratch = new ArrayBuffer(32768);
-  const dv = new DataView(scratch);
+  let scratch = new ArrayBuffer(32768);
+  let dv = new DataView(scratch);
 
   // Encode mob snapshot.
   // Header (8 bytes): [op=1, target=0(all), from=0, flags(bit0=keyframe), count(u16), keySeq(u16)]
@@ -29,6 +28,12 @@ export const createNetCodec = (MOB, STATES) => {
   //   dead removal  (3 bytes): [flags(u8), id(u16)]  (sent once, so a killed mob leaves every screen at once)
   const deadId = stateToId.get('dead') ?? 0;
   const encodeMobs = (mobs, full, lastStateMap, keySeq = 0) => {
+    if (mobs.length > 0xffff) throw new RangeError('Mob count exceeds snapshot format');
+    const capacity = 8 + mobs.length * 17;
+    if (capacity > scratch.byteLength) {
+      scratch = new ArrayBuffer(Math.max(capacity, scratch.byteLength * 2));
+      dv = new DataView(scratch);
+    }
     if (full) lastStateMap.clear();
     let off = 8, count = 0;
     for (const m of mobs) {
@@ -36,7 +41,6 @@ export const createNetCodec = (MOB, STATES) => {
       if (m.state === 'dead') {
         const prev = lastStateMap.get(m.id);
         if (full || (prev && prev.st === deadId)) continue;
-        if (off + 3 > scratch.byteLength) break;
         dv.setUint8(off, (deadId & 15) << 1); off += 1;
         dv.setUint16(off, m.id & 0xffff, true); off += 2;
         lastStateMap.set(m.id, { st: deadId });
@@ -48,7 +52,6 @@ export const createNetCodec = (MOB, STATES) => {
       const prev = lastStateMap.get(m.id);
       const isNew = !prev || full;
       if (!isNew && prev.qx === qx && prev.qz === qz && prev.qry === qry && prev.st === st && prev.hp === hp) continue;
-      if (off + 18 > scratch.byteLength) break;
       const flags = (isNew ? 1 : 0) | ((st & 15) << 1);
       dv.setUint8(off, flags); off += 1;
       dv.setUint16(off, m.id & 0xffff, true); off += 2;

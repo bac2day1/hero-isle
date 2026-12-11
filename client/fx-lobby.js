@@ -12,9 +12,11 @@ const SQUADS = [
   [8, 'Full Party', 'Max 8×'],
 ];
 const DIFF_INFO = {
-  standard:  { ico: '⚔️', label: 'Standard',  desc: 'Balanced hordes & crisp progression.' },
-  heroic:    { ico: '🔥', label: 'Heroic',    desc: 'Tougher elites & faster wave escalation.' },
-  nightmare: { ico: '💀', label: 'Nightmare', desc: 'Relentless swarms for coordinated squads.' },
+  cupcake:   { ico: '🧁', label: 'Cupcake',   desc: 'Half the horde — relaxed build & explore' },
+  casual:    { ico: '🌱', label: 'Casual',    desc: 'Forgiving pace for new squads' },
+  standard:  { ico: '⚔️', label: 'Standard',  desc: 'Balanced hordes & crisp progression' },
+  heroic:    { ico: '🔥', label: 'Heroic',    desc: 'Tougher elites & faster waves' },
+  nightmare: { ico: '💀', label: 'Nightmare', desc: 'Relentless swarms for pro squads' },
 };
 const ORDERS = [
   { id: 'full',    ico: '⚔️', name: 'Full Auto',   desc: 'Fight, gather, build defenses & hunt camps.' },
@@ -42,7 +44,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const cleanCode = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
 
 const LOBBY_CSS = `
-.lb{position:absolute;inset:0;z-index:45;display:none;place-items:center;pointer-events:auto;padding:12px;background:radial-gradient(120% 90% at 50% 0%,rgba(40,62,112,.38),rgba(4,7,14,.84));backdrop-filter:blur(7px) saturate(1.1);font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#eaf2ff;-webkit-font-smoothing:antialiased}
+.lb{position:absolute;inset:0;z-index:45;display:none;place-items:center;pointer-events:auto;padding:12px;background:radial-gradient(120% 90% at 50% 0%,rgba(40,62,112,.38),rgba(4,7,14,.9));font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#eaf2ff;-webkit-font-smoothing:antialiased}
 .lb.on{display:grid !important}
 .lb *{box-sizing:border-box}
 .lb button{font:inherit;color:inherit}
@@ -112,12 +114,13 @@ const LOBBY_CSS = `
 .lb-seg button.on{background:rgba(125,255,160,.18);color:#7dffa0;box-shadow:inset 0 0 0 1px rgba(125,255,160,.5)}
 
 .lb-s1-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.lb-diffs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.lb-diff{display:flex;flex-direction:column;gap:4px;padding:10px 11px;border-radius:12px;border:1.5px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);cursor:pointer;text-align:left;transition:background .14s,border-color .14s}
+.lb-diffs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.lb-diff{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-height:66px;padding:7px 5px;border-radius:12px;border:1.5px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);cursor:pointer;text-align:center;min-width:0;transition:background .14s,border-color .14s}
 .lb-diff:hover{background:rgba(255,255,255,.08)}
 .lb-diff.on{background:linear-gradient(180deg,rgba(255,211,77,.2),rgba(255,211,77,.05));border-color:#ffd34d}
-.lb-diff b{font:850 13.5px/1.15 system-ui;color:#fff}
-.lb-diff span{font:600 11px/1.3 system-ui;color:#9eb0d0}
+.lb-diff i{font-style:normal;font-size:18px;line-height:1}
+.lb-diff b{font:850 12.5px/1.1 system-ui;color:#fff;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.lb-diff span{font:600 10px/1.2 system-ui;color:#9eb0d0;overflow-wrap:anywhere}
 
 .lb-sizes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
 .lb-sz{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:66px;padding:8px 5px;border-radius:12px;border:1.5px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);cursor:pointer;text-align:center;transition:background .14s,border-color .14s}
@@ -572,7 +575,7 @@ export const createLobby = (deps) => {
       <div class="lb-s1-grid">
         <div>
           <div class="lb-sec-h"><h4>Difficulty</h4><small>${DIFF_INFO[diff]?.label || 'Standard'}</small></div>
-          <div class="lb-diffs">${Object.entries(DIFF_INFO).map(([id, d]) => `<button type="button" class="lb-diff ${diff === id ? 'on' : ''}" data-act="diff" data-v="${id}"><b>${d.ico} ${d.label}</b><span>${d.desc}</span></button>`).join('')}</div>
+          <div class="lb-diffs">${Object.entries(DIFF_INFO).map(([id, d]) => `<button type="button" class="lb-diff ${diff === id ? 'on' : ''}" data-act="diff" data-v="${id}" title="${esc(d.label + ' — ' + d.desc)}"><i>${d.ico}</i><b>${d.label}</b><span>${d.desc}</span></button>`).join('')}</div>
         </div>
         <div>
           <div class="lb-sec-h"><h4>Squad Size</h4><small>${sz}× Total Heroes</small></div>
@@ -600,7 +603,7 @@ export const createLobby = (deps) => {
       </button>`;
     };
     const abs = abRows(myHero);
-    const metaOf = (a, i) => deps.abMeta ? deps.abMeta(myHero, a, i) : (a.cd + 's' + (a.range ? ' · ' + a.range + 'u' : ''));
+    const metaOf = (a, i) => deps.abMeta ? deps.abMeta(myHero, a, i) : (a.cd + 's' + (a.range ? ' · ' + a.range + ' m range' : ''));
     const curBeat = abs[L.beat] || abs[0];
 
     const step2Html = `<div class="lb-pane ${L.step === 2 ? 'on' : ''}">

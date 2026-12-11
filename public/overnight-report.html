@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hero Isle — Overnight Report</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#f4f6fb;--card:#fff;--ink:#16202f;--mut:#5b6b85;--line:#e3e8f2;--acc:#d99a00;--acc2:#2f6fe4;--good:#14995b;--bad:#d64545;--warn:#c27a00;--chip:#eef2fa;--shadow:0 6px 22px rgba(20,32,60,.08)}
+html[data-theme=dark]{--bg:#0d1320;--card:#151d2e;--ink:#e9eef8;--mut:#93a3bf;--line:#253049;--acc:#ffd34d;--acc2:#7fb2ff;--good:#53e39a;--bad:#ff7a7a;--warn:#ffbf4d;--chip:#1d2840;--shadow:0 8px 26px rgba(0,0,0,.35)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--acc2)}
+header.hero{padding:34px 24px 18px;max-width:1240px;margin:0 auto}
+.hero h1{margin:0;font:900 34px/1.1 system-ui;letter-spacing:-.01em}
+.hero h1 span{color:var(--acc)}
+.hero p{margin:8px 0 0;color:var(--mut);max-width:880px}
+.theme{position:fixed;top:14px;right:16px;z-index:20;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font:700 13px system-ui;cursor:pointer;box-shadow:var(--shadow)}
+nav.pills{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav.pills div{max-width:1240px;margin:0 auto;padding:10px 24px;display:flex;flex-wrap:wrap;gap:7px}
+nav.pills a{text-decoration:none;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font:700 13px system-ui;white-space:nowrap}
+nav.pills a:hover,nav.pills a.on{background:var(--acc);border-color:var(--acc);color:#1b1400}
+main{max-width:1240px;margin:0 auto;padding:10px 24px 80px}
+section{margin:34px 0 0;scroll-margin-top:70px}
+section>h2{font:900 24px/1.2 system-ui;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+section>h2 .n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:var(--acc);color:#1b1400;font:900 15px system-ui}
+section>.sub{color:var(--mut);margin:0 0 14px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 8px;font:800 16px/1.25 system-ui}
+.card ul{margin:6px 0 0;padding-left:18px}.card li{margin:3px 0}
+.kpi{display:flex;flex-direction:column;gap:2px}
+.kpi b{font:900 26px/1.1 system-ui;color:var(--acc)}
+html[data-theme=light] .kpi b{color:#b37f00}
+.kpi small{color:var(--mut);font-weight:600}
+.kpi .from{font:700 13px system-ui;color:var(--mut);text-decoration:line-through;text-decoration-color:var(--bad)}
+.tag{display:inline-block;font:800 11px/1 system-ui;padding:4px 7px;border-radius:999px;background:var(--chip);border:1px solid var(--line);color:var(--mut);vertical-align:middle}
+.tag.ok{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good);border-color:transparent}
+.tag.part{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn);border-color:transparent}
+.tag.new{background:color-mix(in srgb,var(--acc2) 18%,transparent);color:var(--acc2);border-color:transparent}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:800 12px system-ui;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+td.g{color:var(--good);font-weight:700}td.b{color:var(--bad);font-weight:700}
+.shot{margin:0;border-radius:12px;overflow:hidden;border:1px solid var(--line);background:#000;cursor:zoom-in;position:relative}
+.shot img{display:block;width:100%;height:auto}
+.shot figcaption{position:absolute;left:8px;bottom:8px;background:rgba(10,14,24,.82);color:#fff;font:700 12px system-ui;padding:4px 8px;border-radius:8px;max-width:calc(100% - 16px)}
+.ba{position:relative}
+.ba .t{display:flex;gap:6px;margin:0 0 8px}
+.ba .t button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:5px 12px;font:800 12px system-ui;cursor:pointer}
+.ba .t button.on{background:var(--acc);border-color:var(--acc);color:#1b1400}
+.ba .img-b{display:none}.ba.show-b .img-a{display:none}.ba.show-b .img-b{display:block}
+.bars{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.bar{display:grid;grid-template-columns:120px 1fr 72px;gap:8px;align-items:center;font:700 13px system-ui}
+.bar i{display:block;height:14px;border-radius:7px;background:var(--line);position:relative;overflow:hidden}
+.bar i u{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--acc2)}
+.bar i u.bad{background:var(--bad)}.bar i u.good{background:var(--good)}
+.bar span{color:var(--mut);text-align:right}
+.beat{display:grid;grid-template-columns:42px 1fr;gap:12px;align-items:start}
+.beat .dot{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:var(--chip);border:1px solid var(--line);font-size:20px}
+.beat h3{margin:0}
+.beat .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px}
+.beat .cols div{background:var(--chip);border-radius:10px;padding:8px 10px;font-size:13.5px}
+.beat .cols b{display:block;font:800 11px system-ui;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);margin-bottom:2px}
+kbd{display:inline-block;min-width:20px;text-align:center;padding:1px 6px;border-radius:6px;background:var(--acc);color:#1b1400;font:800 12px system-ui;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.lb{position:fixed;inset:0;z-index:50;background:rgba(5,8,14,.9);display:none;place-items:center;padding:20px;cursor:zoom-out}
+.lb.on{display:grid}.lb img{max-width:96vw;max-height:92vh;border-radius:10px}
+.note{border-left:4px solid var(--acc);padding:8px 12px;background:var(--chip);border-radius:0 10px 10px 0;margin:10px 0}
+.small{font-size:13px;color:var(--mut)}
+footer{max-width:1240px;margin:40px auto 0;padding:0 24px 40px;color:var(--mut);font-size:13px}
+@media (max-width:640px){.bar{grid-template-columns:90px 1fr 56px}}
+</style>
+</head>
+<body>
+<button class="theme" id="theme">🌙 Dark</button>
+<header class="hero">
+  <h1>Hero Isle · <span>Overnight Report</span></h1>
+  <p>Everything that changed while you slept: your feedback list, a beat-by-beat rebuild of the game loop, 4K performance, a 4× bigger island, a new "what's next" HUD and an animation pass to Gravity-Well level. Click any screenshot to zoom. Nothing is committed yet. <span id="stamp"></span></p>
+</header>
+<nav class="pills"><div>
+  <a href="#top">⭐ Headlines</a><a href="#feedback">✅ Your feedback</a><a href="#loop">🔁 Game loop</a><a href="#balance">⚖️ Balance</a><a href="#hud">🧭 HUD &amp; nudges</a><a href="#build">🔨 Building</a><a href="#combat">⚔️ Combat</a><a href="#fx">✨ Animation</a><a href="#perf">🖥 4K</a><a href="#map">🗺 Map</a><a href="#tools">🛠 Tools</a><a href="#rules">📜 New rules</a><a href="#verify">🔍 Final check</a><a href="#gaps">☀️ This morning</a>
+</div></nav>
+<main>
+
+<section id="top">
+  <h2><span class="n">★</span> Headlines</h2>
+  <p class="sub">The numbers that changed most. Crossed-out values are where we started tonight.</p>
+  <div class="grid g4">
+    <div class="card kpi"><small>4K on your RTX (Auto)</small><b>168 fps</b><span class="from">63–100 fps · 2.5 s freezes</span><small>0 hard locks; Intel iGPU 24 → 77 fps</small></div>
+    <div class="card kpi"><small>Standard, good play</small><b>13–15 min</b><span class="from">Command Post lost at 2:44–3:51</span><small>sloppy play now loses — skill matters</small></div>
+    <div class="card kpi"><small>Stuck enemies (12 maps)</small><b>~0</b><span class="from">1,009 stuck (22%)</span><small>portals, coast, bridges, ramps</small></div>
+    <div class="card kpi"><small>Island size</small><b>4× land</b><span class="from">radius 20 (client) vs 25 (server)</span><small>one shared, identical island</small></div>
+    <div class="card kpi"><small>Server worst stall</small><b>~3 ms</b><span class="from">26–390 ms spikes</span><small>2,000-mob test avg 2.3–3.3 ms</small></div>
+    <div class="card kpi"><small>Following the Next strip (solo + 3 bots)</small><b>T2 3:01 · T3 8:00</b><span class="from">stuck at Tier 1</span><small>Command Post at 100%</small></div>
+    <div class="card kpi"><small>Bots building towers</small><b>6 + 10 walls by 2:20</b><span class="from">0 towers, ever</span><small>bots keep loads, follow roles, upgrade</small></div>
+    <div class="card kpi"><small>Automated tests</small><b>64 / 64</b><span class="from">50</span><small>+ 5 pathing tests · all green</small></div>
+  </div>
+</section>
+
+<section id="feedback">
+  <h2><span class="n">1</span> Your feedback → what shipped</h2>
+  <p class="sub">Every item you sent tonight, in order.</p>
+  <div class="card"><table>
+    <tr><th>You said</th><th>What we did</th><th></th></tr>
+    <tr><td>Bots pull the raid boss too early</td><td>Only humans can wake it (walk in or hit it). Bots' hits do nothing, bots keep out of the arena, then pile in once you pull. All-bot matches unchanged.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Level-up pick isn't obvious</td><td>Physical gold burst on your hero (no white-out), springy "LEVEL N!" title, "⭐ perks · P" chip docked at the ability bar, pulsing P tab, cards spring in "PICK 1 OF 3".</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Host live tuning screen</td><td><kbd>F9</kbd> / 🎛 Tune: pause spawns, spawn intensity, ramp, enemy HP/dmg/speed, hero dmg, cooldowns, XP, gather, build speed, god mode, quick actions, presets, Copy settings. Host-only, this match only, works online.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>4K is a mess (30 fps, hard locks)</td><td>Root causes fixed (resolution churn + shader recompiles). New 6-tier ladder with Auto. Health Check tool for your 4K machine.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Build menu should close after building; Shift to chain; right-click cancels</td><td>Exactly that. Right-drag still moves the camera.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Ease spawns in over 3 minutes</td><td>Trickle → full power over the opening (now 5 min on the big map), first wave at 1:00, 12 s build windows after waves.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Cupcake mode</td><td>🧁 Cupcake: far fewer, softer enemies, a bit more XP. Works solo and online.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Arrow keys / wheel in menus</td><td>All menus. While a menu is open, arrows + wheel drive it; WASD still moves you. Wheel cycles buildings while the build menu is open.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Ghost building where I'm placing</td><td>See-through real model, green/red, springs onto the hex.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Hard to know missing resources</td><td>Tiny chip above the ghost: only what blocks you ("−1 more Stone"), or the green cost. Battle stays in view.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Obvious when in reach + which key</td><td>Big pulsing keycaps: "F Chop Wood", "F Deliver", "U Upgrade", "H Repair". One prompt at a time.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Combat text easy to miss; celebrate crits</td><td>Your hits big/bold with a springy pop; teammates small and dim; green "+N" heals; gold "N!" crits with a starburst. No screen shake.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Pointers to dead teammates</td><td>Edge badges with portrait, arrow, distance and revive hint; "REVIVE ▼" over on-screen graves.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Command Post plot ghost + tips</td><td>Ghost town hall that fills up as materials arrive, with a checklist and the next step.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Boss attacks not obvious</td><td>Ground warnings that fill up to the hit, boss wind-up glow and lean, callouts ("⚠ SLAM!"), red screen-edge pulse + "MOVE OUT" arrow when you're in danger.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Mobs stuck near portals, coast, bridges</td><td>Simulated, found 8 root causes, fixed. 1,009 → ~0 stuck.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Click towers for stats + range</td><td>Stats card, lit range ring, glow outline; click elsewhere / Esc closes.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Unclear what towers do</td><td>Role line + DMG/RATE/RNG/HP bars on every card; hover for full stats and Lv1→3 path. Numbers come from the real tower code.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Electric tower flashes</td><td>Arcane Spire lightning dimmed ~40%; lightning can no longer bloom near the camera.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Bot buttons unclear; want "back me up"</td><td>Plain labels on every order; new 🤝 <b>With Me</b>: squad sticks with you, fights your fights, follows you to the raid boss (waits for you to pull).</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>4K diagnostics I can run</td><td><code>/diag.html</code> Health Check + <code>server-audit</code> tool + live <code>/__diag</code>.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Bigger map, bigger zones</td><td>2× across (4× land), boss 28–44 hexes out, 9-hex flat home meadow, 3–4-hex lanes, build radius 12/15/18.</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Step through every beat of the loop</td><td>Three audits with simulations and real playtests; ~40 fixes (below).</td><td><span class="tag ok">Done</span></td></tr>
+    <tr><td>Overnight polish: animation, 4K, balance, nudges</td><td>Five animation passes, HUD rebuilt around one "Next" strip, balance retuned 5 rounds.</td><td><span class="tag ok">Done</span></td></tr>
+  </table></div>
+</section>
+
+<section id="loop">
+  <h2><span class="n">2</span> The game loop, beat by beat</h2>
+  <p class="sub">Audit 1 (before) vs now. Measured in real browser matches and a headless simulator.</p>
+  <div class="grid" style="gap:12px">
+    <div class="card beat"><div class="dot">🪂</div><div><h3>1 · Landing &amp; roles</h3><div class="cols"><div><b>Before</b>No roles. Scouting bots woke mini-bosses by 0:20. 5 deaths in minute 1.</div><div><b>Now</b>Role Call strip at landing (Build / Hold a lane / Gather / Scout), editable. First wave at 1:00. No early mini-boss pulls; nobody died in the first 4 min.</div></div></div></div>
+    <div class="card beat"><div class="dot">🏰</div><div><h3>2 · Command Post spot</h3><div class="cols"><div><b>Before</b>Any flat hex, no guidance; 1200 HP (1800 online).</div><div><b>Now</b>Ghost + checklist + Next strip; built at 0:14–0:32. 2,400 HP everywhere + calm repair.</div></div></div></div>
+    <div class="card beat"><div class="dot">🛡</div><div><h3>3 · Covering lanes</h3><div class="cols"><div><b>Before</b>Lanes reshuffled every wave; enemies walked past heroes guarding a lane.</div><div><b>Now</b>Persistent named lanes (+1 every 2 waves). Enemies engage heroes in their path. Lane countdown chips.</div></div></div></div>
+    <div class="card beat"><div class="dot">🪓</div><div><h3>4 · Resources</h3><div class="cols"><div><b>Before</b>Bots dropped loads whenever an enemy got close → stock frozen. Metals 40–65 u away.</div><div><b>Now</b>Bots keep loads (ground piles if hit), gather exactly what's missing; metals just outside the meadow; silver + gold guaranteed mid-ring; Keep Watchtower reveal.</div></div></div></div>
+    <div class="card beat"><div class="dot">🏹</div><div><h3>5 · Towers &amp; maze</h3><div class="cols"><div><b>Before</b>0 towers (bots); 42 wood unspent for 2 min (humans). No path preview.</div><div><b>Now</b>3 towers by 0:39 (bots), 8 by 1:15 (you + bots). "BUILD HERE" beacon on leaking lanes (B→Enter, 27/27). Path chevrons + good-spot hexes + "SEALED" warning in the build menu.</div></div></div></div>
+    <div class="card beat"><div class="dot">🌊</div><div><h3>6 · Enemy pressure</h3><div class="cols"><div><b>Before</b>3–20× more enemy HP/s than any defence could kill from minute 3. Hopeless.</div><div><b>Now</b>Budgeted waves with build windows, Siege Wave every 5th (announced a wave ahead), warlords named by lane, anti-cliff protection.</div></div></div></div>
+    <div class="card beat"><div class="dot">⬆️</div><div><h3>7 · Tier 2 / Tier 3</h3><div class="cols"><div><b>Before</b>Nobody reached T2 on Standard.</div><div><b>Now</b>Strip-follower: T2 3:01, T3 8:00. Save-for-Keep goal, upgrade goal the moment it's affordable, bots upgrade base and towers.</div></div></div></div>
+    <div class="card beat"><div class="dot">🚨</div><div><h3>8 · "Overwhelmed → build here"</h3><div class="cols"><div><b>Before</b>Biggest prompt was "2 PERKS TO PICK" while the base died.</div><div><b>Now</b>One priority-ranked Next strip: base in danger → lane leaking → deliver → save/upgrade → scout → perks. Leak alarm only when it really matters (13% of the time vs 72–86%).</div></div></div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <figure class="shot"><img src="overnight/img/audit1-overwhelm.jpg" loading="lazy"><figcaption>Before: overwhelmed, nothing says "build"</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/audit2-t2.jpg" loading="lazy"><figcaption>After: following the Next strip into Tier 2</figcaption></figure>
+  </div>
+</section>
+
+<section id="balance">
+  <h2><span class="n">3</span> Balance</h2>
+  <p class="sub">When does the Command Post fall? Headless 4-player runs, 4 seeds, 15 min ("alive" = survived).</p>
+  <div class="grid g2">
+    <div class="card"><h3>Before tonight (perfect play)</h3><table>
+      <tr><th>Difficulty</th><th>1x</th><th>2x</th><th>4x</th><th>8x</th></tr>
+      <tr><td>Cupcake</td><td>5:14</td><td>6:49</td><td>9:45</td><td class="g">alive</td></tr>
+      <tr><td>Standard</td><td class="b">3:51</td><td class="b">3:23</td><td class="b">2:50</td><td class="b">6:57</td></tr>
+      <tr><td>Heroic</td><td class="b">3:21</td><td class="b">3:24</td><td class="b">2:44</td><td class="b">3:01</td></tr>
+    </table><p class="small">Even perfect play lost in minute 3.</p></div>
+    <div class="card"><h3>Now (4x, realistic economy)</h3><table>
+      <tr><th>Mode</th><th>Good play</th><th>Sloppy play</th></tr>
+      <tr><td>🧁 Cupcake</td><td class="g">alive 81–89%</td><td class="g">alive (1 of 4 fell at 14:37)</td></tr>
+      <tr><td>⚔️ Standard</td><td>alive 37–46% · or 13:33–14:44</td><td>11:32–13:22 (one seed 4:10)</td></tr>
+      <tr><td>🔥 Heroic</td><td>11:38–14:01</td><td>11:02–11:30</td></tr>
+    </table><p class="small">Good play survives with real dips; neglect loses. Heroic still needs more separation (see Open items).</p></div>
+  </div>
+  <div id="balance-final"></div>
+</section>
+
+<section id="hud">
+  <h2><span class="n">4</span> HUD &amp; nudges — "what do I do next?"</h2>
+  <p class="sub">Five competing systems replaced by one Next strip, a lit beacon in the world and an edge arrow. Scales to 4K.</p>
+  <div class="grid g2">
+    <figure class="shot"><img src="overnight/img/hud-leak.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Leaking lane → "BUILD HERE" beacon (B → Enter)</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-build.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Build menu: enemy path chevrons + good tower spots</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-status.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Hold Z: battle status at a glance</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-4k.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Native 4K with Auto UI scale</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-rolecall.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Role Call at landing</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-cplow.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Base in danger, off-screen badge</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-wall.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Old curved wall suggestion — being replaced with zig-zag castle walls</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/hud-siege.jpg" loading="lazy" onerror="this.closest('figure').style.display='none'"><figcaption>Siege Wave + "Save for Grand Citadel"</figcaption></figure>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Priority order of the Next strip</h3><ol style="margin:4px 0 0">
+    <li>Command Post below 35% / teammate down nearby</li><li>Deliver your load (never "gather" while carrying)</li><li>Lane leaking → build an Arrow Tower there / gather what it costs</li><li>Upgrade the base the moment it's affordable</li><li>Find a missing metal → "Find Silver — scout the mid ring NE"</li><li>Save for the next tier · wall a lane to force a detour</li><li>Your role's job · perks (small chip by the ability bar)</li>
+  </ol><p class="small">Changes at most every 4 s unless something more urgent appears. Click the strip = press its key. Off-screen target? The camera glances over and back.</p></div>
+</section>
+
+<section id="build">
+  <h2><span class="n">5</span> Building</h2>
+  <div class="grid g3">
+    <figure class="shot"><img src="overnight/img/build-palette.jpg" loading="lazy"><figcaption>Tower roles, stat bars, hover details</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/build-ghost-deficit.jpg" loading="lazy"><figcaption>Ghost + "−1 more Stone" chip</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/build-selected.jpg" loading="lazy"><figcaption>Click a tower: stats + range</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/build-post-ghost.jpg" loading="lazy"><figcaption>Command Post ghost while placing</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/build-site-partial.jpg" loading="lazy"><figcaption>Plot fills as materials arrive</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/build-node-prompt.jpg" loading="lazy"><figcaption>"F Chop Wood" in reach</figcaption></figure>
+  </div>
+</section>
+
+<section id="combat">
+  <h2><span class="n">6</span> Combat feedback</h2>
+  <div class="grid g3">
+    <figure class="shot"><img src="overnight/img/combat-text.jpg" loading="lazy"><figcaption>Your hits vs team hits; gold crits</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/combat-heal.jpg" loading="lazy"><figcaption>Green "+N" heals</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/combat-fallen.jpg" loading="lazy"><figcaption>Fallen-teammate edge badges</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/combat-slam.jpg" loading="lazy"><figcaption>Mini-boss slam: filling warning + MOVE OUT</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/combat-boss.jpg" loading="lazy"><figcaption>Raid boss telegraph + callout</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/combat-withme.jpg" loading="lazy"><figcaption>🤝 With Me: bots acknowledge</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/squad-hover.jpg" loading="lazy"><figcaption>Squad orders with plain labels</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/tune-panel.jpg" loading="lazy"><figcaption>F9 host tuning panel</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/menu-lobby-cupcake.jpg" loading="lazy"><figcaption>🧁 Cupcake in the lobby</figcaption></figure>
+  </div>
+</section>
+
+<section id="fx">
+  <h2><span class="n">7</span> Animation &amp; FX — to the Gravity Well bar</h2>
+  <p class="sub">The bar: mass and weight, real 3D debris, dust + glow layers, real forces, anticipation → climax → lasting mark. Toggle Before / After.</p>
+  <div class="grid g2">
+    <div class="card ba"><h3>Explosions</h3><div class="t"><button class="on" data-s="a">After</button><button data-s="b">Before</button></div><figure class="shot img-a"><img src="overnight/img/fx-explo-after.jpg" loading="lazy"></figure><figure class="shot img-b"><img src="overnight/img/fx-explo-before.jpg" loading="lazy"></figure></div>
+    <div class="card ba"><h3>Sparks &amp; debris (every effect)</h3><div class="t"><button class="on" data-s="a">After</button><button data-s="b">Before</button></div><figure class="shot img-a"><img src="overnight/img/fx-debris-after.jpg" loading="lazy"></figure><figure class="shot img-b"><img src="overnight/img/fx-debris-before.jpg" loading="lazy"></figure></div>
+    <div class="card ba"><h3>Nova Bomb</h3><div class="t"><button class="on" data-s="a">After</button><button data-s="b">Before</button></div><figure class="shot img-a"><img src="overnight/img/fx-nova-after.jpg" loading="lazy"></figure><figure class="shot img-b"><img src="overnight/img/fx-nova-before.jpg" loading="lazy"></figure></div>
+    <div class="card ba"><h3>Building collapse</h3><div class="t"><button class="on" data-s="a">After</button><button data-s="b">Before</button></div><figure class="shot img-a"><img src="overnight/img/fx-collapse-after.jpg" loading="lazy"></figure><figure class="shot img-b"><img src="overnight/img/fx-collapse-before.jpg" loading="lazy"></figure></div>
+  </div>
+  <div class="grid g3" style="margin-top:14px">
+    <figure class="shot"><img src="overnight/img/fx-levelup.jpg" loading="lazy"><figcaption>Level-up: tight gold halo burst</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-banner.jpg" loading="lazy"><figcaption>War Banner slams + flaps</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-mend.jpg" loading="lazy"><figcaption>Mend Pulse orbs arc to heroes</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-grave.jpg" loading="lazy"><figcaption>Headstone drop + rune revive ring</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-cataclysm.jpg" loading="lazy"><figcaption>Raid boss Cataclysm</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-cannon.jpg" loading="lazy"><figcaption>Cannon: muzzle blast, recoil, impact</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-construct.jpg" loading="lazy"><figcaption>Construction: sparks, scaffold, settle</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-dropin.jpg" loading="lazy"><figcaption>Run-start drop-in landing</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-tree.jpg" loading="lazy"><figcaption>Tree topples when depleted</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-kill.jpg" loading="lazy"><figcaption>Enemy deaths: bones settle</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-gems.jpg" loading="lazy"><figcaption>XP gems: smaller, auto-collect arc</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/fx-knight.jpg" loading="lazy"><figcaption>Knight abilities into a pack (no white-out)</figcaption></figure>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>Scorecard (1–5, before → after)</h3>
+    <div class="grid g3" style="gap:6px 18px">
+      <div>Sparks / debris <b>2.5 → 4</b></div><div>Explosions <b>2 → 3.5</b></div><div>Level-up <b>1 → 4</b></div>
+      <div>Enemy hits / deaths <b>2 → 4</b></div><div>Melee + magic basics <b>2 → 4</b></div><div>Ranged basics <b>3 → 4</b></div>
+      <div>Dashes / novas <b>2 → 4</b></div><div>Harvesting / tree topple <b>1–2 → 4</b></div><div>Building collapse <b>2 → 4.5</b></div>
+      <div>Cannon / catapult <b>2.5 → 4</b></div><div>Tower level-up <b>1.5 → 3.5</b></div><div>Raid boss phases / pillars <b>2 → 4</b></div>
+      <div>War Banner / Mend <b>2 → 4</b></div><div>Overdrive <b>2 → 3.5</b></div><div>Nova Bomb <b>1.5 → 3.5</b></div>
+      <div>Graves / revive <b>3 → 4</b></div><div>Portals <b>1–2.5 → ~3</b></div><div>Run-start landing <b>→ 4</b></div>
+    </div>
+    <p class="small">Also fixed: full-screen light-blue bug on far cameras (bad pixels smeared by bloom), white glare from lightning near the camera, Frost Nova's 54-crystal blue haze, the doubled-bots bug.</p>
+  </div>
+</section>
+
+<section id="perf">
+  <h2><span class="n">8</span> 4K performance</h2>
+  <div class="grid g2">
+    <div class="card"><h3>Why it hard-locked</h3><ul>
+      <li>Auto-resolution only kicked in above 1920 px wide, then resized full-4K buffers every 1.5 s (0.5–0.7 s stall each) — that's why 1080p felt fine.</li>
+      <li>~90 shader rebuilds a minute (effects created and threw away their own materials).</li>
+      <li>Server: hero path-floods every time a hero changed tile (26–390 ms stalls).</li>
+    </ul></div>
+    <div class="card"><h3>3840×2160, RTX 4080</h3>
+      <div class="bars">
+        <div class="bar">Before (High)<i><u class="bad" style="width:48%"></u></i><span>63–100 fps</span></div>
+        <div class="bar">After (Auto)<i><u class="good" style="width:100%"></u></i><span>168 fps</span></div>
+        <div class="bar">Iris Xe before<i><u class="bad" style="width:15%"></u></i><span>24 fps</span></div>
+        <div class="bar">Iris Xe after<i><u class="good" style="width:46%"></u></i><span>77 fps</span></div>
+      </div>
+      <p class="small">Freezes &gt;500 ms: 1 → 0 (RTX), 18 → 0 (iGPU). Worst frame 2.5 s → 0.26 s.</p></div>
+  </div>
+  <div class="card" style="margin-top:14px"><h3>New quality ladder (Settings → Graphics)</h3><table>
+    <tr><th>Tier</th><th>Render size</th><th>Anti-aliasing</th><th>Shadows</th></tr>
+    <tr><td>🤖 Auto (default)</td><td colspan="3">Picks by GPU + screen, steps down only after a sustained slowdown, never ping-pongs</td></tr>
+    <tr><td>💎 Ultra</td><td>native, up to 4K</td><td>4× (2× at 4K)</td><td>2048, every frame</td></tr>
+    <tr><td>✨ High</td><td>1440p-class</td><td>4×</td><td>2048</td></tr>
+    <tr><td>⚖️ Balanced</td><td>1080p-class</td><td>4×</td><td>1024</td></tr>
+    <tr><td>⚡ Performance</td><td>900p-class</td><td>2×</td><td>1024</td></tr>
+    <tr><td>🔋 Low</td><td>720p-class</td><td>2×</td><td>1024</td></tr>
+  </table><p class="small">Plus a separate <b>UI size</b> setting (Auto / 90–150%) so the HUD is readable at 4K.</p></div>
+  <div class="grid g2" style="margin-top:14px">
+    <figure class="shot"><img src="overnight/img/perf-settings.jpg" loading="lazy"><figcaption>Graphics tiers in Settings</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/diag-light.jpg" loading="lazy"><figcaption>Health Check dashboard</figcaption></figure>
+  </div>
+</section>
+
+<section id="map">
+  <h2><span class="n">9</span> The bigger island</h2>
+  <div class="grid g3">
+    <figure class="shot"><img src="overnight/img/map-island-a.jpg" loading="lazy"><figcaption>Radius-40 island: meadow (circle), lanes, rivers</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/map-island-b.jpg" loading="lazy"><figcaption>Another seed</figcaption></figure>
+    <figure class="shot"><img src="overnight/img/map-lane.jpg" loading="lazy"><figcaption>Wide portal lane</figcaption></figure>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>What changed</h3><ul>
+      <li>Found: your browser built a radius-20 island while the online server built radius-25 — online games ran on two different maps. Now one shared, deterministic island (Chrome = server, hash-tested).</li>
+      <li>Raid boss 28–44 hexes out (avg 35); 20 portals in 3 rings; 8 mini-bosses; ~110 resource spots; 30 chests.</li>
+      <li>Flat 9-hex home meadow (~305 buildable hexes), 14 lanes 3–4 hexes wide, paired bridges.</li>
+      <li>Island builds in ~0.25 s (was 7.5 s at this size); pathing 8× faster.</li>
+      <li>Minimap: local + whole-island views (<kbd>M</kbd>), refreshes as you explore, edge arrows to boss and base.</li>
+    </ul></div>
+    <div class="card"><h3>Stuck enemies: before → after</h3>
+      <div class="grid g2" style="gap:8px"><figure class="shot"><img src="overnight/img/stuck-before.svg" loading="lazy" style="background:#fff"><figcaption>Before</figcaption></figure><figure class="shot"><img src="overnight/img/stuck-after.svg" loading="lazy" style="background:#fff"><figcaption>After</figcaption></figure></div>
+      <p class="small">Causes: "fake progress" wall slides, flank drift into rails, diagonal clipping, ramp side entry, saddle ping-pong, crowd shoves onto rails, sea rescue toward island centre, spawns on unreachable islets.</p></div>
+  </div>
+</section>
+
+<section id="tools">
+  <h2><span class="n">10</span> New tools &amp; controls</h2>
+  <div class="grid g3">
+    <div class="card"><h3>🎛 Host tuning <kbd>F9</kbd></h3><ul><li>Pause spawns, sliders, god mode, quick actions, presets</li><li>"📋 Copy settings" → send me the numbers to bake in</li><li>This match only</li></ul></div>
+    <div class="card"><h3>🩺 Health Check</h3><ul><li>Open <code>/diag.html</code> on the 4K PC, plug in, click Run</li><li>Download / copy the report and send it to me</li><li>Flags the integrated-GPU trap with fix steps</li></ul></div>
+    <div class="card"><h3>🖥 Server audit</h3><ul><li><code>node tools/server-audit.mjs --seconds 30 --html</code></li><li>Live stats: <code>/__diag</code></li></ul></div>
+    <div class="card"><h3>⌨️ New keys</h3><ul><li><kbd>Z</kbd> hold: battle status</li><li><kbd>M</kbd> minimap local / island / hidden</li><li><kbd>B</kbd> then <kbd>Enter</kbd>: build the suggested tower</li><li><kbd>Shift</kbd>+click: keep placing</li><li><kbd>F2–F5</kbd> squad orders (🤝 With Me <kbd>F5</kbd>)</li></ul></div>
+    <div class="card"><h3>🧪 Simulators</h3><ul><li><code>tools/sim-loop.mjs</code> — economy vs pressure per squad size</li><li><code>tools/sim-stuck.mjs</code> — stuck-mob hotspots</li></ul></div>
+    <div class="card"><h3>⚙️ Settings</h3><ul><li>Graphics: Auto + 5 tiers</li><li>UI size: Auto / 90–150%</li></ul></div>
+  </div>
+</section>
+
+<section id="rules">
+  <h2><span class="n">11</span> New rules we added — keep or nix</h2>
+  <p class="sub">Judgment calls made overnight. Each is easy to remove if you disagree.</p>
+  <div class="grid g2">
+    <div class="card"><ul>
+      <li><b>Keep Watchtower:</b> reaching Tier 2 reveals the nearest silver and gold.</li>
+      <li><b>Siege Wave</b> every 5th wave, announced a wave ahead.</li>
+      <li><b>Build windows:</b> 12 s calm after each wave; base repairs faster then.</li>
+      <li><b>Anti-cliff:</b> first drop below 40% halves the rest of that wave (max once every 3 waves); base damage capped so full → destroyed takes ≥40 s.</li>
+      <li><b>Leaks hurt:</b> enemies at the base wall hit it even with a hero standing there.</li>
+    </ul></div>
+    <div class="card"><ul>
+      <li><b>XP gems</b> left 5 s fly to the nearest hero or the base — no lost XP from tower kills.</li>
+      <li><b>Mend Pulse</b> heals when each orb lands (slightly later than before).</li>
+      <li><b>Catapult</b> cluster fragments land 0.1–0.2 s after the main hit.</li>
+      <li><b>Bots</b> wait 2 min after the base before scouting; only humans wake mini-bosses and the raid boss.</li>
+      <li><b>Tier 1 hero cap</b> 6 → 8; Command Post 2,400 HP.</li>
+    </ul></div>
+  </div>
+</section>
+
+<section id="verify">
+  <h2><span class="n">12</span> Final verification</h2>
+  <div id="verify-body" class="card">
+    <p class="small" style="margin-top:0">Three full audits tonight: real browser matches (all-bot, you + 3 bots, solo, 4K) plus a headless simulator across 4 map seeds.</p>
+    <table>
+      <tr><th>Beat</th><th>Audit 1 (start)</th><th>Audit 2</th><th>Audit 3 (final)</th></tr>
+      <tr><td>Deaths in minute 1</td><td class="b">5</td><td class="g">0</td><td class="g">0 (first death ≥ 3:17)</td></tr>
+      <tr><td>Command Post built</td><td>0:16–0:41</td><td>0:14–0:32</td><td class="g">0:18–0:27</td></tr>
+      <tr><td>First tower</td><td class="b">never (bots)</td><td>0:39–0:46</td><td class="g">0:32–0:40</td></tr>
+      <tr><td>"BUILD HERE" B → Enter works</td><td>—</td><td class="g">27 / 27</td><td class="g">21 / 23</td></tr>
+      <tr><td>Tier 2 reached</td><td class="b">never</td><td>bots only</td><td class="g">you + 3 bots 2:26 · all-bot 2:32–3:11</td></tr>
+      <tr><td>Command Post low point (Standard)</td><td class="b">destroyed 2:46–3:08</td><td>79–87%</td><td class="g">87–98% (co-op)</td></tr>
+      <tr><td>Leak alarm holding the strip</td><td>—</td><td class="b">72–86%</td><td class="g">1–8%</td></tr>
+      <tr><td>Console errors</td><td>3× 403</td><td>3× 403</td><td class="g">0</td></tr>
+    </table>
+    <h3 style="margin-top:16px">Difficulty separates skill (bases alive at 15 min, of 16 runs)</h3>
+    <div class="bars">
+      <div class="bar">Cupcake good<i><u class="good" style="width:100%"></u></i><span>16 / 16</span></div>
+      <div class="bar">Cupcake sloppy<i><u class="good" style="width:94%"></u></i><span>15 / 16</span></div>
+      <div class="bar">Standard good<i><u class="good" style="width:81%"></u></i><span>13 / 16</span></div>
+      <div class="bar">Standard sloppy<i><u class="bad" style="width:6%"></u></i><span>1 / 16</span></div>
+      <div class="bar">Heroic good<i><u class="good" style="width:63%"></u></i><span>10 / 16</span></div>
+      <div class="bar">Heroic sloppy<i><u class="bad" style="width:13%"></u></i><span>2 / 16</span></div>
+    </div>
+    <p class="small">Before tonight, every difficulty lost in minutes 3–4 even with perfect play. Now good play survives and neglect loses — on every tier.</p>
+    <div id="final-fixes"></div>
+  </div>
+</section>
+
+<section id="gaps">
+  <h2><span class="n">13</span> This morning &amp; open items</h2>
+  <div id="gaps-body" class="card">
+    <h3>☀️ This morning's feedback — shipped</h3>
+    <table>
+      <tr><th>You said</th><th>What we did</th><th></th></tr>
+      <tr><td>Castle walls are a circle; zig-zag, smart connecting, connect to towers</td><td>Authentic KayKit Medieval Hexagon wall kit, auto-tiled: each hex picks one piece from its neighbours (no piling), flowing corners, battlements always on the side facing away from your base, walls run straight into towers. Suggestions are zig-zag runs across a lane, never arcs.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>Information card is huge</td><td>World tags capped in size at 4K; compact "U ↑T2" pill with a small missing-resources row. Giant world texts ("COMMAND POST BUILT", "+3 Stone") are now small fixed-size labels.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>Heroes flicker</td><td>Root cause: shadows redrawn every other frame → heroes shadowed by their last position. Now every frame (Ultra/High/Balanced). Red hit flash is a smooth fade instead of a strobe.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>Carried resources clip the hero</td><td>Loads held in both hands in front of the chest, attached to the skeleton, drop as a pile on death.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>Carry text too long</td><td>🪵 <b>6</b> Wood <kbd>G</kbd> drop.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>No shapes — expanding circle on collecting</td><td>Shared ring/dome effects are now soft blurred light + dust everywhere (saved as a standing rule).</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>Two "REZ" notices</td><td>Kept the one with the icon; removed the text pill.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>Settings menu (Opus)</td><td>One near-full-screen overlay (⚙, home tab or <kbd>O</kbd>): Graphics · Sound · Controls · Squad · Match · Help. Instant apply, arrows/wheel/Enter/Tab/1–6.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>"YOU" card under the hero</td><td>Now a slim, semi-transparent health bar with "45 / 150" just above your hero — drawn on the overlay so it never blocks clicks; gets more solid when hit or low. (No energy stat exists yet.)</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>B/P/V/C buttons poor quality; action bar, gadgets, hero chip; "AUTO" tags; "u" distances</td><td>Tray: big icon + label + gold keycap + badges, no empty slot. One dock with crisp abilities, cooldown sweeps, rank pips and gadgets inside it. Auto-cast follows WoW/WC3/Dota convention: soft gold glints circle the icon, right-click (or Ctrl/Alt+Q/E/R) toggles. Hero chip removed — its info is now a hover card on the party frame. Distances in meters.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr id="solo-fix"><td>Solo kept losing the Command Post</td><td>Root cause: the guidance sent solo players mining Citadel metals with 3 towers on 4 lanes, so waves 7–9 leaked onto the base. Now the strip builds a tower floor (lanes + 2) before saving; early camp/mini-boss loot no longer drops silver/gold; solo Citadel costs 1.25×. Test runs: solo survives 15 min (base never below 79%), T3 ~9:50; co-op T3 9:37; all-bot T3 8:26.</td><td><span class="tag ok">Done</span></td></tr>
+      <tr><td>(final audit)</td><td>Command Post reveals copper + iron; co-op bots gather what you save for; tier costs scale with squad size; boss prompt waits for a levelled team; fewer lanes for small squads.</td><td><span class="tag ok">Done</span></td></tr>
+    </table>
+    <div class="grid g3" style="margin-top:14px">
+      <figure class="shot"><img src="overnight/img/am-walls-zigzag.jpg" loading="lazy"><figcaption>Zig-zag castle wall into a tower</figcaption></figure>
+      <figure class="shot"><img src="overnight/img/am-walls-scurve.jpg" loading="lazy"><figcaption>S-curve, battlements on one side</figcaption></figure>
+      <figure class="shot"><img src="overnight/img/am-walls-tower.jpg" loading="lazy"><figcaption>Walls joining a tower</figcaption></figure>
+      <figure class="shot"><img src="overnight/img/am-pill.jpg" loading="lazy"><figcaption>Compact building tag</figcaption></figure>
+      <figure class="shot"><img src="overnight/img/am-carry.jpg" loading="lazy"><figcaption>Load held in both hands</figcaption></figure>
+      <figure class="shot"><img src="overnight/img/am-settings-gfx.jpg" loading="lazy"><figcaption>New settings overlay</figcaption></figure>
+      <figure class="shot" id="you-bar"><img src="overnight/img/am-you-bar.jpg" loading="lazy"><figcaption>Your health: slim bar above your hero</figcaption></figure>
+    </div>
+    <div class="card ba" style="margin-top:14px"><h3>Collecting effect: hard circle → soft light</h3><div class="t"><button class="on" data-s="a">After</button><button data-s="b">Before</button></div><figure class="shot img-a"><img src="overnight/img/am-ripple-after.jpg" loading="lazy"></figure><figure class="shot img-b"><img src="overnight/img/am-ripple-before.jpg" loading="lazy"></figure></div>
+    <div class="card ba" id="hud-refactor" style="margin-top:14px"><h3>HUD refactor: tray, ability dock, auto-cast, party hover card</h3><div class="t"><button class="on" data-s="a">After</button><button data-s="b">Before</button></div><figure class="shot img-a"><img src="overnight/img/am-hud-after.jpg" loading="lazy"></figure><figure class="shot img-b"><img src="overnight/img/am-hud-before.jpg" loading="lazy"></figure>
+      <div class="grid g2" style="margin-top:10px"><figure class="shot"><img src="overnight/img/am-hud-autocast.jpg" loading="lazy"><figcaption>Auto-cast: soft gold glints + corner brackets (right-click to toggle)</figcaption></figure><figure class="shot"><img src="overnight/img/am-hud-party.jpg" loading="lazy"><figcaption>Hover a party row: hero card (replaces the hero chip)</figcaption></figure></div></div>
+    <h3 style="margin-top:16px">Known gaps</h3>
+    <ul id="gaps-list">
+      <li>Solo reaches Tier 2 a bit early (~3:15–3:30 vs a 4–5 min target) — kept, because a pricier Keep nearly lost the base.</li>
+      <li>One co-op test run stalled ~44 stone short of Tier 3 (bots spent stone on 13 towers); the rerun made it at 9:37.</li>
+      <li>Wall suggestions rarely trigger (they need a lane leaking 3+ times in 20 s with stone to spare).</li>
+      <li>Touch-screen layout wasn't re-checked after the HUD refactor.</li>
+      <li>Online teammates don't show carried loads yet (carry state isn't sent over the network).</li>
+      <li>Raid-boss ground warnings show for the host only in online games.</li>
+      <li>Portal effects are the least visually confirmed of the animation work.</li>
+    </ul>
+  </div>
+
+</section>
+
+<div class="card" style="margin-top:30px"><h3>Housekeeping</h3><ul>
+  <li><b>Nothing is committed.</b> ~40 files changed (+5,300 lines). New: <code>fx-nudge.js</code>, <code>fx-tuning.js</code>, <code>fx-menu-nav.js</code>, <code>sim/director.js</code>, <code>sim/scout-hint.js</code>, <code>public/diag.*</code>, three tools, two test files.</li>
+  <li>Another session (Chewy / Wookar mini-boss pitch) edited this repo overnight — its files are untouched and its edits to <code>fx-core.js</code> were verified intact. Your earlier updater session's edits in <code>serve.mjs</code>, README, package.json etc. are also intact.</li>
+  <li>When committing, stage by area — don't use <code>git add -A</code> (the Chewy assets and updater work belong to other sessions).</li>
+</ul></div>
+</main>
+<footer>Hero Isle · overnight report · generated by your Copilot crew</footer>
+<div class="lb" id="lb"><img alt=""></div>
+<script>
+const root = document.documentElement, btn = document.getElementById('theme');
+const setT = (t) => { root.dataset.theme = t; btn.textContent = t === 'dark' ? '☀️ Light' : '🌙 Dark'; try { localStorage.setItem('ovr-theme', t); } catch {} };
+setT((() => { try { return localStorage.getItem('ovr-theme'); } catch { return null; } })() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+btn.onclick = () => setT(root.dataset.theme === 'dark' ? 'light' : 'dark');
+const lb = document.getElementById('lb'), lbi = lb.querySelector('img');
+document.addEventListener('click', (e) => { const f = e.target.closest('.shot'); if (f && !e.target.closest('.lb')) { lbi.src = f.querySelector('img').src; lb.classList.add('on'); } });
+lb.onclick = () => lb.classList.remove('on');
+addEventListener('keydown', (e) => { if (e.key === 'Escape') lb.classList.remove('on'); });
+for (const c of document.querySelectorAll('.ba')) for (const b of c.querySelectorAll('.t button')) b.onclick = (e) => { e.stopPropagation(); c.classList.toggle('show-b', b.dataset.s === 'b'); c.querySelectorAll('.t button').forEach((x) => x.classList.toggle('on', x === b)); };
+const links = [...document.querySelectorAll('nav.pills a')], secs = links.map((a) => document.querySelector(a.getAttribute('href')));
+addEventListener('scroll', () => { let k = 0; secs.forEach((s, i) => { if (s && s.getBoundingClientRect().top < 120) k = i; }); links.forEach((a, i) => a.classList.toggle('on', i === k)); }, { passive: true });
+document.getElementById('stamp').textContent = 'Generated ' + new Date(document.lastModified).toLocaleString() + '.';
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // Headless authoritative dedicated game simulation for Hero Isle.
 // Zero Three.js, zero DOM — runs inside serve.mjs (Node.js) at up to 120 Hz on LAN (30 Hz on Internet)
 // while every connected browser (including the room leader) renders as a thin high-FPS client.
-import { generate, fromWorld, DIRS, RES, canStep, isWalkable } from './world-gen.js';
+import { generate, fromWorld, DIRS, RES, canStep, isWalkable, hexDist, MAP_R, tileIndex, tileAtFast } from './world-gen.js';
 import { createGrid } from '../client/fx-spatial.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import {
@@ -9,10 +9,12 @@ import {
   mkH, baseMods, hm, needFor, abRankFor,
   calcPressure, calcHpMul, calcDmgMul, calcHeroStats,
   pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate,
+  waveStreamRate, trickleBatch, firstWaveAt, BUILD_WINDOW, laneCountFor, pickLanes, mobEngagesHero, engagesHero, AGGRO, waveSpec, warlordHp, isSiegeWave, laneLabels, MERCY, mercyArmed,
 } from './combat-rules.js';
-import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep, stepTowardTile } from './flow.js';
+import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep, stepTowardTile, moveMobOnTerrain, mobCanStand, flowWatchdog } from './flow.js';
 import { getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './mutators.js';
-import { POST_TIERS, RAID_PACE_SEC, canBuildType, heroCapForPost, maxTowerLvlForPost } from './progression.js';
+import { TUNE_DEFAULTS, sanitizeTune, spawnVolume, waveVolume } from './director.js';
+import { POST_TIERS, postUpCost, citadelGate, RAID_PACE_SEC, POST_HP, POST_REGEN, postRegenPct, capPostHit, canBuildType, heroCapForPost, maxTowerLvlForPost } from './progression.js';
 
 export const MT = ['spawn', 'chase', 'idle', 'atk', 'slam', 'return', 'dead'];
 export const NET_MODES = {
@@ -36,23 +38,30 @@ export const HERO_META = {
   'Druid.glb':        { cls: 'Mage',   label: 'Druid',        hp: 100, rng: 8.5,  basicDmg: 14,   basicCd: 0.90, regen: 0.015, curve: { d0: 0.86, grow: 1.115, hpLvl: 22 } },
   'Vampire.glb':      { cls: 'Mage',   label: 'Vampire',      hp: 96,  rng: 8.5,  basicDmg: 15.5, basicCd: 0.84, steal: 0.16, curve: { d0: 0.82, grow: 1.118, mid: 0.30, hpLvl: 20 } },
 };
+// Server kits mirror the browser kits (client/fx-combat.js KITS) per target hit, so a dedicated-server fight plays out like a host fight:
+//  Knight  Q Shield Bash 14 in a 2.25 cone + stun · E Whirlwind 3 x 10 around you (r 2.55) · R Rally Cry heal 33% + 30% dmg 6 s
+//  Ranger  Q Volley 5 arrows x 12 (cap 5 targets) · R Arrow Storm ~22 drops x 7 over r 3.1 (~2 drops per body ≈ 15 each)
+//  Mage    Q Frost Nova 15 + slow r 3.8 · R Meteor 92 r 3.3
+// (aiCast: when the server's AI heroes fire it, mirroring the browser kit's smart() auto-cast conditions)
 const CLASS_AB = {
   Knight: [
-    { cd: 7,   rng: 2.2,  dmg: 12, stun: 1.4, kb: 2.2, aoe: 2.2 },
-    { cd: 6.5, rng: 2.3,  dmg: 27, kb: 0.8, aoe: 2.4 },
-    { cd: 20,  free: true, heal: 0.33, buff: 6 },
+    { cd: 7,   rng: 2.2,  dmg: 14, stun: 1.4, kb: 2.4, aoe: 2.25, aiCast: 1 },
+    { cd: 6.5, rng: 2.5,  dmg: 30, kb: 0.9, aoe: 2.55, self: true, aiCast: 3 },
+    { cd: 20,  free: true, heal: 0.33, buff: 6, aiHeal: 0.55 },
   ],
   Ranger: [
-    { cd: 6,   rng: 9.0,  dmg: 28, aoe: 2.6 },
+    { cd: 6,   rng: 9.0,  dmg: 12, aoe: 2.8, cap: 5, aiCast: 2 },
     { cd: 5,   free: true, dash: 4.0, inv: 0.45 },
-    { cd: 16,  rng: 8.5,  dmg: 72, aoe: 3.2 },
+    { cd: 16,  rng: 8.5,  dmg: 15, aoe: 3.2, aiCast: 4 },
   ],
   Mage: [
-    { cd: 8,   rng: 3.6,  dmg: 13, slow: 0.4, slowT: 3, aoe: 3.6 },
+    { cd: 8,   rng: 3.8,  dmg: 15, slow: 0.4, slowT: 3, aoe: 3.8, self: true, aiCast: 3 },
     { cd: 7,   free: true, dash: 5.0, inv: 0.3 },
-    { cd: 16,  rng: 8.5,  dmg: 85, kb: 1.5, aoe: 3.2 },
+    { cd: 16,  rng: 8.5,  dmg: 92, kb: 1.6, aoe: 3.3, aiCast: 3 },
   ],
 };
+// Browser bots pick a perk at every team level (fx-upgrades auto-pick); server AI heroes follow the same simple plan
+const AI_PERK_PLAN = ['dmg', 'hp', 'cd', 'crit', 'dmg', 'stone', 'ab0', 'ab2', 'hp', 'dmg', 'cd', 'kh', 'crit', 'ab0', 'ab2', 'res', 'dmg', 'hp', 'ab1', 'cd'];
 const AI_POOL = ['Knight.glb', 'Ranger.glb', 'Mage.glb', 'Paladin.glb', 'Barbarian.glb', 'Marksman.glb', 'Druid.glb', 'Vampire.glb'];
 const BUILD_TYPES = {
   wall:      { cost: { wood: 1, stone: 2 },             hp: 520, rad: 1.0, range: 0,    dmg: 0,  rate: 0 },
@@ -64,6 +73,8 @@ const BUILD_TYPES = {
   mortar:    { cost: { stone: 14, iron: 6, gold: 3 },   hp: 500, rad: 1.0, range: 13.5, dmg: 74, rate: 0.28, aoe: 3.6 },
 };
 const LVL_HP = [1, 1.65, 2.5], LVL_DMG = [1, 1.55, 2.35];
+// same formula as client fx-build upgCost: base cost x current level, plus iron (Lv1->2) or gold (Lv2->3)
+export const upgCostFor = (type, level) => { const def = BUILD_TYPES[type]; const c = {}; for (const k of Object.keys(def?.cost || {})) c[k] = Math.ceil(def.cost[k] * level); const a = type === 'wall' ? 1 : 2; if (level === 1) c.iron = (c.iron || 0) + a; else c.gold = (c.gold || 0) + a; return c; };
 const STOCK_KEYS = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
 const PERK_FX = {
   exec: (m) => { m.dmg *= 1.15; m.elite *= 1.25; }, vamp: (m) => { m.kh += 5; m.hp *= 1.12; },
@@ -92,8 +103,14 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const mode = NET_MODES[netMode] ? netMode : 'lan';
   const cfg = NET_MODES[mode];
   const diffCfg = getDifficulty(diff);
-  const W = generate(seed || 1000);
-  const tileAt = (x, z) => { const { q, r } = fromWorld(x, z); return W.map.get(q + ',' + r) || null; };
+  const diffVol = diffCfg.vol ?? 1;
+  // Per-room live director knobs (host Tuning panel). Rooms are independent, so never the module-level TUNE singleton.
+  const tune = { ...TUNE_DEFAULTS };
+  const W = generate(seed || 1000, { R: MAP_R }); // same island size as every browser (fx-world), or the clients render a different map
+  const worldMax = W.tiles.reduce((m, t) => Math.max(m, Math.abs(t.x), Math.abs(t.z)), 0) + 2;
+  floodFrom(W, W.map.get('0,0')); // builds flow.js's per-world neighbour cache now, so the first live tick does not pay for it
+  const tIdx = tileIndex(W); // integer-keyed: tileAt runs ~10x per mob per tick, so no string keys / {q,r} allocations here
+  const tileAt = (x, z) => tileAtFast(tIdx, x, z);
   const tileQR = (q, r) => W.map.get(q + ',' + r) || null;
   const walkAt = (x, z) => isWalkable(tileAt(x, z));
 
@@ -114,7 +131,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const portals = [];      // { t, closed, assault, quiet }
   for (const t of W.tiles) {
     if (t.feat === 'portal' || t.portal) portals.push({ t, closed: false, assault: false, quiet: false });
-    if (t.res && RES[t.res]) nodes.set(t.q + ',' + t.r, { q: t.q, r: t.r, kind: t.res, amount: t.res === 'wood' ? 18 : 14 });
+    const nd0 = t.node;
+    if (nd0 && RES[nd0.kind]) nodes.set(t.q + ',' + t.r, { q: t.q, r: t.r, x: t.x, z: t.z, kind: nd0.kind, amount: Number.isFinite(nd0.amount) ? nd0.amount : 42 });
   }
   // Fallback rim portals if this seed stores portals on W.portals or W.ents
   if (!portals.length && Array.isArray(W.portals)) {
@@ -233,8 +251,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
   const prog = () => R.t / Math.max(1, R.len);
   const pressure = () => calcPressure(players);
-  const hpMul = () => calcHpMul({ prog: prog(), lvl: teamXp.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.hp * R.adapt;
-  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * diffCfg.dmg;
+  const hpMul = () => calcHpMul({ prog: prog(), lvl: teamXp.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.hp * R.adapt * tune.mobHp;
+  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * diffCfg.dmg * tune.mobDmg;
 
   const addMob = (type, x, z, o = {}) => {
     const d = MOB[type]; if (!d) return null;
@@ -255,12 +273,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
 
   const gainXp = (v) => {
-    const amt = Math.max(1, Math.round(v * diffCfg.xp * (R.event?.xpMul || 1) * (R.mut?.xp || 1)));
+    const amt = tune.xpMul > 0 ? Math.max(1, Math.round(v * diffCfg.xp * (R.event?.xpMul || 1) * (R.mut?.xp || 1) * tune.xpMul)) : 0;
     teamXp.xp += amt; R.gems += amt;
     const cap = heroCapForPost(post?.lvl || 1);
     while (teamXp.xp >= teamXp.need && teamXp.lvl < cap) {
       teamXp.xp -= teamXp.need; teamXp.lvl++; teamXp.need = needFor(teamXp.lvl, pressure());
-      for (const P of players) { P.H.lvl = teamXp.lvl; P.H.need = teamXp.need; applyHeroLevel(P); P.H.hp = P.H.max; }
+      for (const P of players) {
+        if (P.ai) { const total = Object.values(P.perks).reduce((a, b) => a + b, 0), id = AI_PERK_PLAN.find((k, i) => i >= total && (P.perks[k] || 0) < 5) || 'dmg'; P.perks[id] = (P.perks[id] || 0) + 1; PERK_FX[id]?.(P.pm); }
+        P.H.lvl = teamXp.lvl; P.H.need = teamXp.need; applyHeroLevel(P); P.H.hp = P.H.max;
+      }
       pushEv('level', { lvl: teamXp.lvl }, true);
     }
   };
@@ -287,6 +308,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const hurtMob = (m, amt, by, o = {}) => {
     if (!m || m.state === 'dead') return 0;
     let dmg = amt;
+    if (by) dmg *= tune.heroDmg;
     if (m.hexT > 0) dmg *= 1.25;
     if (by && m.d.elite && by.pm.elite > 1) dmg *= by.pm.elite;
     if (by && m.d.elite && by.meta.vsElite) dmg *= by.meta.vsElite;
@@ -300,15 +322,16 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       m.kx += (dx / l) * o.kb * 5; m.kz += (dz / l) * o.kb * 5;
     }
     m.hp -= dmg;
+    if (by) { m.hitBy = by; m.hitAt = R.t; }
     if (!by) R.towerDmg += dmg;
     if (by && by.meta.steal && !o.raw) by.H.hp = Math.min(by.H.max, by.H.hp + dmg * by.meta.steal);
     if (m.hp <= 0) killMob(m, by);
     return dmg;
   };
 
-  const hurtHero = (P, amt) => {
+  const hurtHero = (P, amt, force = false) => {
     const H = P.H;
-    if (H.dead || H.inv > 0 || R.over) return;
+    if (H.dead || H.inv > 0 || R.over || (tune.godMode && !force)) return;
     if (P.meta.dodge && Math.random() < P.meta.dodge) return;
     const dmg = amt * (P.meta.taken || 1) * P.pm.taken;
     H.hp -= dmg; R.taken += dmg;
@@ -350,7 +373,9 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
 
   // Wave Director
-  const WV = { n: 0, at: R.len <= 300 ? 22 : 42, lanes: [], quiet: null, left: 0, acc: 0, k: 0 };
+  // lanes persist between waves (nearest open portals first, +1 every 2 waves); calmUntil = end of the post-wave build window
+  const WV = { n: 0, at: firstWaveAt(R.len), lanes: [], quiet: null, left: 0, acc: 0, k: 0, sealed: 0, calmUntil: 0, streaming: false };
+  const laneDist = (p) => { const b = post && !post.dead ? post : { x: 0, z: 0 }; const fd = postFlow.d.size ? postFlow.d.get(p.t.q + ',' + p.t.r) : null; return Number.isFinite(fd) ? fd * 2 : Math.hypot(p.t.x - b.x, p.t.z - b.z) * 1.3; };
   const dir = { next: 2.0, n: 0, lord: Math.round(R.len * 0.55) };
   const openPortals = () => portals.filter((p) => !p.closed);
   const waveHud = () => {
@@ -362,35 +387,33 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const spawnAtPortal = (p, type, o = {}) => {
     let sx = p.t.x, sz = p.t.z;
     for (let tries = 0; tries < 6; tries++) {
-      const a = rand(0, 6.283), r = rand(1.4, 5.2);
-      const cx0 = p.t.x + Math.cos(a) * r, cz0 = p.t.z + Math.sin(a) * r;
-      if (walkAt(cx0, cz0)) { sx = cx0; sz = cz0; break; }
+      const a = rand(0, 6.283), r = rand(1.2, 4.8);
+      const cx0 = p.t.x + Math.cos(a) * r, cz0 = p.t.z + Math.sin(a) * r, tt = tileAt(cx0, cz0);
+      // the portal hex or a neighbour legally steppable from it, on the Command Post flow (never behind the portal on a cut-off spit / islet)
+      if (mobCanStand(W, p.t.x, p.t.z, cx0, cz0) && (!postFlow.d.size || postFlow.d.has(tt.q + ',' + tt.r))) { sx = cx0; sz = cz0; break; }
     }
     return addMob(type, sx, sz, { ...o, ry: ang(-sx, -sz) });
   };
   const startWave = (P) => {
     const n = ++WV.n;
-    const pool2 = P.slice().sort(() => Math.random() - 0.5);
-    const k = Math.max(1, Math.min(pool2.length, 2 + Math.floor(n / 2), 6));
-    WV.lanes = pool2.slice(0, k);
+    WV.lanes = pickLanes(P, WV.lanes, Math.min(P.length, laneCountFor(n, WV.sealed, players.length)), laneDist);
     WV.quiet = null;
     for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = false; }
     const avgHp = players.reduce((s, q) => s + (q.H.dead ? 0 : q.H.hp / Math.max(1, q.H.max)), 0) / Math.max(1, players.length);
     const postHp = post ? post.hp / Math.max(1, post.max) : 1;
     R.adapt = calcAdaptiveMul({ avgHeroHpRatio: avgHp, postHpRatio: postHp, recentDeaths: Math.min(4, R.deaths), killRate: R.kills / Math.max(15, R.t) });
-    R.mut = pickWaveMutator(n, R.lastMut);
+    const spec = waveSpec(n, pressure());
+    R.mut = pickWaveMutator(n, R.lastMut, Math.random, spec.forceMutator);
     if (R.mut) R.lastMut = R.mut.id;
-    WV.left = Math.max(4, Math.round(waveMobCount(n, pressure()) * diffCfg.count * (R.mut?.count || 1) * R.adapt)); WV.acc = 0; WV.k = 0; WV.at = R.t + Math.max(24, Math.round(waveGapFor(R.len) * 0.80));
-    let lord = false;
-    if (n % 2 === 0 && n >= 2 && WV.lanes[0]) {
-      const lordHp = Math.round((MOB.warlord.hp + 120 * R.lords) * Math.max(0.55, Math.min(1.6, pressure())));
-      lord = !!spawnAtPortal(WV.lanes[0], 'warlord', { hp: lordHp });
-    }
-    const from = WV.lanes.map((p) => compass(p.t.x, p.t.z)).join(' + ');
-    const q = WV.quiet ? compass(WV.quiet.t.x, WV.quiet.t.z) : '';
+    const vol = spawnVolume(R.t, R.len, tune);
+    WV.left = vol > 0 ? Math.max(4, Math.round(waveMobCount(n, pressure()) * spec.countMul * diffCfg.count * (R.mut?.count || 1) * R.adapt * waveVolume(R.t, R.len, tune))) : 0; WV.acc = 0; WV.k = 0; WV.at = R.t + waveGapFor(R.len); WV.streaming = WV.left > 0; WV.rateMul = spec.rateMul; WV.mercy = !mercyArmed(n, WV.mercyWave, post?.built && !post.dead ? post.hp / post.max : 1);
+    const names = laneLabels(WV.lanes, (p) => compass(p.t.x - (post?.x || 0), p.t.z - (post?.z || 0)));
+    const lordLanes = [];
+    for (let i = 0; i < spec.lords && vol > 0 && WV.lanes.length; i++) { const p = WV.lanes[i % WV.lanes.length]; if (spawnAtPortal(p, 'warlord', { hp: warlordHp(R.lords, pressure()) })) lordLanes.push(names.get(p)); }
+    const from = WV.lanes.map((p) => names.get(p)).join(' + ');
     const mTag = R.mut ? `${R.mut.ico} ${R.mut.label} · ` : '';
-    const sub = `${mTag}${lord ? 'Warlord inbound! ' : ''}${from}${q ? ` · ${q} quiet` : ''}`;
-    pushEv('banner', { t: `WAVE ${n}`, c: lord ? '#ffb83a' : (R.mut?.col || '#ff8a5a'), s: sub }, true);
+    const sub = `${mTag}${lordLanes.length ? `Warlord${lordLanes.length > 1 ? 's' : ''} on ${lordLanes.join(' + ')}! ` : ''}Lanes: ${from}`;
+    pushEv('banner', { t: spec.siege ? `SIEGE · WAVE ${n}` : `WAVE ${n}`, c: spec.siege ? '#ff4a3a' : lordLanes.length ? '#ffb83a' : (R.mut?.col || '#ff8a5a'), s: sub }, true);
   };
 
   const tickIslandEvent = (dt, P) => {
@@ -412,27 +435,37 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
 
   const direct = (dt) => {
     if (R.over) return;
+    // Host "Pause spawns": hold every spawn source and freeze the wave/event clocks (the fight itself keeps running)
+    if (tune.paused) { WV.at += dt; R.nextEvAt += dt; return; }
     const P = openPortals(); if (!P.length) return;
     tickIslandEvent(dt, P);
     if (R.t >= WV.at) startWave(P);
+    const vol = spawnVolume(R.t, R.len, tune);
     const evSpawn = R.event?.spawnMul || 1;
     const portalFactor = portals.length ? (0.28 + 0.72 * (P.length / portals.length)) : 1;
-    const cap = Math.min(1550, Math.round(waveCrowdCap(prog(), pressure()) * evSpawn * portalFactor));
+    const cap = Math.round(waveCrowdCap(prog(), pressure()) * evSpawn * portalFactor * Math.max(0.35, vol) * diffVol);
     let crowdN = 0;
     for (let i = 0; i < live.length; i++) if (!live[i].d.elite) crowdN++;
     if (WV.left > 0 && WV.lanes.length && crowdN < cap) {
-      WV.acc += dt * (16 + WV.n * 3.5) * Math.min(pressure(), 3.2) * evSpawn * portalFactor;
+      WV.acc += dt * waveStreamRate(WV.n, pressure()) * (WV.rateMul || 1) * evSpawn * portalFactor * Math.max(0.3, waveVolume(R.t, R.len, tune));
       while (WV.acc >= 1 && WV.left > 0 && crowdN < cap) {
         WV.acc--; WV.left--; crowdN++;
         const m = spawnAtPortal(WV.lanes[WV.k++ % WV.lanes.length], pickMobType(prog()));
         if (m && R.mut) { m.hp = m.max = Math.max(1, Math.round(m.max * R.mut.hp)); m.d = { ...m.d, sp: m.d.sp * R.mut.sp * (R.event?.spMul || 1), cd: m.d.cd * R.mut.cd }; }
       }
     }
+    // the wave's stream just ended: announced calm build window (no perimeter trickle), never running into the next wave
+    if (WV.streaming && WV.left <= 0) {
+      WV.streaming = false; WV.calmUntil = Math.min(WV.at - 2, R.t + BUILD_WINDOW);
+      if (isSiegeWave(WV.n + 1)) pushEv('banner', { t: `SIEGE WAVE ${WV.n + 1} NEXT`, c: '#ff4a3a', s: `Fortify the lanes · ${Math.round(WV.at - R.t)}s` }, true);
+    }
+    if (!WV.mercy && post?.built && !post.dead && post.hp < post.max * MERCY.below) { WV.mercy = true; WV.mercyWave = WV.n; WV.left = Math.floor(WV.left * MERCY.streamMul); WV.holdUntil = R.t + MERCY.holdSec; }
+    if (R.t < WV.calmUntil || R.t < (WV.holdUntil || 0)) return;
     dir.next -= dt;
     if (dir.next <= 0) {
-      const rate = trickleRate(prog(), pressure()) * portalFactor, n = 4 + Math.floor(Math.min(pressure(), 3.2) * 2);
-      dir.next = (n / rate) * rand(0.8, 1.1);
-      if (crowdN < cap * 0.92) {
+      const rate = trickleRate(prog(), pressure()) * portalFactor * vol * diffVol, n = trickleBatch(pressure());
+      dir.next = rate > 0 ? (n / rate) * rand(0.8, 1.1) : 1;
+      if (rate > 0 && crowdN < cap * 0.92) {
         const open = P.filter((p) => p !== WV.quiet);
         const pp = open.length ? open : P;
         const p = pp[dir.n++ % pp.length];
@@ -461,10 +494,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     const H = P.H;
     if (H.dead || R.over || slot < 0 || slot > 2 || H.cds[slot] > 0) return false;
     const ab = CLASS_AB[P.meta.cls]?.[slot]; if (!ab) return false;
-    const tg = ab.free ? null : bestTargetFor(P, ab.rng || 8);
-    if (!ab.free && !tg) return false;
+    const tg = ab.free || ab.self ? null : bestTargetFor(P, ab.rng || 8);
+    if (!ab.free && !ab.self && !tg) return false;
     const cdMul = H.cdMul * (P.meta.abCd?.[slot] || 1);
-    H.cds[slot] = ab.cd * cdMul;
+    H.cds[slot] = ab.cd * cdMul * tune.heroCd;
     const rankMul = abRankFor(P.pm, slot) * (H.buff > 0 ? 1.3 : 1);
     const dmg = (ab.dmg || 0) * H.dmg * rankMul;
     const cx = tg ? tg.x : P.x, cz = tg ? tg.z : P.z;
@@ -479,8 +512,11 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     }
     const applyHit = (scale = 1) => {
       if (!ab.aoe || !dmg) return;
+      let hits = 0;
       mobGrid.query(cx, cz, ab.aoe, (m) => {
+        if (ab.cap && hits >= ab.cap) return;
         if (m.state !== 'dead' && dist(m.x, m.z, cx, cz) <= ab.aoe + m.rad) {
+          hits++;
           hurtMob(m, dmg * scale, P, { stun: ab.stun, slow: ab.slow, slowT: ab.slowT, kb: ab.kb });
         }
       });
@@ -526,9 +562,20 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           const nx = P.x + (dx / l) * dirSign * sp * dt, nz = P.z + (dz / l) * dirSign * sp * dt;
           if (walkAt(nx, nz)) { P.x = nx; P.z = nz; }
         }
-        // Smart AI ability casts
-        if (H.cds[0] <= 0) castAbility(P, 0);
-        else if (H.cds[2] <= 0 && (H.hp < H.max * 0.6 || tgt.d.elite)) castAbility(P, 2);
+        // Smart AI ability casts (the browser kits' smart() rules: AoE only into a pack, heals when hurt, big ultimates on elites)
+        const kit = CLASS_AB[P.meta.cls] || [];
+        // pack counting is a grid scan per ability: think about casts 4x per second, not every 120 Hz tick
+        P.castT = (P.castT || 0) - dt;
+        const think = P.castT <= 0; if (think) P.castT = 0.25;
+        for (let i = 0; think && i < 3; i++) {
+          const ab = kit[i]; if (!ab || H.cds[i] > 0) continue;
+          if (ab.aiHeal != null) { if (H.hp < H.max * ab.aiHeal) { castAbility(P, i); break; } continue; }
+          if (!ab.aiCast) continue;
+          const cxp = ab.self ? P.x : tgt.x, czp = ab.self ? P.z : tgt.z;
+          if (!ab.self && d > (ab.rng || 8) + 0.5) continue;
+          let n = 0; mobGrid.query(cxp, czp, ab.aoe, (m) => { if (m.state !== 'dead' && dist(m.x, m.z, cxp, czp) <= ab.aoe) n++; });
+          if (n >= ab.aiCast || (tgt.d.elite && !ab.self)) { castAbility(P, i); break; }
+        }
       } else if (post && post.built && dist(P.x, P.z, post.x, post.z) > 6) {
         const dx = post.x - P.x, dz = post.z - P.z, l = Math.hypot(dx, dz) || 1;
         const nx = P.x + (dx / l) * sp * dt, nz = P.z + (dz / l) * sp * dt;
@@ -543,7 +590,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const souls = P.meta.souls ? 1 + 0.015 * H.souls : 1;
         H.atkCd = P.meta.basicCd * H.cdMul * lust;
         const dmg = P.meta.basicDmg * H.dmg * souls * (H.buff > 0 ? 1.3 : 1);
-        hurtMob(tg, dmg, P);
+        if (P.meta.rng < 3) {
+          const dx = tg.x - P.x, dz = tg.z - P.z, l = Math.hypot(dx, dz) || 1; let hits = 0;
+          mobGrid.query(P.x, P.z, P.meta.rng + 1, (m) => {
+            if (hits >= 5 || m.state === 'dead' || m.state === 'spawn') return;
+            const mx = m.x - P.x, mz = m.z - P.z, md = Math.hypot(mx, mz) || 1;
+            if (md <= P.meta.rng + m.rad + 0.35 && (mx * dx + mz * dz) / (md * l) >= 0.35) { hits++; hurtMob(m, dmg, P); }
+          });
+          if (!hits) hurtMob(tg, dmg, P);
+        } else hurtMob(tg, dmg, P);
         pushEv('cast', { n: P.nid, i: -1, tg: tg.id }, false);
       }
     }
@@ -607,13 +662,26 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     }
   };
 
+  // Island-wide floods are the server's most expensive call: share them between heroes on the same tile (1 s TTL),
+  // keep a moving hero's flow at least 0.3 s, and cap fresh floods per tick so 8 sprinting heroes never stall a tick.
+  const flowCache = new Map();
+  let floodBudget = 0;
   const refreshHeroFlow = (P, dt) => {
     P.flow.t += dt;
     const h = tileAt(P.x, P.z); if (!h) return;
     const k = h.q + ',' + h.r;
     if (k === P.flow.key && P.flow.t < 1.0) return;
-    P.flow.key = k; P.flow.t = 0;
-    P.flow.d = floodFrom(W, h);
+    const has = P.flow.key !== '';
+    if (has && P.flow.t < 0.3) return;
+    let c = flowCache.get(k);
+    if (!c || R.t - c.t >= 1.0) {
+      if (has && floodBudget <= 0) return;
+      floodBudget--;
+      c = { d: floodFrom(W, h), t: R.t };
+      flowCache.delete(k); flowCache.set(k, c);
+      if (flowCache.size > 48) flowCache.delete(flowCache.keys().next().value);
+    }
+    P.flow.key = k; P.flow.t = 0; P.flow.d = c.d;
   };
 
   const stepMob = (m, dt) => {
@@ -627,7 +695,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const k = Math.hypot(m.kx, m.kz);
       if (k > 0.05) {
         const nx = m.x + (m.kx / k) * k * dt, nz = m.z + (m.kz / k) * k * dt;
-        if (walkAt(nx, nz)) { m.x = nx; m.z = nz; }
+        if (mobCanStand(W, m.x, m.z, nx, nz)) { m.x = nx; m.z = nz; }
         m.kx *= Math.exp(-7 * dt); m.kz *= Math.exp(-7 * dt);
       } else m.kx = m.kz = 0;
     }
@@ -644,7 +712,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (!m.hit && m.t > (d.ranged ? 0.55 : 0.4)) {
         m.hit = true;
         const dmg = d.dmg * dmgMul(m);
-        if (m.tS && !m.tS.dead) hitStruct(m.tS, dmg);
+        if (m.tS && !m.tS.dead) hitStruct(m.tS, m.tS === post ? capPostHit(post, dmg, R.t, post.max) : dmg); // siege armour (mob hits only)
         else if (targetP && !targetP.H.dead && dist(m.x, m.z, targetP.x, targetP.z) <= d.rng + 1.0) hurtHero(targetP, dmg);
       }
       if (m.t > 0.9) { m.state = 'chase'; m.cdT = d.cd * rand(0.9, 1.15); m.tS = null; }
@@ -665,16 +733,20 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (((tickNo + m.id) % 3) !== 0) return;
       dt *= 3;
     }
-    // Castle Siege Targeting (parity with browser client):
-    // Wave mobs ALWAYS prioritize the Command Post; only peel for defenders inside the Castle Perimeter (<= 13.5u) or close body-block (< 2.2u).
+    // Castle Siege Targeting "engage in path" (parity with the browser client, rules in combat-rules mobEngagesHero):
+    // wave mobs march on the Command Post, fight a hero within 6u (8u near the post) or whoever hit them in the last 2s (<= 10u),
+    // and leash back to the post flow once that hero is > 12u away. Elites only turn for a hero right on top of them.
     let tS = null, breachTile = null;
-    const heroNearPost = post && post.built && !post.dead && targetP && !targetP.H.dead && dist(targetP.x, targetP.z, post.x, post.z) <= 13.5;
-    const pdPost = post && post.built && !post.dead ? dist(m.x, m.z, post.x, post.z) - post.rad : 1e9;
-    const heroIntercept = targetP && !targetP.H.dead && (
-      d.elite
-        ? ((heroNearPost && dh <= 12.5) || dh <= 3.8)
-        : ((heroNearPost && dh <= 4.2) || (dh <= 2.2 && pdPost > 5.0))
-    );
+    const postUp = post && post.built && !post.dead;
+    if (postUp && !d.elite && m.hitBy && !m.hitBy.H.dead && R.t - (m.hitAt || -99) <= AGGRO.tauntSec) {
+      const td = dist(m.x, m.z, m.hitBy.x, m.hitBy.z);
+      if (td <= AGGRO.taunt) { targetP = m.hitBy; dh = td; }
+    }
+    if (postUp && m.engP && !m.engP.H.dead && m.engP !== targetP) { const ed = dist(m.x, m.z, m.engP.x, m.engP.z); if (ed <= AGGRO.leash) { targetP = m.engP; dh = ed; } }
+    const heroNearPost = postUp && targetP && !targetP.H.dead && dist(targetP.x, targetP.z, post.x, post.z) <= AGGRO.postZone;
+    const pdPost = postUp ? dist(m.x, m.z, post.x, post.z) - post.rad : 1e9;
+    const heroIntercept = !!targetP && !targetP.H.dead && engagesHero(!!d.elite, dh, !!heroNearPost, m.engP === targetP, m.hitBy === targetP ? dh : 1e9, m.hitBy === targetP ? R.t - (m.hitAt || -99) : 1e9, pdPost);
+    m.engP = heroIntercept && postUp && !d.elite ? targetP : null;
     if (post && post.built && !post.dead && !heroIntercept) {
       if (pdPost <= d.rng + 0.28) {
         tS = post;
@@ -702,15 +774,14 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       return;
     }
     if (!inRange) {
-      const sp = d.sp * (m.slow || 1);
+      const sp = d.sp * (m.slow || 1) * tune.mobSpeed;
       const [dx, dz] = (post && (breachTile || tS === post))
         ? stepTowardTile(W, postFlow, tileAt, m, post.x, post.z, () => false)
         : stepTowardTile(W, targetP.flow, tileAt, m, tx, tz, () => false);
-      const l = Math.hypot(dx, dz) || 1;
-      const nx = m.x + (dx / l) * sp * dt, nz = m.z + (dz / l) * sp * dt;
-      if (walkAt(nx, nz)) { m.x = nx; m.z = nz; }
-      else if (walkAt(nx, m.z)) m.x = nx;
-      else if (walkAt(m.x, nz)) m.z = nz;
+      // same step rules as the flow field (levels, bridge axis) with glide + wedge release: the bare walkAt test let mobs drop off cliff
+      // lips onto ledges the flow never routes through, and its x/z fallbacks "moved" ~0 along walls
+      moveMobOnTerrain(W, m, dx, dz, sp * dt);
+      flowWatchdog(W, (post && (breachTile || tS === post)) ? postFlow : targetP.flow, m, dt, walkAt);
       m.ry = ang(dx, dz);
     }
     // O(1) spatial separation
@@ -721,7 +792,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (d2 < min * min && d2 > 1e-6) {
         const dd = Math.sqrt(d2), p = (min - dd) * 4 * dt;
         const nx = m.x + (dx / dd) * p, nz = m.z + (dz / dd) * p;
-        if (walkAt(nx, nz)) { m.x = nx; m.z = nz; }
+        if (mobCanStand(W, m.x, m.z, nx, nz)) { m.x = nx; m.z = nz; }
         sep++;
       }
     });
@@ -737,15 +808,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     live.length = 0;
     for (let i = 0; i < mobs.length; i++) if (mobs[i].state !== 'dead') live.push(mobs[i]);
     mobGrid.rebuild(live);
+    floodBudget = 2;
     for (let i = 0; i < players.length; i++) refreshHeroFlow(players[i], dt);
     buildPostFlow(W, structs, tileAt, postFlow, false);
     for (let i = 0; i < players.length; i++) stepHero(players[i], dt);
     stepTowers(dt);
-    // Calm Command Post slowly repairs itself between assaults so isolated early leaks never snowball unfairly
-    // Command Post damage STAYS scary — only a tiny brace trickle after 16s of total calm (repairs & towers must hold!)
+    // Calm Command Post repairs itself (0.5%/s after 10s without damage, same as the browser) so isolated leaks never snowball
     if (post && post.built && !post.dead && post.hp < post.max) {
       post.calmT = (post.calmT || 0) + dt;
-      if (post.calmT > 16) post.hp = Math.min(post.max, post.hp + 1.5 * dt);
+      post.hp = Math.min(post.max, post.hp + post.max * postRegenPct(post.calmT, R.t < WV.calmUntil) * dt);
     }
     if (!R.over || R.endless) direct(dt);
     iterMobs.length = mobs.length;
@@ -771,7 +842,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (--wvT <= 0) {
       wvT = 12;
       const tq = (p) => [r1(p.t.x), r1(p.t.z)];
-      s.wv = [WV.n, +WV.at.toFixed(1), WV.left, WV.lanes.map(tq), WV.quiet ? tq(WV.quiet) : 0, WV.k, +dir.next.toFixed(1), dir.n, +dir.lord.toFixed(0), +WV.acc.toFixed(2)];
+      s.wv = [WV.n, +WV.at.toFixed(1), WV.left, WV.lanes.map(tq), WV.quiet ? tq(WV.quiet) : 0, WV.k, +dir.next.toFixed(1), dir.n, +dir.lord.toFixed(0), +WV.acc.toFixed(2), +WV.calmUntil.toFixed(1)];
     }
     const sig = players.map((P) => `${P.nid}:${P.file}:${P.name}:${P.ai ? 1 : 0}`).join('|');
     if (sig !== hsSig || --hsT <= 0) {
@@ -801,16 +872,19 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     const P = byNid(nid);
     if (!P || !P.remote || P.H.dead || ep !== P.ep) return;
     if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    if (Math.abs(x) > 80 || Math.abs(z) > 80 || !walkAt(x, z)) { P.ep++; return; }
-    const now = Date.now(), dtSec = Math.min(1.5, Math.max(0.05, (now - (P.lastPosMs || now - 100)) / 1000));
-    const maxStep = Math.max(5.5, 18 * dtSec);
-    if (P.lastPosMs && Math.hypot(x - P.x, z - P.z) > maxStep) { P.ep++; return; }
+    if (Math.abs(x) > worldMax || Math.abs(z) > worldMax || !walkAt(x, z)) { P.ep++; return; }
+    // Bank distance over elapsed time, not per packet. Allow a short burst for LAN jitter.
+    const now = performance.now(), elapsed = P.lastPosMs === undefined ? 0 : (now - P.lastPosMs) / 1000;
+    const credit = Math.min(27, (P.moveCredit ?? 5.5) + 18 * elapsed);
+    const moved = Math.hypot(x - P.x, z - P.z);
+    if (moved > credit) { P.ep++; return; }
+    P.moveCredit = credit - moved;
     P.lastPosMs = now;
-    P.x = x; P.z = z; P.ry = Number(ry) || 0;
+    P.x = x; P.z = z; P.ry = Number.isFinite(ry) ? ry : 0;
   };
   const onCast = (nid, slot) => { const P = byNid(nid); if (P && P.remote) castAbility(P, slot | 0); };
   const onTarget = (nid, id) => { const P = byNid(nid); if (P && P.remote) P.targetId = Number(id) | 0; };
-  const onRespawn = (nid) => { const P = byNid(nid); if (P && P.remote && !P.H.dead) hurtHero(P, 999999); };
+  const onRespawn = (nid) => { const P = byNid(nid); if (P && P.remote && !P.H.dead) hurtHero(P, 999999, true); };
   const cover = (nid) => { const P = byNid(nid); if (!P || !P.remote || P.cov) return; P.cov = true; P.remote = false; P.ai = true; };
   const uncover = (nid) => { const P = byNid(nid); if (!P || !P.cov) return; P.cov = false; P.ai = false; P.remote = true; P.ep++; keyCount = 0; };
   const addHuman = ({ nid, name, file }) => {
@@ -844,7 +918,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const n = Number(d.n);
         if (typeof d.k === 'string' && STOCK_KEYS.includes(d.k) && Number.isFinite(n) && n > 0) {
           if (post && Math.hypot(actor.x - post.x, actor.z - post.z) > 8.5) break;
-          stock[d.k] += Math.min(40, Math.round(n));
+          stock[d.k] += Math.min(Math.round(40 * Math.max(1, tune.gatherMul)), Math.round(n));
           emitWorld('stock', { ...stock }, true, 'stock');
         }
         break;
@@ -855,7 +929,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const nd = nodes.get(`${d.q},${d.r}`), n = Number(d.n);
         if (!nd || !Number.isFinite(n) || n <= 0) break;
         if (Math.hypot(actor.x - nd.x, actor.z - nd.z) > 6.5) break;
-        nd.amount = Math.max(0, nd.amount - Math.min(12, Math.round(n)));
+        nd.amount = Math.max(0, nd.amount - Math.min(Math.round(12 * Math.max(1, tune.gatherMul)), Math.round(n)));
         emitWorld('node', { q: nd.q, r: nd.r, a: nd.amount }, true, `node:${nd.q},${nd.r}`);
         break;
       }
@@ -871,7 +945,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const t = tileQR(d.q, d.r);
         const liveNode = t && nodes.get(`${t.q},${t.r}`);
         if (!t || post || !isWalkable(t) || t.type === 'bridge' || (liveNode && liveNode.amount > 0)) break;
-        const postHp = R.len >= 600 ? 1800 : 1200;
+        const postHp = POST_HP;
         post = { q: t.q, r: t.r, x: t.x, z: t.z, hp: postHp, max: postHp, rad: 1.4, built: false, dead: false, lvl: 1, calmT: 0 };
         t.solid = true;
         emitWorld('post', { q: t.q, r: t.r }, true, 'post');
@@ -885,9 +959,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         break;
       case 'ask:b:upost': {
         if (!post?.built || post.dead) break;
-        const nx = POST_TIERS[(post.lvl || 1) + 1];
-        if (!nx || !canPay(nx.cost)) break;
-        pay(nx.cost, -1);
+        const nx = POST_TIERS[(post.lvl || 1) + 1], nxCost = postUpCost((post.lvl || 1) + 1, players.length);
+        if (!nx || !nxCost || !canPay(nxCost)) break;
+        if ((post.lvl || 1) === 2 && !citadelGate({ teamSize: players.length, lv2Towers: builds.filter((b) => !b.dead && b.type !== 'wall' && (b.lvl || 1) >= 2).length, lanes: portals.filter((p) => p.assault && !p.closed).length, wave: WV.n }).ok) break;
+        pay(nxCost, -1);
         post.lvl = (post.lvl || 1) + 1;
         post.max += nx.hpBonus || 1200;
         post.hp = post.max;
@@ -900,8 +975,9 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const def = BUILD_TYPES[d.type], t = tileQR(d.q, d.r);
         const adjBridge = t && DIRS.some(([dq, dr]) => W.map.get((t.q + dq) + ',' + (t.r + dr))?.type === 'bridge');
         const liveNode = t && nodes.get(t.q + ',' + t.r);
-        const buildR = (POST_TIERS[post?.lvl || 1]?.buildR || 8) + 2.0;
-        const inZone = post && t && Math.hypot(t.x - post.x, t.z - post.z) <= buildR;
+        // build radius is in hexes from the Command Post hex (as in fx-build), not world units
+        const buildR = POST_TIERS[post?.lvl || 1]?.buildR || POST_TIERS[1].buildR;
+        const inZone = post && t && hexDist(t.q, t.r, post.q, post.r) <= buildR;
         if (!def || !t || t.solid || !isWalkable(t) || t.type === 'bridge' || adjBridge || (liveNode && liveNode.amount > 0) || !post?.built || !inZone || !canBuildType(d.type, post.lvl || 1) || !canPay(def.cost)) break;
         pay(def.cost, -1);
         t.solid = true;
@@ -923,8 +999,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       case 'ask:b:upgrade': {
         const b = builds.find((s) => s.id === d.id);
         if (b && !b.dead && b.lvl < maxTowerLvlForPost(post?.lvl || 1)) {
-          const upCost = {};
-          for (const [rk, rv] of Object.entries(b.def.cost || {})) upCost[rk] = Math.max(1, Math.ceil(rv * (0.6 * b.lvl)));
+          const upCost = upgCostFor(b.type, b.lvl);
           if (!canPay(upCost)) break;
           pay(upCost, -1);
           b.lvl++; b.max = Math.round(b.def.hp * LVL_HP[b.lvl - 1]); b.hp = b.max;
@@ -966,7 +1041,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       case 'ask:seal': {
         const p = portals.find((q) => !q.closed && q.t.q === d.q && q.t.r === d.r);
         if (p && !actor.H.dead && Math.hypot(actor.x - p.t.x, actor.z - p.t.z) <= 6) {
-          p.closed = true; R.hunt.portals++; emitWorld('seal', { q: d.q, r: d.r, loot: [] }, true, `seal:${d.q},${d.r}`);
+          p.closed = true; R.hunt.portals++;
+          if (WV.lanes.includes(p)) { WV.lanes = WV.lanes.filter((q) => q !== p); WV.sealed++; } emitWorld('seal', { q: d.q, r: d.r, loot: [] }, true, `seal:${d.q},${d.r}`);
         }
         break;
       }
@@ -997,9 +1073,30 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     return { mobs: mobs.length, towers: builds.length };
   };
 
+  // Host Tuning panel: validated knob patch (untrusted network input goes through sanitizeTune) + a few producer quick actions
+  const setTune = (patch) => { Object.assign(tune, sanitizeTune(patch)); return { ...tune }; };
+  const DEV_ACTS = {
+    wave: () => { WV.at = R.t; },
+    lord: () => { const P = openPortals(); if (P.length) spawnAtPortal(P[dir.n++ % P.length], 'warlord', { hp: Math.round(MOB.warlord.hp * Math.max(0.55, Math.min(1.6, pressure()))) }); },
+    clear: () => {
+      for (const m of mobs) {
+        if (m.state === 'dead' || m.d.boss) continue;
+        m.state = 'dead'; m.hp = 0; m.t = 0;
+        pushEv('kill', { id: m.id, by: 0 }, true);
+      }
+    },
+    res: () => { for (const k of STOCK_KEYS) stock[k] += 50; emitWorld('stock', { ...stock }, true, 'stock'); },
+    xp: () => {
+      if (teamXp.lvl >= heroCapForPost(post?.lvl || 1)) return;
+      teamXp.xp = teamXp.need; gainXp(0);
+    },
+  };
+  const devAct = (a) => { if (R.over || typeof a !== 'string' || !Object.hasOwn(DEV_ACTS, a)) return false; DEV_ACTS[a](); return true; };
+
   return {
     seed, mode, cfg, W, R, players, mobs, builds, stock, worldLog,
-    step, packSnapshot, spawnStress,
+    step, packSnapshot, spawnStress, setTune, getTune: () => ({ ...tune }), devAct,
+    spawnMobAt: (type, x, z) => addMob(type, x, z, { state: 'chase' }), // test hook
     onPos, onCast, onTarget, onRespawn, onAsk, cover, uncover, addHuman, dropHuman, requestResync,
     posOf: (nid) => { const P = byNid(nid); return P ? [P.x, P.z] : [spawnCenter.x, spawnCenter.z]; },
     spots: () => Object.fromEntries(players.map((P) => [P.nid, [P.x, P.z]])),
