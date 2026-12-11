@@ -165,9 +165,17 @@ export const initEconomy = (cx) => {
     for (let k = 0; k < 6; k++) puff(v.clone().add(V(rand(-1, 1), rand(0, 1), rand(-1, 1))), { size: 1.4, grow: 2.5, life: 1.6, color: 0x4a4038, rise: 1, a0: 0.6 });
     sparks(v, { n: 30, speed: 7, color: 0xffb050, mult: 6, life: 1 }); sfx.boom?.(0.8);
   };
+  let postWarnAt = 0;
   const postHit = (dmg) => {
     const p = E.post; if (!p || !p.built || p.dead || guest()) return;
     p.hp = Math.max(0, p.hp - dmg); p.hurt = 0.2;
+    const now = performance.now() / 1000, l = L();
+    if (p.hp > 0 && now - postWarnAt >= 12 && l && dist(l.x, l.z, p.t.x, p.t.z) > 15) {
+      postWarnAt = now;
+      const pct = Math.max(1, Math.round((p.hp / Math.max(1, postMax)) * 100));
+      toast(`<b style="color:#ff7a5a">⚠️ COMMAND POST UNDER ATTACK (${pct}%)!</b> · Return to defend or press <b>Y</b>!`, '#ff7a5a');
+      sfx.horn?.();
+    }
     if (p.hp <= 0) { postBlast(p); C()?.gameOver?.('Your Command Post was destroyed. Everything you built went with it.'); }
   };
   // the host reports the Command Post's health with every snapshot; guests copy it and play the same destruction

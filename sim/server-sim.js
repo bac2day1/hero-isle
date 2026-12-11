@@ -549,8 +549,23 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     }
   };
 
-  // Towers firing via O(1) spatial hash (handles 200+ towers + 1,000+ mobs in <1 ms!)
+  // Towers + Command Post Garrison firing via O(1) spatial hash (handles 200+ towers + 1,000+ mobs in <1 ms!)
   const stepTowers = (dt) => {
+    if (post && post.built && !post.dead) {
+      post.gCd = (post.gCd || 0) - dt;
+      if (post.gCd <= 0) {
+        let best = null, bd = 8.5 * 8.5;
+        mobGrid.query(post.x, post.z, 8.5, (m) => {
+          if (m.state === 'dead' || m.state === 'spawn') return;
+          const d2 = (m.x - post.x) ** 2 + (m.z - post.z) ** 2;
+          if (d2 < bd) { bd = d2; best = m; }
+        });
+        if (best) {
+          post.gCd = 1.05;
+          hurtMob(best, 14 * LVL_DMG[(post.lvl || 1) - 1] * mods.towerDmg, null, { raw: true, noCrit: true });
+        } else post.gCd = 0.25;
+      }
+    }
     for (let i = 0; i < builds.length; i++) {
       const b = builds[i];
       if (b.dead || !b.def.range) continue;
@@ -650,17 +665,24 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (((tickNo + m.id) % 3) !== 0) return;
       dt *= 3;
     }
-    // Chase: Minions push straight for the Command Post (only fighting heroes who body-block <3.2u), while Elites/Warlords actively hunt Heroes first!
+    // Castle Siege Targeting (parity with browser client):
+    // Wave mobs ALWAYS prioritize the Command Post; only peel for defenders inside the Castle Perimeter (<= 13.5u) or close body-block (< 2.2u).
     let tS = null, breachTile = null;
-    const heroEngageR = d.elite ? 11.5 : 3.2;
-    if (post && post.built && !post.dead && (!targetP || targetP.H.dead || dh > heroEngageR)) {
-      const pd = dist(m.x, m.z, post.x, post.z) - post.rad;
-      if (pd <= d.rng + 0.25) {
+    const heroNearPost = post && post.built && !post.dead && targetP && !targetP.H.dead && dist(targetP.x, targetP.z, post.x, post.z) <= 13.5;
+    const pdPost = post && post.built && !post.dead ? dist(m.x, m.z, post.x, post.z) - post.rad : 1e9;
+    const heroIntercept = targetP && !targetP.H.dead && (
+      d.elite
+        ? ((heroNearPost && dh <= 12.5) || dh <= 3.8)
+        : ((heroNearPost && dh <= 4.2) || (dh <= 2.2 && pdPost > 5.0))
+    );
+    if (post && post.built && !post.dead && !heroIntercept) {
+      if (pdPost <= d.rng + 0.28) {
         tS = post;
       } else {
         const br = nextBreachStep(W, postFlow, tileAt, m);
         if (br?.blocker) tS = br.blocker;
         else if (br?.tile) breachTile = br.tile;
+        else tS = post;
       }
     }
     if (!tS && !breachTile && (!targetP || targetP.H.dead)) {
@@ -681,8 +703,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     }
     if (!inRange) {
       const sp = d.sp * (m.slow || 1);
-      const [dx, dz] = breachTile
-        ? [breachTile.x - m.x, breachTile.z - m.z]
+      const [dx, dz] = (post && (breachTile || tS === post))
+        ? stepTowardTile(W, postFlow, tileAt, m, post.x, post.z, () => false)
         : stepTowardTile(W, targetP.flow, tileAt, m, tx, tz, () => false);
       const l = Math.hypot(dx, dz) || 1;
       const nx = m.x + (dx / l) * sp * dt, nz = m.z + (dz / l) * sp * dt;

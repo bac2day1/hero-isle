@@ -769,6 +769,21 @@ export const initBuild = (cx) => {
     }
   };
 
+  // Built-in Command Post Garrison Archer: shrugs off 2-4 early stragglers so the Post never falls cheaply,
+  // while real waves still demand a proper tower maze & defenders!
+  let postGarrisonCd = 0;
+  const tickPostGarrison = (dt) => {
+    const p = post();
+    if (!p || !p.built || p.dead) return;
+    postGarrisonCd -= dt;
+    if (postGarrisonCd > 0) return;
+    const list = mobsIn({ x: p.t.x, z: p.t.z }, 8.5);
+    if (!list.length) { postGarrisonCd = 0.25; return; }
+    list.sort((a, b) => dist(a.x, a.z, p.t.x, p.t.z) - dist(b.x, b.z, p.t.x, p.t.z));
+    postGarrisonCd = 1.05;
+    fireArrow({ x: p.t.x, z: p.t.z, t: p.t, level: lvlPost.v || 1, def: { h: 2.6, dmg: 14 } }, list[0]);
+  };
+
   // ---------------------------------------------------------------- every frame
   const barPool = []; let ctxChip = null, ctxPos = V(), ctxShow = false, ctxKey = '';
   const getBar = (i) => { if (!barPool[i]) { const pos = V(), o = { pos, on: false }; o.el = addChip('bd-bar', '<span></span><i></i>', '#ff6a5a', pos, () => o.on); barPool[i] = o; } return barPool[i]; };
@@ -812,8 +827,11 @@ export const initBuild = (cx) => {
       }
     }
     if (heroWorks && !keysDown()) EC().animate('Hammering', 0.3);
-    // towers fight + flush instanced castle & projectile GPU buffers
-    if (liveRun) for (const S of B.list) if (S.built && !S.dead && S.type !== 'wall') towerTick(S, dt);
+    // towers + Command Post Garrison archer fight + flush instanced castle & projectile GPU buffers
+    if (liveRun) {
+      tickPostGarrison(dt);
+      for (const S of B.list) if (S.built && !S.dead && S.type !== 'wall') towerTick(S, dt);
+    }
     castleBatch.flush();
     arrowPool?.flush();
     ballPool?.flush();

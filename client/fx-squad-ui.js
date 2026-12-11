@@ -26,35 +26,60 @@ const statusIcon = (s = '', dead = false, pct = 100) => {
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const fmtN = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(Math.round(n || 0)));
 
+const RES_TIP = {
+  wood: 'Starter Walls, Arrow Towers, Helper Bots & Outpost',
+  stone: 'Castle Walls, Towers & Command Post Tiers',
+  copper: 'Frost Towers, Arcane Spires & Tier 2 Keep',
+  iron: 'Cannon Towers, Siege Catapults & Citadel Upgrades',
+  silver: 'Arcane Spires, Sanctuary Shrines & Tier 3 Citadel',
+  gold: 'Elite Tier 3 Towers, Catapults & Grand Citadel',
+};
+
 export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, iconSvg }) => {
   const style = document.createElement('style');
   style.textContent = `
-  .ig-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;justify-content:space-between;gap:10px;
-    padding:0 52px 0 12px;background:rgba(10,16,28,.88);color:#eaf1ff;font:600 11.5px/1 system-ui,sans-serif;
-    backdrop-filter:blur(8px);pointer-events:none;overflow:hidden}
+  .ig-bar{position:absolute;left:0;right:0;top:0;z-index:8;height:52px;display:none;align-items:center;justify-content:space-between;gap:14px;
+    padding:0 58px 0 16px;background:rgba(10,16,28,.90);color:#eaf1ff;font:600 15px/1 system-ui,sans-serif;
+    backdrop-filter:blur(8px);pointer-events:none;overflow:visible}
   body.in-run .ig-bar{display:flex}
-  .ig-badge{display:inline-flex;align-items:center;gap:6px;font:900 11.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap;flex:none}
-  .ig-badge i{width:7px;height:7px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0}
-  .ig-diff{font:800 10px system-ui;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.1);color:#ffd34d;margin-left:2px}
-  .ig-ev{font:800 10px system-ui;padding:2px 8px;border-radius:999px;background:rgba(255,100,100,.22);border:1px solid rgba(255,120,120,.45);color:#ffd0d6;margin-left:6px;display:none}
-  .ig-ev.on{display:inline-flex;align-items:center;gap:4px}
-  .ig-center{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;min-width:0;overflow:hidden}
-  .ig-sep{width:1px;height:14px;background:rgba(255,255,255,.18);flex:none}
-  .ig-kv{display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
-  .ig-kv span{display:inline-flex;align-items:center;gap:3px}.ig-kv b{color:#fff;font-weight:800}
-  .ig-res{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-weight:700}
-  .ig-xp{position:absolute;left:0;right:0;top:40px;height:4px;z-index:6;display:none;background:rgba(10,16,28,.88);border-bottom:1px solid rgba(159,216,255,.18);pointer-events:none}
+  .ig-badge{display:inline-flex;align-items:center;gap:8px;font:900 14.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap;flex:none}
+  .ig-badge i{width:8px;height:8px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0}
+  .ig-diff{font:800 12.5px system-ui;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#ffd34d;margin-left:4px}
+  .ig-ev{font:800 12.5px system-ui;padding:4px 10px;border-radius:999px;background:rgba(255,100,100,.24);border:1px solid rgba(255,120,120,.5);color:#ffd0d6;margin-left:6px;display:none}
+  .ig-ev.on{display:inline-flex;align-items:center;gap:5px}
+  .ig-center{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:14px;white-space:nowrap;min-width:0;overflow:visible}
+  .ig-sep{width:1px;height:20px;background:rgba(255,255,255,.22);flex:none}
+  .ig-kv{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
+  .ig-kv > span{display:inline-flex;align-items:center;gap:5px;font-size:16.5px}
+  .ig-kv b{color:#fff;font-weight:800;font-size:15.5px;font-variant-numeric:tabular-nums}
+  .ig-res{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;font-weight:700}
+  .ig-res > span{display:inline-flex;align-items:center;gap:4px;font-size:15px}
+  .ig-res b{color:#fff;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
+  .hi-tip{position:relative;pointer-events:auto;cursor:help;padding:5px 7px;margin:-5px -4px;border-radius:8px;transition:background .1s ease}
+  .hi-tip:hover{background:rgba(159,216,255,.15)}
+  .hi-tip::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 9px);transform:translateX(-50%) translateY(-4px);
+    padding:7px 11px;border-radius:9px;background:rgba(10,16,28,.97);border:1px solid rgba(159,216,255,.42);color:#eef4ff;
+    font:600 12.5px/1.35 system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:nowrap;
+    box-shadow:0 10px 26px rgba(0,0,0,.58);opacity:0;pointer-events:none;z-index:99;transition:opacity .07s ease,transform .07s ease}
+  .hi-tip::before{content:'';position:absolute;left:50%;top:calc(100% + 3px);transform:translateX(-50%);
+    border:6px solid transparent;border-bottom-color:rgba(159,216,255,.42);opacity:0;pointer-events:none;z-index:99;transition:opacity .07s ease}
+  .hi-tip:hover::after{opacity:1;transform:translateX(-50%) translateY(0)}
+  .hi-tip:hover::before{opacity:1}
+  .hi-tip.tip-l::after{left:0;transform:translateY(-4px)}.hi-tip.tip-l:hover::after{transform:translateY(0)}
+  .hi-tip.tip-r::after{left:auto;right:0;transform:translateY(-4px)}.hi-tip.tip-r:hover::after{transform:translateY(0)}
+  .hi-tip[data-tip=""]::after,.hi-tip[data-tip=""]::before{display:none}
+  .ig-xp{position:absolute;left:0;right:0;top:52px;height:5px;z-index:7;display:none;background:rgba(10,16,28,.88);border-bottom:1px solid rgba(159,216,255,.22);pointer-events:none}
   body.in-run .ig-xp{display:block}
   .ig-xp u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a9bd8,#7dffa0);transition:width .25s ease-out}
 
-  .ig-minibar{position:absolute;right:10px;top:52px;z-index:5;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
+  .ig-minibar{position:absolute;right:10px;top:64px;z-index:6;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
     padding:5px 9px;border-radius:9px 9px 0 0;background:rgba(10,16,28,.84);border:1px solid rgba(159,216,255,.22);border-bottom:none;
-    color:#eaf1ff;font:800 11px/1 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+    color:#eaf1ff;font:800 12px/1 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
   body.in-run .ig-minibar{display:flex}
   .ig-minibar .wv{color:#ffb98a}
 
   /* Dual-State Top-Left Party & Tactical Frame (Compact default <-> Expanded on click or L) */
-  .sq-wrap{position:absolute;left:10px;top:52px;z-index:6;width:194px;display:none;flex-direction:column;gap:4px;pointer-events:none;font-family:system-ui,sans-serif;transition:width .16s ease}
+  .sq-wrap{position:absolute;left:10px;top:64px;z-index:6;width:194px;display:none;flex-direction:column;gap:4px;pointer-events:none;font-family:system-ui,sans-serif;transition:width .16s ease}
   .sq-wrap.exp{width:262px}
   body.in-run .sq-wrap.on{display:flex}
   .sq-hdr{pointer-events:auto;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 8px;border-radius:9px;background:rgba(10,16,28,.86);border:1px solid rgba(159,216,255,.22);color:#eaf2ff;cursor:pointer;user-select:none}
@@ -101,23 +126,30 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .sq-hint{font:600 9px system-ui;opacity:.65;text-align:center;padding-top:3px;border-top:1px solid rgba(255,255,255,.08);color:#9eb0d0}`;
   document.head.appendChild(style);
 
-  // Unified Top HUD Bar (Base pill collapsed cleanly; always live!)
+  // Unified Top HUD Bar (large readable stats + instant hover info popovers!)
   const topBar = document.createElement('div');
   topBar.className = 'ig-bar';
-  topBar.innerHTML = `<span class="ig-badge"><i></i><span>HERO ISLE</span><span class="ig-diff" data-f="diff">⚔ Standard</span><span class="ig-ev" data-f="ev"></span></span>
+  topBar.innerHTML = `<span class="ig-badge"><i></i><span>HERO ISLE</span><span class="ig-diff hi-tip" data-f="diff" data-tip="Difficulty Tier — scales enemy health, damage & wave size">⚔ Standard</span><span class="ig-ev hi-tip" data-f="ev" data-tip="Active Island Event or Wave Mutator"></span></span>
     <div class="ig-center">
-      <span class="ig-kv"><span title="Command Post Tier & HP">🏰<b data-f="post">—</b></span><span title="Team Level">⭐<b data-f="lv">1</b></span><span title="Towers / Walls built">🗼<b data-f="base">0</b></span></span>
+      <span class="ig-kv">
+        <span class="hi-tip" data-f="postW" data-tip="Command Post — Fortress tier & health. Keep it alive to hold the island!">🏰<b data-f="post">—</b></span>
+        <span class="hi-tip" data-f="lvW" data-tip="Team Level — Shared squad level. Upgrade Command Post to unlock higher caps (6 → 12 → 20)">⭐<b data-f="lv">1</b></span>
+        <span class="hi-tip" data-f="baseW" data-tip="Fortifications Built — Active Towers (T) and Castle Walls (W). Press B to build">🗼<b data-f="base">0</b></span>
+      </span>
       <span class="ig-sep"></span>
       <span class="ig-res" data-f="res"></span>
       <span class="ig-sep"></span>
-      <span class="ig-kv"><span title="Total Enemies Killed">💀<b data-f="kills">0</b></span><span title="Active Enemies on Island">⚔<b data-f="alive">0</b></span></span>
+      <span class="ig-kv">
+        <span class="hi-tip" data-tip="Enemies Defeated — Total monsters slain by heroes and towers this run">💀<b data-f="kills">0</b></span>
+        <span class="hi-tip" data-tip="Enemies Alive — Active monsters currently attacking or marching on the island">⚔<b data-f="alive">0</b></span>
+      </span>
     </div>`;
   const xpLine = document.createElement('div');
   xpLine.className = 'ig-xp';
   xpLine.innerHTML = '<u data-f="xp"></u>';
   const miniBar = document.createElement('div');
   miniBar.className = 'ig-minibar';
-  miniBar.innerHTML = '<span class="wv" data-f="wv">W1 · 0:42</span><span>⏱ <b data-f="time">0:00</b></span>';
+  miniBar.innerHTML = '<span class="wv hi-tip tip-r" data-f="wv" data-tip="Current Wave & countdown to the next assault">W1 · 0:42</span><span class="hi-tip tip-r" data-tip="Elapsed expedition time">⏱ <b data-f="time">0:00</b></span>';
 
   const wrap = document.createElement('div');
   wrap.className = 'sq-wrap';
@@ -196,25 +228,38 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     // Always populate Top Bar live (works in standard play, co-op, AND Raid Boss demo!)
     const df = getDifficulty(c.run.diff);
     f('diff').textContent = `${df.ico} ${df.label}`;
+    f('diff').dataset.tip = `${df.label} Difficulty — ${df.tip}`;
     const evEl = f('ev');
     const evTxt = c.run.event ? `${c.run.event.ico} ${c.run.event.title} ${Math.ceil(c.run.event.left)}s` : (c.run.mut ? `${c.run.mut.ico} ${c.run.mut.label}` : '');
     evEl.textContent = evTxt; evEl.classList.toggle('on', !!evTxt);
+    evEl.dataset.tip = c.run.event ? `${c.run.event.title} — ${c.run.event.sub}` : (c.run.mut ? `${c.run.mut.label} Wave — ${c.run.mut.tip}` : '');
     const H0 = c.hero || {};
     const postTier = build?.level || 1;
     const lvCap = heroCapForPost(postTier);
     f('lv').textContent = H0.lvl >= lvCap && postTier < 3 ? `${H0.lvl}/${lvCap}🔒` : String(H0.lvl || 1);
+    f('lvW').dataset.tip = H0.lvl >= lvCap && postTier < 3
+      ? `Team Level ${H0.lvl} (Capped at ${lvCap} — Upgrade Command Post to Tier ${postTier + 1}!)`
+      : `Team Level ${H0.lvl || 1} (${Math.round(H0.xp || 0)} / ${Math.round(H0.need || 22)} XP · Cap ${lvCap})`;
     f('xp').style.width = `${Math.min(100, Math.round(((H0.xp || 0) / Math.max(1, H0.need || 16)) * 100))}%`;
     const p = econ?.post, st = econ?.stock || {};
     f('post').textContent = p?.built ? `${postTierOf(postTier).badge} · ${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? 'Building…' : 'No Post';
+    f('postW').dataset.tip = p?.built
+      ? `Command Post (${postTierOf(postTier).badge}) — ${Math.ceil(p.hp)} / ${econ.postMax} HP · Defend it to hold the island!`
+      : 'Command Post — Place & build your fortress (B) to unlock towers & higher hero levels';
     const bList = build?.list?.() || [];
     const twN = bList.filter((s) => s.type !== 'wall' && !s.dead).length;
     const wlN = bList.filter((s) => s.type === 'wall' && !s.dead).length;
     f('base').textContent = `${twN}T·${wlN}W`;
+    f('baseW').dataset.tip = `Fortifications — ${twN} active Tower${twN === 1 ? '' : 's'} & ${wlN} Castle Wall${wlN === 1 ? '' : 's'} (Press B to build)`;
     const resKeys = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
-    f('res').innerHTML = resKeys.map((k) => {
-      const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 13) : '';
-      return `<span title="${r.name} (${r.abbr}): ${n}" style="display:inline-flex;align-items:center;opacity:${n > 0 ? 1 : 0.42}">${ico}<b>${n}</b></span>`;
-    }).join('');
+    const resSig = resKeys.map((k) => st[k] || 0).join(',');
+    if (f('res').dataset.sig !== resSig) {
+      f('res').dataset.sig = resSig;
+      f('res').innerHTML = resKeys.map((k) => {
+        const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 19) : '';
+        return `<span class="hi-tip" data-tip="${r.name} (${n}) — ${RES_TIP[k]}" style="opacity:${n > 0 ? 1 : 0.45}">${ico}<b>${n}</b></span>`;
+      }).join('');
+    }
     f('kills').textContent = fmtN(c.run.kills || 0);
     f('alive').textContent = String(c.comingCount?.() ?? 0);
     f('wv').textContent = c.waveShort?.() || 'W1';

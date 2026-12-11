@@ -7,6 +7,15 @@ import { RES } from '../sim/world-gen.js';
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
+const SP_RES_TIP = {
+  wood: 'Starter Walls, Arrow Towers, Helper Bots & Outpost',
+  stone: 'Castle Walls, Towers & Command Post Tiers',
+  copper: 'Frost Towers, Arcane Spires & Tier 2 Keep',
+  iron: 'Cannon Towers, Siege Catapults & Citadel Upgrades',
+  silver: 'Arcane Spires, Sanctuary Shrines & Tier 3 Citadel',
+  gold: 'Elite Tier 3 Towers, Catapults & Grand Citadel',
+};
+
 export const initSpectate = ({ combat, econ, build, bots, commander, world, stage, iconSvg }) => {
   let on = false, run = 0, restartTimer = 0, hudT = 0;
   const keys = new Set();
@@ -15,38 +24,40 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
 
   const style = document.createElement('style');
   style.textContent = `
-  .sp-bar{position:absolute;left:0;right:0;top:0;z-index:6;height:40px;display:none;align-items:center;
-    padding:0 82px 0 12px;background:rgba(10,16,28,.82);
-    color:#eaf1ff;font:600 11.5px/1 system-ui,sans-serif;backdrop-filter:blur(6px);pointer-events:auto}
+  .sp-bar{position:absolute;left:0;right:0;top:0;z-index:8;height:52px;display:none;align-items:center;
+    padding:0 98px 0 16px;background:rgba(10,16,28,.88);
+    color:#eaf1ff;font:600 15px/1 system-ui,sans-serif;backdrop-filter:blur(8px);pointer-events:auto;overflow:visible}
   body.attract .sp-bar{display:flex}
-  .sp-center{position:absolute;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
-  .sp-xpbar{position:absolute;left:0;right:0;top:40px;height:4px;z-index:6;display:none;background:rgba(10,16,28,.85);border-bottom:1px solid rgba(159,216,255,.18);pointer-events:none}
+  .sp-center{position:absolute;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:14px;white-space:nowrap}
+  .sp-xpbar{position:absolute;left:0;right:0;top:52px;height:5px;z-index:7;display:none;background:rgba(10,16,28,.85);border-bottom:1px solid rgba(159,216,255,.22);pointer-events:none}
   body.attract .sp-xpbar{display:block}
   .sp-xpbar u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a9bd8,#7dffa0);transition:width .3s ease-out}
-  .sp-status{position:absolute;left:50%;top:50px;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:6px;
-    padding:4px 12px;border-radius:999px;background:rgba(10,16,28,.72);border:1px solid rgba(255,211,77,.35);
-    color:#ffd34d;font:800 11px/1.1 system-ui,sans-serif;letter-spacing:.03em;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
-  body.attract .sp-status{display:inline-flex;top:50px}
-  .sp-minibar{position:absolute;right:10px;top:52px;z-index:5;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
+  .sp-status{position:absolute;left:50%;top:64px;transform:translateX(-50%);z-index:5;display:none;align-items:center;gap:6px;
+    padding:5px 14px;border-radius:999px;background:rgba(10,16,28,.76);border:1px solid rgba(255,211,77,.35);
+    color:#ffd34d;font:800 12px/1.1 system-ui,sans-serif;letter-spacing:.03em;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+  body.attract .sp-status{display:inline-flex;top:64px}
+  .sp-minibar{position:absolute;right:10px;top:64px;z-index:6;display:none;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;
     padding:5px 9px;border-radius:9px 9px 0 0;background:rgba(10,16,28,.78);border:1px solid rgba(159,216,255,.22);border-bottom:none;
-    color:#eaf1ff;font:800 11px/1 system-ui,sans-serif;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap}
+    color:#eaf1ff;font:800 12px/1 system-ui,sans-serif;backdrop-filter:blur(4px);pointer-events:none;white-space:nowrap}
   body.attract .sp-minibar{display:flex}
   .sp-minibar .sp-wv{color:#ffb98a}
-  .sp-badge{display:inline-flex;align-items:center;gap:6px;font:900 11.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap}
-  .sp-badge i{width:7px;height:7px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0;animation:sppulse 1.5s infinite}
+  .sp-badge{display:inline-flex;align-items:center;gap:8px;font:900 14.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap}
+  .sp-badge i{width:8px;height:8px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0;animation:sppulse 1.5s infinite}
   @keyframes sppulse{50%{opacity:.35}}
-  .sp-sep{width:1px;height:15px;background:rgba(255,255,255,.18);flex:none}
-  .sp-kv{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
-  .sp-kv span{display:inline-flex;align-items:center;gap:3px}
-  .sp-kv b{color:#fff;font-weight:800}
-  .sp-res{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;font-weight:700}
+  .sp-sep{width:1px;height:20px;background:rgba(255,255,255,.22);flex:none}
+  .sp-kv{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
+  .sp-kv > span{display:inline-flex;align-items:center;gap:5px;font-size:16.5px}
+  .sp-kv b{color:#fff;font-weight:800;font-size:15.5px;font-variant-numeric:tabular-nums}
+  .sp-res{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;font-weight:700}
+  .sp-res > span{display:inline-flex;align-items:center;gap:4px;font-size:15px}
+  .sp-res b{color:#fff;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
   .sp-right{margin-left:auto;display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
-  .sp-new{position:absolute;top:4px;right:44px;z-index:8;width:32px;height:32px;border-radius:50%;display:none;place-items:center;
-    border:1px solid rgba(255,255,255,.25);background:rgba(12,18,30,.85);color:#fff;font:16px system-ui,sans-serif;cursor:pointer;padding:0;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+  .sp-new{position:absolute;top:7px;right:52px;z-index:9;width:38px;height:38px;border-radius:50%;display:none;place-items:center;
+    border:1px solid rgba(255,255,255,.28);background:rgba(12,18,30,.88);color:#fff;font:19px system-ui,sans-serif;cursor:pointer;padding:0;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.4)}
   body.attract .sp-new{display:grid}
   .sp-new:hover{background:rgba(30,48,68,.95);border-color:#7dffa0}
 
-  .sp-squad{position:absolute;left:10px;top:52px;z-index:4;width:186px;display:none;flex-direction:column;gap:3px;
+  .sp-squad{position:absolute;left:10px;top:64px;z-index:4;width:186px;display:none;flex-direction:column;gap:3px;
     background:rgba(10,16,28,.44);border:1px solid rgba(159,216,255,.15);border-radius:10px;padding:6px 7px;
     color:#eaf1ff;font:600 10px/1.15 system-ui,sans-serif;backdrop-filter:blur(4px);pointer-events:none}
   body.attract .sp-squad{display:flex}
@@ -60,30 +71,30 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
   .sp-hp u{display:block;height:100%;background:var(--c,#7dffa0);transition:width .2s}
   .sp-bot.low .sp-hp u{background:#ff5a4a}
   .sp-hint{font:600 9px system-ui,sans-serif;opacity:.58;text-align:center;padding-top:2px;border-top:1px solid rgba(255,255,255,.1)}
-  body.attract .st-gear{top:4px;right:6px;width:32px;height:32px;font-size:16px}
-  body.attract .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}`;
+  body.attract .st-gear{top:7px;right:8px;width:38px;height:38px;font-size:19px}
+  body.attract .wx-mini{top:88px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}`;
   document.head.appendChild(style);
 
   const bar = document.createElement('div');
   bar.className = 'sp-bar';
-  bar.innerHTML = `<span class="sp-badge"><i></i><span data-f="title">HERO ISLE (#7)</span></span>
+  bar.innerHTML = `<span class="sp-badge hi-tip tip-l" data-tip="Current Island Seed — Click 🎲 to roll a brand-new island"><i></i><span data-f="title">HERO ISLE (#7)</span></span>
     <div class="sp-center">
       <span class="sp-kv">
-        <span title="Command Post health">🏰<b data-f="post">—</b></span>
-        <span title="Team level">⭐<b data-f="lv">1</b></span>
+        <span class="hi-tip" data-f="postW" data-tip="Command Post Health — If the Command Post falls, the base is lost!">🏰<b data-f="post">—</b></span>
+        <span class="hi-tip" data-f="lvW" data-tip="Team Level — Shared squad level unlocking stronger hero perks">⭐<b data-f="lv">1</b></span>
       </span>
       <span class="sp-sep"></span>
       <span class="sp-kv">
-        <span title="Towers">🗼<b data-f="tw">0</b></span>
-        <span title="Walls">🧱<b data-f="wl">0</b></span>
-        <span title="Helper bots">🤖<b data-f="bots">0</b></span>
+        <span class="hi-tip" data-tip="Towers — Active defensive towers firing at incoming waves">🗼<b data-f="tw">0</b></span>
+        <span class="hi-tip" data-tip="Castle Walls — Funnel enemy hordes through tower kill-zones">🧱<b data-f="wl">0</b></span>
+        <span class="hi-tip" data-tip="Helper Bots — Gather resources, finish sites & repair towers">🤖<b data-f="bots">0</b></span>
       </span>
       <span class="sp-sep"></span>
       <span class="sp-res" data-f="res"></span>
       <span class="sp-sep"></span>
       <span class="sp-kv">
-        <span title="Enemies defeated">☠<b data-f="felled">0</b></span>
-        <span title="Enemies alive">⚔<b data-f="alive">0</b></span>
+        <span class="hi-tip" data-tip="Enemies Defeated — Total monsters slain so far in this match">☠<b data-f="felled">0</b></span>
+        <span class="hi-tip" data-tip="Enemies Alive — Active monsters currently attacking on the island">⚔<b data-f="alive">0</b></span>
       </span>
     </div>`;
   stage.appendChild(bar);
@@ -101,7 +112,7 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
 
   const miniBar = document.createElement('div');
   miniBar.className = 'sp-minibar';
-  miniBar.innerHTML = `<span class="sp-wv" title="Current wave and countdown" data-f="wv">W1 · 0:42</span><span title="Total match time">⏱ <b data-f="time">0:00</b></span>`;
+  miniBar.innerHTML = `<span class="sp-wv hi-tip tip-r" data-f="wv" data-tip="Current Wave & countdown to the next assault">W1 · 0:42</span><span class="hi-tip tip-r" data-tip="Elapsed expedition time">⏱ <b data-f="time">0:00</b></span>`;
   stage.appendChild(miniBar);
 
   const newBtn = document.createElement('button');
@@ -192,10 +203,14 @@ export const initSpectate = ({ combat, econ, build, bots, commander, world, stag
     f('wl').textContent = String(bList.filter((s) => s.type === 'wall' && !s.dead).length);
     f('bots').textContent = String((BT()?.bots?.() || []).filter((b) => b.state !== 'dead').length);
     const resKeys = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
-    f('res').innerHTML = resKeys.map((k) => {
-      const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 13) : '';
-      return `<span title="${r.name} (${r.abbr}): ${n}" style="display:inline-flex;align-items:center;opacity:${n > 0 ? 1 : 0.42}">${ico}<b>${n}</b></span>`;
-    }).join('');
+    const resSig = resKeys.map((k) => st[k] || 0).join(',');
+    if (f('res').dataset.sig !== resSig) {
+      f('res').dataset.sig = resSig;
+      f('res').innerHTML = resKeys.map((k) => {
+        const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 19) : '';
+        return `<span class="hi-tip" data-tip="${r.name} (${n}) — ${SP_RES_TIP[k]}" style="opacity:${n > 0 ? 1 : 0.45}">${ico}<b>${n}</b></span>`;
+      }).join('');
+    }
     const elapsed = Math.max(0, c.run.t || 0);
     f('time').textContent = fmt(elapsed);
     f('felled').textContent = String(c.run.kills || 0);

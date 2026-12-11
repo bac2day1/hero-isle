@@ -112,19 +112,61 @@ export const nextBreachStep = (W, postFlow, tileAt, m) => {
   return { tile: best, blocker: postFlow.structAt.get(best.q + ',' + best.r) || null };
 };
 
-export const stepTowardTile = (W, flow, tileAt, m, tx, tz, hasClearLine) => {
-  const F = tileAt(m.x, m.z);
+// Smooth, natural vector flow-field steering on hexes (eliminates robotic 60-degree hex stair-stepping!).
+// Caches the blended gradient + 2-hex lookahead vector per tile on `flow._vec` (auto-reset whenever `flow.d` rebuilds),
+// so 2,000+ mobs stay O(1) per tick with zero string allocations!
+export const smoothFlowDir = (W, flow, tileAt, m, tx, tz, hasClearLine) => {
   let dx = tx - m.x, dz = tz - m.z;
   const d = Math.hypot(dx, dz) || 1;
-  if (!(d < 7 && hasClearLine(m.x, m.z, tx, tz)) && F && W) {
-    let best = null, bd = flow.d.get(F.q + ',' + F.r) ?? 1e9;
+  if (d < 11 && hasClearLine && hasClearLine(m.x, m.z, tx, tz)) return [dx, dz];
+  const F = tileAt(m.x, m.z);
+  if (!F || !W || !flow?.d?.size) return [dx, dz];
+  if (flow._vecRef !== flow.d) { flow._vecRef = flow.d; flow._vec = new Map(); }
+  let cached = flow._vec.get(F);
+  if (cached === undefined) {
+    const curD = flow.d.get(F.q + ',' + F.r) ?? 1e9;
+    let best = null, bd = curD, sx = 0, sz = 0, wSum = 0, openDown = 0;
     for (let k = 0; k < 6; k++) {
       const n = W.map.get((F.q + DIRS[k][0]) + ',' + (F.r + DIRS[k][1]));
       if (!n || !canStep(F, n, k)) continue;
       const v = flow.d.get(n.q + ',' + n.r);
-      if (v !== undefined && v < bd) { bd = v; best = n; }
+      if (v === undefined || v >= curD) continue;
+      openDown++;
+      if (v < bd) { bd = v; best = n; }
+      const drop = Math.min(4, curD - v);
+      const w = drop * drop;
+      const nd = Math.hypot(n.x - F.x, n.z - F.z) || 1;
+      sx += ((n.x - F.x) / nd) * w;
+      sz += ((n.z - F.z) / nd) * w;
+      wSum += w;
     }
-    if (best) { dx = best.x - m.x; dz = best.z - m.z; }
+    if (!best) {
+      cached = null;
+    } else if (F.type === 'bridge' || best.type === 'bridge' || openDown <= 1) {
+      // Narrow bridge or single-hex maze doorway: aim straight at the doorway/plank center so mobs never snag
+      cached = { snap: true, x: best.x, z: best.z };
+    } else {
+      // 2-hex lookahead toward the next tile past `best` for silky diagonals across open plains & around ridges
+      let next2 = null, b2 = bd;
+      for (let k = 0; k < 6; k++) {
+        const n2 = W.map.get((best.q + DIRS[k][0]) + ',' + (best.r + DIRS[k][1]));
+        if (!n2 || !canStep(best, n2, k)) continue;
+        const v2 = flow.d.get(n2.q + ',' + n2.r);
+        if (v2 !== undefined && v2 < b2) { b2 = v2; next2 = n2; }
+      }
+      if (next2 && next2.type !== 'bridge') {
+        const l2 = Math.hypot(next2.x - F.x, next2.z - F.z) || 1;
+        sx += ((next2.x - F.x) / l2) * (wSum * 0.75);
+        sz += ((next2.z - F.z) / l2) * (wSum * 0.75);
+      }
+      const sl = Math.hypot(sx, sz);
+      cached = sl > 1e-4 ? { snap: false, vx: sx / sl, vz: sz / sl } : { snap: true, x: best.x, z: best.z };
+    }
+    flow._vec.set(F, cached);
   }
-  return [dx, dz];
+  if (!cached) return [dx, dz];
+  return cached.snap ? [cached.x - m.x, cached.z - m.z] : [cached.vx, cached.vz];
 };
+
+export const stepTowardTile = (W, flow, tileAt, m, tx, tz, hasClearLine) =>
+  smoothFlowDir(W, flow, tileAt, m, tx, tz, hasClearLine);

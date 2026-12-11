@@ -296,9 +296,9 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   // ------------------------------------------------------------------ UI
   const css = document.createElement('style');
   const wxHudHide = `body.in-run .wx-hud,body.in-run .cb-run,body.in-run .cb-xp,body.in-run .ec-bar > :not(.ec-goal){display:none !important}
-  body.in-run .cb-boss{top:52px !important}
-  body.in-run .st-gear{top:4px;right:6px;width:32px;height:32px;font-size:16px}
-  body.in-run .wx-mini{top:74px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}
+  body.in-run .cb-boss{top:64px !important}
+  body.in-run .st-gear{top:7px;right:8px;width:38px;height:38px;font-size:19px}
+  body.in-run .wx-mini{top:88px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}
   .hi-tray{position:absolute;right:10px;top:var(--dock-top,276px);display:none;grid-template-columns:repeat(4,1fr);gap:5px;z-index:8;pointer-events:none;box-sizing:border-box}
   body.in-run .hi-tray{display:grid}
   .hi-tray > *{position:static !important;transform:none !important;pointer-events:auto;border-radius:10px !important;padding:6px 4px !important;font:800 11px/1.05 system-ui,sans-serif !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;gap:2px;min-height:42px;position:relative !important;text-align:center;transition:background .12s,border-color .12s,box-shadow .12s}

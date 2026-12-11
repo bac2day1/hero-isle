@@ -477,9 +477,9 @@ const build = (seed, R) => {
       }
     }
   }
-  // ---- 5 mini-boss strongholds spread across the middle & outer rings
+  // ---- 5 mini-boss strongholds spread across the mid & outer rings (keeps Inner Ring clear for clean base setup while punishing premature wandering!)
   for (let i = 0; i < 5; i++) {
-    const t = pick({ dMin: 10, dMax: Math.min(R - 4, 18), rules: [far(nodes, 3), far(minis, 8), (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) > 4), (x) => !boss || hexDist(x.q, x.r, boss.q, boss.r) > 7, (x) => x.type !== 'mountain'] });
+    const t = pick({ dMin: 13, dMax: Math.min(R - 4, 20), rules: [far(nodes, 3), far(minis, 8), (x) => portals.every((p) => hexDist(x.q, x.r, p.q, p.r) > 4), (x) => !boss || hexDist(x.q, x.r, boss.q, boss.r) > 7, (x) => x.type !== 'mountain'] });
     if (t) { settle(t, 'grass'); t.mini = { q: t.q, r: t.r, id: minis.length }; minis.push(t.mini); }
   }
   // ---- guard camps beside the better resources, bigger the rarer

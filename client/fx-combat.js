@@ -196,7 +196,11 @@ export const initCombat = (cx) => {
   const kill = (m, fromTower = false) => {
     if (m.state === 'dead') return;
     const gh = R.ghost;
-    m.state = 'dead'; m.t = 0;
+    m.state = 'dead'; m.t = 0; m.lift = null; m.stun = 0; m.hitT = 0; m.tAcc = 0; m.sinkPuff = false;
+    m.deathDur = m.c.dur ? Math.min(2.2, Math.max(0.75, m.c.dur('Death_A'))) : 0.85;
+    m.sinkDur = m.d.boss ? 2.0 : m.d.elite ? 1.55 : 1.25;
+    if (m.c.isVat) m.c.setFlash(0);
+    else { m.c.mixer.sleep = false; m.nap = false; }
     if (!gh) {
       R.kills++;
       if (fromTower) R.towerKills = (R.towerKills || 0) + 1;
@@ -291,6 +295,11 @@ export const initCombat = (cx) => {
   };
   const hurt = (m, amt, o = {}) => {
     if (m.state === 'dead' || m.state === 'spawn') return 0;
+    // Never let stray AoE/cleaves accidentally pull a sleeping Mini-Boss or Raid Boss that is still covered in clouds!
+    if (m.state === 'idle' && (m.kind === 'mini' || m.d.boss)) {
+      const sv = seenAt ? seenAt(m.x, m.z) : (m.vis ? 1 : 0);
+      if (!R.reveal && sv < 0.75) return 0;
+    }
     if (R.ghost) { // a guest only shows the hit; the host decides the damage
       const d0 = Math.max(1, Math.round(amt * H.dmg)), crit = !o.raw && !o.noCrit && Math.random() < 0.1; m.hitT = 0.12;
     const isMyGhostHit = !o.tower && CUR === P0 && !P0.ai;
@@ -1042,10 +1051,14 @@ export const initCombat = (cx) => {
   const bestTarget = () => {
     const l = L(), rb = H.kit.basic.range; let t = H.target;
     if (t && (t.state === 'dead' || !t.vis)) t = H.target = null;
-    if (t && dist(t.x, t.z, l.x, l.z) <= rb + t.rad) return t;
+    if (t && dist(t.x, t.z, l.x, l.z) <= rb + t.rad) {
+      if (!(t.state === 'idle' && (t.kind === 'mini' || t.d.boss) && !R.reveal && (seenAt ? seenAt(t.x, t.z) < 0.75 : false))) return t;
+    }
     let b = null, bd = rb;
     mobGrid.query(l.x, l.z, rb + 1.5, (m) => {
-      if (m.state === 'spawn') return;
+      if (m.state === 'spawn' || !m.vis) return;
+      // Never auto-shoot a sleeping Mini-Boss or Raid Boss — players must intentionally pull them!
+      if (m.state === 'idle' && (m.kind === 'mini' || m.d.boss)) return;
       const d = dist(m.x, m.z, l.x, l.z) - m.rad;
       if (d <= bd) { bd = d; b = m; }
     });
@@ -1169,8 +1182,47 @@ export const initCombat = (cx) => {
     shake(boss ? 0.7 : 0.35); (boss ? (sfx.bossSlam || sfx.boom) : sfx.boom)?.({ x: sx, z: sz });
   };
 
+  // Plays a killed mob's death animation to completion, then smoothly sinks & fades it into the ground before retiring
+  const stepDeadMob = (m, dt) => {
+    const w = m.c.wrap;
+    if (m.anim !== 'Death_A!') {
+      if (!m.c.isVat) { m.c.mixer.sleep = false; m.nap = false; }
+      play(m, 'Death_A', true);
+    }
+    m.t += dt;
+    const deathDur = m.deathDur || (m.c.dur ? Math.min(2.2, Math.max(0.75, m.c.dur('Death_A'))) : 0.85);
+    const sinkDur = m.sinkDur || (m.d.boss ? 2.0 : m.d.elite ? 1.55 : 1.25);
+    if (m.t >= deathDur + sinkDur) { w.visible = false; retire(m); return true; }
+    m.y = mobY(m);
+    const show = m.vis || R.reveal;
+    w.visible = show;
+    if (m.t <= deathDur) {
+      w.position.set(m.x, lerp(w.position.y, m.y, 0.35), m.z);
+      if (m.c.isVat) m.c.setFade(0);
+    } else {
+      const rawK = Math.min(1, (m.t - deathDur) / sinkDur);
+      const sinkK = rawK * rawK * (3 - 2 * rawK);
+      const sinkDepth = (m.d.large ? 1.35 : m.d.elite ? 0.95 : 0.68) * (m.sc || 1);
+      w.position.set(m.x, m.y - sinkK * sinkDepth, m.z);
+      if (m.c.isVat) {
+        m.c.setFade(rawK);
+      } else if (show && !m.sinkPuff) {
+        m.sinkPuff = true;
+        puff(V(m.x, m.y + 0.2, m.z), { size: 0.7 * (m.sc || 1), grow: 1.5, life: 1.0, color: 0x5c5347, a0: 0.36, rise: 0.35 });
+      }
+    }
+    if (!m.c.isVat) { m.c.mixer.skip = 1; m.c.mixer.sleep = false; m.nap = false; }
+    return true;
+  };
+
   const updateMob = (m, dt) => {
     const l = L(), w = m.c.wrap, d = m.d, dh = dist(m.x, m.z, l.x, l.z);
+    if (m.state === 'dead') {
+      const seenVal = seenAt ? seenAt(m.x, m.z) : (shown(m.x, m.z) ? 1 : 0);
+      m.vis = R.reveal || (m.vis ? seenVal > 0.04 : seenVal > 0.14);
+      stepDeadMob(m, dt);
+      return;
+    }
     // Extraction beam-up physics: pulled skyward for ~0.9-1.8s, then loses grip and crashes back down to earth!
     if (m.lift) {
       const lf = m.lift; lf.a += dt;
@@ -1228,11 +1280,15 @@ export const initCombat = (cx) => {
     }
     switch (m.state) {
       case 'spawn': m.t += dt; if (m.t > 1.3) { m.state = 'chase'; play(m, 'Running_A'); } break;
-      case 'dead': m.t += dt; if (m.t > 1.5) { w.visible = false; retire(m); return; } break;
-      case 'idle':
-        if (!H.dead && m.lair && dh < (d.aggro || 6.5) && m.vis) aggro(m);
-        else if (m.lair && !H.dead && d.aggro && dh < d.aggro + 1 && m.vis) aggro(m);
-        play(m, 'Idle_A'); break;
+      case 'idle': {
+        // Fog MUST lift clearly above a camp / Mini-Boss / Raid Boss before it can aggro!
+        // Mini-Bosses & Raid Boss wait for an intentional pull (player attack or stepping right inside their uncovered arena), never accidental fog-edge scouting.
+        const fogLifted = R.reveal || (seenVal >= 0.75 && !(cx.deepFog && cx.deepFog(m.x, m.z)));
+        const pullR = (m.kind === 'mini' || m.d.boss) ? (m.d.boss ? 4.2 : 3.4) : Math.min(5.5, d.aggro || 5.5);
+        if (!H.dead && m.lair && fogLifted && dh < pullR) aggro(m);
+        play(m, 'Idle_A');
+        break;
+      }
       case 'return': {
         const hx = m.home.x - m.x, hz = m.home.z - m.z, hd = Math.hypot(hx, hz); m.hp = Math.min(m.max, m.hp + m.max * 0.2 * dt);
         if (hd < 0.4) { m.state = 'idle'; m.hp = m.max; break; }
@@ -1246,20 +1302,27 @@ export const initCombat = (cx) => {
       case 'chase': {
         if (m.stun > 0) { m.stun -= dt; break; }
         if (H.dead && m.lair) { m.state = 'return'; break; }
-        // Tactical target priority:
-        //  - Regular horde minions/warriors/rogues/mages stream straight toward the Command Post through your tower maze
-        //    (only peeling to fight a hero physically blocking them < 3.2u!), creating terrifying castle assaults!
-        //  - Warlords, Mini-Bosses & Raid Bosses (m.d.elite) actively hunt Heroes first, then smash the Command Post!
+        // Castle Siege Targeting (True Tower Defense!):
+        //  - Wave mobs ALWAYS march to destroy the Command Post through your tower maze — NEVER lured across the map by explorers!
+        //  - Mobs ONLY peel to fight a hero defending inside the Castle Perimeter (<= 13.5u of Command Post) or physically body-blocking (< 2.2u).
+        //  - Exploration threats (m.lair: Guard Camps, Mini-Bosses, Raid Boss) actively hunt venturing heroes out on the island!
         const post = structs[0]; let tS = null, breachTile = null;
-        const chasePost = !m.lair && post && (H.dead || (!m.d.elite && dh > 3.2) || (m.d.elite && dh > 14));
+        const heroNearPost = post && !H.dead && dist(l.x, l.z, post.x, post.z) <= 13.5;
+        const pdPost = post ? dist(m.x, m.z, post.x, post.z) - post.rad : 1e9;
+        const heroIntercept = !H.dead && (
+          m.d.elite
+            ? ((heroNearPost && dh <= 12.5) || dh <= 3.8)
+            : ((heroNearPost && dh <= 4.2) || (dh <= 2.2 && pdPost > 5.0))
+        );
+        const chasePost = !m.lair && post && (H.dead || !heroIntercept);
         if (chasePost) {
-          const pd = dist(m.x, m.z, post.x, post.z) - post.rad;
-          if (pd <= d.rng + 0.25) {
+          if (pdPost <= d.rng + 0.28) {
             tS = post;
           } else {
             const br = nextBreachStep(m);
             if (br?.blocker) tS = br.blocker;
             else if (br?.tile) breachTile = br.tile;
+            else tS = post; // Never fall back to chasing a distant hero when locked onto the Command Post!
           }
         }
         // Elemental Mini-Boss signature telegraphed mechanics (Fire from Heaven / Deep Freeze / Tidal Wave / Void Mind-Tether / Chain Thunder)!
@@ -1374,7 +1437,10 @@ export const initCombat = (cx) => {
         if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) { m.state = 'slam'; m.t = 0; m.hit = false; const sx = l.x, sz = l.z; m.slamPos = [sx, sz]; play(m, d.slamAnim || d.anim, true, 0.8); netEv('tele', { x: +sx.toFixed(2), z: +sz.toFixed(2), r: d.slam.r, w: d.slam.wind }); telegraph(sx, sz, d.slam.r, d.slam.wind, () => { for (const Q of players) { if (Q.H.dead) continue; const qe = posOf(Q); if (qe && dist(qe.x, qe.z, sx, sz) < d.slam.r + 0.3) as(Q, () => hurtHero(d.slam.dmg * dmgMul(m), m)); } slamFx(sx, sz, d.slam.r, !!d.boss); }, d.boss ? 'fire' : 'earth'); break; }
         if (inRange && m.cdT <= 0) { m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z); play(m, d.anim, true, d.ranged ? 1 : 1.1); break; }
         if (inRange) { m.ry = ang(tx - m.x, tz - m.z); play(m, 'Idle_A'); break; }
-        const [rawDx, rawDz] = breachTile ? [breachTile.x - m.x, breachTile.z - m.z] : stepToward(m, tx, tz), ox = m.x, oz = m.z;
+        const [rawDx, rawDz] = (post && (breachTile || tS === post))
+          ? stepToward(m, post.x, post.z, postFlow)
+          : stepToward(m, tx, tz, CUR.flow);
+        const ox = m.x, oz = m.z;
         // Organic flank drift: spreads marching hordes into wide, natural, churning rivers instead of single-file clones!
         const fl = m.flank || 0, flK = fl && dh > 3.5 ? 0.26 : 0;
         const dx = rawDx - rawDz * fl * flK, dz = rawDz + rawDx * fl * flK;
@@ -1778,7 +1844,7 @@ export const initCombat = (cx) => {
   .cb-dock .cb-slot{width:72px;height:72px}.cb-dock .cb-slot.basic{width:60px;height:60px}
   .cb-tgt{left:50%;bottom:128px;transform:translateX(-50%);width:300px;background:rgba(12,18,30,.88);border:1px solid #ffb83a;border-radius:12px;padding:6px 10px;display:none}
   .cb-tgt .n{display:flex;justify-content:space-between;align-items:center;font:800 13px system-ui,sans-serif}.cb-tgt em{font:800 9px system-ui,sans-serif;letter-spacing:.08em;background:#ffb83a;color:#111;padding:1px 7px;border-radius:99px;font-style:normal}
-  .cb-boss{left:50%;top:52px;transform:translateX(-50%);width:min(460px,54vw);background:rgba(12,16,28,.9);border:1.5px solid rgba(255,120,74,.65);border-radius:14px;padding:7px 12px 9px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:6}
+  .cb-boss{left:50%;top:64px;transform:translateX(-50%);width:min(460px,54vw);background:rgba(12,16,28,.9);border:1.5px solid rgba(255,120,74,.65);border-radius:14px;padding:7px 12px 9px;display:none;box-shadow:0 10px 30px rgba(0,0,0,.55);z-index:6}
   .cb-boss .bh{display:flex;justify-content:space-between;align-items:center;font:900 12.5px system-ui,sans-serif;letter-spacing:.05em;margin-bottom:5px}
   .cb-boss .bh em{font:800 10px system-ui,sans-serif;font-style:normal;padding:1px 8px;border-radius:999px;background:#ff5a3a;color:#fff}
   .cb-boss .bt{height:13px;border-radius:7px;background:rgba(255,255,255,.12);position:relative;overflow:hidden}
@@ -2357,7 +2423,7 @@ ${DEBRIEF_CSS}
       B.foe = pickSmartTarget(P, l, live, structs, players, hub, sqMode === 'focus' ? 28 : leash, melee, posOf, awakeM, B.huntGoal || sqMode === 'focus' ? 38 : 26, focusMob);
       // if hunting a camp/mini/boss and right next to sleeping guards, wake them up (only if not too scary!)
       if (!B.foe && !scary && cmd?.kind === 'hunt' && cmd.target) {
-        const sleeper = live.find((m) => m.state === 'idle' && m.lair === cmd.target && dist(m.x, m.z, l.x, l.z) < 9);
+        const sleeper = live.find((m) => m.state === 'idle' && m.lair === cmd.target && dist(m.x, m.z, l.x, l.z) < 7 && (R.reveal || (seenAt ? seenAt(m.x, m.z) >= 0.75 : m.vis)));
         if (sleeper) { aggro(sleeper); B.foe = sleeper; }
       }
     }
@@ -2686,7 +2752,15 @@ ${DEBRIEF_CSS}
   const endRun = (win, gg, title) => {
     if (ATT.on) { R.over = true; banner(title || (win ? 'BOTS VICTORY!' : 'MATCH OVER'), win ? '#7dffa0' : '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win, msg: gg, title }); return; }
     netEv('end', { win, gg, title, r: rsum() });
-    R.over = true; for (const m of live) if (m.state !== 'dead') { m.hp = 0; m.state = 'dead'; m.t = 0.4; m.c.play('Death_A', { once: true }); }
+    R.over = true;
+    for (const m of live) if (m.state !== 'dead') {
+      m.hp = 0; m.state = 'dead'; m.t = 0; m.lift = null; m.hitT = 0; m.sinkPuff = false;
+      m.deathDur = m.c.dur ? Math.min(2.2, Math.max(0.75, m.c.dur('Death_A'))) : 0.85;
+      m.sinkDur = m.d.boss ? 2.0 : m.d.elite ? 1.55 : 1.25;
+      if (m.c.isVat) m.c.setFlash(0);
+      else { m.c.mixer.sleep = false; m.nap = false; }
+      play(m, 'Death_A', true);
+    }
     cardEl.className = 'cb cb-card debrief'; cardEl.style.width = ''; cardEl.style.maxHeight = ''; cardEl.style.overflow = ''; cardEl.style.padding = ''; cardEl.style.display = 'block'; rezEl.style.display = 'none';
     document.body.classList.remove('is-spectating');
     const bList = cx.build?.()?.list?.() || [];
@@ -2822,8 +2896,8 @@ ${DEBRIEF_CSS}
     for (const q of list) {
       seen.add(q.id);
       let m = idx.get(q.id);
-      // a removal takes the mob off every screen at once: it plays its death and leaves, it does not linger until the next keyframe
-      if (q.st === 'dead') { if (m && m.state !== 'dead') { m.state = 'dead'; m.t = 0; } continue; }
+      // a removal takes the mob off every screen at once: it plays its death animation and sinks into the ground
+      if (q.st === 'dead') { if (m && m.state !== 'dead') kill(m); continue; }
       if (!m) {
         if (!q.isFull || !q.type) continue;
         m = addMob(q.type, q.x, q.z, { id: q.id }); if (!m) continue;
@@ -2882,7 +2956,9 @@ ${DEBRIEF_CSS}
         m = addMob(type, x, z, { id }); if (!m) continue; if (MT[st] === 'spawn') puff(pos3(x, z, 0.4), { size: 0.7, grow: 1.4, life: 0.6, color: 0x7a2cff, mult: 2.5, rise: 0.3, a0: 0.4 }); else { m.state = MT[st]; m.t = 2; }
       }
       else if (m.state === 'dead') continue;
-      pushNet(m, x, z, ry, performance.now()); m.hp = hp; if (long) m.max = max; const ns = MT[st]; if (ns !== 'dead' && ns !== m.state) { m.state = ns; m.t = 0; }
+      pushNet(m, x, z, ry, performance.now()); m.hp = hp; if (long) m.max = max; const ns = MT[st];
+      if (ns === 'dead') { if (m.state !== 'dead') kill(m); }
+      else if (ns !== m.state) { m.state = ns; m.t = 0; }
     }
     if (s.full) for (const m of [...mobs]) if (!m.lair && !seen.has(m.id) && m.state !== 'dead') retire(m);
   };
@@ -2921,8 +2997,8 @@ ${DEBRIEF_CSS}
   // a guest's copy of a mob: slides to where the host says it is and plays the matching animation
   const puppetMob = (m, dt) => {
     const w = m.c.wrap, d = m.d; m.vis = shown(m.x, m.z); m.hitT = Math.max(0, m.hitT - dt);
-    if (m.state === 'dead') { m.t += dt; if (m.t > 1.5) { w.visible = false; retire(m); return; } }
-    else {
+    if (m.state === 'dead') { stepDeadMob(m, dt); return; }
+    {
       if (m.tx !== undefined) { const ox = m.x, oz = m.z, [nx, nz] = samplePos(m, performance.now(), NET.delay); m.x = nx; m.z = nz; m.ry = m.try; m.mv = lerp(m.mv || 0, Math.hypot(m.x - ox, m.z - oz) / Math.max(dt, 1e-3), 0.2); }
       if (m.pst !== m.state) { m.pst = m.state; if (m.state === 'atk') play(m, d.anim, true, d.ranged ? 1 : 1.1); else if (m.state === 'slam') play(m, d.slamAnim || d.anim, true, 0.8); else if (m.state === 'spawn') m.anim = ''; }
       if (m.state === 'spawn') { m.t += dt; if (m.anim !== 'Spawn_Ground!') play(m, 'Spawn_Ground', true); }

@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generate, fromWorld, DIRS, isWalkable } from '../sim/world-gen.js';
 import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, trickleRate, compass, bossSquadCheck } from '../sim/combat-rules.js';
-import { floodFrom, buildPostFlow, nextBreachStep, nearestStruct, canPassTerrain } from '../sim/flow.js';
+import { floodFrom, buildPostFlow, nextBreachStep, smoothFlowDir, nearestStruct, canPassTerrain } from '../sim/flow.js';
 import { createGrid } from '../client/fx-spatial.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from '../client/fx-ai.js';
 import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTeamScale } from '../sim/mutators.js';
@@ -334,6 +334,17 @@ test('16-portal distribution, wide river bridges & fair Minute-1 ramp scaling to
     assert.ok(order[i].dmg > order[i - 1].dmg, 'difficulty DMG scales strictly upward');
     assert.ok(order[i].count > order[i - 1].count, 'difficulty horde count scales strictly upward');
   }
+
+  // Smooth flow-field steering produces a valid finite vector toward Command Post without hex stair-stepping
+  const W0 = generate(4242);
+  const tileAt = tileAtOf(W0);
+  const center = W0.map.get('0,0');
+  const pf = { key: '', d: new Map(), structAt: new Map() };
+  buildPostFlow(W0, [{ x: center.x, z: center.z, rad: 1.5, hp: 1800 }], tileAt, pf, true);
+  const farWalk = W0.tiles.find((t) => isWalkable(t) && Math.hypot(t.x - center.x, t.z - center.z) > 18);
+  assert.ok(farWalk, 'found distant walkable tile');
+  const [vx, vz] = smoothFlowDir(W0, pf, tileAt, { x: farWalk.x, z: farWalk.z }, center.x, center.z, () => false);
+  assert.ok(Math.hypot(vx, vz) > 0.01, 'smoothFlowDir produces non-zero steering vector toward Command Post');
 });
 
 

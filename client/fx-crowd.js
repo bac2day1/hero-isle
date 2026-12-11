@@ -103,11 +103,18 @@ const patchVatMaterial = (srcMat, tex, fogUni) => {
       sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= vTint.rgb;')
         .replace('#include <opaque_fragment>', `
-          outgoingLight += vec3(1.15, 0.92, 0.65) * vTint.a;
+          float hiFade = clamp(-vTint.a, 0.0, 1.0);
+          if (hiFade > 0.002) {
+            vec2 fp = mod(floor(gl_FragCoord.xy), 4.0);
+            float b = mod(fp.x + fp.y, 2.0) * 8.0 + mod(fp.y, 2.0) * 4.0 + mod(floor(fp.x * 0.5) + floor(fp.y * 0.5), 2.0) * 2.0 + floor(fp.y * 0.5);
+            if (hiFade >= (b + 0.5) / 16.0) discard;
+          }
+          outgoingLight += vec3(1.15, 0.92, 0.65) * max(0.0, vTint.a);
+          outgoingLight *= mix(1.0, 0.48, hiFade);
           ${fogFrag}
           #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'hi_vat_fow_v1';
+  mat.customProgramCacheKey = () => 'hi_vat_fow_v2';
   mat.needsUpdate = true;
   return mat;
 };
@@ -160,9 +167,14 @@ const bakeAsset = async (file, h, gear, clipNames) => {
   for (const r of wanted) {
     r.start = row;
     const act = mx.clipAction(r.clip);
+    // Non-looping clips (Death_A, Hit_A, Spawn_Ground, attacks) MUST clamp at their final pose
+    // instead of Three.js's default LoopRepeat, which otherwise wraps t = duration back to frame 0 (standing upright!).
+    act.setLoop(r.loop ? THREE.LoopRepeat : THREE.LoopOnce, r.loop ? Infinity : 1);
+    act.clampWhenFinished = !r.loop;
+    const endT = Math.max(0, r.clip.duration - 1e-4);
     for (let f = 0; f < r.F; f++) {
       act.reset(); act.play();
-      mx.setTime(r.loop ? (f / r.F) * r.clip.duration : (f / Math.max(1, r.F - 1)) * r.clip.duration);
+      mx.setTime(r.loop ? (f / r.F) * r.clip.duration : Math.min(endT, (f / Math.max(1, r.F - 1)) * r.clip.duration));
       c.wrap.updateMatrixWorld(true);
       skinned.forEach((sm, si) => {
         sm.skeleton.update();
@@ -205,7 +217,7 @@ const bakeAsset = async (file, h, gear, clipNames) => {
   });
 
   const clipMap = {};
-  for (const r of wanted) clipMap[r.name] = { start: r.start, len: r.F, loop: r.loop };
+  for (const r of wanted) clipMap[r.name] = { start: r.start, len: r.F, loop: r.loop, dur: r.clip.duration };
   c.wrap.parent?.remove(c.wrap);
   return { parts, clipMap };
 };
@@ -269,6 +281,7 @@ class CrowdLayer {
       baseScale,
       baseR: col.r, baseG: col.g, baseB: col.b,
       curFlash: 0,
+      curFade: 0,
       slowed: false,
       visible: false,
       x: 0, y: 0, z: 0, ry: 0, sc: baseScale,
@@ -290,6 +303,10 @@ class CrowdLayer {
       },
       mixer: { sleep: false },
       _dirty: true,
+      dur(name) {
+        const cl = layer.clipMap[name];
+        return cl?.dur || (cl ? cl.len / FPS : 0.85);
+      },
       play(name, { once = false, speed = 1 } = {}) {
         if (!h.alive) return;
         const cl = layer.clipMap[name] || layer.clipMap.Idle_A || Object.values(layer.clipMap)[0];
@@ -301,11 +318,23 @@ class CrowdLayer {
         layer.animArr[o + 3] = speed;
         layer.dirtyAnim = true;
       },
-      resetPose() { h.play('Idle_A'); },
+      resetPose() {
+        h.curFlash = 0; h.curFade = 0;
+        if (h.alive) { layer.tintArr[h.slot * 4 + 3] = 0; layer.dirtyTint = true; }
+        h.play('Idle_A');
+      },
       setFlash(v) {
-        if (!h.alive || Math.abs(h.curFlash - v) < 0.01) return;
+        if (!h.alive || h.curFade > 0 || Math.abs(h.curFlash - v) < 0.01) return;
         h.curFlash = v;
         layer.tintArr[h.slot * 4 + 3] = v;
+        layer.dirtyTint = true;
+      },
+      setFade(v) {
+        if (!h.alive) return;
+        const f = Math.max(0, Math.min(1, v));
+        if (Math.abs(h.curFade - f) < 0.008) return;
+        h.curFade = f; h.curFlash = 0;
+        layer.tintArr[h.slot * 4 + 3] = -f;
         layer.dirtyTint = true;
       },
       setSlow(on) {
