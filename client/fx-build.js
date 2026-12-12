@@ -147,9 +147,13 @@ export const initBuild = (cx) => {
   .bd-card .role,.bd-card .hd .bd-cost,.bd-card .lkt,.bd-upbox small,.bd-msg,.bd-quick,.bd-quick button{font-size:13px}
   .bd-card .ic{grid-row:1/3}.bd-card .hd .bd-cost{flex-wrap:wrap}
   .bd-tab{--c:#ffd34d;display:none}
-  .bd-bar{transform:translate(-50%,-100%);width:44px;background:rgba(8,12,20,.8);border:1px solid #ff6a5a;border-radius:5px;padding:2px;font:700 10px system-ui,sans-serif;text-align:center;white-space:nowrap}
+  .bd-bar{transform:translate(-50%,-100%);width:56px;background:rgba(8,12,20,.88);border:1.5px solid rgba(255,255,255,.32);border-radius:6px;padding:2px;font:700 10px system-ui,sans-serif;text-align:center;white-space:nowrap;box-shadow:0 3px 10px rgba(0,0,0,.55)}
+  .bd-bar.wall{width:44px;border-width:1px}
   .bd-bar span{display:none}.bd-bar.site span{display:block;margin-bottom:2px}
-  .bd-bar i{display:block;height:4px;border-radius:3px;background:#7dffa0;width:var(--p,100%)}.bd-bar.low i{background:#ff5a4a}.bd-bar.site{border-color:#ffd34d;width:96px;padding:2px 4px 3px}.bd-bar.site i{background:#ffd34d}
+  .bd-bar u{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.14);overflow:hidden}.bd-bar.wall u{height:5px}
+  .bd-bar i{display:block;height:100%;border-radius:3px;background:#7dffa0;width:var(--p,100%);transition:width .08s linear}.bd-bar.mid i{background:#ffd34d}.bd-bar.low{border-color:#ff5a4a;animation:bdLow .8s ease-in-out infinite}.bd-bar.low i{background:#ff5a4a}.bd-bar.hit i{background:#fff}
+  @keyframes bdLow{50%{box-shadow:0 0 10px rgba(255,90,74,.75),0 3px 10px rgba(0,0,0,.55)}}
+  .bd-bar.site{border-color:#ffd34d;width:96px;padding:2px 4px 3px}.bd-bar.site u{height:5px}.bd-bar.site i{background:#ffd34d}
   .bd-ctx{transform:translate(-50%,-100%);width:max-content}.bd-ctx{display:flex;flex-direction:column;align-items:center;gap:2px}.bd-ctx .in{gap:6px!important;padding:2px 8px 2px 5px!important;font:800 11.5px/1 system-ui,sans-serif!important;border-width:1px!important}.bd-ctx .in b{font-weight:900}.bd-ctx .in em{font:800 10px system-ui;opacity:.7;margin-left:-3px;padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.1)}.bd-ctx kbd{min-width:18px!important;height:18px!important;padding:0 4px!important;font-size:11px!important;border-bottom-width:2px!important;margin-right:2px!important}.bd-ctx .nd{display:flex;gap:4px;padding:1px 6px;border-radius:999px;background:rgba(40,10,10,.82);border:1px solid rgba(255,120,100,.5);font:800 10.5px/1.3 system-ui,sans-serif;color:#ffb3a6}.bd-ctx .nd span{display:inline-flex;align-items:center;gap:1px}.bd-ctx .nd svg{margin-right:2px!important}.bd-ctx .in{display:flex;align-items:center;gap:9px;background:linear-gradient(180deg,rgba(18,28,46,.95),rgba(10,16,28,.95));border:1.5px solid #9fd8ff;border-radius:999px;padding:4px 13px 4px 12px;font:800 12px system-ui,sans-serif;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.45);text-shadow:0 1px 2px #000}
   .bd-ctx em{font-style:normal;opacity:.75;font-weight:600;margin-left:-3px}.bd-ctx .dc{display:inline-flex;gap:5px;margin-left:2px}.bd-ctx .dc span{display:inline-flex;align-items:center;gap:1px}.bd-ctx .dc .lack{color:#ff8a7a;font-weight:900}.bd-ctx .a.no{opacity:.9}.bd-ctx .a{display:inline-flex;align-items:center;gap:3px}.bd-ctx .a i{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:2px}
   .bd-ctx kbd,.bd-sel kbd{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 5px;box-sizing:border-box;margin-right:3px;border-radius:6px;background:linear-gradient(180deg,#fff4c4,#ffd34d 60%,#f0b520);color:#241a00;font:900 14px/1 system-ui,sans-serif;border:1px solid #fff3b0;border-bottom:3px solid #a8740a;box-shadow:0 2px 6px rgba(0,0,0,.5)}
@@ -818,7 +822,7 @@ export const initBuild = (cx) => {
     return [false, reason + deficit + stl];
   };
   const tickNeed = () => {
-    if (!needChip) needChip = addChip('bd-need', '', '#ff6a5a', needPos, () => B.open && !!B.tile && gsp.shown && active());
+    if (!needChip) needChip = addChip('bd-need', '', '#ff6a5a', needPos, () => B.open && !!B.tile && gsp.shown && active(), true);
     const def = TYPES[B.sel]; needPos.set(gsp.x, gsp.y + (def.file ? def.h * 1.05 : 1.9) + 0.35, gsp.z);
     const [ok, html] = needHtml(), key = ok + html; if (key === needKey) return; needKey = key; needChip.innerHTML = html; needChip.classList.toggle('ok', ok);
   };
@@ -986,7 +990,7 @@ export const initBuild = (cx) => {
     const now = performance.now() / 1000;
     for (const g of PV.kz) if (g.visible) { const on = g.userData.t && B.tile === g.userData.t; g.children[0].material.opacity = on ? 0.3 : 0.65 + 0.3 * Math.sin(now * 3); g.children[1].material.opacity = on ? 0.05 : 0.14 + 0.08 * Math.sin(now * 3); }
     if (PV.seal.visible) PV.seal.material.opacity = 0.55 + 0.4 * Math.sin(now * 6);
-    if (!PV.sealChip) PV.sealChip = addChip('bd-seal', '⛔ SEALED<small>they\'ll break through here</small>', '#ff4a3a', PV.sealPos, () => B.open && PV.seal?.visible && active());
+    if (!PV.sealChip) PV.sealChip = addChip('bd-seal', '⛔ SEALED<small>they\'ll break through here</small>', '#ff4a3a', PV.sealPos, () => B.open && PV.seal?.visible && active(), true);
   };
 
   // ---------------------------------------------------------------- selecting a building: stats card, range overlay, highlight
@@ -1085,7 +1089,7 @@ export const initBuild = (cx) => {
         rim.mat.color.set(col); rim.mat.opacity = 0.4 + Math.sin(now * 3) * 0.15;
       }
     }
-    if (!selChip) { selChip = addChip('bd-sel', '', '#9fd8ff', SEL.pos, () => !!SEL.S && !B.open && active()); selChip.addEventListener('click', selClick); selChip.addEventListener('pointerdown', (e) => e.stopPropagation()); }
+    if (!selChip) { selChip = addChip('bd-sel', '', '#9fd8ff', SEL.pos, () => !!SEL.S && !B.open && active(), true); selChip.addEventListener('click', selClick); selChip.addEventListener('pointerdown', (e) => e.stopPropagation()); }
     // the card sits beside the building, on the side away from the screen centre, so it never covers the fight or leaves the screen
     SEL.pos.set(S.x, S.t.y + selH(S) * 0.55, S.z);
     { const x = parseFloat(selChip.style.left) || 0, half = (selChip.parentElement?.clientWidth || innerWidth) / 2, side = x > half ? 'calc(-100% - 70px)' : '70px'; if (selChip.dataset.side !== side) { selChip.dataset.side = side; selChip.style.transform = `translate(${side},-50%)`; } }
@@ -1583,8 +1587,8 @@ export const initBuild = (cx) => {
   };
 
   // ---------------------------------------------------------------- every frame
-  const barPool = []; let ctxChip = null, ctxPos = V(), ctxShow = false, ctxKey = ''; const lblWatch = { built: false, at: -99 };
-  const getBar = (i) => { if (!barPool[i]) { const pos = V(), o = { pos, on: false }; o.el = addChip('bd-bar', '<span></span><i></i>', '#ff6a5a', pos, () => o.on); barPool[i] = o; } return barPool[i]; };
+  const BAR_MAX = 32, barPool = [], barList = []; let ctxChip = null, ctxPos = V(), ctxShow = false, ctxKey = ''; const lblWatch = { built: false, at: -99 };
+  const getBar = (i) => { if (!barPool[i]) { const pos = V(), o = { pos, on: false }; o.el = addChip('bd-bar', '<span></span><u><i></i></u>', '#ff6a5a', pos, () => o.on && active(), true); barPool[i] = o; } return barPool[i]; };
   onTick((dt) => {
     if (!active()) return;
     const c = C(), liveRun = !!c?.on && !c.run.over, l = getLeader();
@@ -1636,13 +1640,33 @@ export const initBuild = (cx) => {
     ballPool?.flush();
     rockPool?.flush();
     for (const S of B.list) if (S.orb) S.orb.rotation.y += dt * 2;
-    // health and progress bars: sites in progress, and damaged pieces close to the hero (the piece you stand next to shows its health in its action pill)
-    let n = 0; const nearS = liveRun && !c.dead ? near() : null;
+    // health and progress bars: sites in progress, and all damaged towers/walls (selected piece already shows HP in its stats card)
+    const nearS = liveRun && !c.dead ? near() : null;
+    barList.length = 0;
     for (const S of B.list) {
-      if (n >= 8) break; const site = !S.built, hurt = S.built && S.hp < S.max - 1; if (!site && !hurt) continue; if (site && !S.ready) continue;
-      if (hurt && (S === nearS || S === SEL.S || dist(S.x, S.z, l.x, l.z) > 20)) continue;
-      const b = getBar(n++); b.pos.set(S.x, S.t.y + S.def.h + 0.5, S.z); b.on = true; const p = site ? S.prog : S.hp / S.max;
-      b.el.classList.toggle('site', site); b.el.classList.toggle('low', !site && p < 0.35); b.el.style.setProperty('--p', p * 100 + '%'); b.el.style.borderColor = site ? '#ffd34d' : '#ff6a5a';
+      if (S.dead) continue;
+      const site = !S.built, hurt = S.built && S.hp < S.max - 1;
+      if (!site && !hurt) continue;
+      if (site && !S.ready) continue;
+      if (hurt && S === SEL.S) continue;
+      barList.push(S);
+    }
+    if (barList.length > 1) {
+      // sites first, then damaged towers (lowest HP% first), then damaged walls (lowest HP% first)
+      const rank = (S) => (!S.built ? 0 : S.type === 'wall' ? 2 : 1);
+      barList.sort((a, b) => (rank(a) - rank(b)) || ((a.hp / Math.max(1, a.max)) - (b.hp / Math.max(1, b.max))));
+    }
+    const n = Math.min(BAR_MAX, barList.length);
+    for (let i = 0; i < n; i++) {
+      const S = barList[i], site = !S.built, b = getBar(i);
+      b.pos.set(S.x, S.t.y + S.def.h + 0.5, S.z); b.on = true;
+      const p = Math.max(0, Math.min(1, site ? S.prog : S.hp / Math.max(1, S.max)));
+      b.el.classList.toggle('site', site);
+      b.el.classList.toggle('wall', !site && S.type === 'wall');
+      b.el.classList.toggle('mid', !site && p >= 0.35 && p < 0.6);
+      b.el.classList.toggle('low', !site && p < 0.35);
+      b.el.classList.toggle('hit', !site && S.hurt > 0);
+      b.el.style.setProperty('--p', (p * 100).toFixed(1) + '%');
       b.el.querySelector('span').textContent = site ? (S.work > 0 ? `Building… ${Math.round(p * 100)}%` : 'Stand close to build') : `${S.name} ${Math.ceil(S.hp)}`;
     }
     for (let i = n; i < barPool.length; i++) barPool[i].on = false;
@@ -1652,7 +1676,7 @@ export const initBuild = (cx) => {
     const showCtx = !!S && !(ep && (ep.pri || ep.d < dist(l.x, l.z, S.x, S.z)));
     EC()?.mutePrompt?.(showCtx);
     if (showCtx) {
-      if (!ctxChip) { ctxChip = { el: addChip('bd-ctx', '', '#9fd8ff', ctxPos, () => ctxShow) }; }
+      if (!ctxChip) { ctxChip = { el: addChip('bd-ctx', '', '#9fd8ff', ctxPos, () => ctxShow && active(), true) }; }
       // the "COMMAND POST BUILT" / "TIER n" float rises from just above the roof for ~3 s: the post's pill steps down below it meanwhile
       const pb = !!post()?.built; if (pb && !lblWatch.built) lblWatch.at = performance.now() / 1000; lblWatch.built = pb;
       const lblUp = S.post && performance.now() / 1000 - lblWatch.at < 3.5;
@@ -1670,9 +1694,11 @@ export const initBuild = (cx) => {
     for (const t of [...rubble.keys()]) clearRubble(t);
     B.next = 1; lvlPost.v = 1; setOpen(false); select(null); palKey = ''; for (const b of barPool) b.on = false; ctxShow = false; quake.on = false; setHint(null); hidePreview();
   };
-  const placeInstant = (t, type) => {
+  const placeInstant = (t, type, id = null) => {
     if (!t || t.solid || !TYPES[type]) return null;
-    const S = mkSite(t, type, B.next++, true);
+    const sid = id ?? B.next++;
+    B.next = Math.max(B.next, sid + 1);
+    const S = mkSite(t, type, sid, true);
     S.prog = 1; S.built = true; S.ready = true; S.hp = S.max; S.cd = rand(0, 0.5);
     swapToBatch(S);
     if (S.type === 'wall') joinWalls(S);

@@ -309,7 +309,7 @@ export const initBots = (cx) => {
   };
 
   // ------------------------------------------------------------ per frame
-  const slotChip = (i) => chips[i] ||= (() => { const pos = V(), el = addChip('bt-chip', '', '#6fe3d6', pos, () => !!bots[i]); return { el, pos, k: '' }; })();
+  const slotChip = (i) => chips[i] ||= (() => { const pos = V(), el = addChip('bt-chip', '', '#6fe3d6', pos, () => !!bots[i] && active(), true); return { el, pos, k: '' }; })();
   onTick((dt0) => {
     const dt = Math.min(dt0, 0.05), on = live();
     tab.style.display = on ? 'flex' : 'none';

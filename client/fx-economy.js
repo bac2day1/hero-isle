@@ -555,7 +555,7 @@ export const initEconomy = (cx) => {
   const tickPrompt = () => {
     promptCand = computePrompt(); const pc = promptCand;
     if (pc) {
-      if (!promptChip) promptChip = addChip('hi-pr', '', '#ffd34d', promptPos, () => promptOn && !promptMuted && cx.active());
+      if (!promptChip) promptChip = addChip('hi-pr', '', '#ffd34d', promptPos, () => promptOn && !promptMuted && cx.active(), true);
       promptPos.set(pc.x, pc.y, pc.z); const key = pc.html + pc.c;
       if (key !== promptKey) { promptKey = key; promptChip.style.setProperty('--c', pc.c); promptChip.innerHTML = `<span class="hi-kc">F</span>${pc.html}`; }
     }
@@ -608,7 +608,7 @@ export const initEconomy = (cx) => {
     // the F prompt already sits over the node (or the post) the arrow would point at, so the arrow steps aside
     const nt = nt0 && promptCand && !promptMuted && dist(nt0.x, nt0.z, promptCand.x, promptCand.z) < 0.5 ? null : nt0;
     if (nt) {
-      if (!chipArrow) { const pos = V(); chipArrow = { el: addChip('ec-arrow', '', '#fff', pos, () => !!arrowOn), pos }; }
+      if (!chipArrow) { const pos = V(); chipArrow = { el: addChip('ec-arrow', '', '#fff', pos, () => !!arrowOn && cx.active(), true), pos }; }
       chipArrow.pos.set(nt.x, nt.y, nt.z); chipArrow.el.style.setProperty('--c', nt.c); if (arrowKey !== nt.label) { arrowKey = nt.label; chipArrow.el.innerHTML = `<small>${nt.label}</small>▼`; }
     }
     arrowOn = !!nt;
@@ -629,7 +629,7 @@ export const initEconomy = (cx) => {
     // Command Post health bar, shown once it has taken damage
     const P = E.post, hurtNow = !!(P && P.built && !P.dead && P.hp < postMax);
     if (hurtNow) {
-      if (!chipHp) { const pos = V(); chipHp = { el: addChip('ec-hp', '<span></span><i></i>', '#ff6a5a', pos, () => hpShow), pos }; }
+      if (!chipHp) { const pos = V(); chipHp = { el: addChip('ec-hp', '<span></span><i></i>', '#ff6a5a', pos, () => hpShow && cx.active(), true), pos }; }
       chipHp.pos.set(P.t.x, P.t.y + 2.4, P.t.z); const pc = P.hp / postMax * 100; chipHp.el.style.setProperty('--p', pc + '%'); chipHp.el.querySelector('span').textContent = `Command Post ${Math.ceil(P.hp)}`; chipHp.el.classList.toggle('bad', pc < 35);
     }
     hpShow = hurtNow; if (P && P.hurt > 0) P.hurt -= dt;
@@ -661,7 +661,7 @@ export const initEconomy = (cx) => {
   const e0 = (w) => ({ x: w.e.t.x + rand(-0.4, 0.4), z: w.e.t.z + rand(-0.4, 0.4) });
 
   const reset = () => {
-    E.work = null; try { dropTool(L().c); } catch (e) { /* no hero yet */ } E.post?.rubble?.stop(); if (E.placing) stopPlacing(); dropSiteGhost(); promptOn = false; siteKey = ''; E.carry = null; E.post = null; E.placing = false; E.anim = 0; ++E.job; building = false; if (carryO) { releaseLoad(carryO); carryO.parent?.remove(carryO); } carryO = null; piles.length = 0; chipWork = chipCarry = chipSite = null; goalKey = '';
+    E.work = null; try { dropTool(L().c); } catch (e) { /* no hero yet */ } E.post?.rubble?.stop(); if (E.placing) stopPlacing(); dropSiteGhost(); promptOn = false; arrowOn = false; hpShow = false; siteKey = ''; E.carry = null; E.post = null; E.placing = false; E.anim = 0; ++E.job; building = false; if (carryO) { releaseLoad(carryO); carryO.parent?.remove(carryO); } carryO = null; piles.length = 0; chipWork = chipCarry = chipSite = null; goalKey = '';
     for (const k of KEYS) stock[k] = 0; seen.clear(); postMax = POST_HP; lastSig = ''; refreshStock(); setSlow(1);
   };
   refreshStock();
