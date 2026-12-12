@@ -5,10 +5,13 @@ import { generate, fromWorld, DIRS, RES, canStep, isWalkable, hexDist, MAP_R, ti
 import { planCoopHivemind } from '../client/fx-ai.js';
 import { createGrid } from '../client/fx-spatial.js';
 import { startChannel, advanceChannel, brokeChannel, SEAL_REACH } from './portal-channel.js';
-import { CHEST_REACH, rollSupplyChest } from './supply-chest.js';
+import { CHEST_REACH, rollSupplyChest, rollMiniCache } from './supply-chest.js';
+import { WOOKAR, WOOKAR_SEAT, stepWookar } from './wookar.js';
+import { CRAFTS } from './shop.js';
+import { createWorkers } from './helper-workers.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import {
-  MOB, ECHO_POW, dist, adiff, fmt, compass, clamp,
+  MOB, ECHO_POW, dist, adiff, fmt, compass, clamp, bossSquadCheck,
   mkH, baseMods, hm, needFor, abRankFor,
   calcPressure, calcHpMul, calcDmgMul, calcHeroStats,
   pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate,
@@ -63,6 +66,8 @@ const CLASS_AB = {
     { cd: 16,  rng: 8.5,  dmg: 92, kb: 1.6, aoe: 3.3, aiCast: 3 },
   ],
 };
+const BLOOD_NOVA = { cd: 7, rng: 3.6, dmg: 16, aoe: 3.6, self: true, drain: 0.25, aiCast: 2 };
+const abilityFor = (p, slot) => p.file === 'Vampire.glb' && slot === 0 ? BLOOD_NOVA : CLASS_AB[p.meta.cls]?.[slot];
 // Browser bots pick a perk at every team level (fx-upgrades auto-pick); server AI heroes follow the same simple plan
 const AI_PERK_PLAN = ['dmg', 'hp', 'cd', 'crit', 'dmg', 'stone', 'ab0', 'ab2', 'hp', 'dmg', 'cd', 'kh', 'crit', 'ab0', 'ab2', 'res', 'dmg', 'hp', 'ab1', 'cd'];
 const AI_POOL = ['Knight.glb', 'Ranger.glb', 'Mage.glb', 'Paladin.glb', 'Barbarian.glb', 'Marksman.glb', 'Druid.glb', 'Vampire.glb'];
@@ -119,7 +124,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
 
   const R = {
     on: true, over: false, endless: false, t: 0, len: Number(len) || 180, diff: diffCfg.id,
-    kills: 0, towerKills: 0, towerDmg: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
+    kills: 0, towerKills: 0, towerDmg: 0, towerHeals: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
     hunt: { portals: 0, camps: 0, chests: 0, minis: 0 },
     team: teamSize > 0 ? Math.max(1, Math.min(8, teamSize)) : Math.max(4, Math.min(8, humans.length || 4)),
     extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || 180) <= 300 ? 52 : 125, adapt: 1,
@@ -134,6 +139,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const portals = [];      // { t, closed, assault, quiet }
   const openedChests = new Set();
   const chestTiles = W.tiles.filter((t) => t.poi?.kind === 'chest');
+  const beastLair = W.tiles.find((t) => t.mini?.bossId === WOOKAR.id);
+  let beast = null, beastCleared = false;
   for (const t of W.tiles) {
     if (t.feat === 'portal' || t.portal) portals.push({ t, closed: false, assault: false, quiet: false });
     const nd0 = t.node;
@@ -215,6 +222,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       nid, name: name || (meta.label + (ai ? ' · AI' : '')), file: f, meta,
       ai, remote: !ai, cov: false, ep: 0,
       x, z, ry: 0, perks: {}, pm: hm(), H,
+      stats: { dmg: 0, kills: 0, heals: 0, taken: 0, deaths: 0, rev: 0 },
       targetId: 0, flow: { key: '', d: new Map(), t: 0 },
       tomb: null,
     };
@@ -247,7 +255,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const binMobState = new Map();
   const evQueue = [];
   const timers = []; // { t, fn }
-  let uid = 0, gid = 0, keyCount = 0, baseKey = 0, wvT = 0, hsSig = '', hsT = 0, tickNo = 0;
+  let uid = WOOKAR_SEAT, gid = 0, keyCount = 0, baseKey = 0, wvT = 0, hsSig = '', hsT = 0, tickNo = 0;
   let dirtyEvent = false;
 
   const pushEv = (e, d, urgent = false) => {
@@ -261,7 +269,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
 
   const addMob = (type, x, z, o = {}) => {
     const d = MOB[type]; if (!d) return null;
-    const id = ++uid;
+    const id = o.id ?? ++uid;
     const hp = Math.round((o.hp || d.hp) * (o.rawHp ? 1 : hpMul()));
     const m = {
       id, type, d, x, z, ry: o.ry || 0, hp, max: hp,
@@ -294,16 +302,27 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     return amt;
   };
 
+  const healHero = (target, amount, by) => {
+    if (target.H.dead) return;
+    const restored = Math.min(amount, target.H.max - target.H.hp);
+    target.H.hp += restored;
+    if (by) by.stats.heals += restored; else R.towerHeals += restored;
+  };
   const killMob = (m, by) => {
     if (m.state === 'dead') return;
     m.state = 'dead'; m.hp = 0; m.t = 0;
     R.kills++;
-    if (!by) R.towerKills++;
+    if (by) by.stats.kills++; else R.towerKills++;
     if (m.type === 'warlord') R.lords++;
+    if (m === beast) {
+      R.lords++; R.hunt.minis++; beastCleared = true;
+      emitWorld('wookarDefeated', {}, true, 'wookar-defeat');
+      emitWorld('drop', { x: beastLair.x, z: beastLair.z, tier: 'mini' }, true, 'wookar-cache');
+    }
     if (by && !by.H.dead) {
-      if (by.pm.kh) by.H.hp = Math.min(by.H.max, by.H.hp + by.pm.kh);
-      if (by.meta.killHeal) by.H.hp = Math.min(by.H.max, by.H.hp + Math.round(by.H.max * by.meta.killHeal));
-      if (by.meta.souls && by.H.souls < 30) { by.H.souls++; by.H.hp = Math.min(by.H.max, by.H.hp + 2); }
+      if (by.pm.kh) healHero(by, by.pm.kh, by);
+      if (by.meta.killHeal) healHero(by, Math.round(by.H.max * by.meta.killHeal), by);
+      if (by.meta.souls && by.H.souls < 30) { by.H.souls++; healHero(by, 2, by); }
     }
     pushEv('kill', { id: m.id, by: by ? by.nid : 0 }, true);
     const gval = m.d.gems || 1;
@@ -315,8 +334,13 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
 
   const hurtMob = (m, amt, by, o = {}) => {
     if (!m || m.state === 'dead') return 0;
+    if (m === beast && (m.state === 'return' || (m.state === 'idle' && (!by?.remote || by.ai || by.targetId !== m.id)))) return 0;
     let dmg = amt;
-    if (by) dmg *= tune.heroDmg;
+    if (m === beast) {
+      if (m.state === 'idle') { m.state = 'chase'; pushEv('wookar', { id: m.id, cue: 'pull' }); }
+      if (by && bossSquadCheck(m, players).short) dmg *= 0.42;
+    }
+    if (by) dmg *= tune.heroDmg * (mods.surge > 0 ? 1.35 : 1);
     if (m.hexT > 0) dmg *= 1.25;
     if (by && m.d.elite && by.pm.elite > 1) dmg *= by.pm.elite;
     if (by && m.d.elite && by.meta.vsElite) dmg *= by.meta.vsElite;
@@ -329,10 +353,12 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const dx = m.x - by.x, dz = m.z - by.z, l = Math.hypot(dx, dz) || 1;
       m.kx += (dx / l) * o.kb * 5; m.kz += (dz / l) * o.kb * 5;
     }
+    if (o.gadget) dmg = amt;
+    const dealt = Math.min(dmg, m.hp);
     m.hp -= dmg;
     if (by) { m.hitBy = by; m.hitAt = R.t; }
-    if (!by) R.towerDmg += dmg;
-    if (by && by.meta.steal && !o.raw) by.H.hp = Math.min(by.H.max, by.H.hp + dmg * by.meta.steal);
+    if (by) by.stats.dmg += dealt; else R.towerDmg += dealt;
+    if (by && by.meta.steal && !o.raw) healHero(by, dmg * by.meta.steal, by);
     if (m.hp <= 0) killMob(m, by);
     return dmg;
   };
@@ -342,15 +368,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (H.dead || H.inv > 0 || R.over || (tune.godMode && !force)) return;
     if (P.meta.dodge && rng() < P.meta.dodge) return;
     const dmg = amt * (P.meta.taken || 1) * P.pm.taken;
-    H.hp -= dmg; R.taken += dmg;
+    P.stats.taken += Math.min(H.hp, dmg); H.hp -= dmg; R.taken += dmg;
     if (H.hp <= 0) {
       H.dead = true; H.hp = 0; H.rt = Math.min(45, 5 + 30 * Math.min(prog(), 1.5) + 3 * R.deaths) * P.pm.respawn;
-      H.rtMax = H.rt; H.rk = 0; H.rezBy = null; R.deaths++;
+      H.rtMax = H.rt; H.rk = 0; H.rezBy = null; R.deaths++; P.stats.deaths++;
       P.tomb = { x: P.x, z: P.z };
       const anyStanding = players.some((q) => !q.H.dead);
       if (!anyStanding && (!post || !post.built || post.dead)) {
         R.over = true;
-        pushEv('end', { win: false, gg: 'Every hero fell before a Command Post could bring them back.', title: 'DEFEAT', r: rsum() }, true);
+        pushEv('end', { win: false, gg: 'Every hero fell before a Command Post could bring them back.', title: 'DEFEAT', r: rsum(true) }, true);
       }
     }
   };
@@ -367,7 +393,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         } else if (!R.over) {
           R.over = true;
           pushEv('fall', { msg: 'The Command Post fell.', title: 'COMMAND POST DESTROYED', sub: 'The base is lost.' }, true);
-          pushEv('end', { win: false, gg: 'The Command Post was destroyed.', title: 'COMMAND POST DESTROYED', r: rsum() }, true);
+          pushEv('end', { win: false, gg: 'The Command Post was destroyed.', title: 'COMMAND POST DESTROYED', r: rsum(true) }, true);
         }
       }
       return;
@@ -495,7 +521,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (focus) return null;
     let best = null, bestSc = -1e9;
     mobGrid.query(P.x, P.z, range + 1.5, (m) => {
-      if (m.state === 'dead' || m.state === 'spawn') return;
+      if (m.state === 'dead' || m.state === 'spawn' || (m === beast && (m.state === 'idle' || m.state === 'return'))) return;
       const d = dist(m.x, m.z, P.x, P.z);
       if (d > range + m.rad + 1.5) return;
       // Always peel enemies threatening the Command Post or Warlords first (just like a human defender)
@@ -508,15 +534,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const castAbility = (P, slot) => {
     const H = P.H;
     if (H.dead || R.over || slot < 0 || slot > 2 || H.cds[slot] > 0) return false;
-    const ab = CLASS_AB[P.meta.cls]?.[slot]; if (!ab) return false;
-    const tg = ab.free || ab.self ? null : bestTargetFor(P, ab.rng || 8);
+    const ab = abilityFor(P, slot); if (!ab) return false;
+    const tg = ab.free ? null : bestTargetFor(P, ab.rng || 8);
     if (!ab.free && !ab.self && !tg) return false;
-    const cdMul = H.cdMul * (P.meta.abCd?.[slot] || 1);
+    const cdMul = H.cdMul * (P.meta.abCd?.[slot] || 1) * (1 - 0.06 * (P.pm.ab[slot] - 1));
     H.cds[slot] = ab.cd * cdMul * tune.heroCd;
     const rankMul = abRankFor(P.pm, slot) * (H.buff > 0 ? 1.3 : 1);
     const dmg = (ab.dmg || 0) * H.dmg * rankMul;
-    const cx = tg ? tg.x : P.x, cz = tg ? tg.z : P.z;
-    if (ab.heal) H.hp = Math.min(H.max, H.hp + Math.round(H.max * ab.heal));
+    const cx = tg && !ab.self ? tg.x : P.x, cz = tg && !ab.self ? tg.z : P.z;
+    if (ab.heal) healHero(P, Math.round(H.max * ab.heal), P);
     if (ab.buff) H.buff = Math.max(H.buff, ab.buff);
     if (ab.inv) H.inv = Math.max(H.inv, ab.inv);
     if (ab.dash) {
@@ -527,14 +553,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     }
     const applyHit = (scale = 1) => {
       if (!ab.aoe || !dmg) return;
-      let hits = 0;
+      let hits = 0, dealt = 0;
       mobGrid.query(cx, cz, ab.aoe, (m) => {
         if (ab.cap && hits >= ab.cap) return;
         if (m.state !== 'dead' && dist(m.x, m.z, cx, cz) <= ab.aoe + m.rad) {
           hits++;
-          hurtMob(m, dmg * scale, P, { stun: ab.stun, slow: ab.slow, slowT: ab.slowT, kb: ab.kb });
+          dealt += hurtMob(m, dmg * scale, P, { stun: ab.stun, slow: ab.slow, slowT: ab.slowT, kb: ab.kb });
         }
       });
+      if (ab.drain && dealt > 0) healHero(P, Math.min(Math.round(H.max * 0.24), Math.max(2, Math.round(dealt * ab.drain))), P);
     };
     applyHit(1);
     if (P.pm.up[slot]) timers.push({ t: 0.8, fn: () => applyHit(ECHO_POW) });
@@ -545,7 +572,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const explored = new Uint8Array(W.tiles.length), viewpoints = new Set();
   let openingOrders = new Map(), nextOpeningPlan = 0;
   const planOpening = () => {
-    if (R.over || post?.built || R.t < nextOpeningPlan || !players.some((p) => p.ai && !p.H.dead)) return;
+    if (R.over || R.t < nextOpeningPlan) return;
     nextOpeningPlan = R.t + 0.6;
     for (const p of players) {
       if (p.H.dead) continue;
@@ -553,6 +580,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const t = tileAt(p.x, p.z);
       if (t && !viewpoints.has(t)) { viewpoints.add(t); markVisibleHexes(W, t.q, t.r, HERO_SIGHT, explored); }
     }
+    if (post?.built || !players.some((p) => p.ai && !p.H.dead)) return;
     openingOrders = planCoopHivemind({
       players, live, structs, W, posOf: (p) => p, openingSite: post,
       chests: chestTiles.filter((t) => explored[t.i] && !openedChests.has(t)),
@@ -582,7 +610,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const rescuer = players.find((o) => o !== P && !o.H.dead && dist(o.x, o.z, P.x, P.z) < 2.8);
       if (rescuer) {
         H.rezBy = rescuer; H.rk = (H.rk || 0) + (dt / 3.2) * rescuer.pm.rez;
-        if (H.rk >= 1) { H.dead = false; H.hp = Math.max(1, Math.round(H.max * 0.45)); H.inv = 2.5; H.rt = 0; H.rk = 0; H.rezBy = null; P.tomb = null; }
+        if (H.rk >= 1) { rescuer.stats.rev++; H.dead = false; H.hp = Math.max(1, Math.round(H.max * 0.45)); H.inv = 2.5; H.rt = 0; H.rk = 0; H.rezBy = null; P.tomb = null; }
       } else {
         H.rezBy = null; H.rk = 0;
         if (post && post.built && !post.dead) {
@@ -592,7 +620,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       }
       return;
     }
-    if (P.meta.regen) H.hp = Math.min(H.max, H.hp + H.max * P.meta.regen * dt);
+    if (P.meta.regen) healHero(P, H.max * P.meta.regen * dt, P);
     if (P.seal) return;
     // AI movement (bots & covered disconnected humans)
     if (P.ai) {
@@ -616,12 +644,11 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           if (walkAt(nx, nz)) { P.x = nx; P.z = nz; }
         }
         // Smart AI ability casts (the browser kits' smart() rules: AoE only into a pack, heals when hurt, big ultimates on elites)
-        const kit = CLASS_AB[P.meta.cls] || [];
         // pack counting is a grid scan per ability: think about casts 4x per second, not every 120 Hz tick
         P.castT = (P.castT || 0) - dt;
         const think = P.castT <= 0; if (think) P.castT = 0.25;
         for (let i = 0; think && i < 3; i++) {
-          const ab = kit[i]; if (!ab || H.cds[i] > 0) continue;
+          const ab = abilityFor(P, i); if (!ab || H.cds[i] > 0) continue;
           if (ab.aiHeal != null) { if (H.hp < H.max * ab.aiHeal) { castAbility(P, i); break; } continue; }
           if (!ab.aiCast) continue;
           const cxp = ab.self ? P.x : tgt.x, czp = ab.self ? P.z : tgt.z;
@@ -678,12 +705,12 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     for (let i = 0; i < builds.length; i++) {
       const b = builds[i];
       if (b.dead || !b.def.range) continue;
-      b.cd -= dt * mods.towerRate * b.def.rate;
+      b.cd -= dt * mods.towerRate * b.def.rate * (mods.drive > 0 ? 2 : 1);
       if (b.cd > 0) continue;
       const rng = b.def.range + mods.towerRange;
       if (b.def.heal) {
         b.cd = 1.0;
-        for (const P of players) if (!P.H.dead && dist(P.x, P.z, b.x, b.z) <= rng) P.H.hp = Math.min(P.H.max, P.H.hp + P.H.max * 0.06);
+        for (const P of players) if (dist(P.x, P.z, b.x, b.z) <= rng) healHero(P, P.H.max * 0.06, null);
         for (const O of builds) if (!O.dead && O.hp < O.max && dist(O.x, O.z, b.x, b.z) <= rng) O.hp = Math.min(O.max, O.hp + O.max * 0.03);
         if (post?.built && !post.dead && post.hp < post.max && dist(post.x, post.z, b.x, b.z) <= rng) post.hp = Math.min(post.max, post.hp + post.max * 0.006);
         continue;
@@ -760,6 +787,31 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const P = players[i]; if (P.H.dead) continue;
       const dd = dist(m.x, m.z, P.x, P.z);
       if (dd < dh) { dh = dd; targetP = P; }
+    }
+    if (m === beast) {
+      if (m.state === 'idle') {
+        if (!players.some((p) => !p.ai && !p.H.dead && dist(m.x, m.z, p.x, p.z) < 3.4)) return;
+        m.state = 'chase'; pushEv('wookar', { id: m.id, cue: 'pull' }, true);
+      }
+      if (dh > d.leash + 2 || dist(m.x, m.z, beastLair.x, beastLair.z) > d.leash) m.state = 'return';
+      if (m.state === 'return') {
+        m.kit = null; m.hp = Math.min(m.max, m.hp + m.max * 0.2 * dt);
+        const home = m.homeFlow ||= { d: floodFrom(W, beastLair) };
+        const [dx, dz] = stepTowardTile(W, home, tileAt, m, beastLair.x, beastLair.z);
+        moveMobOnTerrain(W, m, dx, dz, d.sp * 1.4 * dt);
+        if (dist(m.x, m.z, beastLair.x, beastLair.z) < 0.45) { m.state = 'idle'; m.hp = m.max; }
+        return;
+      }
+      if (!stepWookar(m, dt, targetP, players, (p) => p,
+        (dx, dz, step) => moveMobOnTerrain(W, m, dx, dz, step), (p, damage) => hurtHero(p, damage * dmgMul(m)),
+        (cue, c) => {
+          pushEv('wookar', { id: m.id, cue, x: c.x, z: c.z, tx: c.tx, tz: c.tz, a: c.a }, true);
+          if (cue === 'fury') for (const offset of [-1, 1]) addMob('rogue', m.x + offset, m.z);
+        })) {
+        const [dx, dz] = stepTowardTile(W, targetP.flow, tileAt, m, targetP.x, targetP.z);
+        moveMobOnTerrain(W, m, dx, dz, d.sp * dt); m.ry = ang(dx, dz);
+      }
+      return;
     }
     if (m.state === 'atk') {
       m.t += dt;
@@ -857,12 +909,17 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (!R.on) return;
     tickNo++;
     if (!R.over) R.t += dt;
+    if (!beast && beastLair && !R.over && players.some((p) => !p.ai && !p.H.dead && dist(p.x, p.z, beastLair.x, beastLair.z) < 16)) {
+      beast = addMob('mini', beastLair.x, beastLair.z, { id: WOOKAR_SEAT, rawHp: true, state: 'idle' });
+      beast.kind = 'mini'; beast.ry = ang(-beast.x, -beast.z);
+    }
     for (let i = timers.length - 1; i >= 0; i--) {
       if ((timers[i].t -= dt) <= 0) { const fn = timers[i].fn; timers.splice(i, 1); fn(); }
     }
     live.length = 0;
     for (let i = 0; i < mobs.length; i++) if (mobs[i].state !== 'dead') live.push(mobs[i]);
     mobGrid.rebuild(live);
+    if (!R.over) { stepGadgets(dt); workers.step(dt, post, mobGrid); }
     floodBudget = 2;
     for (let i = 0; i < players.length; i++) refreshHeroFlow(players[i], dt);
     buildPostFlow(W, structs, tileAt, postFlow, false);
@@ -891,11 +948,18 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     for (let i = 0; i < iterMobs.length; i++) stepMob(iterMobs[i], dt);
     if (!R.over && !R.endless && R.t >= R.len) {
       R.over = true;
-      pushEv('end', { win: true, gg: '', title: 'VICTORY', r: rsum() }, true);
+      pushEv('end', { win: true, gg: '', title: 'VICTORY', r: rsum(true) }, true);
     }
   };
 
-  const rsum = () => ({ t: +R.t.toFixed(2), k: R.kills, g: R.gems, l: R.lords, d: R.deaths, ta: Math.round(R.taken), h: [R.hunt.portals, R.hunt.camps, R.hunt.chests, R.hunt.minis], len: R.len });
+  const rsum = (stats) => {
+    const s = { t: +R.t.toFixed(2), k: R.kills, g: R.gems, l: R.lords, d: R.deaths, ta: Math.round(R.taken), h: [R.hunt.portals, R.hunt.camps, R.hunt.chests, R.hunt.minis], len: R.len };
+    if (stats) {
+      s.tower = [Math.round(R.towerDmg), R.towerKills, Math.round(R.towerHeals)];
+      s.heroes = players.map(({ nid, stats: p }) => [nid, Math.round(p.dmg), p.kills, Math.round(p.heals), Math.round(p.taken), p.rev, p.deaths]);
+    }
+    return s;
+  };
 
   // Snapshot packaging (exact same wire format as fx-combat.js pack() + fx-net-bin.js OP_MOBS)
   const packSnapshot = () => {
@@ -905,7 +969,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const q = P.H;
       return [P.nid, r2(P.x), r2(P.z), r2(P.ry || 0), Math.round(q.hp), q.max, q.dead ? 1 : 0, q.lvl, ...q.cds.map((c) => +c.toFixed(1)), P.ep || 0, Math.round(q.rt || 0), Math.round((q.rk || 0) * 100), q.rezBy ? q.rezBy.nid : null];
     });
-    const s = { h, m: [], r: rsum(), x: [teamXp.xp, teamXp.need, teamXp.lvl], w: waveHud(), a: live.length, mod: {} };
+    const s = { h, m: [], r: rsum(key), x: [teamXp.xp, teamXp.need, teamXp.lvl], w: waveHud(), a: live.length, mod: {} };
+    if (workers.bots.length && keyCount % Math.max(1, Math.floor(cfg.snapHz / 10)) === 0) s.mod.bots = workers.snapshot();
+    if (key && post?.built) s.mod.post = [Math.round(post.hp), post.max, post.dead ? 1 : 0];
+    if (key && builds.length) s.mod.bd = builds.filter(b => !b.dead).map(b => [b.id, 100, Math.round(b.hp)]);
     if (--wvT <= 0) {
       wvT = 12;
       const tq = (p) => [r1(p.t.x), r1(p.t.z)];
@@ -979,14 +1046,53 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const validCost = (c) => c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).every((k) => STOCK_KEYS.includes(k) && Number.isFinite(c[k]) && c[k] >= 0 && c[k] <= 500);
   const canPay = (c) => validCost(c) && Object.keys(c).every((k) => (stock[k] || 0) >= c[k]);
   const pay = (c, sign = -1) => { for (const k of Object.keys(c)) if (STOCK_KEYS.includes(k)) stock[k] = Math.max(0, Math.round(stock[k] + sign * c[k])); emitWorld('stock', { ...stock }, true, 'stock'); };
+  const workers = createWorkers({ W, tileAt, nodes, explored, stock, structs, players, canPay, pay, gainXp, emitWorld });
+  const inventory = {}, wells = [];
+  const syncInventory = () => emitWorld('inv', { ...inventory }, true, 'inv');
+  const useGadget = (id, actor) => {
+    const { x, z } = actor;
+    if (id === 'nova') {
+      for (const m of mobs) {
+        const d = dist(x, z, m.x, m.z);
+        if (m.state !== 'dead' && d <= 17) timers.push({ t: d / 30, fn: () => hurtMob(m, m.d.elite ? m.hp * 0.34 : m.hp, actor, { gadget: true, raw: true, noCrit: true }) });
+      }
+    } else if (id === 'well') wells.push({ x, z, left: 6.5, actor });
+    else if (id === 'banner') mods.surge = 25;
+    else if (id === 'drive') { mods.drive = 20; players.forEach(applyHeroLevel); }
+    else if (id === 'mend') {
+      for (const p of players) healHero(p, Math.round(p.H.max * 0.35), actor);
+      for (const s of structs) s.hp = Math.min(s.max, s.hp + s.max * 0.35);
+    }
+    emitWorld('fx', { id, x, z }, false);
+  };
+  const stepGadgets = (dt) => {
+    if (mods.surge > 0) mods.surge -= dt;
+    if (mods.drive > 0 && (mods.drive -= dt) <= 0) players.forEach(applyHeroLevel);
+    for (let i = wells.length - 1; i >= 0; i--) {
+      const w = wells[i]; w.left -= dt;
+      mobGrid.query(w.x, w.z, 4.6, m => {
+        const dx = w.x - m.x, dz = w.z - m.z, d = Math.hypot(dx, dz) || 0.01;
+        if (m.state === 'dead' || d > 4.6) return;
+        const f = (m.d.elite ? 0.38 : 1) / d;
+        if (w.left > 0) { m.slow = 0.28; m.slowT = 0.45; m.kx += (dx * 22 - dz * 10) * dt * f; m.kz += (dz * 22 + dx * 10) * dt * f; }
+        else { m.kx -= dx * 18 * f; m.kz -= dz * 18 * f; hurtMob(m, m.d.elite ? 140 : 260, w.actor, { gadget: true, raw: true, noCrit: true }); }
+      });
+      if (w.left <= 0) wells.splice(i, 1);
+    }
+  };
   const openSupplyChest = (actor, t) => {
-    if (R.over || actor.H.dead || t?.poi?.kind !== 'chest' || openedChests.has(t) || dist(actor.x, actor.z, t.x, t.z) > CHEST_REACH) return;
+    const cache = beastCleared && t === beastLair;
+    if (R.over || actor.H.dead || (!cache && t?.poi?.kind !== 'chest') || openedChests.has(t) || dist(actor.x, actor.z, t.x, t.z) > CHEST_REACH) return;
     openedChests.add(t);
-    const spec = rollSupplyChest(post?.lvl || 1, [], rng);
+    const spec = cache ? rollMiniCache(post?.lvl || 1, rng) : rollSupplyChest(post?.lvl || 1, [], rng);
+    if (spec.relic) {
+      const rel = RELIC_BLESSINGS[Math.floor(rng() * RELIC_BLESSINGS.length)];
+      rel.apply(mods); pushEv('banner', { t: rel.name, c: '#ffd34d', s: rel.desc }, true);
+    }
     if (Object.keys(spec.res).length) pay(spec.res, 1);
     if (spec.xp) spec.xp = gainXp(spec.xp);
     R.hunt.chests++;
-    emitWorld('chest', { x: t.x, z: t.z, spec }, true, `chest:${t.q},${t.r}`);
+    emitWorld('chest', { x: t.x, z: t.z, spec }, true, cache ? 'wookar-cache' : `chest:${t.q},${t.r}`);
   };
   const basePerks = Object.create(null);
   const PERK_CAPS = { titan: 1, frenzy: 1, up0: 1, up1: 1, up2: 1, tdmg: 3, trate: 3, bld: 3, post: 3 };
@@ -997,6 +1103,26 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     const actor = byNid(from);
     if (!actor) return;
     switch (k) {
+      case 'ask:buy':
+      case 'ask:craft':
+      case 'ask:use': {
+        if (!actor.remote) break;
+        const item = CRAFTS.find(c => c.id === d.id);
+        let reason;
+        if (R.over) reason = 'The expedition is over.';
+        else if (k !== 'ask:use' && (!post?.built || post.dead)) reason = 'Build a Command Post first.';
+        else if (k === 'ask:buy') reason = workers.buy(post);
+        else if (!item) reason = 'Unknown gadget.';
+        else if (k === 'ask:craft') {
+          if (inventory[item.id] >= 9) reason = 'The squad already has nine of this gadget.';
+          else if (!canPay(item.cost)) reason = 'Not enough materials to craft this gadget.';
+          else { pay(item.cost); inventory[item.id] = (inventory[item.id] || 0) + 1; syncInventory(); }
+        } else if (actor.H.dead || !inventory[item.id]) reason = 'No gadget available to use.';
+        else { inventory[item.id]--; syncInventory(); useGadget(item.id, actor); }
+        if (reason || k === 'ask:craft') emitWorld('shopResult', { n: from, id: item?.id, reason }, false);
+        break;
+      }
+      case 'ask:order': if (actor.remote && !R.over && post?.built && !post.dead) workers.order(d, actor); break;
       case 'ask:focus':
         if (actor.remote && !actor.H.dead && d.on === true) focusCaller = actor;
         else if (d.on === false && focusCaller === actor) focusCaller = null;

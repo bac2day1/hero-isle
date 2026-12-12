@@ -9,9 +9,8 @@ import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
 import { gaitRate, groundSpeed } from './ground-gait.js';
 
-export const MAX_BOTS = 6;
-const BOT_HP = 60;
-const FILES = ['Helper_A.glb', 'Engineer.glb', 'Farmer_A.glb', 'Helper_B.glb', 'Farmer_B.glb', 'Robot_One.glb'];
+import { MAX_BOTS, BOT_HP, HELPER_FILES as FILES, botCost } from '../sim/shop.js';
+export { MAX_BOTS, botCost };
 const METAL = ['copper', 'iron', 'silver', 'gold'];
 export const RES_ORDER_KEYS = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold', 'gems'];
 export const ORDERS = [
@@ -32,14 +31,13 @@ export const ORDERS = [
 ];
 const TASK_ORDER_IDS = ['gems', 'build', 'repair', 'follow', 'defend', 'auto'];
 const ICON = { harvest: '⛏️', gems: '💎', build: '🔨', repair: '🔧', follow: '🧭', defend: '🛡️', auto: '🤖' };
-export const botCost = (n) => { const c = { wood: 8 + 4 * n, stone: 4 + 3 * n }; if (n >= 2) c.copper = n - 1; return c; };
 const auto = () => ({ role: 'auto', left: Infinity });
 const key = (t) => t.q + ',' + t.r;
 
 export const initBots = (cx) => {
   const { ui, css, toast, addChip, iconSvg, getLeader, active, tileAt, gY, getW, makeBot } = cx;
   const C = () => cx.combat(), EC = () => cx.econ(), BD = () => cx.build();
-  const bots = [], pool = [], listeners = [], chips = [], black = new WeakMap();
+  const bots = [], pool = [], listeners = [], chips = [], black = new WeakMap(), pending = new Map();
   let gen = 0, wheelOpen = false, wheelKey = '', buying = 0, nextId = 0, sel = 0; // sel: the bot id the wheel commands (0 = whichever bot fits best)
   const guest = () => bus.online && !bus.host;
   // whoever gave a bot its order is the one "follow me" follows (the host's own hero when the order came from the host)
@@ -165,7 +163,7 @@ export const initBots = (cx) => {
   };
 
   const dropProp = (b) => { if (b.prop) { releaseLoad(b.prop); b.prop.parent?.remove(b.prop); b.prop = null; } };
-  const loadProp = (b, kind) => cx.inst(TOOL[kind].prop).then((o) => { cx.patchObj(o); if (!b.carry || b.carry.kind !== kind || b.prop || bots.indexOf(b) < 0) return; carryLoad(b.c, o); b.prop = o; });
+  const loadProp = (b, kind) => TOOL[kind]?.prop && cx.inst(TOOL[kind].prop).then((o) => { cx.patchObj(o); if (!b.carry || b.carry.kind !== kind || b.prop || bots.indexOf(b) < 0) return; carryLoad(b.c, o); b.prop = o; });
   const nextOrder = (b) => { b.ord = b.queue.shift() || auto(); };
   const goal = (b, T, tail) => {
     const here = tileAt(b.x, b.z); if (!here) return false;
@@ -279,9 +277,11 @@ export const initBots = (cx) => {
   bus.on('bot', (d) => {
     const bid = Number(d?.id) | 0;
     if (!bid || bid <= 0 || !FILES.includes(d?.file) || !Number.isFinite(d?.x) || !Number.isFinite(d?.z)) return;
-    if (!bots.some((q) => q.id === bid)) spawnBot(bid, d.file, d.x, d.z, Number(d.ry) || 0, null, true);
+    if (pending.has(bid) || bots.some((q) => q.id === bid)) return;
+    const token = {}; pending.set(bid, token);
+    spawnBot(bid, d.file, d.x, d.z, Number(d.ry) || 0, null, token).finally(() => { if (pending.get(bid) === token) pending.delete(bid); });
   });
-  bus.on('botx', (d) => { const b = bots.find((q) => q.id === d.id); if (b) lose(b); });
+  bus.on('botx', (d) => { pending.delete(d.id); const b = bots.find((q) => q.id === d.id); if (b) lose(b); });
   // the old host left and this browser now runs the game: take over the bots that were only copies
   bus.on('promote', () => { for (const b of bots) { b.owner = null; if (b.state === 'puppet') { b.state = 'think'; b.path = []; b.job = null; b.anim = null; b.queue = []; delete b.tx; } } });
   bus.on('ask:buy', () => buy());
@@ -365,13 +365,14 @@ export const initBots = (cx) => {
 
   // ------------------------------------------------------------ buying and ordering
   const spawnBot = async (id, file, x, z, ry, by, puppetBot) => {
-    const me = gen, t = tileAt(x, z), ch = pool.findIndex((p) => p.file === file), c0 = ch >= 0 ? pool.splice(ch, 1)[0].c : await makeBot(file); if (me !== gen) { c0.wrap.visible = false; return null; }
+    const me = gen, t = tileAt(x, z), ch = pool.findIndex((p) => p.file === file), c0 = ch >= 0 ? pool.splice(ch, 1)[0].c : await makeBot(file);
+    if (me !== gen || (puppetBot && pending.get(id) !== puppetBot)) { c0.wrap.visible = false; c0.mixer.sleep = true; pool.push({ file, c: c0 }); return null; }
     c0.wrap.visible = true; c0.mixer.sleep = false;
     const b = { id, owner: by, file, c: c0, x, z, y: gY(t, x, z), ry, ord: auto(), queue: [], job: null, path: [], state: 'idle', t: 0, tick: 0, carry: null, prop: null, anim: null, spawning: true, hp: BOT_HP, dead: 0 }; nextId = Math.max(nextId, id);
     bots.push(b); bots.sort((p, q) => p.id - q.id); c0.wrap.position.set(b.x, b.y, b.z); b.c.play('Spawn_Ground', { once: true, fade: 0.05 }); sfx.chime?.();
     ring(V(x, b.y + 0.1, z), { r: 1.6, color: 0x6fe3d6, life: 0.5, mult: 3 }); sparks(V(x, b.y + 0.8, z), { n: 16, speed: 4, color: 0x9ffff2, mult: 5, life: 0.5 });
     popText(V(x, b.y + 1.8, z), `BOT ${b.id} READY`, { color: '#6fe3d6', size: 0.4 }); toast(`<b>Bot ${b.id} joined</b> · it works on its own; press C to send it somewhere`, '#6fe3d6');
-    setTimeout(() => { if (me === gen) { b.spawning = false; b.anim = null; b.state = puppetBot ? 'puppet' : 'think'; } }, 1000);
+    setTimeout(() => { if (me === gen) { b.spawning = false; if (b.state !== 'dead') { b.anim = null; b.state = puppetBot ? 'puppet' : 'think'; } } }, 1000);
     return b;
   };
   const buy = async (by = null) => {
@@ -379,7 +380,7 @@ export const initBots = (cx) => {
     const n = bots.length + buying;
     if (n >= MAX_BOTS) { toast('<b>Bot limit</b> · six helpers is the most one base can feed', '#ffb83a'); return false; }
     const c = botCost(n); if (!EC().canPay(c)) { sfx.thud?.(); toast(`<b>Not enough</b> · a bot costs ${costTxt(c)}`, '#ff8a7a'); return false; }
-    if (guest()) { bus.ask('buy'); sfx.chime?.(); return true; }
+    if (guest()) { bus.ask('buy'); return true; }
     EC().pay(c); buying++;
     try {
       const i = n, id = nextId + 1, file = FILES[(id - 1) % FILES.length], pt = postTile(), t = walkNear(pt) && [0, 1, 2, 3, 4, 5].map((k) => nbr(pt, (k + i) % 6)).find((q) => q && isWalkable(q)) || pt;
@@ -427,7 +428,7 @@ export const initBots = (cx) => {
 
   const reset = () => {
     gen++; for (const b of bots) { dropProp(b); b.c.wrap.visible = false; b.c.mixer.sleep = true; pool.push({ file: b.file, c: b.c }); }
-    bots.length = 0; nextId = 0; sel = 0; setWheel(false);
+    bots.length = 0; pending.clear(); nextId = 0; sel = 0; setWheel(false);
   };
   C()?.onWorld?.((type) => { if (type === 'reset') reset(); });
   for (let i = 0; i < MAX_BOTS; i++) BD().addWorker(() => { const b = bots[i]; return b && b.state === 'work' && b.job?.type === 'build' ? { x: b.x, z: b.z, rate: 0.8 } : null; });

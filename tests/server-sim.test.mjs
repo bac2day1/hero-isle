@@ -7,6 +7,146 @@ import { createNetCodec } from '../client/fx-net-bin.js';
 import { MOB } from '../sim/combat-rules.js';
 import { MT } from '../sim/server-sim.js';
 import { generate, MAP_R, mulberry32 } from '../sim/world-gen.js';
+import { floodFrom } from '../sim/flow.js';
+import { CRAFTS, botCost } from '../sim/shop.js';
+
+const workshop = (options = {}) => {
+  const events = [];
+  const sim = createServerSim({ seed: 1337, rng: mulberry32(42), teamSize: 2,
+    humans: [{ nid: 1, file: 'Knight.glb' }, { nid: 2, file: 'Mage.glb' }],
+    onWorldEvent: e => events.push(e), ...options });
+  sim.setTune({ paused: true });
+  const ask = (k, d = {}, n = 2) => sim.onAsk('ask:' + k, d, n);
+  ask('post', { q: 0, r: 0 }); ask('buildpost');
+  return { sim, events, ask, advance: seconds => { for (let i = 0; i < Math.ceil(seconds * 30); i++) sim.step(1 / 30); } };
+};
+
+test('a guest hires a working helper: charge once, publish its roster, deliver real mined stone', () => {
+  const { sim, events, ask, advance } = workshop();
+  Object.assign(sim.stock, botCost(0));
+  ask('buy'); ask('buy');
+  const bots = sim.worldLog.filter(([k]) => k === 'bot');
+  assert.equal(bots.length, 1);
+  assert.deepEqual([sim.stock.wood, sim.stock.stone], [0, 0]);
+  assert.match(events.at(-1).d.reason, /materials/);
+  ask('order', { id: 'stone', bid: bots[0][1].id });
+  const snap = () => { sim.requestResync(); return sim.packSnapshot().json.s.mod.bots[0]; };
+  assert.equal(snap()[7], 'harvest');
+  advance(24);
+  assert.ok(sim.stock.stone >= 6, 'mined a load, walked it home, credited shared stock');
+  assert.ok(sim.worldLog.some(([k]) => k === 'node'));
+  sim.devAct('res'); sim.devAct('res');
+  for (let i = 0; i < 6; i++) ask('buy');
+  assert.equal(sim.worldLog.filter(([k]) => k === 'bot').length, 6);
+  assert.match(events.at(-1).d.reason, /six/);
+});
+
+test('workshop charges catalog prices and shares inventory; only real crafts can be used', () => {
+  const { sim, events, ask } = workshop();
+  ask('craft', { id: 'mend', cost: {} });
+  assert.match(events.at(-1).d.reason, /materials/);
+  sim.devAct('res');
+  for (const item of CRAFTS) {
+    const stock = { ...sim.stock };
+    ask('craft', { id: item.id });
+    for (const [k,v] of Object.entries(stock)) assert.equal(sim.stock[k], v - (item.cost[k] || 0));
+  }
+  const inv = () => sim.worldLog.find(([k]) => k === 'inv')[1];
+  assert.deepEqual(Object.values(inv()), [1,1,1,1,1]);
+  const [p, guest] = sim.players;
+  for (const hero of sim.players) hero.H.hp -= 15;
+  sim.damagePost(500);
+  ask('use', { id: 'mend', x: 900, z: 900 }, 1); ask('use', { id: 'mend' }, 2);
+  const effects = events.filter(e => e.k === 'fx');
+  assert.deepEqual(effects.map(e => e.d), [{ id:'mend', x:p.x, z:p.z }]);
+  assert.equal(inv().mend, 0);
+  assert.equal(sim.post.hp, sim.post.max); assert.equal(guest.H.hp, guest.H.max); assert.equal(p.stats.heals, 30);
+  for (let i = 0; i < 10; i++) ask('craft', { id:'drive' });
+  assert.equal(inv().drive, 9); assert.match(events.at(-1).d.reason, /nine/);
+});
+
+test('spent gadgets affect authoritative combat and expire, not just visuals', () => {
+  const { sim, ask, advance } = workshop();
+  sim.devAct('res');
+  const use = id => { ask('craft', { id }); ask('use', { id }); };
+  const p = sim.players[1], cd = p.H.cdMul;
+  use('drive'); assert.ok(p.H.cdMul < cd);
+  const enemy = sim.spawnMobAt('warrior', p.x, p.z);
+  enemy.hp = enemy.max = 10000;
+  use('well'); advance(0.1); assert.ok(enemy.slowT > 0);
+  use('nova'); advance(0.1); assert.equal(enemy.state, 'dead');
+  assert.equal(p.stats.kills, 1);
+  advance(20); assert.equal(p.H.cdMul, cd);
+});
+
+test('final debrief separates two heroes from tower fire, including the last kill before the post falls', () => {
+  const { sim, ask, advance } = workshop();
+  sim.devAct('res'); ask('b:place', { type:'arrow', q:1, r:0 });
+  const tower = sim.builds[0]; assert.ok(tower);
+  const [p, guest] = sim.players;
+  p.x = guest.x = 40; p.z = guest.z = 40;
+  const victim = sim.spawnMobAt('minion', guest.x, guest.z); victim.hp = 1;
+  p.H.atkCd = 60; advance(0.05);
+  sim.hurtHeroByNid(1, 10); sim.onCast(1, 2);
+  const target = sim.spawnMobAt('minion', tower.x, tower.z); target.hp = 3;
+  sim.post.gCd = 99; advance(0.25);
+  sim.damagePost(sim.post.max);
+  const end = sim.packSnapshot().json.ev.find(e => e.e === 'end');
+  assert.deepEqual(end.r.tower.slice(0,2), [3, 1]);
+  assert.deepEqual(end.r.heroes.find(r=>r[0]===2).slice(1,3), [1,1]);
+  assert.deepEqual(end.r.heroes.find(r=>r[0]===1).slice(1,5), [0,0,8,8]);
+  assert.equal(end.r.k, 2);
+});
+
+test('Vampire Q drains nearby enemies and R spends its own cooldown; repeated cast input cannot double-hit', () => {
+  const { sim, advance } = workshop({ humans: [{ nid: 1, file: 'Knight.glb' }, { nid: 2, file: 'Vampire.glb' }] });
+  const vamp = sim.players[1]; vamp.x = 30; vamp.z = 30; vamp.H.hp = 5; vamp.H.atkCd = 60;
+  const pack = [0,1,2].map(n => sim.spawnMobAt('warrior', vamp.x+n/3, vamp.z));
+  for (const m of pack) m.hp = m.max = 1000;
+  advance(0.05);
+  sim.onCast(2, 0);
+  assert.ok(pack.every(m => m.hp < 1000 && !m.slow), 'Blood Nova is not Frost Nova');
+  assert.ok(vamp.H.hp > 5 && vamp.stats.heals > 0);
+  const hp = pack.map(m => m.hp);
+  sim.onCast(2, 0); assert.deepEqual(pack.map(m=>m.hp), hp);
+  sim.onCast(2, 2); assert.ok(pack.every((m,i)=>m.hp < hp[i]));
+  assert.deepEqual(sim.packSnapshot().json.ev.filter(e=>e.e==='cast' && e.n===2).map(e=>e.i), [0,2]);
+});
+
+test('every tested island has exactly one reachable Wookar in an existing mini-boss lair', () => {
+  for (const seed of [1, 21, 1337, 4040, 9876]) {
+    const w = generate(seed, { R: MAP_R }), lairs = w.tiles.filter(t => t.mini?.bossId === 'wookar');
+    assert.equal(lairs.length, 1, `seed ${seed}`);
+    const [t] = lairs;
+    assert.ok(w.minis.includes(t.mini));
+    assert.ok(floodFrom(w, w.map.get('0,0')).has(`${t.q},${t.r}`), `reachable on seed ${seed}`);
+  }
+});
+
+test('Wookar waits for a pull, uses his kit and awards one shared mini cache on defeat', () => {
+  const sim = createServerSim({ seed: 1337, teamSize: 1, rng: mulberry32(8), humans: [{ nid: 1, file: 'Ranger.glb' }] });
+  sim.setTune({ paused: true, godMode: true });
+  const p = sim.players[0], t = sim.W.tiles.find(t => t.mini?.bossId === 'wookar');
+  p.x = t.x + 5; p.z = t.z;
+  const step = (sec) => { for (let i = 0; i < Math.ceil(sec * 60); i++) sim.step(1 / 60); };
+  step(2);
+  const boss = sim.mobs.find(m => m.kind === 'mini');
+  assert.equal(boss.state, 'idle'); assert.equal(boss.hp, boss.max);
+  p.x = t.x + 1; step(15);
+  const cues = () => sim.packSnapshot().json.ev.filter(e => e.e === 'wookar').map(e => e.cue);
+  const moves = cues();
+  for (const k of ['pull', 'fanFire', 'kegFire', 'rushFire']) assert.ok(moves.includes(k), k);
+  boss.hp = boss.max * 0.49; p.x = boss.x; p.z = boss.z; step(0.1);
+  assert.ok(cues().includes('fury'));
+  sim.onTarget(1, boss.id); boss.hp = 1; step(3);
+  assert.equal(sim.R.hunt.minis, 1);
+  assert.equal(sim.worldLog.filter(([k]) => k === 'drop').length, 1);
+  p.x = t.x; p.z = t.z;
+  for (let i = 0; i < 2; i++) sim.onAsk('ask:chest', { x: t.x, z: t.z }, 1);
+  assert.equal(sim.R.hunt.chests, 1); assert.ok(sim.stock.iron >= 6);
+  assert.ok(sim.worldLog.some(([k]) => k === 'wookarDefeated'));
+  assert.ok(!sim.worldLog.some(([k]) => k === 'drop'), 'late join does not recreate a claimed cache');
+});
 
 test('balance replays reproduce the authoritative crowd without sharing randomness between rooms', () => {
   const replay = () => createServerSim({ seed: 4040, rng: mulberry32(77), netMode: 'lan', humans: [{ nid: 1, file: 'Ranger.glb' }] });

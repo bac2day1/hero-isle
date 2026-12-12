@@ -4,6 +4,8 @@
 import { THREE, V, rand, onTick, spawn, after, sparks, star, ground, getTier as gpuTier, gpuFx, poolGlow, debris, puff, ring, dome, popText, sfx, explosion, flash, shake, camera, stage, poolTex, hot, lightning, scorch, softRingTex } from './fx-core.js';
 import { heroIconSvg } from './fx-heroes.js';
 import { RES } from '../sim/world-gen.js';
+import { CRAFTS } from '../sim/shop.js';
+export { CRAFTS };
 import { bus } from './fx-bus.js';
 import { lightColumn } from './fx-kit.js';
 import { focusMenu, springAnimate } from './fx-menu-nav.js';
@@ -42,13 +44,6 @@ export const PERKS = [
   { id: 'bastion', name: 'Citadel Architect', icon: '🏯', kind: 'base', rarity: 'legendary', desc: 'Legendary · All towers +25% damage, +15% fire rate & +35% build speed!', max: 2, up: (m) => { m.towerDmg *= 1.25; m.towerRate *= 1.15; m.build *= 1.35; } },
 ];
 
-export const CRAFTS = [
-  { id: 'nova', name: 'Nova Bomb', icon: '💥', color: '#ff9a4a', cost: { gold: 2, iron: 3 }, desc: 'Wipes every normal enemy near you. Warlords and bosses lose a third of their health.' },
-  { id: 'well', name: 'Gravity Well', icon: '🌀', color: '#b080ff', cost: { stone: 3, silver: 2 }, desc: 'A 14-second whirlpool where you stand: drags enemies together and slows them to a crawl.' },
-  { id: 'banner', name: 'War Banner', icon: '🚩', color: '#ff6a6a', cost: { wood: 6, copper: 3 }, desc: 'Plants a banner. The whole team hits 35% harder for 25 seconds.' },
-  { id: 'mend', name: 'Mend Pulse', icon: '💚', color: '#7dffa0', cost: { copper: 2, silver: 2 }, desc: 'Heals every hero and repairs the post and every building by 35%.' },
-  { id: 'drive', name: 'Overdrive', icon: '⚡', color: '#ffe066', cost: { iron: 3, gold: 1 }, desc: 'Towers shoot twice as fast and heroes recharge 30% faster for 20 seconds.' },
-];
 const HOTKEYS = ['Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'], KEYNAME = ['6', '7', '8', '9', '0'];
 
 export const initUpgrades = (cx) => {
@@ -669,7 +664,7 @@ export const initUpgrades = (cx) => {
   const craft = (id, src) => {
     const d = CRAFTS.find((x) => x.id === id); if (!d || !unlocked() || !C()?.on || C().run.over) return false;
     if (!EC().canPay(d.cost) || have(id) >= 9) return false;
-    if (guest()) { bus.ask('craft', { id }); sfx.chime?.(); return true; }
+    if (guest()) { bus.ask('craft', { id }); return true; }
     EC().pay(d.cost); U.inv[id] = have(id) + 1; sfx.chime?.(); toast(`${d.icon} <b>${d.name}</b> crafted · press ${KEYNAME[CRAFTS.indexOf(d)]} to use it`, d.color); emit('craft', { id }); syncInv(); renderHot(); renderShop(true); return true;
   };
   const use = (id, src) => {
@@ -687,6 +682,12 @@ export const initUpgrades = (cx) => {
     U.inv = clean; renderHot.k = ''; renderHot(); if (U.shopOpen) renderShop(true);
   });
   bus.on('fx', (d) => { if (d && typeof d.id === 'string' && Object.hasOwn(EFX, d.id)) EFX[d.id](d.x, d.z); });
+  bus.on('shopResult', (d) => {
+    if (d.n !== bus.my) return;
+    const item = CRAFTS.find((c) => c.id === d.id);
+    if (d.reason) { sfx.thud?.(); toast(esc(d.reason), '#ff8a7a'); }
+    else if (item) { sfx.chime?.(); toast(`<b>${item.name}</b> crafted · press ${KEYNAME[CRAFTS.indexOf(item)]} to use it`, item.color); }
+  });
   const burst = (n, R, r) => 'M' + Array.from({ length: n * 2 }, (_, i) => { const a = -Math.PI / 2 + (i * Math.PI) / n, d = i % 2 ? r : R; return `${(12 + Math.cos(a) * d).toFixed(2)} ${(12 + Math.sin(a) * d).toFixed(2)}`; }).join('L') + 'Z';
   const GADGET_ICO = {
     nova: `<path d="${burst(8, 10.2, 4.4)}" fill-opacity=".45"/><circle cx="12" cy="12" r="2.6" fill-opacity="1" stroke="none"/>`,

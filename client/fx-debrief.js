@@ -119,7 +119,8 @@ export const analyzeDebrief = (d) => {
 
   const gemTotal = gemsCollected + gemsMissed;
   const gemLossPct = gemTotal > 0 ? Math.round((gemsMissed / gemTotal) * 100) : 0;
-  const towerShare = totalKills > 0 ? Math.round((towerKills / totalKills) * 100) : 0;
+  const towerPct = totalKills > 0 ? towerKills / totalKills * 100 : 0;
+  const towerShare = towerPct < 1 ? Number(towerPct.toPrecision(1)) : Math.round(towerPct);
 
   if (!win) {
     if (!postBuilt) {
@@ -384,11 +385,11 @@ const buildSeriesData = (summary) => {
   const heroes = (summary.heroes || []).slice(0, 8);
 
   const mkEntityCurve = (idKey, label, cls, color, totals, rawSeries, isTower = false) => {
-    if (Array.isArray(rawSeries) && rawSeries.length >= 3) {
+    if (Array.isArray(rawSeries) && rawSeries.length >= 2) {
       const sampleAt = (t, field) => {
         for (let i = 1; i < rawSeries.length; i++) {
           if (rawSeries[i].t >= t) {
-            const a = rawSeries[i - 1], b = rawSeries[i], k = (t - a.t) / Math.max(0.01, b.t - a.t);
+            const a = rawSeries[i - 1], b = rawSeries[i], k = Math.max(0, t - a.t) / Math.max(0.01, b.t - a.t);
             return (a[field] || 0) + ((b[field] || 0) - (a[field] || 0)) * k;
           }
         }
@@ -427,10 +428,10 @@ const buildSeriesData = (summary) => {
     return mkEntityCurve(id.key, id.player, id.cls, h.color || g.col, h, h.series, false);
   });
 
-  if ((summary.towerDmg || 0) > 0 || (summary.towerKills || 0) > 0) {
+  if (summary.towerDmg || summary.towerKills || summary.towerHeals) {
     curves.push(mkEntityCurve('towers', 'Castle Towers', `${summary.towers || 0} Built`, '#ffd34d', {
-      dmg: summary.towerDmg || 0, heals: 0, kills: summary.towerKills || 0, taken: 0,
-    }, null, true));
+      dmg: summary.towerDmg || 0, heals: summary.towerHeals || 0, kills: summary.towerKills || 0, taken: 0,
+    }, summary.towerSeries, true));
   }
   return { times, T, curves };
 };
@@ -533,7 +534,7 @@ export const renderDebriefHTML = (summary) => {
 
   const totalHeroDmg = heroes.reduce((s, h) => s + (h.dmg || 0), 0);
   const totalTeamDmg = totalHeroDmg + (summary.towerDmg || 0);
-  const totalTeamHeals = heroes.reduce((s, h) => s + (h.heals || 0), 0);
+  const totalTeamHeals = heroes.reduce((s, h) => s + (h.heals || 0), summary.towerHeals || 0);
   const gemsCollected = summary.gemsCollected || 0;
   const gemsTotal = gemsCollected + (summary.gemsMissed || 0);
 
@@ -604,12 +605,12 @@ export const renderDebriefHTML = (summary) => {
       <td style="color:${h.deaths ? '#ff7b7b' : '#7f93b8'}">${h.deaths || 0}</td>
     </tr>`;
   }).join('');
-  const towerRow = (summary.towerDmg || summary.towerKills) ? `<tr class="twr">
+  const towerRow = (summary.towerDmg || summary.towerKills || summary.towerHeals) ? `<tr class="twr">
     <td><div class="ig-who"><span class="ig-av" style="--c:#ffd34d;width:22px;height:22px">${crestSvg('towers', '#ffd34d', 22)}</span><b>Castle Towers</b><em style="color:#ffd34d">(${summary.towers || 0} · ${towerShare}% Kills)</em></div></td>
     <td class="barc"><div class="ig-sbar"><u style="width:${towerShare}%;background:linear-gradient(90deg,#f59e0b,#fde047)"></u></div></td>
     <td data-m="dmg"><b>${fmtK(summary.towerDmg || 0)}</b></td>
     <td data-m="dps" class="sort-on">${fmtK((summary.towerDmg || 0) / T)}/s</td>
-    <td data-m="hps">—</td><td data-m="hps">—</td>
+    <td data-m="hps">${summary.towerHeals ? fmtK(summary.towerHeals) : '—'}</td><td data-m="hps">${summary.towerHeals ? fmtK(summary.towerHeals / T) + '/s' : '—'}</td>
     <td data-m="kills">${fmtK(summary.towerKills || 0)}</td>
     <td data-m="taken">—</td>
     <td>—</td><td>—</td>

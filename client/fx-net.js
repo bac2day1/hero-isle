@@ -43,6 +43,8 @@ export const initNet = (cx) => {
   .nt-hud.on{display:block}.nt-hud i{font-style:normal;color:#7dffa0}.nt-hud u{text-decoration:none;opacity:.7}
   .nt-chat{position:absolute;left:50%;bottom:110px;transform:translateX(-50%);z-index:31;display:none;pointer-events:auto}
   .nt-chat input{width:360px}
+  .nt-rename{pointer-events:auto;color:#eaf2ff;background:#152039;border:1px solid #63758f;border-radius:14px;padding:20px;font:700 15px system-ui}
+  .nt-rename::backdrop{background:#080c16bb}.nt-rename label{display:block}.nt-rename input{display:block;margin:8px 0 14px;padding:8px;font:inherit;width:16em;max-width:70vw}
   @media(max-width:760px){.nt-pl{grid-template-columns:repeat(2,1fr)}.nt-code{font-size:32px}}`;
   const el = document.createElement('div'); el.className = 'nt'; ui.appendChild(el);
   const hud = document.createElement('div'); hud.className = 'nt-hud'; ui.appendChild(hud);
@@ -60,6 +62,21 @@ export const initNet = (cx) => {
   };
   const toPlayers = (o) => send({ ...o, to: 'all' });
   const nameOf = (id) => S.players.find((p) => p.id === id)?.name || 'Player';
+  const rename = document.createElement('dialog'); rename.className = 'nt-rename'; rename.setAttribute('aria-label', 'Change room name');
+  rename.innerHTML = '<form><label>Your name in this room<input required maxlength="16" autocomplete="off"></label><button class="nt-btn" type="submit">Save name</button> <button class="nt-btn alt" type="button">Cancel</button></form>';
+  ui.appendChild(rename);
+  const field = rename.querySelector('input');
+  const editName = () => {
+    if (S.phase !== 'lobby' || S.host || rename.open) return;
+    field.value = nameOf(S.id); field.setCustomValidity(''); rename.showModal(); field.select();
+  };
+  field.oninput = () => field.setCustomValidity('');
+  rename.querySelector('[type=button]').onclick = () => rename.close();
+  rename.querySelector('form').onsubmit = (e) => {
+    e.preventDefault();
+    if (S.ws?.readyState !== 1) { field.setCustomValidity('Reconnect to the room first.'); field.reportValidity(); return; }
+    send({ t: 'rename', name: field.value });
+  };
 
   // ------------------------------------------------------------ connection
   // Each tab has a token. A dropped connection (or a reload in the same tab) reclaims the same seat and hero from the server.
@@ -117,7 +134,7 @@ export const initNet = (cx) => {
     S.id = m.id; S.room = cleanRoom(m.room); S.players = m.players; S.hostId = m.host; S.host = m.host === m.id;
     S.dedicated = !!m.dedicated; if (m.netMode) S.netMode = m.netMode;
     if (m.picks) S.picks = m.picks; if (m.len) S.len = Number(m.len) || S.len; if (m.running !== undefined) S.running = !!m.running;
-    bus.online = true; bus.host = simHost(); bus.my = S.id; bus.out = send; N().setSender(send); N().begin({ host: simHost(), my: S.id, name: S.name });
+    bus.online = true; bus.host = simHost(); bus.my = S.id; bus.out = send; N().setSender(send); N().begin({ host: simHost(), my: S.id, name: nameOf(S.id) });
     if (S.running || ph === 'run' || ph === 'loading') {
       if (ph !== 'loading') S.phase = 'run';
       if (!S.dedicated) {
@@ -161,6 +178,14 @@ export const initNet = (cx) => {
         else send({ t: 'pick', f: S.pick, to: 'host' });
         startPing(); render(); break;
       case 'join': if ('from' in m) break; S.players = m.players; if (simHost()) { S.picks[m.id] ??= defaultPick(); bcastLobby(); } toast(`<b>${esc(m.name)}</b> joined`, '#7dffa0'); sfx.chime?.(); render(); break;
+      case 'renamed': {
+        if ('from' in m) break;
+        const member = S.players.find((p) => p.id === m.id);
+        if (member) member.name = m.name;
+        if (m.id === S.id && rename.open) rename.close();
+        render(); break;
+      }
+      case 'renameError': if (!('from' in m) && rename.open) { field.setCustomValidity(m.msg); field.reportValidity(); } break;
       case 'leave': {
         if ('from' in m) break;
         const who = nameOf(m.id); S.players = m.players; if (!m.wasHost) delete S.picks[m.id]; if (m.host) S.hostId = m.host;
@@ -244,7 +269,7 @@ export const initNet = (cx) => {
     const t0 = performance.now(); while (guests.some((p) => !S.ready.has(p.id)) && performance.now() - t0 < 25000) await new Promise((r) => setTimeout(r, 100));
     const here = S.players.filter((p) => p.id === S.id || S.ready.has(p.id));
     const remotes = here.filter((p) => p.id !== S.id).map((p) => ({ nid: p.id, file: S.picks[p.id] || defaultPick(), name: p.name }));
-    bus.reset(); N().begin({ host: true, my: S.id, name: S.name });
+    bus.reset(); N().begin({ host: true, my: S.id, name: nameOf(S.id) });
     const f = S.picks[S.id]; R.look[clsOf(f)] = f; S.running = true; closeLobby();
     await C().startRun(clsOf(f), { remotes });
     const spots = {}; for (const r of remotes) spots[r.nid] = N().pos(r.nid);
@@ -265,7 +290,7 @@ export const initNet = (cx) => {
   };
   const guestGo = async (m) => {
     window.__attract?.stop?.();
-    S.picks = m.picks; const f = S.picks[S.id] || S.pick, R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: S.name }); closeLobby();
+    S.picks = m.picks; const f = S.picks[S.id] || S.pick, R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: nameOf(S.id) }); closeLobby();
     await C().startRun(clsOf(f), { ghost: true, spot: m.spots[S.id] || [0, 0] }); S.phase = 'run'; hudUpdate();
   };
   // someone arriving while a run is going: the host adds their hero and sends the world so far
@@ -278,10 +303,10 @@ export const initNet = (cx) => {
     window.__attract?.stop?.();
     S.phase = 'loading'; S.picks = m.picks; S.len = m.len; C().run.len = m.len; render();
     if (S.seed !== m.seed) { await N().loadSeed(m.seed); S.seed = m.seed; }
-    const f = S.picks[S.id], R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: S.name }); closeLobby();
+    const f = S.picks[S.id], R = C().run; R.look[clsOf(f)] = f; N().begin({ host: false, my: S.id, name: nameOf(S.id) }); closeLobby();
     await C().startRun(clsOf(f), { ghost: true, spot: m.spot || [0, 0] }); bus.replay = true; for (const [t, d, k] of m.log || []) { bus.record(t, d, k); bus.fire(t, d); } bus.replay = false; S.phase = 'run'; hudUpdate();
   };
-  const backToLobby = () => { N().end(); N().begin({ host: simHost(), my: S.id, name: S.name }); try { C().endRun(); } catch { /* ok */ } S.phase = 'lobby'; S.running = false; bus.reset(); hud.classList.remove('on'); open(); };
+  const backToLobby = () => { N().end(); N().begin({ host: simHost(), my: S.id, name: nameOf(S.id) }); try { C().endRun(); } catch { /* ok */ } S.phase = 'lobby'; S.running = false; bus.reset(); hud.classList.remove('on'); open(); };
 
   // end-of-run card: only the room leader decides what happens next
   N().onEnd((card) => {
@@ -295,6 +320,7 @@ export const initNet = (cx) => {
   const portrait = (f) => N().portrait(f);
   const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}">${heroIconSvg(r.file, 20, r.color)}<b>${r.label}</b><small>${r.cls}</small></div>`).join('');
   const render = () => {
+    if (rename.open && (S.phase !== 'lobby' || S.host || S.reconnecting)) rename.close();
     window.__lobby?.syncNet?.();
     if (!el.classList.contains('on')) return;
     if (S.phase === 'off') {
@@ -318,6 +344,7 @@ export const initNet = (cx) => {
     el.innerHTML = `<div class="nt-card"><div class="nt-row"><span class="nt-code">${esc(S.room)}</span><div><b>Room code</b><br><button class="nt-btn alt" id="nt-copy">Copy LAN invite</button> <small style="opacity:.68;margin-left:4px">${esc(link)}</small></div><div style="margin-left:auto;text-align:right;opacity:.85">${srvTag}<br>ping ${S.ping || '…'} ms</div></div>
       <h3>Players (${S.players.length}/8)</h3><div class="nt-pl">${slots.map((p) => { if (!p) return '<div class="nt-p empty"><span>AI fills slot</span></div>'; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? '👑 ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
       <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
+      ${!S.host && S.phase === 'lobby' ? '<button class="nt-btn alt" id="nt-rename">Change name</button>' : ''}
       <div class="nt-row" style="margin-top:12px">${S.host ? `<span style="opacity:.75">Length</span>${[[180, '3 min'], [1200, '20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span style="opacity:.75;margin-left:6px">Difficulty</span>${DIFFS.map(([k, l]) => `<button class="nt-btn ${S.diff === k ? '' : 'alt'}" data-diff="${k}">${l}</button>`).join('')}${S.dedicated ? `<span style="opacity:.75;margin-left:6px">Net</span>${[['lan', '⚡ LAN 120Hz'], ['internet', '🌐 Net 30Hz']].map(([k, l]) => `<button class="nt-btn ${S.netMode === k ? '' : 'alt'}" data-mode="${k}">${l}</button>`).join('')}` : ''}` : `<span style="opacity:.75">${S.len >= 600 ? '20 min' : '3 min'} · ${esc(S.diff)}</span>`}
         <span style="margin-left:auto"></span>${S.host && !S.running ? `<button class="nt-btn" id="nt-start" ${S.phase !== 'lobby' ? 'disabled' : ''}>Start the run</button>` : S.running ? `<button class="nt-btn" id="nt-late" ${S.phase !== 'lobby' ? 'disabled' : ''}>Join the fight</button>` : '<span style="opacity:.75">Waiting for leader…</span>'}<button class="nt-btn alt" id="nt-leave">Leave</button></div>
       <div class="nt-err" style="color:#ffd34d">${status}</div></div>`;
@@ -326,6 +353,7 @@ export const initNet = (cx) => {
     el.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => { S.diff = b.dataset.diff; C().run.diff = S.diff; if (S.dedicated) send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff }); else bcastLobby(); render(); }));
     el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { S.netMode = b.dataset.mode; send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff }); render(); }));
     el.querySelector('#nt-start')?.addEventListener('click', hostStart);
+    el.querySelector('#nt-rename')?.addEventListener('click', editName);
     el.querySelector('#nt-late')?.addEventListener('click', () => { send({ t: 'want', f: S.pick, to: 'host' }); S.phase = 'loading'; render(); });
     el.querySelector('#nt-leave').onclick = leave;
     el.querySelector('#nt-copy').onclick = async () => { try { await navigator.clipboard.writeText(link); toast('Invite link copied', '#7dffa0'); } catch { prompt('Copy this link', link); } };
@@ -352,7 +380,7 @@ export const initNet = (cx) => {
     if (e.key === 'Enter' && S.phase === 'run' && !chat.style.display.includes('block')) { chat.style.display = 'block'; inp.value = ''; inp.focus(); e.preventDefault(); e.stopPropagation(); }
     else if (document.activeElement === inp) {
       e.stopPropagation();
-      if (e.key === 'Enter') { const t = inp.value.trim(); if (t) { toPlayers({ t: 'chat', txt: t }); toast(`<b style="color:${colorOf(S.picks[S.id])}">${esc(S.name)}</b>: ${esc(t)}`, '#9fd8ff'); } chat.style.display = 'none'; inp.blur(); }
+      if (e.key === 'Enter') { const t = inp.value.trim(); if (t) { toPlayers({ t: 'chat', txt: t }); toast(`<b style="color:${colorOf(S.picks[S.id])}">${esc(nameOf(S.id))}</b>: ${esc(t)}`, '#9fd8ff'); } chat.style.display = 'none'; inp.blur(); }
       else if (e.key === 'Escape') { chat.style.display = 'none'; inp.blur(); }
     }
   }, true);
@@ -379,7 +407,7 @@ export const initNet = (cx) => {
     if (o.tune) toPlayers(o);
     return false;
   };
-  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, sendTune, pick, setNetMode, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
+  const api = { open, close: closeLobby, state: S, connect, hostStart, leave, send, sendTune, pick, editName, setNetMode, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
   window.__net = api;
   return api;
 };

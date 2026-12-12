@@ -930,6 +930,18 @@ const build = (seed, R) => {
 
   // ---- 8. ship berths: sea hexes beside a walkable beach, spread around the compass; ships sail in from open water and land raiders
   const { dist } = flood({ map }, 0, 0), ships = [];
+  // Choose after terrain repairs: a forest lair only counts if the squad can actually walk to it.
+  const lairs = minis.filter((m) => dist.has(m.q + ',' + m.r));
+  if (!lairs.length) {
+    const tile = tiles.find((t) => t.d > HOME_R && free(t) && dist.has(t.q + ',' + t.r) && t.type === 'grass');
+    if (!tile) throw new Error(`Island ${seed} has no reachable mini-boss lair`);
+    const lair = minis[0] || { id: 0 };
+    if (minis.length) delete map.get(lair.q + ',' + lair.r).mini;
+    else minis.push(lair);
+    tile.mini = Object.assign(lair, { q: tile.q, r: tile.r }); lairs.push(lair);
+  }
+  const woods = (m) => nb(map.get(m.q + ',' + m.r)).filter((t) => t.type === 'forest').length;
+  lairs.reduce((best, m) => woods(m) > woods(best) ? m : best).bossId = 'wookar';
   const berths = shuffle(tiles.filter((s) => isSea(s) && s.e < R + 3 && nb(s).some((l) => l.coast && isWalkable(l) && !l.node && dist.has(l.q + ',' + l.r))));
   for (const s of berths) {
     if (ships.length >= Math.round(3 * SK)) break;

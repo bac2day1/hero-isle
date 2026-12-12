@@ -87,6 +87,23 @@ test('a dropped guest keeps their seat and resumes with the same id inside the g
   host.ws.close(); back.ws.close();
 });
 
+test('a guest renames only their own seat without losing their pick or reconnect identity', async (t) => {
+  const { host, room } = await newRoom('name-host'); t.after(() => host.ws.close());
+  const join = () => connect(`room=${room}&name=Original&token=name-guest`);
+  const guest = await join(); t.after(() => guest.ws.close());
+  const { id } = await guest.next(m => m.t === 'hello');
+  guest.ws.send(JSON.stringify({ t: 'pick', f: 'Mage.glb' }));
+  guest.ws.send(JSON.stringify({ t: 'rename', name: ' <>\t ' }));
+  assert.ok((await guest.next(m => m.t === 'renameError')).msg);
+  guest.ws.send(JSON.stringify({ t: 'rename', id: 1, name: '  <Bow> Hunter  ' }));
+  for (const client of [host, guest]) assert.deepEqual(await client.next(m => m.t === 'renamed'), { t: 'renamed', id, name: 'Bow Hunter' });
+  guest.ws.close(); await host.next(m => m.t === 'presence');
+  const back = await join(); t.after(() => back.ws.close());
+  const hello = await back.next(m => m.t === 'hello');
+  assert.deepEqual(hello.players.map(p => p.name), ['Ann', 'Bow Hunter']);
+  assert.equal(hello.picks[hello.id], 'Mage.glb');
+});
+
 test('a guest gone past the grace period is released, and a new connection gets a new seat', async () => {
   const { host, room } = await newRoom('t-host-c');
   const guest = await connect(`room=${room}&name=Ben&token=t-guest-c`);
@@ -281,6 +298,33 @@ test('a stocked Command Post finishes over LAN and unlocks the first tower', asy
   client.ask('b:place', { type: 'arrow', q: 1, r: 0 });
   const placed = await host.next((m) => m.k === 'b' && m.d.type === 'place');
   assert.equal(placed.d.d.type, 'arrow');
+});
+
+test('a guest purchase reaches both seats and reconnect restores the workshop without replaying gadget use', async (t) => {
+  const { host, room } = await newRoom('shop-host'); t.after(() => host.ws.terminate());
+  const join = () => connect(`room=${room}&name=Guest&token=shop-guest`);
+  const guest = await join(); t.after(() => guest.ws.terminate());
+  await guest.next(m => m.t === 'hello');
+  host.ws.send(JSON.stringify({ t: 'start' }));
+  for (const c of [host, guest]) { await c.next(m => m.t === 'prep'); c.ws.send(JSON.stringify({ t: 'ready' })); }
+  await guest.next(m => m.t === 'go');
+  const ask = (c, k, d = {}) => c.ws.send(JSON.stringify({ t: 'w', k: 'ask:' + k, d }));
+  ask(host, 'post', { q: 0, r: 0 }); ask(host, 'buildpost');
+  for (const [k,n] of Object.entries({ wood: 8, stone: 4, copper: 2, silver: 2 })) ask(host, 'dep', { k, n });
+  await guest.next(m => m.k === 'stock' && m.d.silver === 2);
+  ask(guest, 'buy'); ask(guest, 'craft', { id: 'mend' });
+  for (const c of [host, guest]) {
+    assert.equal((await c.next(m => m.k === 'bot')).d.id, 1);
+    assert.equal((await c.next(m => m.k === 'inv')).d.mend, 1);
+  }
+  guest.ws.close(); await host.next(m => m.t === 'presence' && m.state === 'away');
+  ask(host, 'use', { id:'mend' });
+  await host.next(m => m.k === 'fx');
+  const back = await join(); t.after(() => back.ws.terminate());
+  assert.ok((await back.next(m => m.t === 'hello')).resumed);
+  await back.next(m => m.k === 'inv' && m.d.mend === 0);
+  assert.ok(back.msgs.some(m => m.k === 'bot' && m.d.id === 1));
+  assert.ok(!back.msgs.some(m => m.k === 'fx'));
 });
 
 test('all eight LAN seats enter the same island and receive advancing world and crowd updates', async (t) => {

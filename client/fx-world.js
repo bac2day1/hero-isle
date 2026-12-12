@@ -7,6 +7,7 @@ import {
 import { generate, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H, MAP_R, HERO_SIGHT, markVisibleHexes } from '../sim/world-gen.js';
 import { lightColumn } from './fx-kit.js';
 import { initCombat } from './fx-combat.js';
+import { WOOKAR } from '../sim/wookar.js';
 import { ROSTER } from './fx-heroes.js';
 import { initEconomy } from './fx-economy.js';
 import { initBuild } from './fx-build.js';
@@ -357,7 +358,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const old = h.c; c.wrap.position.copy(old.wrap.position); c.wrap.rotation.y = old.wrap.rotation.y; c.wrap.visible = old.wrap.visible; c.mixer.sleep = false;
     old.wrap.visible = false; old.mixer.sleep = true; h.c = c; h.file = file; h.disp = L[1]; h.tip = null; h.was = null; c.play('Idle_A');
   };
-  const skelPool = [], skelUsed = []; let golemC = null;
+  const skelPool = [], skelUsed = []; let golemC = null, wookarC = null;
   const skel = async () => {
     let c = skelPool.pop();
     if (!c) { c = await char('Skeleton_Warrior.glb', 1.0); fuseSkinned(c); await equip(c, 'Skeleton_Blade.gltf', 'r'); await equip(c, 'Skeleton_Shield_Small_A.gltf', 'l'); }
@@ -536,6 +537,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const keepChip = (c) => c.persistent || c.el._h;
     chips.filter((c) => !keepChip(c)).forEach((c) => c.el.remove()); chips.splice(0, chips.length, ...chips.filter(keepChip));
     if (golemC) { golemC.wrap.visible = false; golemC.mixer.sleep = true; }
+    if (wookarC) { wookarC.wrap.visible = false; wookarC.mixer.sleep = true; }
     for (const pm of portalMats) pm.dispose?.();
     ents = []; cloudItems = []; buildings = []; portalMats.length = 0; springs.length = 0;
   };
@@ -688,8 +690,12 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       }
       if (t.boss) { const e = { kind: 'boss', t, name: 'Boss lair', color: '#ff5a5a', abbr: '♛' }, tw = await mk('building_watchtower_red.gltf', t.x + 0.9, t.z + 0.6, 1.2, 0); const b = golemC || (golemC = await char('Skeleton_Golem.glb', 2.6)); b.wrap.position.set(t.x - 0.2, t.y, t.z - 0.2); b.wrap.rotation.y = Math.atan2(-t.x, -t.z); b.play('Idle_A'); g.add(b.wrap); e.stat = [tw]; e.live = [b.wrap]; e.chars = [b]; e.golem = b; ents.push(e); }
       if (t.mini) {
-        const e = { kind: 'mini', t, name: 'Mini-boss lair', color: '#ff7a3a', abbr: '♚' }, fl = await mk('flag_red.gltf', t.x + 0.8, t.z - 0.7, 1.5), c = await skel();
-        c.wrap.scale.setScalar(1.9); c.wrap.position.set(t.x, t.y, t.z); c.wrap.rotation.y = Math.atan2(-t.x, -t.z); c.play('Idle_A', { speed: 0.8 }); e.stat = [fl]; e.live = [c.wrap]; e.chars = [c]; ents.push(e);
+        const beast = t.mini.bossId === WOOKAR.id;
+        const e = { kind: 'mini', t, name: beast ? WOOKAR.name : 'Mini-boss lair', color: '#ff7a3a', abbr: '♚' }, fl = await mk('flag_red.gltf', t.x + 0.8, t.z - 0.7, 1.5);
+        if (beast && !wookarC) { const rig = await char(WOOKAR.file, 1); await equip(rig, WOOKAR.weapon, 'r'); wookarC = rig; }
+        const c = beast ? wookarC : await skel();
+        if (beast) { g.add(c.wrap); c.resetPose?.(); }
+        c.wrap.scale.setScalar(beast ? 2.45 : 1.9); c.wrap.position.set(t.x, t.y, t.z); c.wrap.rotation.y = Math.atan2(-t.x, -t.z); c.play('Idle_A', { speed: 0.8 }); e.stat = [fl]; e.live = [c.wrap]; e.chars = [c]; ents.push(e);
       }
       if (t.camp) {
         const e = { kind: 'camp', t, name: 'Guard camp', color: '#ff9a4a', abbr: '⚔' }, tent = await mk('tent.gltf', t.x - 0.3, t.z - 0.45, 1.4, rng() * 6), fl = await mk('flag_red.gltf', t.x + 0.7, t.z - 0.6, 1.3); e.stat = [tent, fl]; e.live = []; e.chars = [];

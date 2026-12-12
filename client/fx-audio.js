@@ -274,6 +274,7 @@ const SAMPLE_KEYS = new Set([
   'swish', 'twang', 'shot', 'bolt', 'hammer', 'shatter', 'boom', 'thud', 'crack', 'clank', 'zap', 'ice', 'fire',
   'horn', 'rumble', 'whoosh', 'coin', 'chime', 'charm', 'ping', 'gong', 'rise', 'launch', 'seal', 'ruin',
   'chest', 'dagger', 'shuriken', 'arrowHit', 'bladeHit', 'meteorFall', 'deposit', 'squadFlag', 'bossSlam', 'beamLand', 'towerUpgrade',
+  'chewy_bellow', 'chewy_bark', 'chewy_enrage', 'chewy_whimper',
 ]);
 const SAMPLE_GAIN = {
   boom: 0.84, bossSlam: 0.90, horn: 0.92, rumble: 0.86, fire: 0.78, meteorFall: 0.72, gong: 0.86,
@@ -479,6 +480,9 @@ for (const k of Object.keys(defs)) {
     energy += W[k] ?? 0.05;
     if (S.sound && allow(k)) {
       if (!playSample(k, a[0])) f(...a);
+    }
+    for (const k of ['chewy_bellow', 'chewy_bark', 'chewy_enrage', 'chewy_whimper']) {
+      sfx[k] = (pos) => { if (S.sound && allow(k)) playSample(k, pos); };
     }
   };
 }

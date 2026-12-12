@@ -16,6 +16,9 @@
 - **Before upgrading:** Open **B** for your squad's material totals. A lone hero needs only materials. With two or more heroes (including AI), the T3 Citadel also requires reaching **wave 12** and having **3–5 standing Lv 2+ towers** in total, depending on active lanes. Walls don't count. Select a tower and press **U** to upgrade it.
 - **Portal sealing (`F`):** Stand beside the portal and press `F` once. The channeler must stay still for **12 seconds** while teammates fight continuous reinforcements and a Warden. Moving or falling interrupts the seal.
 - **Before the Command Post:** On Full Auto, hero bots spread out from landing, open discovered chests that players aren't already approaching, and break off to help an overwhelmed teammate. You still choose where the Post goes.
+- **Online workshop:** Once the Post is built, any player can hire a helper (`C`) or craft a gadget (`V`). Helpers, materials and gadget charges are shared; a gadget fires where the player who uses it is standing.
+- **Online combat report:** Smart-cast uses your own ability toggles and still waits for the right target. The debrief shows each hero's contributions separately from tower damage, kills and healing, including activity before a tower was lost.
+- **Hunt Wookar:** Every expedition has one Bow-Beast in an existing outer-ring mini-boss lair, favoring forest cover. Dodge his bowcaster fan, leave the rune-keg blast zone, and sidestep his rush. At half health he calls two raiders. His cache is squad loot, not the extraction trigger.
 - **Squad orders:** Select an enemy and press **F2 (My Target)** to focus fire. In a player-hosted simulation, open **Squad (`L`) → Freeze bot spending** to reserve all materials for your purchases. Resume restores your existing bot permissions. Helper minions can only be damaged while every hero is down.
 - **Map:** Two starter stone deposits are close to the meadow. Roads and enemy lanes use existing river crossings rather than building extra bridges beside them.
 - **4-Phase Raid Boss (*The Obsidian Colossus*) + Extraction & Death March:** Frontal Seismic Cleave & 3D Obsidian Pillars → Line-of-Sight Cataclysm → Runic Shield Crystals & ≥50% Squad Meteor Soak → Rotating Lava Fissures → **1-Minute Extraction Beam Siege** (bots auto-extract when humans do; early extractors seamlessly switch to free-roam wide-zoom **Spectator Mode**) → optional **1,500-Mob Escalating Death March**.
@@ -59,6 +62,7 @@ HOST=0.0.0.0 PORT=8095 npm start
 1. Open **`http://localhost:8095/play.html`** on the host machine (or **`http://localhost:8095/`** for the Showcase hub).
 2. Click **⚔ Start a Run → 🏠 Host Room** (LAN 120Hz or Internet 30Hz).
 3. Copy the one-click **LAN Invite Link** (e.g. `http://192.168.1.42:8095/play.html?join=ABCD`) and send it to friends on your Wi-Fi / LAN — zero client install required!
+4. Guests can use **Change name** on hero select. It updates their name for everyone in that room without changing their account or hero pick.
 
 ### Optional Configuration (`.env`)
 ```env

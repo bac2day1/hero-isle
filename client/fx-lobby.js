@@ -479,6 +479,7 @@ export const createLobby = (deps) => {
       if (act === 'size') { deps.setTeam?.(+val); normalizeBots(); play('ping', 1.15); render(); return; }
       if (act === 'order') { deps.setAutonomyPreset?.(val); play('ping', 1.15); render(); return; }
       if (act === 'pick-me') { setMyHero(val); return; }
+      if (act === 'rename') { netApi()?.editName(); return; }
       if (act === 'sel-bot') { L.activeBot = +val; L.msg = null; play('ping', 1.1); render(); return; }
       if (act === 'pick-bot') { setBotHero(L.activeBot, val); return; }
       if (act === 'clear-bot') {
@@ -509,7 +510,7 @@ export const createLobby = (deps) => {
       if (e.target.id === 'lb-code') { L.code = cleanCode(e.target.value); e.target.value = L.code; }
     });
     window.addEventListener('keydown', (e) => {
-      if (!L.isOpen) return;
+      if (!L.isOpen || document.querySelector('.nt-rename[open]')) return;
       if (e.key === 'Escape') { e.preventDefault(); deps.onCancel?.(); }
     });
   };
@@ -607,6 +608,7 @@ export const createLobby = (deps) => {
     const curBeat = abs[L.beat] || abs[0];
 
     const step2Html = `<div class="lb-pane ${L.step === 2 ? 'on' : ''}">
+      ${guest() && S.phase === 'lobby' ? `<div class="lb-sec-h"><b>${esc(S.players.find(p => p.id === S.id)?.name)}</b><button type="button" class="lb-btn sm" data-act="rename">Change name</button></div>` : ''}
       <div class="lb-s2">
         <div class="lb-roster">
           ${GROUPS.map((g) => {

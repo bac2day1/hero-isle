@@ -1449,7 +1449,8 @@ export const initBuild = (cx) => {
         if (P.H.dead || P.H.hp >= P.H.max) continue;
         const pe = P.host ? getLeader() : P.ent;
         if (pe && dist(pe.x, pe.z, S.x, S.z) <= r) {
-          P.H.hp = Math.min(P.H.max, P.H.hp + P.H.max * (FXK.healHero[0] + FXK.healHero[1] * S.level));
+          const restored = Math.min(P.H.max - P.H.hp, P.H.max * (FXK.healHero[0] + FXK.healHero[1] * S.level));
+          P.H.hp += restored; c.run.towerHeals = (c.run.towerHeals || 0) + restored;
           didWork = true; if (flows.length < 8) flows.push(pe.x, gY(tileAt(pe.x, pe.z), pe.x, pe.z) + 0.9, pe.z, 1);
         }
       }

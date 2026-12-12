@@ -20,6 +20,7 @@ import { createCrowdEngine } from './fx-crowd.js';
 import { groundSpeed, gaitRate, heroGait } from './ground-gait.js';
 import { botBudget, botMaySpend } from './fx-ai.js';
 import { createModelPool } from './fx-gpu-fx.js';
+import { ghostfire, ghostfireTime } from './fx-ghostfire.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
 import { MOB, MINI_ARCHETYPES, CROWD_CAP, ECHO_AT, ECHO_POW, dist, adiff, fmt, compass, mkH, baseMods, hm, needFor, abRankFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveGapFor, waveMobCount, waveCrowdCap, trickleRate, waveStreamRate, trickleBatch, firstWaveAt, BUILD_WINDOW, laneCountFor, pickLanes, mobEngagesHero, AGGRO, waveSpec, warlordHp, isSiegeWave, laneLabels, MERCY, mercyArmed, bossSquadCheck } from '../sim/combat-rules.js';
@@ -27,6 +28,7 @@ import { DIFFICULTIES, DIFF_LIST, getDifficulty, pickWaveMutator, pickIslandEven
 import { RAID_PACE_SEC, heroCapForPost, postTierOf, maxTowerLvlForPost } from '../sim/progression.js';
 import { initRaidBoss } from './fx-raid-boss.js';
 import { raidBossHpFor } from '../sim/raid-math.js';
+import { WOOKAR, WOOKAR_SEAT, BOLT_RANGE, BOLT_SPEED, FAN_ANGLES, KEG_RADIUS, stepWookar } from '../sim/wookar.js';
 import { renderDebriefHTML, DEBRIEF_CSS } from './fx-debrief.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile, nearestFlowTile, flowWatchdog } from '../sim/flow.js';
 import { TUNE, spawnVolume, waveVolume, enemyHitScale } from '../sim/director.js';
@@ -179,7 +181,7 @@ export const initCombat = (cx) => {
   const prog = () => ATT.progOv ?? R.t / R.len;
   // run stats per player (damage, kills, revives, falls, damage taken), a team timeline sampled once a second, and the moments that mark it
   const ST = new Map(), stOf = (P) => { let s = ST.get(P); if (!s) ST.set(P, s = { dmg: 0, heals: 0, kills: 0, rev: 0, deaths: 0, taken: 0, hitAt: -99, up: 0, pts: [] }); return s; };
-  const TL = [], EV = []; let tlAcc = 0;
+  const TL = [], EV = [], towerSeries = []; let tlAcc = 0;
   const hpMul = () => {
     const df = getDifficulty(R.diff);
     return calcHpMul({ prog: prog(), lvl: P0.H.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * df.hp * (R.adapt || 1) * TUNE.mobHp;
@@ -236,6 +238,7 @@ export const initCombat = (cx) => {
   const aggro = (m, by = CUR) => {
     if (m.state !== 'idle') return;
     if (sleepingBossLair(m) && !humanWaker(by)) return;
+    if (m.arch === WOOKAR) wookarCue(m, 'pull', m);
     // Dynamically calibrate the Raid Boss's HP on first engagement to guarantee an epic 3.5-4.5 min 4-phase encounter
     if (m.d?.boss && !m.bossScaled && !R.ghost) {
       m.bossScaled = true;
@@ -259,7 +262,12 @@ export const initCombat = (cx) => {
       R.kinds[m.name] = (R.kinds[m.name] || 0) + 1;
     }
     if (H.target === m) H.target = null;
-    play(m, 'Death_A', true); sfx.shatter?.({ x: m.x, z: m.z });
+    play(m, 'Death_A', true);
+    if (m.arch === WOOKAR) {
+      sfx.chewy_whimper?.(m);
+      m.lair.cleared = true;
+      if (!gh) bus.tell('wookarDefeated', {}, true, 'wookar-defeat');
+    } else sfx.shatter?.({ x: m.x, z: m.z });
     if (!gh) {
       const n = m.d.gems || 1, big = n >= 8, each = big ? 3 : 1, pieces = Math.ceil(n / each);
       for (let i = 0; i < pieces; i++) dropGem(m.x, m.z, Math.min(each, n - i * each));
@@ -306,6 +314,11 @@ export const initCombat = (cx) => {
     const m = mobs.find(o => o.d.boss && o.lair?.t.q === d.q && o.lair.t.r === d.r);
     if (!m || m.state === 'dead') return;
     m.hp = 0; m.lair.cleared = true; kill(m);
+  });
+  bus.on('wookarDefeated', () => {
+    if (!R.ghost) return;
+    const m = mobs.find((o) => o.arch === WOOKAR);
+    if (m && m.state !== 'dead') { m.hp = 0; kill(m); }
   });
   // what the fallen leave behind depends on who killed them: soft, matte, organic ground soaks that fit KayKit's stylized terrain (no cartoon outlines)
   const decalGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
@@ -509,7 +522,7 @@ export const initCombat = (cx) => {
     else {
       if (m.state === 'idle') aggro(m);
       // Mini-boss 50% enrage (Boss Golem's full 4-phase WoW raid mechanics run inside raidBoss.tick!)
-      if (!R.ghost && m.kind === 'mini' && !m.p50 && m.hp <= m.max * 0.5) {
+      if (!R.ghost && m.kind === 'mini' && m.arch !== WOOKAR && !m.p50 && m.hp <= m.max * 0.5) {
         m.p50 = true;
         const arch = m.arch || MINI_ARCHETYPES[0];
         m.phase = 2; m.phaseCol = arch.col; m.phaseGlow = arch.glow; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
@@ -1358,12 +1371,12 @@ export const initCombat = (cx) => {
   };
   const hands = () => (CUR.ai ? !!(CUR.brain?.carry || CUR.brain?.work) : (CUR === P0 ? !!cx.carrying?.() : !!(CUR.brain?.carry || CUR.brain?.work)));
   const channeling = () => !!window.__hunt?.channeling(CUR.nid) || !!(CUR.ai && cx.commander?.()?.sealing()?.P === CUR);
-  const cast = (i, manual) => {
+  const cast = (i, manual, target) => {
     const a = H.kit.ab[i]; if (H.dead || R.over || CUR.extracted) return false;
     if (channeling()) { if (manual) nope(i, 'Channeling · move to interrupt'); return false; }
     if (H.cds[i] > 0) { if (manual) nope(i, `${a.name} cooling down · ${H.cds[i].toFixed(1)}s`); return false; }
     if (hands()) { if (manual) nope(i, 'Hands full: deliver or drop (G)'); return false; }
-    const tg = bestTarget(), l = L();
+    const tg = target === undefined ? bestTarget() : target, l = L();
     if (!a.free && !tg) { if (manual) nope(i, 'No enemy in range'); return false; }
     if (!a.free && a.range && tg && dist(tg.x, tg.z, l.x, l.z) - tg.rad > a.range) { if (manual) nope(i, 'Too far'); return false; }
     if (R.ghost) {
@@ -1427,7 +1440,16 @@ export const initCombat = (cx) => {
     const tg = bestTarget();
     if (CUR === P0 && !P0.ai && H.target && H.target.state !== 'dead' && dist(H.target.x, H.target.z, l.x, l.z) > H.kit.basic.range + H.target.rad - 0.3 && !isMoving() && !H.dash) { chaseT -= dt; if (chaseT <= 0) { chaseT = 0.5; walkToXZ(H.target.x, H.target.z); } }
     if (tg && H.atkCd <= 0 && H.lock <= 0 && !H.dash && !hands()) { H.kit.basic.cast(tg); netEv('cast', { n: CUR.nid, i: -1, tg: tg.id }); H.atkCd = H.kit.basic.cd * H.cdMul * (H.v.lust ? 1 - 0.35 * (1 - H.hp / H.max) : 1); }
-    if (autoOn() && H.lock <= 0 && !H.dash && !hands()) for (let i = 0; i < 3; i++) { const a = H.kit.ab[i]; if (H.auto[i] && a.smart && H.cds[i] <= 0) { const t2 = bestTarget(); if (a.smart(t2) && (a.free || (t2 && dist(t2.x, t2.z, l.x, l.z) - t2.rad <= (a.range || 99)))) { cast(i, false); break; } } }
+    if (!CUR.remote || CUR.ai) smartCast();
+  };
+  const smartCast = () => {
+    if (!autoOn() || H.dead || R.over || CUR.extracted || CUR.lifting || H.lock > 0 || H.dash || hands() || channeling()) return;
+    for (let i = 0; i < 3; i++) {
+      const a = H.kit.ab[i];
+      if (!H.auto[i] || !a.smart || H.cds[i] > 0) continue;
+      const target = bestTarget();
+      if (a.smart(target) && cast(i, false, target)) break;
+    }
   };
   let chaseT = 0;
   // Boss focus: while a warlord, mini-boss or boss is the focused target, human abilities stop auto-firing so the player times them around its red circles. AI bots always auto-cast.
@@ -1463,18 +1485,12 @@ export const initCombat = (cx) => {
     }
     if (d <= m.d.rng + 0.3) { hurtHero(dmg, m); sparks(V(l.x, g0y(l) + 0.8, l.z), { n: 5, speed: 3, color: 0xff6a5a, mult: 5, life: 0.25 }); }
   };
-  // Hostile enemy bolts are vivid crimson-red (never violet/blue like friendly Mage/Witch/Spark Mage bolts!)
-  const cinderMap = new THREE.TextureLoader().load('/assets/cinder-veins.svg');
-  cinderMap.colorSpace = THREE.SRGBColorSpace;
-  const boltGeo = new THREE.SphereGeometry(1, 24, 16), skin = boltGeo.attributes.position;
-  for (let i = 0; i < skin.count; i++) {
-    const x = skin.getX(i), y = skin.getY(i), z = skin.getZ(i);
-    const r = 0.21 + 0.037 * Math.sin(5*x + 3*z) * Math.cos(6*y - z);
-    skin.setXYZ(i, x*r + 0.045*z*z, y*r, z*(0.29 - 0.10*z));
-  }
-  boltGeo.computeVertexNormals();
-  const boltMat = new THREE.MeshStandardMaterial({ map: cinderMap, emissiveMap: cinderMap, emissive: 0xff9879, emissiveIntensity: 2.4, roughness: 0.53, metalness: 0.17 });
-  const boltMesh = (angle) => { const o = new THREE.Mesh(boltGeo, boltMat); o.rotation.order = 'YXZ'; o.rotation.y = angle; g.add(o); return o; };
+  const boltMesh = (angle) => { const o = ghostfire(); o.rotation.y = angle; o.scale.z = 0.2; g.add(o); return o; };
+  const kindle = m => {
+    if (!(m.vis || R.reveal) || !nearCam(m.x, m.z)) return;
+    const o = ghostfire(); o.scale.setScalar(0.01); g.add(o);
+    fxList.push({ kind: 'kindle', o, m, t: 0, hand: m.c.isVat ? null : handBone(m.c, 'r') });
+  };
   const slamFx = (sx, sz, r, boss = false) => {
     const y = gY(tileAt(sx, sz), sx, sz), p = V(sx, y, sz);
     setSchool(boss ? 'fire' : 'earth');
@@ -1525,6 +1541,49 @@ export const initCombat = (cx) => {
     return true;
   };
 
+  const showWookarCue = (m, cue, c) => {
+    const alive = () => R.on && mobById.get(m.id) === m && m.state !== 'dead' && m.state !== 'return';
+    const tell = (label, duration) => { if (m.vis || R.reveal) callout(m, label, '#ffb856', duration); };
+    if (cue === 'pull') { sfx.chewy_bellow?.(m); tell('WOOKAR THE BOW-BEAST', 1.6); }
+    if (cue === 'fury') {
+      sfx.chewy_enrage?.(m); tell('LIFE-DEBT FURY', 2);
+      m.phase = 2; m.phaseCol = WOOKAR.col; m.phaseGlow = 0.21; setEmissive(m.c.wrap, m.phaseCol, m.phaseGlow);
+    }
+    if (cue === 'fan') { tell('BOWCASTER FAN', 0.8); play(m, 'Ranged_2H_Aiming'); m.poseUntil = R.t + 0.8; }
+    if (cue === 'fanFire') {
+      play(m, 'Ranged_2H_Shoot', true); m.poseUntil = R.t + 0.45; sfx.shot?.(m);
+      for (const offset of FAN_ANGLES) {
+        const o = arrowInst?.alloc(); if (!o) break;
+        const ux = Math.sin(c.a + offset), uz = Math.cos(c.a + offset), y = mobY(m) + 1.35;
+        o.setAim(c.x, y, c.z, c.x + ux, y, c.z + uz, 1.65, 0);
+        shots.push({ o, inst: true, visualOnly: true, x: c.x, y, z: c.z, ux, uz, vx: ux * BOLT_SPEED, vz: uz * BOLT_SPEED, t: 0, life: BOLT_RANGE / BOLT_SPEED, scale: 1.65, trail: 0xffae51 });
+      }
+    }
+    if (cue === 'keg') {
+      tell('RUNE-KEG · MOVE!', 1.65); play(m, 'Throw', true); m.poseUntil = R.t + 0.8; sfx.chewy_bark?.(m);
+      telegraph(c.tx, c.tz, KEG_RADIUS, 1.65, () => {}, 'fire', alive);
+      const start = R.t, y0 = mobY(m) + 1.5, y1 = gY(tileAt(c.tx, c.tz), c.tx, c.tz) + 0.18;
+      inst('barrel_large.gltf').then((o) => {
+        if (!alive() || R.t - start >= 1.65) return;
+        o.scale.setScalar(0.33); o.position.set(c.x, y0, c.z); g.add(o);
+        spawnCore({ update(dt) {
+          if (!alive() || R.t - start >= 1.65) { o.removeFromParent(); return false; }
+          const k = clamp((R.t - start) / 0.9);
+          o.position.set(lerp(c.x, c.tx, k), lerp(y0, y1, k) + 3.2 * 4 * k * (1 - k), lerp(c.z, c.tz, k));
+          if (k < 1) o.rotation.z += dt * 7;
+          return true;
+        } });
+      }).catch((err) => console.error('Wookar rune-keg model:', err));
+    }
+    if (cue === 'kegFire') { explosion(pos3(c.tx, c.tz, 0.3), 1.15, { color: 0xff9a38 }); sfx.boom?.({ x: c.tx, z: c.tz }); }
+    if (cue === 'rush') { tell('RUSH · SIDESTEP!', 1.05); sfx.chewy_bark?.(m); play(m, 'Skeletons_Taunt_Longer', true); m.poseUntil = R.t + 1.05; }
+    if (cue === 'rushFire') { play(m, 'Running_A', false, 1.8); m.poseUntil = R.t + 0.65; sfx.whoosh?.(m); }
+  };
+  const wookarCue = (m, cue, c) => {
+    const data = { id: m.id, cue, x: c.x, z: c.z, tx: c.tx, tz: c.tz, a: c.a };
+    showWookarCue(m, cue, data); netEv('wookar', data);
+    if (cue === 'fury') for (const offset of [-1, 1]) addMob('rogue', m.x + offset, m.z);
+  };
   const updateMob = (m, dt) => {
     const l = L(), w = m.c.wrap, d = m.d, dh = dist(m.x, m.z, l.x, l.z);
     if (m.state === 'dead') {
@@ -1625,6 +1684,11 @@ export const initCombat = (cx) => {
       case 'chase': {
         if (m.stun > 0) { m.stun -= dt; break; }
         if (H.dead && m.lair) { m.state = 'return'; break; }
+        if (m.arch === WOOKAR) {
+          if (dist(m.x, m.z, m.home.x, m.home.z) > d.leash || dh > d.leash + 2) { m.kit = null; m.state = 'return'; break; }
+          if (stepWookar(m, dt, l, players, posOf, (dx, dz, step) => moveMob(m, dx, dz, 1, step),
+            (p, damage) => as(p, () => hurtHero(damage * dmgMul(m), m)), (cue, c) => wookarCue(m, cue, c))) break;
+        }
         // Castle Siege Targeting (True Tower Defense!):
         //  - Wave mobs ALWAYS march to destroy the Command Post through your tower maze — NEVER lured across the map by explorers!
         //  - Mobs ONLY peel to fight a hero defending inside the Castle Perimeter (<= 13.5u of Command Post) or physically body-blocking (< 2.2u).
@@ -1648,7 +1712,7 @@ export const initCombat = (cx) => {
           }
         }
         // Elemental Mini-Boss signature telegraphed mechanics (Fire from Heaven / Deep Freeze / Tidal Wave / Void Mind-Tether / Chain Thunder)!
-        if (!R.ghost && m.kind === 'mini' && m.vis && !H.dead && dh < 13 && (m.elemCd = (m.elemCd ?? 7) - dt) <= 0) {
+        if (!R.ghost && m.kind === 'mini' && m.arch !== WOOKAR && m.vis && !H.dead && dh < 13 && (m.elemCd = (m.elemCd ?? 7) - dt) <= 0) {
           m.elemCd = 9.5;
           const elem = m.arch?.elem || 'fire';
           const hList = players.filter((Q) => !Q.H.dead && !Q.extracted && posOf(Q) && dist(posOf(Q).x, posOf(Q).z, m.x, m.z) < 13);
@@ -1757,7 +1821,7 @@ export const initCombat = (cx) => {
         const th = tS ? dist(m.x, m.z, tx, tz) - tS.rad : dh;
         const inRange = tS ? th <= d.rng + 0.2 : !breachTile && (d.ranged ? dh <= d.rng && clearLine(m.x, m.z, l.x, l.z) : dh <= d.rng + 0.18);
         if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) { m.state = 'slam'; m.t = 0; m.hit = false; const sx = l.x, sz = l.z; m.slamPos = [sx, sz]; m.windCol = d.boss ? 0xff4a1a : 0xff7a2a; if (m.kind === 'mini' || d.boss) callout(m, d.boss ? '⚠ GROUND SLAM!' : '⚠ SLAM!', '#ff6a3a', d.slam.wind); play(m, d.slamAnim || d.anim, true, 0.8); netEv('tele', { id: m.id, x: +sx.toFixed(2), z: +sz.toFixed(2), r: d.slam.r, w: d.slam.wind }); telegraph(sx, sz, d.slam.r, d.slam.wind, () => { for (const Q of players) { if (Q.H.dead) continue; const qe = posOf(Q); if (qe && dist(qe.x, qe.z, sx, sz) < d.slam.r + 0.3) as(Q, () => hurtHero(d.slam.dmg * dmgMul(m), m)); } slamFx(sx, sz, d.slam.r, !!d.boss); }, d.boss ? 'fire' : 'earth', () => R.on && m.state !== 'dead' && mobById.get(m.id) === m); break; }
-        if (inRange && m.cdT <= 0) { m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z); play(m, d.anim, true, d.ranged ? 1 : 1.1); break; }
+        if (inRange && m.cdT <= 0) { m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z); play(m, d.anim, true, d.ranged ? 1 : 1.1); if (d.ranged && !tS) kindle(m); break; }
         if (inRange) { m.ry = ang(tx - m.x, tz - m.z); play(m, 'Idle_A'); break; }
         const [rawDx, rawDz] = (post && (breachTile || tS === post))
           ? stepToward(m, post.x, post.z, postFlow)
@@ -1777,7 +1841,7 @@ export const initCombat = (cx) => {
       case 'atk': m.t += dt; if (m.stun > 0) { m.stun -= dt; m.state = 'chase'; break; } { const S = m.tS, ax = S ? S.x : l.x, az = S ? S.z : l.z; m.ry = ang(ax - m.x, az - m.z); } if (!m.hit && m.t > (d.ranged ? 0.55 : 0.4)) { m.hit = true; mobHits(m); } if (m.t > 0.9) { m.state = 'chase'; m.cdT = d.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.15); m.anim = ''; m.tS = null; } break;
       case 'slam': m.t += dt; m.ry = ang(m.slamPos[0] - m.x, m.slamPos[1] - m.z); if (m.t < d.slam.wind) m.windK = m.t / d.slam.wind; else if (!m.hit) { m.hit = true; windKick(m); } if (m.t > d.slam.wind + 0.5) { m.state = 'chase'; m.slamT = d.slam.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.2); m.cdT = 0.8; m.anim = ''; } break;
     }
-    if (m.state === 'chase' || m.state === 'return') mobGait(m, m.x - strideX, m.z - strideZ, dt);
+    if ((m.state === 'chase' || m.state === 'return') && !m.kit?.cast) mobGait(m, m.x - strideX, m.z - strideZ, dt);
     if (m.d.boss && !R.ghost) raidBoss?.tick(m, dt, R);
     if (m.state !== 'dead') { m.vx *= 0.9; m.vz *= 0.9; }
     // Silky-smooth viscous crowd separation: tight 1.06x body radius so mobs pack densely & pile up against heroes/walls
@@ -2297,6 +2361,7 @@ export const initCombat = (cx) => {
     s.o.release();
   };
   const updateShots = (dt) => {
+    ghostfireTime(S.time);
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i]; s.t += dt; s.x += s.vx * dt; s.z += s.vz * dt;
       if (s.inst) {
@@ -2307,14 +2372,7 @@ export const initCombat = (cx) => {
         if (s.trail && (s.tk = !s.tk) && !lowFx()) gpuFx.emitGlow(s.x - s.ux * 0.35, yy, s.z - s.uz * 0.35, s.vx * 0.3, 0, s.vz * 0.3, 0.1, s.heavy ? 0.08 : 0.06, s.trail, 1.5, 0, 0, -0.5, -1e4, 0, 0.06, 0.6);
       } else {
         s.o.position.x = s.x; s.o.position.z = s.z;
-        if (!s.mine) {
-          s.o.rotation.z += dt * 7;
-          if ((s.emberIn = (s.emberIn || 0) - dt) <= 0 && nearCam(s.x, s.z, 32) && fxOk(1)) {
-            s.emberIn = 0.045;
-            gpuFx.emitGlow(s.x, s.y, s.z, -s.vx * 0.12, rand(0.2, 0.8), -s.vz * 0.12, 0.28, 0.16, 0xff3932, 2.4, 1, 1, -0.65);
-            gpuFx.emitMatte(s.x, s.y, s.z, rand(-0.3, 0.3), 0.45, rand(-0.3, 0.3), 0.42, 0.19, 0x502239, -0.4, 1.5, 1.1, 0.5);
-          }
-        }
+        if (!s.mine) s.o.scale.z = 0.2 + 0.8 * clamp(s.t / 0.12);
       }
       let gone = s.t > s.life;
       if (!gone && s.mine) {
@@ -2327,14 +2385,30 @@ export const initCombat = (cx) => {
           }
         });
       }
-      else if (!gone) { for (const P of players) { const e = P.host ? getLeader() : P.ent; if (!P.H.dead && P.H.inv <= 0 && dist(e.x, e.z, s.x, s.z) < 0.5) { if (!R.ghost) as(P, () => hurtHero(s.dmg)); gone = true; break; } } }
-      if (gone) { if (s.inst) { if (s.mine && !s.hit.size) shotMissFx(s); else s.o.release(); } else { g.remove(s.o); sparks(V(s.x, s.y, s.z), { n: 4, speed: 3, color: s.mine ? 0xc98bff : 0xff7949, mult: 5, life: 0.25 }); } shots.splice(i, 1); }
+      else if (!gone && !s.visualOnly) { for (const P of players) { const e = P.host ? getLeader() : P.ent; if (!P.H.dead && P.H.inv <= 0 && dist(e.x, e.z, s.x, s.z) < 0.5) { if (!R.ghost) as(P, () => hurtHero(s.dmg)); gone = true; break; } } }
+      if (gone) { if (s.inst) { if (s.mine && !s.hit.size) shotMissFx(s); else s.o.release(); } else if (!s.mine) { fxList.push({ kind: 'snuff', o: s.o, t: 0, length: s.o.scale.z }); } else { g.remove(s.o); sparks(V(s.x, s.y, s.z), { n: 4, speed: 3, color: 0xc98bff, mult: 5, life: 0.25 }); } shots.splice(i, 1); }
     }
     for (let i = stuckArr.length - 1; i >= 0; i--) { const k = stuckArr[i]; k.t += dt; if (k.t > 1.4) { k.o.release(); stuckArr.splice(i, 1); } else if (k.t > 1.05) { const d = (k.t - 1.05) * 0.5; k.o.setAim(k.x, k.y - d, k.z, k.x + k.ux, k.y - d - 0.6, k.z + k.uz, k.sc, 0); } }
     arrowInst?.flush();
     knifeInst?.flush();
     for (let i = fxList.length - 1; i >= 0; i--) {
       const f = fxList[i];
+      if (f.kind === 'kindle') {
+        const m = f.m; f.t += dt;
+        if (f.t >= 0.55 || m.state !== 'atk' || !(m.vis || R.reveal) || !mobById.has(m.id)) { g.remove(f.o); fxList.splice(i, 1); continue; }
+        const k = f.t / 0.55, a = m.ry;
+        if (f.hand) f.hand.getWorldPosition(f.o.position);
+        else f.o.position.set(m.x + (0.25 * Math.sin(a) - 0.16 * Math.cos(a)) * m.sc, mobY(m) + (0.72 + 0.16 * k) * m.sc, m.z + (0.25 * Math.cos(a) + 0.16 * Math.sin(a)) * m.sc);
+        f.o.rotation.set(1.1 - k * 0.8, a, 0, 'YXZ');
+        f.o.scale.set(0.2 + k * 0.65, 0.2 + k * 0.65, 0.08 + k * 0.19);
+        continue;
+      }
+      if (f.kind === 'snuff') {
+        f.t += dt; const k = Math.max(0, 1 - f.t / 0.14);
+        if (!k) { g.remove(f.o); fxList.splice(i, 1); continue; }
+        f.o.scale.set(k, k, f.length * k); f.o.position.y += dt * 0.4;
+        continue;
+      }
       if (f.kind === 'rain') { f.o.position.y += f.vy * dt; if (f.o.position.y <= f.y0 + 0.65) { g.remove(f.o); fxList.splice(i, 1); as(f.P, () => pin(f.dm, () => hitArea(f.px, f.pz, 1.0, 7 * H.dmg, { quiet: true }))); sparks(V(f.px, f.y0 + 0.2, f.pz), { n: 4, speed: 3, color: 0xffd9a0, mult: 5, life: 0.25 }); } }
     }
   };
@@ -3633,14 +3707,17 @@ ${DEBRIEF_CSS}
     }
   };
   const adoptLairs = () => {
-    let miniIdx = 0;
+    let miniIdx = 0, localId = 0;
+    const dedicated = R.ghost && window.__net?.state.dedicated;
     for (const e of getEnts()) {
       if (!e.chars || !e.chars.length || !['camp', 'mini', 'boss'].includes(e.kind)) continue;
       e.adopted = []; e.chars.forEach((c) => {
         const p = c.wrap.position, home = { x: p.x, z: p.z };
         let def = e.kind === 'boss' ? { ...MOB.golem, name: 'Obsidian Colossus', tag: 'RAID BOSS', hp: raidBossHpFor(players.length) } : e.kind === 'mini' ? MOB.mini : MOB.guard;
         let arch = null;
-        if (e.kind === 'mini') {
+        if (e.t.mini?.bossId === WOOKAR.id) {
+          arch = WOOKAR; def = { ...def, name: arch.name, tag: arch.tag, slam: null };
+        } else if (e.kind === 'mini') {
           arch = MINI_ARCHETYPES[miniIdx++ % MINI_ARCHETYPES.length];
           def = { ...def, name: arch.name, tag: arch.tag, hp: Math.round(def.hp * arch.hpMul), sp: def.sp * arch.spMul, slam: { ...def.slam, r: arch.slamR } };
           setEmissive(c.wrap, arch.col, arch.glow * 0.5);
@@ -3651,12 +3728,14 @@ ${DEBRIEF_CSS}
         const tierMul = e.kind === 'camp' ? (ct === 2 ? 1.1 : ct === 3 ? 1.35 : 1.6) : 1;
         // camp guards fight as crowd figures (one batched draw for many); their placed rig stays hidden while the guard lives
         const opts = { def, sleep: true, home, lair: e, sc: c.wrap.scale.x, name: def.name, kind: e.kind, hp: Math.round(def.hp * hpScale), tierMul };
+        // Other placed lairs have no dedicated-server mob. Keep them out of its positive ID space.
+        if (dedicated) opts.id = arch === WOOKAR ? WOOKAR_SEAT : --localId;
         const crowdM = e.kind === 'camp' ? addMob('guard', p.x, p.z, opts) : null;
         if (crowdM) { crowdM.rig = c; c.wrap.visible = false; c.mixer.sleep = true; c.wrap.removeFromParent(); e.adopted.push(c); return; }
         const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { ...opts, c });
         if (m) {
           m.own = false;
-          if (arch) { m.arch = arch; m.phaseCol = arch.col; m.phaseGlow = arch.glow * 0.5; }
+          if (arch) { m.arch = arch; m.phaseCol = arch.col; m.phaseGlow = (arch.glow || 0) * 0.5; }
           e.adopted.push(c);
         }
       });
@@ -3667,6 +3746,11 @@ ${DEBRIEF_CSS}
     for (const e of getEnts()) {
       if (!e.adopted) continue;
       for (const c of e.adopted) {
+        if (e.t.mini?.bossId === WOOKAR.id) {
+          e.cleared = false; e.chars.push(c); e.live.push(c.wrap); g.add(c.wrap);
+          c.wrap.position.set(e.t.x, e.t.y, e.t.z); c.wrap.rotation.set(0, Math.atan2(-e.t.x, -e.t.z), 0);
+          c.resetPose?.(); setEmissive(c.wrap, 0, 0); c.play('Idle_A'); continue;
+        }
         const m = retiring.find((o) => o.c === c || o.rig === c);
         if (!m || m.state === 'dead') continue;
         if (m.rig === c) g.add(c.wrap);
@@ -3678,6 +3762,7 @@ ${DEBRIEF_CSS}
     }
   };
   const resetRun = () => {
+    towerSeries.length = 0; R.towerHeals = 0;
     introOff(); fall.on = false; fall.focus = null; raidBoss?.reset(); clearDangers(); calls.length = 0; floats.length = 0; Object.assign(mods, baseMods());
     if (R.team === 1) { mods.towerRate *= 1.62; mods.towerDmg *= 1.65; }
     else if (R.team === 2) { mods.towerRate *= 1.24; mods.towerDmg *= 1.24; }
@@ -3692,15 +3777,30 @@ ${DEBRIEF_CSS}
     for (const s of shots) { if (s.inst) s.o.release(); else g.remove(s.o); } shots.length = 0; for (const k of stuckArr) k.o.release(); stuckArr.length = 0; arrowInst?.flush(); knifeInst?.flush(); clearDecals();
     for (const f of fxList) { g.remove(f.o); } fxList.length = 0; floats.length = 0; H.target = null; mark.visible = false; clearAI();
   };
-  const rsum = () => ({ t: +R.t.toFixed(2), k: R.kills, g: R.gems, l: R.lords, d: R.deaths, ta: Math.round(R.taken), h: [R.hunt.portals, R.hunt.camps, R.hunt.chests, R.hunt.minis], len: R.len });
-  const loadR = (s) => { if (Math.abs(R.t - s.t) > 0.5 || R.ghost) R.t = s.t; R.kills = s.k; R.gems = s.g; R.lords = s.l; R.deaths = s.d; R.taken = s.ta; R.hunt = { portals: s.h[0], camps: s.h[1], chests: s.h[2], minis: s.h[3] }; R.len = s.len; };
+  const rsum = (stats) => {
+    const s = { t: +R.t.toFixed(2), k: R.kills, g: R.gems, l: R.lords, d: R.deaths, ta: Math.round(R.taken), h: [R.hunt.portals, R.hunt.camps, R.hunt.chests, R.hunt.minis], len: R.len };
+    if (stats) {
+      s.tower = [Math.round(R.towerDmg), R.towerKills, Math.round(R.towerHeals || 0)];
+      s.heroes = players.map(p => { const st = stOf(p); return [p.nid, Math.round(st.dmg), st.kills, Math.round(st.heals), Math.round(st.taken), st.rev, st.deaths]; });
+    }
+    return s;
+  };
+  const loadR = (s) => {
+    if (Math.abs(R.t - s.t) > 0.5 || R.ghost) R.t = s.t;
+    R.kills = s.k; R.gems = s.g; R.lords = s.l; R.deaths = s.d; R.taken = s.ta; R.hunt = { portals: s.h[0], camps: s.h[1], chests: s.h[2], minis: s.h[3] }; R.len = s.len;
+    if (s.tower) [R.towerDmg, R.towerKills, R.towerHeals] = s.tower;
+    for (const [nid, dmg, kills, heals, taken, rev, deaths] of s.heroes || []) {
+      const p = byNid(nid); if (p) Object.assign(stOf(p), { dmg, kills, heals, taken, rev, deaths });
+    }
+  };
   // ------------------------------------------------------------------ run recap: the fight as a timeline, kill sources, awards and a hero table
   const sampleTL = (dt) => {
-    if (!R.on || R.over || R.ghost) return; tlAcc -= dt; if (tlAcc > 0) return; tlAcc = 1;
+    if (!R.on || R.over) return; tlAcc -= dt; if (tlAcc > 0) return; tlAcc = 1;
     const hp = players.reduce((s, p) => s + (p.H.dead ? 0 : p.H.hp / Math.max(1, p.H.max)), 0) / Math.max(1, players.length), S = structs[0];
     TL.push({ t: R.t, hp: Math.round(hp * 100), kills: R.kills, post: S ? Math.round(100 * S.hp / Math.max(1, S.max)) : null });
     // Sample per-hero cumulative metrics every 15s for the end-of-game banded power curves
-    if (TL.length === 1 || Math.floor(R.t) % 15 === 0) {
+    if (towerSeries.length < 180 && (!towerSeries.length || R.t >= towerSeries[towerSeries.length - 1].t + 15)) {
+      towerSeries.push({ t: R.t, dmg: Math.round(R.towerDmg), kills: R.towerKills, heals: Math.round(R.towerHeals || 0) });
       for (const p of players) {
         const s = stOf(p);
         if (s.pts.length < 180) s.pts.push({ t: R.t, dmg: Math.round(s.dmg), heals: Math.round(s.heals || 0), kills: s.kills, taken: Math.round(s.taken) });
@@ -3755,7 +3855,7 @@ ${DEBRIEF_CSS}
   };
   const endRun = (win, gg, title) => {
     if (ATT.on) { R.over = true; banner(title || (win ? 'BOTS VICTORY!' : 'MATCH OVER'), win ? '#7dffa0' : '#ff6a5a', 'Starting a fresh bot match…'); ATT.onEnd?.({ win, msg: gg, title }); return; }
-    netEv('end', { win, gg, title, r: rsum() });
+    if (NET.host) netEv('end', { win, gg, title, r: rsum(true) });
     R.over = true;
     for (const m of live) if (m.state !== 'dead') {
       m.hp = 0; m.state = 'dead'; m.t = 0; m.lift = null; m.hitT = 0; m.sinkPuff = false;
@@ -3800,6 +3900,8 @@ ${DEBRIEF_CSS}
       deaths: R.deaths || 0,
       towerDmg: R.towerDmg || 0,
       towerKills: R.towerKills || 0,
+      towerHeals: R.towerHeals || 0,
+      towerSeries: [...towerSeries, { t: R.t, dmg: R.towerDmg, kills: R.towerKills, heals: R.towerHeals }],
       totalKills: R.kills || 0,
       milestones: R.milestones || {},
       bossDeaths: R.bossDeaths || {},
@@ -3887,7 +3989,7 @@ ${DEBRIEF_CSS}
         o.lx = x; o.lz = z; o.lry = ry; o.lst = st; o.lhp = hp; m.push([o.id, x, z, ry, st, hp]);
       }
     }
-    const s = { h, m, r: rsum(), x: [P0.H.xp, P0.H.need, P0.H.lvl], w: waveHud(), a: live.filter((m) => m.state !== 'idle').length, mod: bus.snapOut() };
+    const s = { h, m, r: rsum(key), x: [P0.H.xp, P0.H.need, P0.H.lvl], w: waveHud(), a: live.filter((m) => m.state !== 'idle').length, mod: bus.snapOut() };
     if (key && !skipMobs) s.full = 1;
     if (--NET.wvT <= 0) { NET.wvT = 12; const tq = (p) => [r1(p.t.x), r1(p.t.z)]; s.wv = [WV.n, +WV.at.toFixed(1), WV.left, WV.lanes.map(tq), WV.quiet ? tq(WV.quiet) : 0, WV.k, +dir.next.toFixed(1), dir.n, +dir.lord.toFixed(0), +WV.acc.toFixed(2), +WV.calmUntil.toFixed(1)]; }
     const sig = players.map((P) => `${P.nid}:${lookOf(P)}:${P.name}:${P.ai ? 1 : 0}`).join('|');
@@ -3974,6 +4076,7 @@ ${DEBRIEF_CSS}
   };
   const applyEv = (e) => {
     switch (e.e) {
+      case 'wookar': { const m = mobById.get(e.id); if (m?.arch === WOOKAR && m.state !== 'dead') showWookarCue(m, e.cue, e); break; }
       case 'cast': {
         const P = byNid(e.n); if (!P || !P.H.kit || P.H.dead) break; const tg = e.tg ? mobById.get(e.tg) || null : null;
         if (P === P0) { const now = performance.now(); NET.pred = NET.pred.filter((q) => now - q.t < 2500); const k = NET.pred.findIndex((q) => q.i === e.i); if (k >= 0) { NET.pred.splice(k, 1); break; } }
@@ -4012,9 +4115,9 @@ ${DEBRIEF_CSS}
     {
       const ox = m.x, oz = m.z;
       if (m.tx !== undefined) { const [nx, nz] = samplePos(m, now, NET.delay, drawnPos); m.x = nx; m.z = nz; m.ry = m.try; }
-      if (m.pst !== m.state) { m.pst = m.state; if (m.state === 'atk') play(m, d.anim, true, d.ranged ? 1 : 1.1); else if (m.state === 'slam') { play(m, d.slamAnim || d.anim, true, 0.8); if (m.kind === 'mini' || d.boss) callout(m, d.boss ? '⚠ GROUND SLAM!' : '⚠ SLAM!', '#ff6a3a', d.slam?.wind || 1); } else if (m.state === 'spawn') m.anim = ''; }
+      if (m.pst !== m.state) { m.pst = m.state; if (m.state === 'atk') { play(m, d.anim, true, d.ranged ? 1 : 1.1); if (d.ranged && !window.__net?.state.dedicated) kindle(m); } else if (m.state === 'slam') { play(m, d.slamAnim || d.anim, true, 0.8); if (m.kind === 'mini' || d.boss) callout(m, d.boss ? '⚠ GROUND SLAM!' : '⚠ SLAM!', '#ff6a3a', d.slam?.wind || 1); } else if (m.state === 'spawn') m.anim = ''; }
       if (m.state === 'spawn') { m.t += dt; if (m.anim !== 'Spawn_Ground!') play(m, 'Spawn_Ground', true); }
-      else if (m.state === 'chase' || m.state === 'return') mobGait(m, m.x - ox, m.z - oz, dt);
+      else if ((m.state === 'chase' || m.state === 'return') && !(m.poseUntil > R.t)) mobGait(m, m.x - ox, m.z - oz, dt);
       else if (m.state === 'idle') play(m, 'Idle_A');
     }
     m.y = mobY(m); w.position.set(m.x, lerp(w.position.y, m.y, 0.3), m.z);
@@ -4037,6 +4140,7 @@ ${DEBRIEF_CSS}
     for (const P of players) as(P, () => ghostHero(P, dt)); tombTick(dt);
     const snapMobs = copyMobs(), now = performance.now(); for (let i = 0; i < snapMobs.length; i++) puppetMob(snapMobs[i], dt, now);
     fillLive(true); mobGrid.rebuild(live);
+    if (!P0.ai && (NET.smartT = (NET.smartT || 0) - dt) <= 0) { NET.smartT = 0.1; as(P0, smartCast); }
     crowd.tick(dt, getLeader()?.x, getLeader()?.z);
     updateShots(dt); updateGems(dt); updateDecals(dt); markTick();
     NET.snapT += dt; if (NET.snapT >= 0.05) { NET.snapT = 0; const l = getLeader(); NET.out?.(binCodec.encodePos(l.x, l.z, l.ry || 0, NET.ep)); }

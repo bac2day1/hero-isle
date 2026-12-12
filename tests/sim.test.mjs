@@ -14,6 +14,25 @@ import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActSt
 import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from '../sim/raid-math.js';
 import { analyzeDebrief, fmtK } from '../client/fx-debrief.js';
 import { TUNE, TUNE_DEFAULTS, sanitizeTune, setTune, resetTune, tuneDiff, rampMul, spawnVolume, enemyHitScale } from '../sim/director.js';
+import { stepWookar } from '../sim/wookar.js';
+
+test('sidestepping Wookar after each tell avoids damage; standing in his lane takes exactly one hit', () => {
+  for (const hz of [30, 144]) {
+    const m = { x: 0, z: 0, hp: 100, max: 100 }, stand = { x: 0, z: 6, H: {} }, dodge = { ...stand };
+    const hits = [], tells = [];
+    for (let i = 0; i < hz * 18 && tells.length < 5; i++) {
+      stepWookar(m, 1 / hz, dodge, [stand, dodge], p => p,
+        (dx, dz, step) => { m.x += dx * step; m.z += dz * step; },
+        (p, dmg) => hits.push([p === stand ? 'standing' : 'dodging', dmg]), (cue) => {
+          if (!['fan', 'rush', 'keg'].includes(cue)) return;
+          tells.push(cue); dodge.x = 8;
+        });
+      if (!m.kit.cast) dodge.x = 0;
+    }
+    assert.deepEqual(tells.slice(0, 4), ['fan', 'keg', 'fan', 'rush']);
+    assert.deepEqual(hits, [['standing', 22], ['standing', 40], ['standing', 22], ['standing', 36]]);
+  }
+});
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -303,6 +322,7 @@ test('4-Phase Raid Boss geometry: Pillar LoS cover, Astral Meteor Soak & Rotatin
 });
 
 test('Team Tactical Debrief diagnoses root causes (Cataclysm, Unsoaked Meteor, No Towers, Missed Gems)', () => {
+  assert.equal(analyzeDebrief({ totalKills: 5089, towerKills: 22 }).towerShare, 0.4);
   const cata = analyzeDebrief({ win: false, timeSec: 1950, postBuilt: true, postTier: 3, towers: 10, bossDeaths: { cataclysm: 3 } });
   assert.ok(cata.headline.toLowerCase().includes('cataclysm'));
   assert.equal(cata.tips.length, 3);

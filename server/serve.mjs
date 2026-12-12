@@ -272,12 +272,21 @@ const code = () => { for (;;) { const c = Array.from({ length: 4 }, () => ALPHAB
 const send = (ws, o) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 const open = (m) => !!m && !!m.ws && m.ws.readyState === 1;
 const roster = (r) => [...r.members.values()].map((m) => ({ id: m.id, name: m.name, host: m.id === r.host, away: !open(m) }));
+const roomName = (s) => typeof s === 'string' ? s.replace(/[\r\n\t<>]/g, '').trim().slice(0, 16).trimEnd() : '';
 const live = (r) => [...r.members.values()].filter(open);
 const announce = (r, except, o) => {
   const text = JSON.stringify(o);
   for (const m of r.members.values()) if (m !== except && open(m)) m.ws.send(text);
 };
 const broadcastBin = (r, buf) => { for (const m of r.members.values()) if (open(m)) m.ws.send(buf, { binary: true }); };
+const renameGuest = (room, member, value) => {
+  const name = roomName(value);
+  const msg = !name ? 'Enter a name with at least one visible character.' :
+    member.id === room.host || room.sim?.players.some((p) => p.nid === member.id) ? 'Names can be changed by guests on hero select.' : '';
+  if (msg) { send(member.ws, { t: 'renameError', msg }); return; }
+  member.name = name;
+  announce(room, null, { t: 'renamed', id: member.id, name });
+};
 const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, running: r.running, netMode: r.netMode, diff: r.diff || 'standard' });
 const stopSim = (r) => {
   if (r.loop) { clearInterval(r.loop); r.loop = null; }
@@ -294,7 +303,7 @@ const launchSim = (r) => {
     seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', humans, botHunt: r.botHunt,
     onWorldEvent: (ev) => announce(r, null, { ...ev, from: 0 }),
   });
-  for (const m of live(r)) m.alive = true; // synchronous world-gen pause must never falsely trip a heartbeat timeout
+  for (const m of live(r)) m.ws.isAlive = true; // synchronous world-gen pause must never falsely trip a heartbeat timeout
   r.sim = sim;
   const spots = sim.spots(), inRun = new Set(readyMembers.map((m) => m.id));
   for (const m of readyMembers) send(m.ws, { t: 'go', from: 0, spots, picks: r.picks });
@@ -355,7 +364,7 @@ wss.on('connection', (ws, req) => {
     return;
   }
   const ip = req.socket?.remoteAddress || 'unknown';
-  const q = new URL(req.url, 'http://x').searchParams, name = (q.get('name') || 'Player').replace(/[\r\n\t<>]/g, '').slice(0, 16) || 'Player', token = (q.get('token') || '').slice(0, 64);
+  const q = new URL(req.url, 'http://x').searchParams, name = roomName(q.get('name')) || 'Player', token = (q.get('token') || '').slice(0, 64);
   let room = (q.get('room') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4), r = rooms.get(room), me;
   if (q.get('create')) {
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', msg: 'Server room limit reached. Try again shortly.' }); ws.close(); return; }
@@ -380,7 +389,12 @@ wss.on('connection', (ws, req) => {
     seat.ws = ws; me = seat;
     if (r.sim) r.sim.uncover(me.id);
     send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, picks: r.picks, len: r.len, running: r.running });
-    if (r.sim) { const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn }); }
+    if (r.sim) {
+      const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn });
+      // These are current balances/roster entries, not transactions. Never replay a payment or a gadget effect.
+      for (const [k, d, key] of r.sim.worldLog) if (['post', 'postbuilt', 'stock', 'inv', 'bot', 'botx'].includes(k))
+        send(ws, { t: 'w', k, d, key, kp: 1, from: 0 });
+    }
     if (wasAway) announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
   } else {
     if (r.members.size >= MAX) { send(ws, { t: 'error', msg: 'That room is full (8 players).' }); ws.close(); return; }
@@ -411,6 +425,7 @@ wss.on('connection', (ws, req) => {
       if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.t !== 'string') return;
       if (o.t === 'ping') { send(ws, { t: 'pong', ts: Number(o.ts) || 0 }); return; }
       switch (o.t) {
+        case 'rename': renameGuest(r, me, o.name); break;
         case 'chat': announce(r, me, { t: 'chat', from: me.id, txt: String(o.txt ?? '').slice(0, 120) }); break;
         case 'pick': if (typeof o.f === 'string' && Object.hasOwn(HERO_META, o.f)) { r.picks[me.id] = o.f; bcastLob(r); } break;
         case 'cfg':
@@ -483,6 +498,7 @@ wss.on('connection', (ws, req) => {
     if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.t !== 'string') return;
     if (o.t === 'ping') { send(ws, { t: 'pong', ts: Number(o.ts) || 0 }); return; }
     // Enforce role-based message allowlist (blocks server-control spoofing & guest host-impersonation)
+    if (o.t === 'rename') { renameGuest(r, me, o.name); return; }
     const to = o.to; delete o.to;
     if (o.t === 'chat') {
       o.txt = String(o.txt ?? '').slice(0, 120); o.from = me.id;

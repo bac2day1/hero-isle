@@ -9,7 +9,7 @@ import { tremble, blob } from './fx-earth.js';
 import { RES, hexDist, MID_RING, MAP_R } from '../sim/world-gen.js';
 import { compass } from '../sim/combat-rules.js';
 import { bus } from './fx-bus.js';
-import { CHEST_REACH, rollSupplyChest } from '../sim/supply-chest.js';
+import { CHEST_REACH, rollSupplyChest, rollMiniCache } from '../sim/supply-chest.js';
 import { startChannel, advanceChannel, brokeChannel, SEAL_REACH, SEAL_SECONDS } from '../sim/portal-channel.js';
 
 const EXTRACT_R = 6.5, EXTRACT_CHARGE = 60;
@@ -60,11 +60,8 @@ export const initHunt = (cx) => {
       // Mini-Boss Dual Boon: major Tech Resource cache (accelerating Tier 2 Keep / Tier 3 Citadel) + Hero Relic Blessing + big XP!
       // always enough silver + gold that one mini-boss and the mid-ring nodes cover the Tier 3 Citadel (8 silver, 6 gold);
       // before the Keep stands the same cache pays Keep metals instead (a pre-T2 silver/gold haul let co-op squads rush the Citadel)
-      if ((cx.build?.()?.level || 1) >= 2) { add('copper', int(4, 6)); add('iron', int(4, 6)); add('silver', int(4, 6)); add('gold', int(3, 5)); }
-      else { add('copper', int(6, 8)); add('iron', int(6, 8)); }
-      spec.xp = 45;
+      Object.assign(spec, rollMiniCache(cx.build?.()?.level || 1));
       spec.item = pickOf(craftIds());
-      spec.relic = true;
     } else {
       const keep = (cx.build?.()?.level || 1) >= 2;
       add(pickOf(keep ? ['stone', 'copper', 'iron', 'silver'] : ['stone', 'copper', 'iron']), int(4, 6)); add(pickOf(keep ? METALS : ['copper', 'iron']), 3); spec.xp = 16;
