@@ -727,7 +727,7 @@ export const initUpgrades = (cx) => {
     banner(x0, z0) {
       // Shared procedural heraldic cloth texture + emissive trim map (built once)
       const tex = (() => {
-        if (fxRun._bannerTex) return fxRun._bannerTex;
+        if (U._bannerTex) return U._bannerTex;
         const W = 512, H = 320;
         const c = document.createElement('canvas'); c.width = W; c.height = H;
         const ctx = c.getContext('2d');
@@ -834,7 +834,7 @@ export const initUpgrades = (cx) => {
 
         const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
         const emMap = new THREE.CanvasTexture(e); emMap.colorSpace = THREE.SRGBColorSpace;
-        return (fxRun._bannerTex = { map, emMap });
+        return (U._bannerTex = { map, emMap });
       })();
 
       const x = x0 + 1.6, z = z0 - 0.8, y = gy(x, z), g = new THREE.Group(), mast = new THREE.Group(); g.position.set(x, y, z); g.add(mast);

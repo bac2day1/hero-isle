@@ -198,10 +198,6 @@ export const createSettingsOverlay = ({ stage, leave, ui }) => {
           <div class="so-h">Text &amp; menu size</div>
           <div class="so-pills">${ui.sizes.map(([k, l]) => `<button class="so-pill" data-k="ui:${k}" data-tip="${k === 'auto' ? 'Auto|Fits your screen size' : esc(l) + '|Bigger or smaller buttons and text'}">${l}</button>`).join('')}</div>
           <div class="so-note" data-r="uinote"></div>
-          <div class="so-grid g2">
-            <button class="so-line so-tg" data-k="fs" role="switch" data-tip="Fullscreen|Fill the whole screen (F11 works too)"><span><b>⛶ Fullscreen</b><small>Fill the whole screen</small></span>${SW}</button>
-            <div class="so-line"><span><b>Home menu colors</b><small>Lobby and profile cards</small></span><div class="so-pills"><button class="so-pill ghost" data-k="theme:light" data-tip="Light|Bright home menus">☀ Light</button><button class="so-pill ghost" data-k="theme:dark" data-tip="Dark|Dark home menus">🌙 Dark</button></div></div>
-          </div>
         </div>
         <div class="so-sec" data-sec="snd">
           <div class="so-grid g2">
@@ -286,9 +282,6 @@ export const createSettingsOverlay = ({ stage, leave, ui }) => {
       b.textContent = k === 'auto' ? (mode === 'auto' ? `Auto · ${Math.round(z * 100)}%` : 'Auto') : l;
     }
     R('uinote').textContent = ui.capped() ? `Shrunk to ${Math.round(z * 100)}% so everything fits this window` : '';
-    setOn(K('fs'), !!document.fullscreenElement);
-    const dark = !!window.__home?.isDark?.();
-    setOn(K('theme:light'), !dark); setOn(K('theme:dark'), dark);
     setOn(K('sfx'), S.sound); wrap.querySelector('[data-ch="sfx"]').classList.toggle('off', !S.sound); setSlider('sfxv', sfxVol);
     setOn(K('mus'), bgm.on); wrap.querySelector('[data-ch="mus"]').classList.toggle('off', !bgm.on); setSlider('musv', bgm.vol);
     const sk = getBotSkillId();

@@ -215,15 +215,15 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     border-radius:14px;background:linear-gradient(180deg,rgba(24,32,52,.98),rgba(10,15,26,.98));border:1px solid rgba(255,211,77,.32);border-top:2px solid var(--c,#ffd34d);
     box-shadow:0 16px 40px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);color:#e8eefc;font:600 11.5px/1.3 system-ui,sans-serif;transform-origin:0 20px}
   .sq-hc.on{display:flex;animation:sqHcIn .22s cubic-bezier(.3,1.6,.5,1)}
-  .sq-hc .mtbl{display:flex;flex-direction:column;border-radius:9px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.08);overflow:hidden}
-  .sq-hc .mrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-bottom:1px solid rgba(255,255,255,.06);cursor:help;transition:background .12s}
-  .sq-hc .mrow:last-child{border-bottom:none}
-  .sq-hc .mrow:hover{background:rgba(46,66,104,.55)}
-  .sq-hc .mrow .ml{display:inline-flex;align-items:center;gap:6px;font:700 11px system-ui;color:#dbe7ff}
-  .sq-hc .mrow .ml i{font-style:normal;font-size:12px;min-width:15px;text-align:center;color:#ffd34d}
-  .sq-hc .mrow .mv{display:inline-flex;align-items:center;gap:5px;font:900 11px ui-monospace,monospace;color:#7dffa0;white-space:nowrap}
-  .sq-hc .mrow .mv .mb{color:#9eb0d0;font-weight:700}
-  .sq-hc .mrow .mv.neg{color:#ff8a7a}.sq-hc .mrow .mv.gold{color:#ffd34d}.sq-hc .mrow .mv.dim{color:#9eb0d0;font-weight:700}
+  .sq-hc .mtbl{display:flex;flex-direction:column;gap:3px}
+  .sq-hc .mrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4.5px 7px;border-radius:8px;background:rgba(12,18,32,.78);border:1px solid rgba(255,255,255,.08);cursor:help;transition:background .12s,border-color .12s}
+  .sq-hc .mrow:hover{background:rgba(28,42,70,.92);border-color:rgba(255,211,77,.48)}
+  .sq-hc .mrow .ml{display:inline-flex;align-items:center;gap:6px;font:700 11px system-ui;color:#dbe7ff;min-width:0}
+  .sq-hc .mrow .ml i{font-style:normal;font-size:13px;line-height:1}
+  .sq-hc .mrow .mv{display:inline-flex;align-items:center;gap:4px;font:900 10.5px ui-monospace,monospace;color:#7dffa0;white-space:nowrap}
+  .sq-hc .mrow .mv .mb{color:#8fa3c7;font-weight:700}
+  .sq-hc .mrow .mv .ma{color:#7dffa0}
+  .sq-hc .mrow .mv.neg,.sq-hc .mrow .mv.neg .ma{color:#ff8a7a}.sq-hc .mrow .mv.gold,.sq-hc .mrow .mv.gold .ma{color:#ffd34d}.sq-hc .mrow .mv.dim{color:#8fa3c7;font-weight:700}
   .sq-hc .mrow .mtip{display:none;position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);min-width:200px;max-width:270px;z-index:20;padding:7px 9px;border-radius:9px;
     background:rgba(8,14,26,.98);border:1px solid rgba(255,211,77,.48);box-shadow:0 10px 26px rgba(0,0,0,.68);pointer-events:none}
   .sq-hc .mrow:hover .mtip{display:flex;flex-direction:column;gap:4px}
@@ -398,7 +398,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     return `<div class="mtbl">${rows.map((m, idx) => {
       const dim = !m.sources?.length ? ' dim' : '';
       const valHtml = m.baseTxt && m.augTxt && m.baseTxt !== m.augTxt
-        ? `<span class="mb">${escA(m.baseTxt)}</span><span>${escA(m.augTxt)}</span>`
+        ? `<span class="mb">${escA(m.baseTxt)}</span><span class="ma">${escA(m.augTxt)}</span>`
         : escA(m.val);
       return `<div class="mrow" data-mi="${idx}"><span class="ml"><i>${m.icon}</i>${escA(m.label)}</span><span class="mv ${m.tone || ''}${dim}">${valHtml}</span></div>`;
     }).join('')}</div>`;
@@ -455,7 +455,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
       + `<div class="st"><div><b>${fmtN(d.dealt)}</b><span>Damage</span></div><div><b>${n1(d.dps)}</b><span>DPS</span></div><div><b>${d.kills}</b><span>Kills</span></div></div>`
       + (d.passive ? `<div class="ps">${d.passive.ico}<div><b>${escA(d.passive.name)}</b><span>${escA(d.passive.desc)}</span></div></div>` : '')
       + `<h6>Abilities</h6><div class="abs"><div class="ab" style="--c:${d.color}">${d.basic.ico}<b>${escA(d.basic.name)}</b><kbd class="no"></kbd><span></span><span class="ac">basic</span></div>${d.ab.map(ab).join('')}</div>`
-      + `<h6>Stats &amp; Augments</h6><div class="pk" style="display:block">${renderHcMods(statMods, 'No stat modifiers yet')}</div>`
+      + `<h6>Stats &amp; Augments</h6>${renderHcMods(statMods, 'No stat modifiers yet')}`
       + (gad ? `<h6>Gadgets</h6><div class="gd">${gad}</div>` : '')
       + `<div class="ft">${foot}</div>`;
     hc.style.setProperty('--c', d.color);
