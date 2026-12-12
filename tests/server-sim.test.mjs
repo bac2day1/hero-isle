@@ -6,7 +6,17 @@ import { createServerSim, NET_MODES } from '../sim/server-sim.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import { MOB } from '../sim/combat-rules.js';
 import { MT } from '../sim/server-sim.js';
-import { generate, MAP_R } from '../sim/world-gen.js';
+import { generate, MAP_R, mulberry32 } from '../sim/world-gen.js';
+
+test('balance replays reproduce the authoritative crowd without sharing randomness between rooms', () => {
+  const replay = () => createServerSim({ seed: 4040, rng: mulberry32(77), netMode: 'lan', humans: [{ nid: 1, file: 'Ranger.glb' }] });
+  const a = replay(), b = replay();
+  for (let i = 0; i < 720; i++) { a.step(1 / 120); b.step(1 / 120); }
+  assert.ok(a.mobs.length > 0);
+  const x = a.packSnapshot(), y = b.packSnapshot();
+  assert.deepEqual(x.json, y.json);
+  assert.deepEqual(new Uint8Array(x.bin), new Uint8Array(y.bin));
+});
 
 test('server-sim runs a full LAN 120 Hz match tick, spawns waves, handles cover/uncover and economy asks', () => {
   const worldEvents = [];

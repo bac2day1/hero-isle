@@ -64,7 +64,7 @@ const CLASS_AB = {
 // Browser bots pick a perk at every team level (fx-upgrades auto-pick); server AI heroes follow the same simple plan
 const AI_PERK_PLAN = ['dmg', 'hp', 'cd', 'crit', 'dmg', 'stone', 'ab0', 'ab2', 'hp', 'dmg', 'cd', 'kh', 'crit', 'ab0', 'ab2', 'res', 'dmg', 'hp', 'ab1', 'cd'];
 const AI_POOL = ['Knight.glb', 'Ranger.glb', 'Mage.glb', 'Paladin.glb', 'Barbarian.glb', 'Marksman.glb', 'Druid.glb', 'Vampire.glb'];
-const BUILD_TYPES = {
+export const BUILD_TYPES = {
   wall:      { cost: { wood: 1, stone: 2 },             hp: 520, rad: 1.0, range: 0,    dmg: 0,  rate: 0 },
   arrow:     { cost: { wood: 6, stone: 4 },             hp: 380, rad: 1.0, range: 9.5,  dmg: 14, rate: 1.0 },
   frost:     { cost: { stone: 8, copper: 3 },           hp: 400, rad: 1.0, range: 8.0,  dmg: 4,  rate: 0.72, slow: 0.45, slowT: 2.6, aoe: 3.0 },
@@ -97,10 +97,10 @@ const BASE_PERK_FX = {
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r1 = (v) => Math.round(v * 10) / 10;
-const rand = (a, b) => a + Math.random() * (b - a);
 const ang = (dx, dz) => Math.atan2(dx, dz);
 
-export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], onWorldEvent = null, onInstantPush = null } = {}) {
+export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
+  const rand = (a, b) => a + rng() * (b - a);
   const mode = NET_MODES[netMode] ? netMode : 'lan';
   const cfg = NET_MODES[mode];
   const diffCfg = getDifficulty(diff);
@@ -316,7 +316,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (by && m.d.elite && by.pm.elite > 1) dmg *= by.pm.elite;
     if (by && m.d.elite && by.meta.vsElite) dmg *= by.meta.vsElite;
     if (by && m.slow > 0 && by.meta.vsSlow) dmg *= by.meta.vsSlow;
-    if (by && !o.noCrit && Math.random() < (by.pm.crit + (by.meta.crit || 0))) dmg *= 1.75;
+    if (by && !o.noCrit && rng() < (by.pm.crit + (by.meta.crit || 0))) dmg *= 1.75;
     if (o.stun) m.stun = Math.max(m.stun, o.stun);
     if (o.slow) { m.slow = o.slow; m.slowT = Math.max(m.slowT, o.slowT || 2.5); }
     if (o.hexT) m.hexT = Math.max(m.hexT, o.hexT);
@@ -335,7 +335,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const hurtHero = (P, amt, force = false) => {
     const H = P.H;
     if (H.dead || H.inv > 0 || R.over || (tune.godMode && !force)) return;
-    if (P.meta.dodge && Math.random() < P.meta.dodge) return;
+    if (P.meta.dodge && rng() < P.meta.dodge) return;
     const dmg = amt * (P.meta.taken || 1) * P.pm.taken;
     H.hp -= dmg; R.taken += dmg;
     if (H.hp <= 0) {
@@ -406,7 +406,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     const postHp = post ? post.hp / Math.max(1, post.max) : 1;
     R.adapt = calcAdaptiveMul({ avgHeroHpRatio: avgHp, postHpRatio: postHp, recentDeaths: Math.min(4, R.deaths), killRate: R.kills / Math.max(15, R.t) });
     const spec = waveSpec(n, pressure());
-    R.mut = pickWaveMutator(n, R.lastMut, Math.random, spec.forceMutator);
+    R.mut = pickWaveMutator(n, R.lastMut, rng, spec.forceMutator);
     if (R.mut) R.lastMut = R.mut.id;
     const vol = spawnVolume(R.t, R.len, tune);
     WV.left = vol > 0 ? Math.max(4, Math.round(waveMobCount(n, pressure()) * spec.countMul * diffCfg.count * (R.mut?.count || 1) * R.adapt * waveVolume(R.t, R.len, tune))) : 0; WV.acc = 0; WV.k = 0; WV.at = R.t + waveGapFor(R.len); WV.streaming = WV.left > 0; WV.rateMul = spec.rateMul; WV.mercy = !mercyArmed(n, WV.mercyWave, post?.built && !post.dead ? post.hp / post.max : 1);
@@ -423,12 +423,12 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (R.over) return;
     if (R.event) { if ((R.event.left -= dt) <= 0) R.event = null; return; }
     if (R.t < R.nextEvAt) return;
-    const ev = pickIslandEvent(R.lastEv);
-    R.lastEv = ev.id; R.nextEvAt = R.t + (R.len <= 300 ? 58 : 155 + Math.random() * 55);
+    const ev = pickIslandEvent(R.lastEv, rng);
+    R.lastEv = ev.id; R.nextEvAt = R.t + (R.len <= 300 ? 58 : 155 + rng() * 55);
     R.event = { ...ev, left: ev.dur };
     let sub = ev.sub;
     if (ev.grantsRelic) {
-      const rel = RELIC_BLESSINGS[Math.floor(Math.random() * RELIC_BLESSINGS.length)];
+      const rel = RELIC_BLESSINGS[Math.floor(rng() * RELIC_BLESSINGS.length)];
       rel.apply(mods); sub = `${rel.ico} ${rel.name} — ${rel.desc}`;
     }
     if (ev.windfall) pay(ev.windfall, 1);
@@ -453,7 +453,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       WV.acc += dt * waveStreamRate(WV.n, pressure()) * (WV.rateMul || 1) * evSpawn * portalFactor * Math.max(0.3, waveVolume(R.t, R.len, tune));
       while (WV.acc >= 1 && WV.left > 0 && crowdN < cap) {
         WV.acc--; WV.left--; crowdN++;
-        const m = spawnAtPortal(WV.lanes[WV.k++ % WV.lanes.length], pickMobType(prog()));
+        const m = spawnAtPortal(WV.lanes[WV.k++ % WV.lanes.length], pickMobType(prog(), rng));
         if (m && R.mut) { m.hp = m.max = Math.max(1, Math.round(m.max * R.mut.hp)); m.d = { ...m.d, sp: m.d.sp * R.mut.sp * (R.event?.spMul || 1), cd: m.d.cd * R.mut.cd }; }
       }
     }
@@ -472,7 +472,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const open = P.filter((p) => p !== WV.quiet);
         const pp = open.length ? open : P;
         const p = pp[dir.n++ % pp.length];
-        for (let i = 0; i < n && crowdN < cap; i++) { spawnAtPortal(p, pickMobType(prog())); crowdN++; }
+        for (let i = 0; i < n && crowdN < cap; i++) { spawnAtPortal(p, pickMobType(prog(), rng)); crowdN++; }
       }
     }
   };

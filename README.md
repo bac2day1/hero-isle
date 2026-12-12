@@ -133,11 +133,18 @@ Run the automated suite (including eight-seat streaming, crowd interpolation, pr
 npm test
 ```
 
-Run the 14-scenario 20-minute Novice / Pro / Strife balance simulator:
+Run the 20-minute **dedicated Outpost defense** benchmark. `HOLD` means the server awarded timed survival, not a raid kill or extraction.
 
 ```bash
 node tools/sim-20min.mjs
+node tools/sim-20min.mjs --party --seed 4040
+node tools/sim-20min.mjs --party --seed 4040 --trial supplies
+node tools/sim-20min.mjs --party --seed 4040 --trial welcome
 ```
+
+- The default uses the real 120 Hz LAN step; run it while the host is idle. `--party` compares two eight-seat Standard squads on the same island. Change `--seed` for a different island. `--fast` uses the 30 Hz Internet step; do not treat that result as a LAN measurement.
+- Every squad starts with a built Tier 1 Outpost. Workers know the map, walk to finite deposits and deliver loads. The simulator counts server-accepted towers, walls, upgrades and post tiers. The no-tower control still has the Outpost's own garrison gun.
+- This tests base defense, not human win rates: no scouting time, manual dodging, camp clearing, portal sealing or raid fight. `--trial supplies` doubles gathering only; `--trial welcome` uses a 600-second opening ramp, 1.5x gathering and 65% enemy HP. Neither changes the live server. The report in the ignored `data` directory records the seed, actual outcome and shortages. See the [visual party balance comparison](public/party-audit.html#balance).
 
 Run the 120 Hz crowd stress benchmark (up to 3,000 mobs + 300 active towers):
 

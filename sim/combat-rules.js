@@ -104,13 +104,11 @@ export const pickMobType = (prog, rng = Math.random) => {
 };
 
 // Budgeted director: waves are the spike, the perimeter trickle is the floor, and every wave's stream is followed by an
-// announced calm "build window" (no trickle) so the squad can spend what it gathered. Sized so offered enemy HP/s stays
-// near what a competent squad's defence can kill (tools/sim-loop.mjs: ratio <= 1.0 to minute 6, 1.0-1.3 to minute 15 on standard).
+// announced calm "build window" (no trickle) so the squad can spend what it gathered.
 // The time-based opening ramp lives in director.js (rampMul / spawnVolume) and is multiplied in by the callers.
 export const BUILD_WINDOW = 12;                                  // seconds of no trickle after a wave's stream ends
-// Spawn budget from team pressure. Defence has a big squad-size-independent part (towers from a one-gatherer economy + the
-// solo/duo garrison bonus), so the budget is affine, not proportional: per-hero pressure stays linear (calcTeamScale), while a
-// solo run still gets a real fight (budget 1x 0.78 · 2x 1.0 · 4x 1.45 · 8x 2.35).
+// Pressure grows linearly per hero, but the spawn budget grows quadratically until capped
+// (all-human squads: 1x 1.05, 2x 1.53, 4x 3.03, 8x 6.4).
 export const directorBudget = (pressure) => { const p = Math.max(0, pressure); return Math.min(6.4, 0.75 + 0.7 * p + 1.0 * p * p); };
 export const firstWaveAt = (len) => (len <= 300 ? 22 : 60);
 export const waveGapFor = (len) => (len <= 300 ? 18 : 40);

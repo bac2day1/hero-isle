@@ -19,12 +19,13 @@
   ul,ol{padding-left:22px;margin-bottom:0}li{margin:5px 0}dl{margin:10px 0}dd{margin:0 0 12px}.stage{padding:0;overflow:hidden;margin:12px 0}.stage img{width:100%;height:clamp(160px,32vw,315px);object-fit:cover;display:block}
   figcaption{padding:18px}.cue{display:block;background:var(--soft);border-left:4px solid var(--accent);padding:10px 14px;margin:12px 0;border-radius:4px}
   .call{font-weight:750}.muted{color:var(--sub)}code{overflow-wrap:anywhere}footer{margin-top:28px;border-top:1px solid var(--line);padding-top:12px;font-size:.85rem;color:var(--sub)}
+  .hold label{display:block;margin:12px 0}.hold progress{display:block;width:100%;height:10px;accent-color:var(--accent)}
 </style>
 <main>
   <header><span class="eyebrow">Hero Isle &nbsp;/&nbsp; Playtest notebook &nbsp;/&nbsp; 11 Dec 2026</span><button id="theme" type="button" aria-pressed="false">Dark theme</button></header>
   <h1>Eight seats. One island.</h1>
   <p><b>Private playtest: yes. A 4K / 144 FPS promise: not yet.</b> Eight local seats stayed in sync in the test. The browser missed its frame budget. No art, animations or effects were removed to improve the numbers.</p>
-  <nav aria-label="Report sections"><a href="#evidence">Measurements</a><a href="#integrity">Fair play &amp; data</a><a href="#pitch">Design pitch</a><a href="#gate">Party-night test</a></nav>
+  <nav aria-label="Report sections"><a href="#evidence">Measurements</a><a href="#balance">Balance trial</a><a href="#integrity">Fair play &amp; data</a><a href="#pitch">Design pitch</a><a href="#gate">Party-night test</a></nav>
 
   <h2 id="evidence">What actually ran</h2>
   <div class="grid">
@@ -47,6 +48,30 @@
     <li>Guests keep enough position samples to animate between LAN updates. A synthetic 144 Hz render test checks every rendered position, including after the history buffer wraps.</li>
     <li>The server encodes each shared JSON announcement once, preserves the fractional snapshot interval, and streams only the requested asset bytes. Unchanged models can be reused on reload.</li>
     <li>Mob bodies and equipment now share transform uploads: <b>18 mesh parts, five matrix buffers</b> in the browser. The same poses, materials, animation and effects still render.</li>
+  </ul></details>
+
+  <h2 id="balance">Can a well-built base hold?</h2>
+  <p>On the current island, built defenses bought the eight-hero squad over six extra minutes. Doubling the haul let the same builders hold for 20 minutes without weakening the enemies. The six runs below use seed 4040 after the stone and bridge update; a hold means the Outpost survived, not that the squad extracted.</p>
+  <div class="grid hold">
+    <article class="card"><span class="eyebrow">Shipped Standard &middot; island 4040</span><h3>Eight heroes, same seed</h3>
+      <label>Built defenses &middot; <b>11:48</b><progress value="708" max="1200"></progress></label>
+      <label>No added towers &middot; <b>5:25</b><progress value="325" max="1200"></progress></label>
+      <p>Eleven towers, eight walls, ten upgraded towers. When the Keep fell, the squad still needed 5 iron, 13 silver and 4 gold for the Citadel.</p></article>
+    <article class="card"><span class="eyebrow">Recommended trial &middot; same island</span><h3>Double the haul, keep the horde</h3>
+      <label>Built defenses &middot; <b>20:00 hold</b><progress value="1200" max="1200"></progress></label>
+      <label>No added towers &middot; <b>5:25</b><progress value="325" max="1200"></progress></label>
+      <p>Only gathering changed. Citadel at 8:21, full post health at the finish. Fortifications scored 22,938 of 42,586 kills. The squad still suffered 16 hero deaths.</p></article>
+    <article class="card"><span class="eyebrow">Gentler alternative &middot; same island</span><h3>More time to turn ore into towers</h3>
+      <label>Built defenses &middot; <b>20:00 hold</b><progress value="1200" max="1200"></progress></label>
+      <label>No added towers &middot; <b>7:23</b><progress value="443" max="1200"></progress></label>
+      <p>Citadel at 10:22. The base finished at full health despite 10 hero deaths. Peak sampled crowd: 1,083. The post and towers scored 25,589 of 39,794 kills.</p></article>
+  </div>
+  <div class="cue"><b>Try the supplies experiment:</b> start a <b>20-minute Standard</b> room. At the start of the match, the host presses <b>F9</b> and sets <b>Gather amount to 200%</b>. Leave everything else alone. Extra ore only helps if somebody brings it back and builds with it.</div>
+  <details><summary>What the comparison does and does not prove</summary><ul>
+    <li>Real dedicated combat at 120 Hz, eight scripted seats, a built Outpost, the same island and starting combat seed. Four workers know the resource locations; four AI defenders fight. The control keeps the Outpost gun but builds no walls or towers.</li>
+    <li><b>Gentler alternative:</b> Opening ramp 10:00, Gather amount 150%, Enemy HP 65%. The HP slider affects elites too; use the supplies-only trial to test the full-strength fight.</li>
+    <li><b>Earlier map generation, for context:</b> three of 17 default-tuning scenarios held (Casual solo, prepared Standard solo and duo). In the gentler trial, prepared teams held on seeds 4040, 1234 and 7777. Those results predate the stone and bridge changes; the cards above are the current seed-4040 comparison.</li>
+    <li>A hold is a 20-minute timer victory, not extraction. These are matched strategy experiments, not estimates of human win rates. No production settings were changed.</li>
   </ul></details>
 
   <h2 id="integrity">What the party can trust</h2>
