@@ -154,6 +154,19 @@ test('Audit Pass 3 security & runtime fixes: spectator block, base perk cap & re
   sim.players[0].x = portal.x;
   sim.players[0].z = portal.z;
   sim.onAsk('ask:seal', { q: portal.q, r: portal.r }, 1);
+  assert.equal(sim.R.hunt.portals, 0, 'starting the ritual never closes the portal immediately');
+  sim.setTune({ godMode: true });
+  for (let i = 0; i < 30; i++) sim.step(1 / 30);
+  const firstPulse = sim.mobs.length;
+  assert.ok(firstPulse > 0, 'the channel brings defenders through the portal');
+  sim.players[0].x += 0.3; sim.step(1 / 30);
+  assert.equal(sim.players[0].seal, null, 'even movement inside the original zone interrupts');
+  sim.onAsk('ask:seal', { q: portal.q, r: portal.r }, 1);
+  for (let i = 0; i < 330; i++) sim.step(1 / 30);
+  assert.equal(sim.R.hunt.portals, 0);
+  const beforeFinalPush = sim.mobs.length;
+  for (let i = 0; i < 32; i++) sim.step(1 / 30);
+  assert.ok(sim.mobs.length > beforeFinalPush, 'reinforcements continue in the final second');
   assert.equal(sim.R.hunt.portals, 1, 'living player standing beside portal seals it cleanly');
 
   // 4. Bridge approach ban: server rejects building directly next to a bridge tile
@@ -168,6 +181,29 @@ test('Audit Pass 3 security & runtime fixes: spectator block, base perk cap & re
       assert.equal(sim.worldLog.length, beforeN, 'cannot build walls/towers adjacent to bridge tiles');
     }
   }
+});
+
+test('Citadel keeps leveling beyond 20 until beam-up', () => {
+  const sim = createServerSim({ seed: 7, humans: [{ nid: 1, file: 'Knight.glb' }] });
+  sim.spawnStress(0, 0);
+  for (let i = 0; i < 24; i++) sim.devAct('xp');
+  assert.equal(sim.players[0].H.lvl, 8);
+  sim.post.lvl = 3;
+  for (let i = 0; i < 15; i++) sim.devAct('xp');
+  assert.equal(sim.players[0].H.lvl, 23);
+  sim.coreBeamed(); sim.devAct('xp');
+  assert.equal(sim.players[0].H.lvl, 23);
+});
+
+test('LAN My Target makes a bot attack the selected enemy rather than the closer one', () => {
+  const sim = createServerSim({ seed: 7, teamSize: 2, humans: [{ nid: 1, file: 'Knight.glb' }] });
+  const bot = sim.players.find((p) => p.ai), hero = sim.players[0];
+  hero.x = 8; hero.z = 0; bot.x = bot.z = 0;
+  const near = sim.spawnMobAt('warrior', 1, 0), mark = sim.spawnMobAt('warrior', -1.5, 0);
+  bot.H.cds.fill(99); bot.H.atkCd = 0;
+  sim.onTarget(1, mark.id); sim.onAsk('ask:focus', { on: true }, 1);
+  sim.step(1 / 120);
+  assert.ok(mark.hp < mark.max); assert.equal(near.hp, near.max);
 });
 
 

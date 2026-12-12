@@ -219,13 +219,14 @@ const bakeAsset = async (file, h, gear, clipNames) => {
   const clipMap = {};
   for (const r of wanted) clipMap[r.name] = { start: r.start, len: r.F, loop: r.loop, dur: r.clip.duration };
   c.wrap.parent?.remove(c.wrap);
-  return { parts, clipMap };
+  return { parts, clipMap, gaitScale: c.gaitScale };
 };
 
 class CrowdLayer {
   constructor(parent, baked, cap, fogUni) {
     this.cap = cap;
     this.clipMap = baked.clipMap;
+    this.gaitScale = baked.gaitScale;
     this.animArr = new Float32Array(cap * 4);
     this.tintArr = new Float32Array(cap * 4);
     this.animAttr = new THREE.InstancedBufferAttribute(this.animArr, 4);
@@ -281,6 +282,7 @@ class CrowdLayer {
       slot,
       alive: true,
       baseScale,
+      gaitScale: layer.gaitScale,
       baseR: col.r, baseG: col.g, baseB: col.b,
       curFlash: 0,
       curFade: 0,
@@ -318,6 +320,14 @@ class CrowdLayer {
         layer.animArr[o + 1] = once ? -cl.len : cl.len;
         layer.animArr[o + 2] = once ? TIME.value : Math.random() * 4;
         layer.animArr[o + 3] = speed;
+        layer.dirtyAnim = true;
+      },
+      setPlaySpeed(speed) {
+        const o = h.slot * 4, a = layer.animArr, old = a[o + 3];
+        if (Math.abs(old - speed) < 0.01) return;
+        // The shader uses absolute time. Preserve its current foot phase when the rate changes.
+        a[o + 2] = (a[o + 2] + TIME.value * (old - speed)) % (a[o + 1] / FPS);
+        a[o + 3] = speed;
         layer.dirtyAnim = true;
       },
       resetPose() {

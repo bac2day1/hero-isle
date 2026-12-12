@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="128" viewBox="0 0 256 128">
+  <defs>
+    <linearGradient id="stone" x2="0.3" y2="1"><stop stop-color="#340d22"/><stop offset=".37" stop-color="#9f2130"/><stop offset=".65" stop-color="#421328"/><stop offset="1" stop-color="#180e1c"/></linearGradient>
+    <filter id="fracture" x="-15%" y="-25%" width="130%" height="150%"><feTurbulence type="fractalNoise" baseFrequency=".035 .085" numOctaves="3" seed="41" result="grain"/><feDisplacementMap in="SourceGraphic" in2="grain" scale="19"/></filter>
+    <filter id="heat"><feGaussianBlur stdDeviation="3"/></filter>
+    <path id="seams" d="M-12 42 Q21 23 43 41 T91 46 Q111 33 126 36 T168 27 Q188 18 204 32 T268 40 M-9 88 Q19 103 43 78 T94 76 Q132 95 150 69 T194 60 Q215 83 266 86 M43 41 Q52 54 42 79 M94 76 Q87 59 100 44 M167 27 Q154 49 151 68 M204 32 Q221 52 216 72 M58 85 Q65 101 54 115 M124 35 Q139 22 133 11"/>
+  </defs>
+  <path fill="url(#stone)" d="M0 0h256v128H0z"/>
+  <g filter="url(#fracture)" fill="none" stroke-linecap="round">
+    <use href="#seams" stroke="#ff2445" stroke-width="10" filter="url(#heat)"/>
+    <use href="#seams" stroke="#ff5643" stroke-width="4"/>
+    <use href="#seams" stroke="#ffe0a2" stroke-width="1.5"/>
+  </g>
+</svg>

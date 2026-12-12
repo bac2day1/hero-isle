@@ -1,16 +1,16 @@
 // The hunt (roadmap step 6): things worth leaving the base for.
-//  - Spawn portals can be sealed (stand close, no enemies near it, press F, hold still for 5 seconds). A sealed portal never spawns again.
+//  - Channel beside a portal to seal it; moving breaks the ritual and its reinforcements.
 //  - Supply chests lie around the map (F to open); cleared guard camps and mini-boss lairs drop a loot crate.
 //  - Felling the boss in its lair wins the run.
 // Loot is rolled in one place (`roll`) and applied in another (`applyLoot`), so a host can roll and every player can replay the result.
-import { V, rand, clamp, easeOut, onTick, spawn, sparks, ring, puff, debris, popText, sfx, explosion, shake, flash, inst, Spring, node, star, THREE } from './fx-core.js';
+import { V, rand, clamp, easeOut, onTick, spawn, sparks, ring, puff, debris, popText, sfx, explosion, shake, flash, inst, Spring, node, star, THREE, handBone, gpuFx } from './fx-core.js';
 import { lightFan, lightColumn } from './fx-kit.js';
 import { tremble, blob } from './fx-earth.js';
 import { RES, hexDist, MID_RING, MAP_R } from '../sim/world-gen.js';
 import { compass } from '../sim/combat-rules.js';
 import { bus } from './fx-bus.js';
+import { startChannel, advanceChannel, brokeChannel, SEAL_REACH, SEAL_SECONDS } from '../sim/portal-channel.js';
 
-const SEAL_TIME = 8, SEAL_R = 7.5, REACH = 3.4, CLEAR_R = 5.5;
 const EXTRACT_R = 6.5, EXTRACT_CHARGE = 60;
 const METALS = ['copper', 'iron', 'silver', 'gold'];
 const pickOf = (a) => a[Math.floor(Math.random() * a.length)];
@@ -28,18 +28,22 @@ export const initHunt = (cx) => {
   css.textContent += `
   .ht-ctx{transform:translate(-50%,-100%);background:rgba(12,18,30,.92);border:1px solid var(--c,#ffd34d);border-radius:9px;padding:4px 10px;font:800 12px system-ui,sans-serif;text-align:center;white-space:nowrap;color:#fff}
   .ht-ctx small{display:block;font-weight:500;opacity:.75}.ht-ctx.no{border-color:#ff7a6a}
-  .ht-bar{transform:translate(-50%,-100%);width:150px;background:rgba(18,8,30,.92);border:1px solid #c070ff;border-radius:8px;padding:3px 7px 5px;font:800 11px system-ui,sans-serif;text-align:center;color:#fff}
-  .ht-bar i{display:block;height:6px;border-radius:3px;background:linear-gradient(90deg,#8a3cff,#ffd9ff);margin-top:3px;width:var(--p,0%)}
   .ht-ext{position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:18;display:none;align-items:center;gap:12px;padding:7px 16px 7px 10px;border-radius:999px;background:rgba(10,18,32,.9);border:1px solid rgba(159,216,255,.55);box-shadow:0 8px 28px rgba(0,0,0,.5);color:#eaf4ff;font:800 12px system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(6px)}
   .ht-ext.on{display:flex}
   .ht-ext .rg{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#bfe6ff var(--deg,0deg),rgba(255,255,255,.15) 0)}
   .ht-ext .rg b{width:30px;height:30px;border-radius:50%;background:#0c1628;display:grid;place-items:center;font:900 12px ui-monospace,monospace;color:#bfe6ff}
   .ht-ext .tx{display:flex;flex-direction:column;gap:1px}
   .ht-ext .tx small{font-weight:700;font-size:10px;opacity:.85;color:#ffd34d}`;
-  const ctxPos = V(), barPos = V();
-  let ctxKey = '', ctxShow = false, barShow = false;
-  const ctxEl = addChip('ht-ctx', '', '#ffd34d', ctxPos, () => ctxShow);
-  const barEl = addChip('ht-bar', '<span></span><i></i>', '#c070ff', barPos, () => barShow);
+  const ctxPos = V();
+  let ctxKey = '', ctxShow = false;
+  const ctxEl = addChip('ht-ctx', '', '#ffd34d', ctxPos, () => ctxShow, true);
+  const castBar = document.createElement('div');
+  castBar.className = 'ht-channel'; castBar.hidden = true;
+  castBar.innerHTML = '<strong>Channeling portal <b></b></strong><progress aria-label="Portal seal progress"></progress><span>Stand still · Moving interrupts</span>';
+  const meter = castBar.querySelector('progress'), timeLeft = castBar.querySelector('b');
+  meter.max = SEAL_SECONDS; document.body.appendChild(castBar);
+  css.textContent += `.ht-channel{position:absolute;z-index:16;left:50%;bottom:clamp(150px,22vh,260px);transform:translateX(-50%);width:min(310px,78vw);padding:10px 16px;border-radius:12px;background:#1f142feb;color:#fff;font:650 15px system-ui;pointer-events:none}.ht-channel strong{display:flex;justify-content:space-between;font-size:18px}.ht-channel progress{display:block;width:100%;height:12px;accent-color:#e4a6ff;margin:5px 0}.ht-channel span{color:#eccdfc}`;
+  css.textContent += `body.boss-hud .ht-ext{top:auto;bottom:24%}`;
   const extHud = document.createElement('div');
   extHud.className = 'ht-ext';
   extHud.innerHTML = `<div class="rg"><b>60</b></div><div class="tx"><span>EXTRACTION CHARGING</span><small>0 / 0 heroes in zone</small></div>`;
@@ -366,11 +370,11 @@ export const initHunt = (cx) => {
   // ------------------------------------------------------------ sealing portals
   const sealPortal = (e, src, loot) => {
     if (e.closed) return;
-    if (guest() && !src) { bus.ask('seal', { q: e.t.q, r: e.t.r }); sfx.ping?.(1); return; }
-    e.closed = true; C().run.hunt.portals++; loot ||= { res: { gold: 3, silver: 4, iron: 4 }, xp: 40 };
+    if (guest() && src !== 'ev') return;
+    e.closed = true; if (!guest()) C().run.hunt.portals++; loot ||= { res: { gold: 3, silver: 4, iron: 4 }, xp: 40 };
     bus.tell('seal', { q: e.t.q, r: e.t.r, loot }, true, 'seal:' + e.t.q + ',' + e.t.r);
-    const p = e.t, y = gY(p, p.x, p.z); explosion(V(p.x, y + 1.4, p.z), 1.6, { color: 0xb070ff }); shake(0.7); (sfx.seal || sfx.boom)?.({ x: p.x, z: p.z }); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
-    ring(V(p.x, y + 0.1, p.z), { r: 4, color: 0xc070ff, life: 0.8, mult: 3 }); debris(V(p.x, y + 1, p.z), { n: 26, speed: 7, size: 0.16, colors: [0x6a5a8a, 0x3a2a5a] });
+    const p = e.t, y = gY(p, p.x, p.z); (sfx.seal || sfx.boom)?.({ x: p.x, z: p.z }); flash(V(p.x, y + 1.5, p.z), { color: 0xc080ff, k: 8, life: 0.35, dist: 8 });
+    debris(V(p.x, y + 1, p.z), { n: 20, speed: 4, size: 0.14, colors: [0x6a5a8a, 0x3a2a5a] });
     for (let k = 0; k < 5; k++) puff(V(p.x + rand(-1, 1), y + rand(0.2, 1.6), p.z + rand(-1, 1)), { size: 1.2, grow: 2.2, life: 1.4, color: 0x4a3a6a, rise: 0.8, a0: 0.5 });
     const gate = e.gate, g0 = { y: gate.position.y, sy: gate.scale.y, stat: e.stat };
     undone.push(() => { e.closed = false; gate.visible = true; gate.position.y = g0.y; gate.scale.y = g0.sy; gate.rotation.z = 0; gate.traverse((m) => { if (m.material?.uniforms) m.visible = true; }); e.stat = g0.stat; });
@@ -382,36 +386,67 @@ export const initHunt = (cx) => {
     if (!left) toast('<b>All portals sealed</b> · nothing new will come through. Find the boss in its lair.', '#ffd34d');
     emit('seal', { x: p.x, z: p.z });
   };
-  bus.on('ask:seal', (d) => { const e = getEnts().find((q) => q.kind === 'portal' && !q.closed && q.t.q === d.q && q.t.r === d.r); if (e) sealPortal(e, 'remote'); });
+  const channels = new Map(), hand = V();
+  const bySeat = (n) => C()?.players.find((p) => (p.nid ?? 0) === n);
+  const bodyOf = (p) => p?.host ? getLeader() : p?.ent;
+  const portalAt = (d) => getEnts().find((e) => e.kind === 'portal' && !e.closed && e.t.q === d.q && e.t.r === d.r);
+  const showChannel = (d) => {
+    const P = bySeat(d.n), body = bodyOf(P);
+    if (d.reason) {
+      channels.delete(d.n);
+      if (body?.was === 'channel') body.was = null;
+      if (d.n === bus.my) {
+        S.seal = null; castBar.hidden = true;
+        if (d.reason !== 'complete') toast(d.reason === 'unavailable' ? 'Cannot channel here · move closer or defend the active sealer' : 'Portal channel interrupted', '#ffab92');
+      }
+      return;
+    }
+    const e = portalAt(d); if (!e || !body) return;
+    const s = { ...startChannel(body.x, body.z), e, fxIn: 0 };
+    channels.set(d.n, s);
+    if (d.n === bus.my) { S.seal = s; meter.value = 0; timeLeft.textContent = `${SEAL_SECONDS}s`; castBar.hidden = false; sfx.ping?.(1); }
+  };
+  const announce = (d) => { showChannel(d); bus.tell('channel', d, false); };
+  bus.on('channel', showChannel);
+  bus.on('ask:seal', (d, n) => {
+    if (channels.has(n)) return;
+    const P = bySeat(n), body = bodyOf(P), e = portalAt(d);
+    const ok = C()?.on && !C().run.over && P && !P.ai && !P.H.dead && !P.extracted && e && body && Math.hypot(body.x - e.t.x, body.z - e.t.z) <= SEAL_REACH && ![...channels.values()].some((s) => s.e === e);
+    announce(ok ? { n, q: d.q, r: d.r } : { n, reason: 'unavailable' });
+  });
+  bus.on('ask:cancelSeal', (_, n) => { if (channels.has(n)) announce({ n, reason: 'interrupted' }); });
   bus.on('seal', (d) => { const e = getEnts().find((q) => q.kind === 'portal' && !q.closed && q.t.q === d.q && q.t.r === d.r); if (e) sealPortal(e, 'ev', d.loot); });
 
   // ------------------------------------------------------------ what the hero can do right now
   const targetNow = () => {
-    const l = getLeader(); let best = null, bd = SEAL_R;
+    const l = getLeader(); let best = null, bd = SEAL_REACH;
     for (const e of getEnts()) { if (e.kind !== 'portal' || e.closed || !known(e)) continue; const d = Math.hypot(e.t.x - l.x, e.t.z - l.z); if (d < bd) { bd = d; best = { type: 'portal', e, x: e.t.x, z: e.t.z }; } }
     for (const c of chestsNow()) { const d = Math.hypot(c.x - l.x, c.z - l.z); if (d < Math.min(bd, 2.8)) { bd = d; best = { type: 'chest', c, x: c.x, z: c.z }; } }
     return best;
   };
-  let sealRing = null;
-  const clearSealRing = () => { if (sealRing) { things.remove(sealRing); sealRing.geometry.dispose(); sealRing.material.dispose(); sealRing = null; } };
+  const channelArt = (s, body, dt) => {
+    if (!body?.c.wrap.visible) return;
+    if (body.was !== 'channel') { body.c.play('Ranged_Magic_Spellcasting_Long'); body.was = 'channel'; }
+    const p = s.e.t, k = Math.min(1, s.t / SEAL_SECONDS);
+    body.ry = Math.atan2(p.x - body.x, p.z - body.z);
+    s.e.sealPing = performance.now() / 1000;
+    if ((s.fxIn = (s.fxIn || 0) - dt) > 0) return;
+    s.fxIn = 0.065;
+    const y = gY(p, p.x, p.z) + 1.5, bone = handBone(body.c, Math.random() < 0.5 ? 'l' : 'r');
+    if (bone) bone.getWorldPosition(hand); else hand.set(body.x, body.c.wrap.position.y + 0.8, body.z);
+    for (let i = 0; i < 3; i++) {
+      const life = rand(0.32, 0.52), u = rand(0, 0.8), curl = Math.sin(Math.PI * u) * Math.sin(s.t * 6 + u * 9) * 0.18;
+      const x = hand.x + (p.x - hand.x) * u + curl, z = hand.z + (p.z - hand.z) * u - curl, h = hand.y + (y - hand.y) * u + rand(0, 0.14);
+      gpuFx.emitGlow(x, h, z, (p.x-x)/life, (y-h)/life + 0.45, (p.z-z)/life, life, rand(0.06, 0.14), i ? 0xb278ff : 0xffdfd4, 1.8 + k, 1.6, 0, -0.5);
+    }
+    gpuFx.emitMatte(p.x + rand(-0.45, 0.45), y - 0.7, p.z + rand(-0.45, 0.45), rand(-0.4, 0.4), rand(0.5, 1.5), rand(-0.4, 0.4), 0.85, 0.25 + 0.17*k, 0x754c87, -0.4, 1.3, 1.4, 0.45);
+  };
   const act = () => {
     if (!live() || C()?.extracted || S.seal) return false; const t = targetNow(); if (!t) return false;
     if (EC().carrying()) { toast('<b>Your hands are full</b> · deliver or drop your load (G) first', '#ffb83a'); return true; }
     if (t.type === 'chest') { if (guest()) { bus.ask('chest', { x: t.c.x, z: t.c.z }); sfx.ping?.(1); } else openChest(t.c); return true; }
-    // Start the 8s Portal Seal ritual right away! You can move, dodge & fight INSIDE the glowing 7.5u purple circle while the Hyper-Spawn pours out!
-    const px = t.e.t.x, pz = t.e.t.z, py = gY(t.e.t, px, pz);
-    S.seal = { e: t.e, t: 0, x: px, z: pz };
-    clearSealRing();
-    sealRing = new THREE.Mesh(
-      new THREE.RingGeometry(SEAL_R - 0.32, SEAL_R, 48).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xc97bff, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
-    );
-    sealRing.position.set(px, py + 0.14, pz);
-    things.add(sealRing);
-    sfx.ping?.(1);
-    // Every time you initiate a seal, the portal unleashes its massive Hyper-Spawn!
-    C().spawnPortalGuards?.(t.e);
-    toast(`<b>🌀 SEALING PORTAL (${SEAL_TIME}s)!</b> · Fight & stay inside the purple ring!`, '#d896ff');
+    cx.cancelWalk();
+    bus.ask('seal', { q: t.e.t.q, r: t.e.t.r });
     return true;
   };
   window.addEventListener('keydown', (e) => {
@@ -419,7 +454,6 @@ export const initHunt = (cx) => {
     if (act()) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
 
-  const stopSeal = (msg) => { S.seal = null; barShow = false; clearSealRing(); if (msg) { toast(msg, '#ff8a7a'); sfx.thud?.(); } };
   // Keep watchtower: reaching Tier 2 reveals the nearest silver and gold in the mid ring (one of each is guaranteed there by world-gen),
   // so the Tier 3 Citadel never hinges on a lucky scouting trip to the rim. Same rule for humans, co-op bots and the all-bot commander.
   // the fog must really clear (the HUD and the minimap read the fog map, not e.found), so go through combat's fog control
@@ -552,21 +586,24 @@ export const initHunt = (cx) => {
     } else {
       extHud.classList.remove('on');
     }
-    if (!live()) { ctxShow = false; if (S.seal) stopSeal(); return; }
-    const t = targetNow(), l = getLeader();
-    if (S.seal) {
-      const s = S.seal;
-      const distOut = Math.hypot(l.x - s.x, l.z - s.z);
-      if (C().dead) stopSeal('<b>Sealing broken</b> · you fell');
-      else if (distOut > SEAL_R + 0.6) stopSeal('<b>Sealing broken</b> · you left the purple ritual circle');
-      else {
-        s.t += dt;
-        if (sealRing) { sealRing.rotation.z += dt * 0.9; sealRing.material.opacity = 0.58 + 0.25 * Math.sin(s.t * 8); }
-        barPos.set(s.e.t.x, gY(s.e.t, s.e.t.x, s.e.t.z) + 4.2, s.e.t.z); barShow = true; barEl.style.setProperty('--p', s.t / SEAL_TIME * 100 + '%'); barEl.querySelector('span').textContent = `🌀 Sealing Portal… ${Math.ceil(SEAL_TIME - s.t)}s · Hold Circle!`;
-        if (Math.random() < dt * 18) sparks(V(s.e.t.x + rand(-1.2, 1.2), 1 + rand(0, 2.0), s.e.t.z), { n: 3, speed: 2.4, color: 0xd9a6ff, mult: 5, life: 0.45 });
-        if (s.t >= SEAL_TIME) { const e = s.e; stopSeal(); sealPortal(e); }
+    for (const [n, s] of channels) {
+      const P = bySeat(n), body = bodyOf(P);
+      if (!guest() || n === bus.my) {
+        if (!P || P.ai || P.H.dead || P.extracted || !C().on || C().run.over || s.e.closed || brokeChannel(s, body.x, body.z)) {
+          if (guest()) { bus.ask('cancelSeal', {}); channels.delete(n); S.seal = null; castBar.hidden = true; if (body?.was === 'channel') body.was = null; }
+          else announce({ n, reason: 'interrupted' });
+          continue;
+        }
       }
-    } else barShow = false;
+      if (guest()) s.t = Math.min(SEAL_SECONDS, s.t + dt);
+      else if (advanceChannel(s, dt, C().teamSize(), (type) => C().spawnPortalGuard(s.e, type))) {
+        announce({ n, reason: 'complete' }); sealPortal(s.e); continue;
+      }
+      channelArt(s, body, dt);
+      if (n === bus.my) { meter.value = s.t; timeLeft.textContent = `${Math.ceil(SEAL_SECONDS - s.t)}s`; }
+    }
+    if (!live()) { ctxShow = false; return; }
+    const t = targetNow();
     ctxShow = !!t && !S.seal;
     if (ctxShow) {
       ctxPos.set(t.x, gY(tileAt(t.x, t.z), t.x, t.z) + (t.type === 'portal' ? 4.2 : 1.9), t.z);
@@ -576,7 +613,7 @@ export const initHunt = (cx) => {
         ctxEl.classList.remove('no');
         ctxEl.innerHTML = t.type === 'chest'
           ? '<b>🎁 F · Open Treasure Chest</b>'
-          : `<b>🌀 Press F · Seal Portal (${SEAL_TIME}s)</b><small>⚠️ Triggers Massive Hyper-Spawn! Fight inside the purple circle to shut this lane</small>`;
+          : `<b>F · Channel portal · ${SEAL_SECONDS}s</b><small>Stand still. Allies defend against continuous reinforcements.</small>`;
       }
     }
   });
@@ -584,8 +621,8 @@ export const initHunt = (cx) => {
   // ------------------------------------------------------------ rewards for clearing lairs
   const undone = []; let gen = 0; // portals and chests changed this run, so a new run on the same map puts them back
   const reset = () => {
-    gen++; clearCore(); clearSealRing();
-    for (const d of drops) { if (d.col) d.col.dispose?.(); things.remove(d.o); } drops.length = 0; fxs.length = 0; S.seal = null; barShow = false; ctxShow = false; ctxKey = '';
+    gen++; clearCore(); channels.clear(); castBar.hidden = true;
+    for (const d of drops) { if (d.col) d.col.dispose?.(); things.remove(d.o); } drops.length = 0; fxs.length = 0; S.seal = null; ctxShow = false; ctxKey = '';
     for (const u of undone) u(); undone.length = 0;
   };
   bus.on('bossfx', (d) => { const y = gY(tileAt(d.x, d.z), d.x, d.z); explosion(V(d.x, y + 2, d.z), 2.4, { color: 0xffb040 }); shake(1); sfx.boom?.(1); });
@@ -620,5 +657,5 @@ export const initHunt = (cx) => {
     return { zone: [p.x, p.z], r: EXTRACT_R, chargeSec, leaveOutside, heroes: ps.length };
   };
   window.__testExtract = testExtract;
-  return { roll, applyLoot, openChest, sealPortal, spawnDrop, act, target: targetNow, sealingPortal: () => S.seal, on: (f) => listeners.push(f), reset, drops: () => drops, chests: chestsNow, core: () => S.core, ents: getEnts, leader: getLeader, testExtract };
+  return { roll, applyLoot, openChest, sealPortal, spawnDrop, act, target: targetNow, sealingPortal: () => S.seal, channeling: (n) => channels.has(n ?? 0), channelArt, on: (f) => listeners.push(f), reset, drops: () => drops, chests: chestsNow, core: () => S.core, ents: getEnts, leader: getLeader, testExtract };
 };

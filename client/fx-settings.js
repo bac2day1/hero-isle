@@ -12,7 +12,7 @@ try { const v = localStorage.getItem(UI_KEY); if (v && UI_SIZES.some(([k]) => k 
 export const uiAuto = (w = innerWidth, h = innerHeight) => { const s = Math.min(w / 1920, h / 1080); return s >= 1 ? Math.min(2, s) : Math.max(0.85, Math.min(1, s / 0.75)); };
 const HUD_ROOTS = ['.ig-bar', '.ig-xp', '.ig-minibar', '.sq-wrap', '.tn', '.rc-strip', '.st-gear', '.nx-top', '.nx-stat', '.sp-bar', '.sp-xpbar', '.sp-status', '.sp-minibar', '.sp-new', '.sp-squad',
   '.hi-tray', '.wx-hud', '.wx-toasts', '.wx-keys', '.wx-mini', '.wx-plan', '.hi-spec-pill', '.ec-bar', '.cb-hint', '.cb-tgt', '.cb-boss', '.cb-run', '.cb-card', '.cb-rez', '.cb-xp', '.cb-dock', '.cb-bar', '.cb-cta', '.cb-banner',
-  '.rb-mech', '.bd-pal', '.bd-info', '.up-draft', '.up-team', '.up-hot', '.up-shop', '.up-callout', '.up-lvl', '.up-modal', '.bt-wheel', '.nt-hud', '.nt-chat', '.ht-ext'];
+  '.cb-raid-hud', '.rb-mech', '.bd-pal', '.bd-info', '.up-draft', '.up-team', '.up-hot', '.up-shop', '.up-callout', '.up-lvl', '.up-modal', '.bt-wheel', '.nt-hud', '.nt-chat', '.ht-ext', '.ht-channel'];
 const applyUi = () => {
   // a manual size never zooms past what still fits: the top bar needs ~1320 CSS px and the right column ~760 px of height
   const want = UI.mode === 'auto' ? uiAuto() : Math.max(0.75, Math.min(2.5, Number(UI.mode) || 1)), fit = Math.min(innerWidth / 1320, innerHeight / 760);

@@ -386,7 +386,7 @@ const build = (seed, R) => {
     if (t.coast) { t.lv = 0; t.snow = false; if (t.type === 'hill' || t.type === 'mountain' || t.type === 'forest') t.type = 'grass'; }
     else if (wet && t.type !== 'mountain') { t.lv = 0; if (t.type === 'hill') t.type = 'grass'; }
   }
-  // ---- 4b. bridges: every river is crossed at least twice (three times when long), spread along its length and never close together.
+  // ---- 4b. Place two spread-out crossings where the banks allow. Region repair below can add a necessary bypass.
   // A plank bridge runs along one of the three hex axes, straight over a straight stretch or over the inside of a bend (any axis the water itself does not use).
   // a bridge needs clear ground around it: nothing may stand on the hexes beside it
   const nearBridge = (t) => t.type === 'bridge' || nb(t).some((n) => n.type === 'bridge');
@@ -411,8 +411,7 @@ const build = (seed, R) => {
     // (the jitter is drawn up front: rng() inside a comparator would depend on how many comparisons this engine's sort makes)
     for (const s of spots) s.key = s.bend + rng() * 0.6;
     spots.sort((a, b) => a.key - b.key);
-    // Abundant river crossings (4-6 bridges per river!) so 1,000+ mob hordes NEVER jam into single-file bridge queues!
-    const want = Math.min(9, run.length >= 14 ? 5 + Math.floor((run.length - 14) / 9) : run.length >= 9 ? 4 : 3); let chosen = [];
+    const want = 2; let chosen = [];
     const before = allBridges();
     for (const gap of [3, 2, 1]) {
       if (gap === 1 && chosen.length >= 2) break; // planks right beside each other only when the river would otherwise get just one crossing
@@ -425,7 +424,7 @@ const build = (seed, R) => {
         }
         if (best) chosen.push(best);
       }
-      if (chosen.length >= 3) break;
+      if (chosen.length >= want) break;
     }
     for (const s of chosen) { s.t.type = 'bridge'; s.t.bdir = s.k; s.t.cross = { axis: s.k }; }
   }
@@ -483,13 +482,19 @@ const build = (seed, R) => {
   wt.type = 'forest'; addNode('wood', wt, 90);
   for (const n of shuffle(nb(wt).slice())) if (free(n) && n.lv === 0 && isWalkable(n) && n.type !== 'bridge' && !n.shore && n.d > START_R && rng() < 0.65) n.type = 'forest';
   const aw = angOf(wt.q, wt.r), as = aw + (rng() < 0.5 ? 1 : -1) * (2.0 + rng() * 0.9);
-  const st = pick({ dMin: 4, dMax: 7, rules: [(t) => angDiff(angOf(t.q, t.r), as) < 0.5, (t) => angDiff(angOf(t.q, t.r), aw) > 1.5] });
-  settle(st, 'grass'); addNode('stone', st, 42);
+  const meadowWalk = flood({ map }, 0, 0).dist;
+  const closeStone = (t) => t.lv === 0 && meadowWalk.get(t.q + ',' + t.r) <= 6;
+  const st = pick({ dMin: 4, dMax: 4, rules: [closeStone, (t) => angDiff(angOf(t.q, t.r), aw) > 1.5], prefer: (t) => -angDiff(angOf(t.q, t.r), as) });
+  settle(st, 'grass'); addNode('stone', st, 90);
   // a second starter wood grove inside / at the edge of the meadow (solo players were out of wood by ~5:30)
-  { const w2 = pick({ dMin: 4, dMax: HOME_R + 1, rules: [far(ofKind('wood'), 4), far(ofKind('stone'), 2), (t) => t.lv === 0] });
+  { const w2 = pick({ dMin: 4, dMax: HOME_R + 1, rules: [far(ofKind('wood'), 4), far(ofKind('stone'), 2), (t) => t.lv === 0 && hexDist(0, 0, t.q, t.r) <= HOME_R + 1] });
     if (w2) { w2.type = 'forest'; addNode('wood', w2, 90); for (const n of shuffle(nb(w2).slice())) if (free(n) && n.lv === 0 && isWalkable(n) && n.type !== 'bridge' && !n.shore && n.d > START_R && rng() < 0.5) n.type = 'forest'; } }
   const sepS = Math.round(4 * SK), inMeadow = (x) => x.d <= HOME_R;
-  for (let i = 0; i < N(6); i++) { const t = pick({ dMin: HOME_R - 1, dMax: D(16), rules: [far(ofKind('stone'), sepS)] }); if (t) { settle(t, 'grass'); addNode('stone', t, 75); } }
+  for (let i = 0; i < N(6); i++) {
+    const t = i === 0 ? pick({ dMin: 4, dMax: 4, rules: [closeStone, far(ofKind('stone'), 4)], prefer: (t) => -meadowWalk.get(t.q + ',' + t.r) })
+      : pick({ dMin: HOME_R - 1, dMax: D(16), rules: [far(ofKind('stone'), sepS)] });
+    if (t) { settle(t, 'grass'); addNode('stone', t, 75); }
+  }
   const woodOut = () => {
     const seenW = new Set();
     for (const t0 of tiles.filter((t) => t.type === 'forest')) {
@@ -573,11 +578,10 @@ const build = (seed, R) => {
   }
   // ---- 5e. lanes: wide, open marching lanes from the inner and middle portals to the home meadow. Each lane follows the cheapest line
   // (open grass, then woods, then hills, and only at a push a pass through the peaks), later lanes merge into earlier ones like tributaries,
-  // and the lane is flattened 3-4 hexes wide. Rivers are crossed on a pair of bridges side by side. Some trees stay, so lanes are not bare.
+  // and the lane is flattened 3-4 hexes wide. Lanes converge at existing crossings.
   const lanes = [];
   {
     const n = tiles.length, nbrOK = (t) => t && t.type !== 'water' && t.type !== 'bridge';
-    const jumpOK = (w, k) => w.type === 'water' && !!w.river && w.river.in !== null && !(w.river.ins && w.river.ins.length) && !w.river.src && k % 3 !== w.river.in % 3 && k % 3 !== w.river.out % 3 && !isSea(at(w, w.river.out));
     const cost = (t) => (t.lane ? 0.35 : t.type === 'mountain' ? (t.snow ? 9 : 7) : t.lv ? 2.6 : t.type === 'forest' ? 1.6 : t.coast ? 1.3 : 1);
     const flat = (x, keepTrees) => {
       if (!x || x.type === 'water' || x.type === 'bridge') return;
@@ -588,7 +592,6 @@ const build = (seed, R) => {
       if (x.type === 'forest' && !x.node && !keepTrees) x.type = 'grass';
       x.lv = 0; x.ramp = null; x.lane = true;
     };
-    const bridgeAt = (w, ax) => { w.type = 'bridge'; w.bdir = ax; w.cross = { axis: ax }; w.lane = true; flat(at(w, ax), true); flat(at(w, ax + 3), true); };
     const lanePortals = portals.slice(0, K >= 1.5 ? nIn + nMid : nIn).slice().sort((a, b) => hexDist(0, 0, a.q, a.r) - hexDist(0, 0, b.q, b.r));
     for (const p of lanePortals) {
       const src = map.get(p.q + ',' + p.r), g = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), via = new Int32Array(n).fill(-1), open = [];
@@ -600,9 +603,9 @@ const build = (seed, R) => {
           let m = at(c, k), w = null; if (!m) continue;
           let step = 0;
           if (m.type === 'water' || m.type === 'bridge') {
-            if (!(m.type === 'bridge' ? m.bdir === k % 3 : jumpOK(m, k))) continue;
+            if (m.type !== 'bridge' || m.bdir !== k % 3) continue;
             w = m; m = at(w, k); if (!nbrOK(m) || m.coast) continue;
-            step = m.type === 'bridge' ? 1 : 5;
+            step = 1;
           }
           const nd = gc + step + cost(m) + hexDist(0, 0, m.q, m.r) * 0.02;
           if (nd < g[m.i]) { g[m.i] = nd; from[m.i] = ci; via[m.i] = w ? w.i : -1; heapPush(open, nd, m.i); }
@@ -618,16 +621,7 @@ const build = (seed, R) => {
         for (const x of nb(t)) if (!inMeadow(x)) flat(x, rng() < 0.3);
         if (rng() < 0.35) { const k = Math.floor(rng() * 6), x = at(t, k), y = x && at(x, k); if (y && !inMeadow(y)) flat(y, rng() < 0.4); }
       }
-      // river crossings: the crossing itself plus a second set of planks beside it (up- or down-stream, same axis) so the lane stays 2 wide
-      for (let i = 1; i < path.length - 1; i++) {
-        const w = path[i]; if (w.type !== 'water') continue;
-        const k = DIRS.findIndex((d) => path[i - 1].q + d[0] === w.q && path[i - 1].r + d[1] === w.r), ax = k % 3;
-        bridgeAt(w, ax);
-        for (const o of shuffle([w.river.in, w.river.out])) {
-          const u = at(w, o);
-          if (u && u.type === 'water' && jumpOK(u, ax) && nbrOK(at(u, ax)) && nbrOK(at(u, ax + 3)) && !at(u, ax).coast && !at(u, ax + 3).coast) { bridgeAt(u, ax); break; }
-        }
-      }
+      for (const t of path) if (t.type === 'bridge') t.lane = true;
       lanes.push({ portal: p.id, path: path.map((t) => [t.q, t.r]) });
     }
     // a ramp whose top or foot was carved away is no ramp any more
@@ -689,7 +683,7 @@ const build = (seed, R) => {
     // a "defect" is a whole stranded patch, or a single hex whose loss would strand a patch; patches of one to three plain hexes are ignored
     const bad = [], tl = (s, m) => order.slice(s, s + m).map((i) => tiles[i]);
     for (const c of comps) { if (disc[startI] >= c.s && disc[startI] < c.s + c.n) continue; const ts = tl(c.s, c.n); if (sigTiles(ts)) bad.push({ ts, w: 2 }); }
-    for (const a of arts) for (const p of a.parts) { const ts = tl(p.s, p.n); if (sigTiles(ts)) { bad.push({ ts: [...ts, tiles[a.v]], w: 1 }); break; } }
+    for (const a of arts) for (const p of a.parts) { const ts = tl(p.s, p.n); if (sigTiles(ts) || tiles[a.v].type === 'bridge') { bad.push({ ts: [...ts, tiles[a.v]], w: 1 }); break; } }
     // a stranded patch weighs double: one new way in turns it into a one-way pocket, which must count as progress
     return { bad, score: bad.reduce((s, b) => s + b.w, 0) };
   };
@@ -750,6 +744,11 @@ const build = (seed, R) => {
       if (t.camp) { camps.splice(camps.indexOf(t.camp), 1); t.camp = null; }
       if (t.poi) { pois.splice(pois.indexOf(t.poi), 1); t.poi = null; }
       t.type = 'mountain'; t.lv = 2; t.ramp = null; t.snow = false; t.elev = 0.15;
+    }
+    const crossing = b.w === 1 && b.ts[b.ts.length - 1];
+    if (crossing && crossing.type === 'bridge') {
+      crossing.type = 'water'; delete crossing.bdir; delete crossing.cross;
+      remask([crossing]);
     }
     remask(ts);
   }
@@ -822,17 +821,10 @@ const build = (seed, R) => {
   const pk = portals.map((p) => rng() < 0.7); portals.forEach((p, i) => { if (pk[i] || pk.filter(Boolean).length < 2) { pk[i] = true; addHub(p); } });
   for (const m of minis) if (rng() < 0.5) addHub(m);
   if (boss && rng() < 0.55) addHub(boss);
-  // A river tile can be bridged by the road itself: the road may enter it along any free axis and must leave straight out the far side,
-  // so a bridge is laid wherever the road wants to cross instead of the road wandering to a ready-made one. Bridges close to another cost extra.
-  const virt = (t) => t.type === 'water' && !!t.river && t.river.in !== null && !t.coast;
-  let bridgeList = tiles.filter((t) => t.type === 'bridge');
-  const bridgeNear = (n) => bridgeList.some((b) => hexDist(b.q, b.r, n.q, n.r) < 4);
   const enter = (a, n, k) => {
-    if (virt(n)) return a.type === 'water' || !bridgeAxes(n).includes(k % 3) ? null : 5 + (bridgeNear(n) ? 30 : 0);
-    if (n.type === 'water' || n.coast) return null;
-    if (virt(a)) { if (!bridgeAxes(a).includes(k % 3)) return null; } else if (!canStep(a, n, k)) return null;
+    if (n.coast || !canStep(a, n, k)) return null;
     let c = n.type === 'forest' ? 3.2 : n.type === 'hill' ? 1.4 : n.type === 'bridge' || n.ramp ? 1.5 : 1;
-    if (!virt(a)) c += Math.max(0, (Math.abs(n.h - a.h) - 0.04) * 40);
+    c += Math.max(0, (Math.abs(n.h - a.h) - 0.04) * 40);
     return n.road && n.road.size ? c * 0.25 : c;
   };
   const okSet = (s) => { if (s.size > 3) return false; if (s.size === 3) for (const e of s) if (s.has((e + 1) % 6)) return false; return true; };
@@ -846,7 +838,6 @@ const build = (seed, R) => {
       const hasFr = rFrom[ci] >= 0, frK = rK[ci];
       for (let k = 0; k < 6; k++) {
         const n = at(cur, k); if (!n || rClosed[n.i]) continue;
-        if (virt(cur) && (!hasFr || frK !== k)) continue;
         let c = enter(cur, n, k); if (c === null) continue;
         if (strict) {
           const cs = new Set(cur.road || []); if (hasFr) cs.add((frK + 3) % 6); cs.add(k);
@@ -866,7 +857,6 @@ const build = (seed, R) => {
       const t = todo.splice(bi, 1)[0], path = roadLink(done[bj], t, true) || roadLink(done[bj], t, false);
       if (!path) { roadFail++; continue; }
       for (const s of path) if (s.t.type === 'forest' && !s.t.node) s.t.type = 'grass';
-      for (const s of path) if (virt(s.t)) { s.t.type = 'bridge'; s.t.bdir = s.k % 3; s.t.cross = { axis: s.k % 3 }; bridgeList.push(s.t); }
       for (let i = 1; i < path.length; i++) { const a = path[i - 1].t, b = path[i].t, k = path[i].k; (a.road ||= new Set()).add(k); (b.road ||= new Set()).add((k + 3) % 6); }
       done.push(t);
     }

@@ -4,7 +4,7 @@
 // - Dual-State Top-Left Squad & Mission Frame (press L or click header to toggle Compact <-> Expanded)
 import { onTick, sfx, camera, V } from './fx-core.js';
 import { heroIconSvg } from './fx-heroes.js';
-import { SQUAD_MODES, squadCmd, setSquadMode, getHeroRole, cycleHeroRole, heroStrengthOf } from './fx-ai.js';
+import { SQUAD_MODES, squadCmd, setSquadMode, getHeroRole, cycleHeroRole, heroStrengthOf, botBudget } from './fx-ai.js';
 import { getDifficulty } from '../sim/mutators.js';
 import { postTierOf, heroCapForPost } from '../sim/progression.js';
 import { RES } from '../sim/world-gen.js';
@@ -226,10 +226,14 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   recBtn.title = 'Squad Recall (Y) — Teleport all living AI teammates directly to your side (2:00 cooldown)';
   recBtn.onclick = (e) => { e.stopPropagation(); combat()?.recallBots?.(); };
   const objBox = document.createElement('div');
+  const spendBtn = document.createElement('button');
+  spendBtn.type = 'button'; spendBtn.className = 'sq-rec';
+  spendBtn.title = 'Pause all bot purchases, including repairs. Heroes still fight and gather; you can spend normally.';
+  spendBtn.onclick = (e) => { e.stopPropagation(); botBudget.frozen = !botBudget.frozen; sfx.ping?.(1); };
   objBox.className = 'sq-obj';
   const hc = document.createElement('div');
   hc.className = 'sq-hc';
-  wrap.append(hdr, bar, ack, list, recBtn, objBox, card, hc);
+  wrap.append(hdr, bar, ack, list, recBtn, spendBtn, objBox, card, hc);
   const edgeLayer = document.createElement('div');
   edgeLayer.className = 'sq-edge';
   stage.append(topBar, xpLine, miniBar, wrap, edgeLayer);
@@ -252,7 +256,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   new ResizeObserver(syncMini).observe(stage);
 
   const issue = (id) => {
-    if (squadCmd.mode === id) { showAck(SQUAD_MODES.find((x) => x.id === id)); return; }
+    if (squadCmd.mode === id && id !== 'focus') { showAck(SQUAD_MODES.find((x) => x.id === id)); return; }
     setSquadMode(id);
     (sfx.squadFlag || sfx.ping)?.();
     if (!squadCmd.listeners) showAck(SQUAD_MODES.find((x) => x.id === id));
@@ -356,7 +360,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     f('lv').textContent = H0.lvl >= lvCap && postTier < 3 ? `${H0.lvl}/${lvCap}🔒` : String(H0.lvl || 1);
     f('lvW').dataset.tip = H0.lvl >= lvCap && postTier < 3
       ? `Team Level ${H0.lvl} (Capped at ${lvCap} — Upgrade Command Post to Tier ${postTier + 1}!)`
-      : `Team Level ${H0.lvl || 1} (${Math.round(H0.xp || 0)} / ${Math.round(H0.need || 22)} XP · Cap ${lvCap})`;
+      : `Team Level ${H0.lvl || 1} (${Math.round(H0.xp || 0)} / ${Math.round(H0.need || 22)} XP · ${Number.isFinite(lvCap) ? 'Cap ' + lvCap : 'Uncapped until extraction'})`;
     f('xp').style.width = `${Math.min(100, Math.round(((H0.xp || 0) / Math.max(1, H0.need || 16)) * 100))}%`;
     const p = econ?.post, st = econ?.stock || {};
     f('post').textContent = p?.built ? `${postTierOf(postTier).badge} · ${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? 'Building…' : 'No Post';
@@ -384,7 +388,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
 
     // Always render Dual-State Top-Left Party & Tactical Frame during active run
     wrap.classList.add('on');
-    const hasAi = c.players.some((q) => q.ai);
+    const hasAi = c.players.some((q) => q.ai || q.seatAI);
     bar.classList.toggle('has-ai', hasAi);
     const curMode = SQUAD_MODES.find((x) => x.id === squadCmd.mode) || SQUAD_MODES[0];
     hdr.innerHTML = `<b>⚔ SQUAD${hasAi ? ` <span class="st-pill">${curMode.ico} ${curMode.label}</span>` : ''}</b><span class="tog">${expanded ? '▾ L' : '▸ L'}</span>`;
@@ -441,6 +445,9 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
 
     // Show Squad Recall button whenever AI hero bots are present in a player run!
     const showRecall = hasAi && !c.run.allBots && !c.run.ghost;
+    spendBtn.style.display = hasAi && expanded && !c.run.ghost ? 'flex' : 'none';
+    spendBtn.textContent = botBudget.frozen ? 'Resume bot spending' : 'Freeze bot spending';
+    spendBtn.setAttribute('aria-pressed', String(botBudget.frozen));
     recBtn.style.display = showRecall ? 'flex' : 'none';
     if (showRecall) {
       const cd = c.recallCd || 0;
@@ -455,7 +462,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
 
     if (expanded) {
       const hunt = c.run.hunt || {};
-      const nextTier = postTier < 3 ? `Upgrade → ${postTierOf(postTier + 1).name} (B)` : 'Max Citadel (Lv 20)';
+      const nextTier = postTier < 3 ? `${postTierOf(postTier + 1).name} · B for requirements` : 'Citadel · Hero levels uncapped';
       objBox.innerHTML = `
         <div class="sq-obj-r"><span>🏰 Base Tier</span><b>${postTierOf(postTier).badge}</b></div>
         <div class="sq-obj-r"><span>🎯 Next Tech</span><b style="color:#7dffa0">${nextTier}</b></div>

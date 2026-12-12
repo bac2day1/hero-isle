@@ -10,8 +10,11 @@
 
 - **3-Step New Expedition Wizard (Solo, LAN 120Hz & Internet 30Hz):** Zero-scroll, clean 3-step setup (`① Game & Network` → `② Choose Hero` → `③ Squad & Launch`) with 4-letter Host/Join room codes, 1-click invite links, Difficulty, Squad Size (`1×`–`8×`), AI Bot Orders (`Full Auto`, `Base Guard`, `Gatherers`, `Escort Only`), live 3D spinning Hero & Ability Reel, and **strict 1-hero-per-game uniqueness** across all humans and bots.
 - **4K / 144 FPS target, not a guarantee:** Chunked island rendering, GPU-animated crowds, tiered mob AI and binary LAN updates. Host tick time is not client frame time. See the [eight-seat audit and party-night checklist](public/party-audit.html) for measurements and limits.
-- **Open-Ended Expedition & 3-Tier Castle Evolution:** Progress from **Tier 1 Outpost → Tier 2 Keep → Tier 3 Grand Citadel** — unlocking Frost & Cannon Towers (`3.4u` splash), **Arcane Spire** (6-target chain lightning), **Sanctuary Shrine** (heals heroes & repairs walls/towers), **Siege Catapult** (fiery cluster boulders), Command Post Sanctuary Hearth healing, and Hero Mastery Lv 1–20.
-- **Portal Sealing Hyper-Spawns (`F`):** Press `F` near any open portal to ignite an **8-second glowing purple ritual circle** while unleashing a **4-burst Hyper-Spawn + Portal Warden** — move, dodge, cast abilities, and fight alongside rallying AI squadmates inside the circle to permanently shut that lane.
+- **Castle evolution:** The Outpost caps heroes at Lv 8, the Keep at Lv 12. The Grand Citadel unlocks the final towers and lets the squad level past 20 until beam-up.
+- **Before upgrading:** Open **B** for your squad's material totals. A lone hero needs only materials. With two or more heroes (including AI), the T3 Citadel also requires reaching **wave 12** and having **3–5 standing Lv 2+ towers** in total, depending on active lanes. Walls don't count. Select a tower and press **U** to upgrade it.
+- **Portal sealing (`F`):** Stand beside the portal and press `F` once. The channeler must stay still for **12 seconds** while teammates fight continuous reinforcements and a Warden. Moving or falling interrupts the seal.
+- **Squad orders:** Select an enemy and press **F2 (My Target)** to focus fire. In a player-hosted simulation, open **Squad (`L`) → Freeze bot spending** to reserve all materials for your purchases. Resume restores your existing bot permissions. Helper minions can only be damaged while every hero is down.
+- **Map:** Two starter stone deposits are close to the meadow. Roads and enemy lanes use existing river crossings rather than building extra bridges beside them.
 - **4-Phase Raid Boss (*The Obsidian Colossus*) + Extraction & Death March:** Frontal Seismic Cleave & 3D Obsidian Pillars → Line-of-Sight Cataclysm → Runic Shield Crystals & ≥50% Squad Meteor Soak → Rotating Lava Fissures → **1-Minute Extraction Beam Siege** (bots auto-extract when humans do; early extractors seamlessly switch to free-roam wide-zoom **Spectator Mode**) → optional **1,500-Mob Escalating Death March**.
 - **Championship Infographic End-of-Game Poster:** Full-width zero-scroll Battle Story timeline with labeled milestones (including `🏆 Boss Slain` & named hero falls), Portrait Accolades, and Dual-Y-Axis Performance-Over-Time graphs with metric-sorted Hero/Tower tables (`⚡ DPS`, `⚔️ DMG`, `❤️ Heals/s`, `💀 Kills`, `🛡️ Taken`).
 - **13 Distinct Heroes across 3 Classes:** Knight, Paladin, Barbarian, Ranger, Marksman, Rogue, Ninja, Mage, Witch, Necromancer, Spark Mage, Druid, and Vampire — each with custom sculpted emblems, passives, basic attacks, Q/E/R abilities, and **Squad Recall (`Y`)** on a 2-minute cooldown.
@@ -95,7 +98,7 @@ hero-isle/
 |---|---|
 | `WASD` / `Click` | Move hero (auto-attacks nearest target) |
 | `Q` / `E` / `R` | Cast Hero Abilities (`T` toggles auto-cast) |
-| `F` | Harvest resource node · Build site · Open chest · Seal portal (8s ritual + Hyper-Spawn) |
+| `F` | Harvest resource node · Build site · Open chest · Channel portal (stand still for 12s) |
 | `B` | Place Command Post / Open Castle Build & Base Upgrades |
 | `P` / `V` / `C` | Perks (`P`) · Battle Gadgets (`V`, quick-use `6–0`) · Helper Bots (`C`) |
 | `Y` | **Squad Recall** — beams all living AI teammates to your side (2:00 cooldown) |

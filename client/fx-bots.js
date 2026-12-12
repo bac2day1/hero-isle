@@ -7,6 +7,7 @@ import { V, onTick, sparks, ring, popText, sfx, debris, holdTool, dropTool, carr
 import { RES, DIRS, isWalkable, canStep, hexDist } from '../sim/world-gen.js';
 import { TOOL, toolFile } from './fx-economy.js';
 import { bus } from './fx-bus.js';
+import { gaitRate, groundSpeed } from './ground-gait.js';
 
 export const MAX_BOTS = 6;
 const BOT_HP = 60;
@@ -194,7 +195,8 @@ export const initBots = (cx) => {
     b.state = 'go';
   };
   // an awake enemy close to a bot (sleeping camp guards and enemies still rising from a portal do not count)
-  const threat = (b, r) => { const c = C(); if (!c?.mobs) return null; let best = null, bd = r * r; for (const m of c.mobs()) { if (m.state === 'dead' || m.state === 'spawn' || m.state === 'idle') continue; const d = (m.x - b.x) ** 2 + (m.z - b.z) ** 2; if (d < bd) { bd = d; best = m; } } return best; };
+  const heroesDown = () => C().players.length > 0 && C().players.every((P) => P.H.dead);
+  const threat = (b, r) => { const c = C(); if (!c?.mobs || !heroesDown()) return null; let best = null, bd = r * r; for (const m of c.mobs()) { if (m.state === 'dead' || m.state === 'spawn' || m.state === 'idle') continue; const d = (m.x - b.x) ** 2 + (m.z - b.z) ** 2; if (d < bd) { bd = d; best = m; } } return best; };
   const think = (b) => {
     b.path = []; if (b.carry) { start(b, { type: 'deliver' }); return; }
     const o = b.ord; let j = null;
@@ -260,7 +262,8 @@ export const initBots = (cx) => {
     if (b.tx === undefined) return;
     const k = Math.min(1, dt * 10); b.x += (b.tx - b.x) * k; b.z += (b.tz - b.z) * k;
     let da = b.try - b.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); b.ry += da * Math.min(1, dt * 12);
-    setAnim(b, b.tanim || 'Idle_A');
+    const clip = b.tanim || 'Idle_A';
+    if (clip !== 'Running_A' && clip !== 'Idle_A') setAnim(b, clip);
   };
   bus.reg('bots', () => {
     if (guest()) return undefined;
@@ -293,7 +296,7 @@ export const initBots = (cx) => {
   };
   // enemies swing at whatever is within reach; a bot resting beside the Command Post slowly heals
   const hurtBots = (dt) => {
-    const ms = C()?.mobs?.(), pt = postTile(); if (!ms) return;
+    const ms = heroesDown() ? C().mobs() : [], pt = postTile();
     for (const b of bots) {
       if (b.spawning || b.state === 'dead' || b.state === 'puppet') continue;
       let dps = 0;
@@ -338,7 +341,6 @@ export const initBots = (cx) => {
             const dx = m.x - b.x, dz = m.z - b.z, d = Math.hypot(dx, dz), st = 4.1 * dt; const a = Math.atan2(dx, dz);
             let da = a - b.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); b.ry += da * Math.min(1, dt * 14);
             if (d <= st) { b.x = m.x; b.z = m.z; b.path.shift(); } else { b.x += dx / d * st; b.z += dz / d * st; }
-            setAnim(b, 'Running_A');
             if (b.job?.type === 'follow' && Math.hypot(fp(b).x - b.x, fp(b).z - b.z) < 2.6) { b.path = []; }
           }
           C()?.collectGemsNear?.(b.x, b.z, 2.8);
@@ -346,6 +348,11 @@ export const initBots = (cx) => {
         } else if (b.state === 'work') work(b, dt);
         if (b.state === 'idle' || b.state === 'hold') setAnim(b, 'Idle_A');
       } else setAnim(b, 'Idle_A');
+      if (on && (guest() ? !b.tanim || b.tanim === 'Running_A' || b.tanim === 'Idle_A' : b.state === 'go' || b.state === 'think' || b.state === 'hold' || b.state === 'idle')) {
+        const w = b.c.wrap, speed = groundSpeed(b.x - w.position.x, b.z - w.position.z, dt);
+        setAnim(b, speed ? 'Running_A' : 'Idle_A');
+        if (speed) b.c.setPlaySpeed(gaitRate(b.anim, speed, b.c.gaitScale * w.scale.x, b.c.large));
+      }
       const ty = gY(tileAt(b.x, b.z), b.x, b.z); b.y += (ty - b.y) * Math.min(1, dt * 12);
       b.c.wrap.position.set(b.x, b.y, b.z); b.c.wrap.rotation.y = b.ry;
       const want = b.anim === 'Chopping' ? toolFile('wood') : b.anim === 'Pickaxing' ? toolFile('stone') : null;

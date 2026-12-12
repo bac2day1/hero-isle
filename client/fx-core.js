@@ -349,7 +349,7 @@ export const char = async (file, h) => {
     return a;
   };
   const resetPose = () => { for (const k in acts) { acts[k].stop(); acts[k].enabled = false; acts[k].setEffectiveWeight(0); } mixer.stopAllAction(); cur = null; };
-  return { wrap, body: o, play, resetPose, mixer, large, skel, dur: (n) => set[pick(n)]?.duration || 1, clip: () => cur?.getClip().name || '' };
+  return { wrap, body: o, play, setPlaySpeed: (speed) => { if (cur) cur.timeScale = speed; }, gaitScale: o.scale.x, resetPose, mixer, large, skel, dur: (n) => set[pick(n)]?.duration || 1, clip: () => cur?.getClip().name || '' };
 };
 
 // ---------- tiny spring ----------

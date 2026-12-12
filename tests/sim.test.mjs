@@ -3,10 +3,11 @@
 // Run: node --test sim.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, fromWorld, DIRS, isWalkable, hexDist, MAP_R, meadowStats, laneStats } from '../sim/world-gen.js';
+import { generate, fromWorld, DIRS, isWalkable, hexDist, MAP_R, meadowStats, laneStats, flood } from '../sim/world-gen.js';
 import { MOB, CROWD_CAP, mkH, hm, needFor, calcPressure, calcHpMul, calcDmgMul, calcHeroStats, pickMobType, waveMobCount, waveCrowdCap, trickleRate, compass, bossSquadCheck } from '../sim/combat-rules.js';
 import { floodFrom, buildPostFlow, nextBreachStep, smoothFlowDir, nearestStruct, canPassTerrain } from '../sim/flow.js';
 import { createGrid } from '../client/fx-spatial.js';
+import { groundSpeed, heroGait } from '../client/ground-gait.js';
 import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopHivemind, findFogFrontier, BOT_SKILLS, setBotSkill, getBotSkill } from '../client/fx-ai.js';
 import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTeamScale } from '../sim/mutators.js';
 import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActStatus } from '../sim/progression.js';
@@ -18,6 +19,25 @@ const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
   return W.map.get(q + ',' + r) || null;
 };
+
+test('footsteps cover the same ground at 30 and 144 Hz, including a mid-stride slowdown', () => {
+  for (const hz of [30, 144]) {
+    let rate, phase = 0;
+    const clips = [], h = { c: { gaitScale: 0.5, wrap: { scale: { x: 1 }, rotation: { y: 0 } },
+      play(clip, o) { clips.push(clip); rate = o.speed; }, setPlaySpeed(v) { rate = v; } } };
+    for (let i = 0; i < hz; i++) {
+      const dz = (i < hz / 2 ? 3 : 1.5) / hz;
+      heroGait(h, 0, dz, groundSpeed(0, dz, 1 / hz)); phase += rate / hz;
+    }
+    assert.deepEqual(clips, ['Running_A'], 'speed changes must not restart the clip');
+    assert.ok(Math.abs(phase * 3.23 * 0.5 - 2.25) < 1e-8, 'planted-foot travel matches ground displacement');
+    heroGait(h, 0, 0, groundSpeed(0, 0, 1 / hz));
+    assert.equal(clips.at(-1), 'Idle_A', 'blocked motion stops the gait');
+    heroGait(h, 2 / hz, 0, 2); assert.equal(clips.at(-1), 'Running_Strafe_Left');
+    heroGait(h, 0, -2 / hz, 2); assert.equal(clips.at(-1), 'Running_A'); assert.ok(rate < 0);
+    assert.equal(groundSpeed(20, 0, 1 / hz), 0, 'a teleport is not a stride');
+  }
+});
 
 test('combat rules: enemy roster, scaling curves, and wave director run headlessly', () => {
   assert.ok(MOB.golem.hp >= 30000);
@@ -256,7 +276,7 @@ test('3-Tier Milestone Tech Tree gates Tier 2 Keep & Tier 3 Citadel buildings an
   assert.equal(canBuildType('spire', 3), true);
   assert.equal(canBuildType('sanctuary', 3), true);
   assert.equal(canBuildType('mortar', 3), true);
-  assert.equal(heroCapForPost(3), 20);
+  assert.equal(heroCapForPost(3), Infinity);
   assert.equal(maxTowerLvlForPost(3), 3);
   assert.equal(calcActStatus({ postBuilt: true, postLvl: 3, towers: 10, minis: 2 }).act, 3);
 });
@@ -336,12 +356,18 @@ test('2x island: raid boss far out, flat open home meadow, wide portal lanes, ev
     for (const p of W.portals) assert.ok(pf.d.has(p.q + ',' + p.r), `seed ${seed}: portal ${p.q},${p.r} cannot reach the post`);
   }
 });
-test('16-portal distribution, wide river bridges & fair Minute-1 ramp scaling to 1,500+ mobs', () => {
-  for (const seed of [4242, 7777, 9001]) {
+test('16-portal distribution, redundant river crossings, nearby stone & fair Minute-1 ramp scaling', () => {
+  for (const seed of [9, 4242, 7777, 9001]) {
     const W = generate(seed);
     assert.ok(W.portals.length >= 14, `seed ${seed}: expected >=14 distributed sealable portals, got ${W.portals.length}`);
-    const bridges = W.tiles.filter((t) => t.type === 'bridge').length;
-    assert.ok(bridges >= 14, `seed ${seed}: expected >=14 wide river bridges, got ${bridges}`);
+    const bridges = W.tiles.filter((t) => t.type === 'bridge'), reach = flood(W, 0, 0).dist;
+    assert.ok(bridges.length > 1 && bridges.length <= W.rivers.length * 3.5, `seed ${seed}: ${bridges.length} crossings on ${W.rivers.length} rivers`);
+    for (const b of bridges) {
+      b.solid = true;
+      assert.equal(flood(W, 0, 0).dist.size, reach.size - Number(reach.has(`${b.q},${b.r}`)), `seed ${seed}: losing ${b.q},${b.r} cuts off land`);
+      delete b.solid;
+    }
+    assert.ok(W.nodes.filter(n => n.kind === 'stone' && reach.get(`${n.q},${n.r}`) <= 6).reduce((a,n)=>a+n.amount,0) >= 165, 'two short quarry routes');
   }
   // Budgeted director: the live crowd cap grows into the mid-game and stays in a readable 300-700 band by squad size
   const soloOpenCap = waveCrowdCap(0, 0.3);
@@ -578,6 +604,15 @@ test('citadelGate: squads need one Lv 2 tower per active lane (3..5) and the Kee
   const w = citadelGate({ teamSize: 4, lv2Towers: 4, lanes: 4, wave: 7 });
   assert.equal(w.ok, false); assert.equal(w.waveLeft, 5); assert.match(w.text, /through wave 11.*wave 7 now/);
   assert.equal(citadelGate({ teamSize: 4, lv2Towers: 4, lanes: 4, wave: 12 }).ok, true);
+});
+
+test('Citadel preview exposes both milestones even when neither or only one is met', () => {
+  const gate = (wave, lv2Towers, teamSize = 4) => citadelGate({ teamSize, lanes: 4, lv2Towers, wave });
+  assert.match(gate(7, 1).progress, /towers \(not walls\): 1\/4.*wave 12: 7\/12/i);
+  assert.match(gate(7, 1).text, /3 more towers.*through wave 11/);
+  assert.match(gate(7, 4).progress, /4\/4.*7\/12/);
+  assert.match(gate(13, 1).progress, /1\/4.*12\/12/);
+  assert.equal(gate(7, 0, 1).progress, '');
 });
 
 import { watchGatherer, GATHER_STALL_SEC } from '../client/fx-ai.js';

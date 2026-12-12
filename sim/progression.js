@@ -34,11 +34,11 @@ export const POST_TIERS = [
     // stone was 45 (79 for a 4x squad): co-op squads sat 60+ stone short for minutes while mining near the mob paths
     cost: { stone: 30, iron: 14, silver: 8, gold: 6 },
     hpBonus: 2000,
-    heroCap: 20,
+    heroCap: Infinity,
     maxTowerLvl: 3,
     buildR: 18,
     unlocks: ['spire', 'sanctuary', 'mortar', 'ascension'],
-    desc: 'Unlocks Arcane Spire, Sanctuary Shrine, Siege Catapult, Tower Lv 3 & Hero Mastery Lv 13–20',
+    desc: 'Unlocks Arcane Spire, Sanctuary Shrine, Siege Catapult, Tower Lv 3 & uncapped hero levels until extraction',
   },
 ];
 
@@ -78,12 +78,15 @@ export const postUpCost = (tier, teamSize = 1) => {
 // four Lv 2 towers. Solo heroes are not gated (they are already well behind that pace).
 export const CITADEL_GATE = { minTeam: 2, minLv2: 3, maxLv2: 5, minWave: 12 };
 export const citadelGate = ({ teamSize = 1, lv2Towers = 0, lanes = 0, wave = Infinity } = {}) => {
-  if ((teamSize | 0) < CITADEL_GATE.minTeam) return { ok: true, need: 0, want: 0, waveLeft: 0, text: '' };
+  if ((teamSize | 0) < CITADEL_GATE.minTeam) return { ok: true, need: 0, want: 0, waveLeft: 0, text: '', progress: '' };
   const want = Math.max(CITADEL_GATE.minLv2, Math.min(CITADEL_GATE.maxLv2, lanes | 0)), need = Math.max(0, want - (lv2Towers | 0));
   const waveLeft = Math.max(0, CITADEL_GATE.minWave - (Number.isFinite(+wave) ? +wave : Infinity));
-  const text = need ? `Upgrade ${need} more tower${need > 1 ? 's' : ''} to Lv 2 to unlock the Citadel`
-    : waveLeft ? `Hold the Keep through wave ${CITADEL_GATE.minWave - 1} to unlock the Citadel (wave ${wave | 0} now)` : '';
-  return { ok: !need && !waveLeft, need, want, waveLeft, text };
+  const text = [
+    need && `Upgrade ${need} more tower${need > 1 ? 's' : ''} to Lv 2 to unlock the Citadel`,
+    waveLeft && `Hold the Keep through wave ${CITADEL_GATE.minWave - 1} to unlock the Citadel (wave ${wave | 0} now)`,
+  ].filter(Boolean).join(' · ');
+  const progress = `Lv 2+ towers (not walls): ${want - need}/${want} · Reach wave ${CITADEL_GATE.minWave}: ${CITADEL_GATE.minWave - waveLeft}/${CITADEL_GATE.minWave}`;
+  return { ok: !need && !waveLeft, need, want, waveLeft, text, progress };
 };
 
 export const postTierOf = (lvl = 1) => POST_TIERS[Math.max(1, Math.min(3, lvl | 0))] || POST_TIERS[1];

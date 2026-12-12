@@ -3,6 +3,7 @@
 import { DIRS, isWalkable, hexDist, flood, RES } from '../sim/world-gen.js';
 import { scoutTarget, scoutHint } from '../sim/scout-hint.js';
 import { postUpCost } from '../sim/progression.js';
+import { SEAL_SECONDS, advanceChannel, startChannel, brokeChannel } from '../sim/portal-channel.js';
 
 const dist = (a, b, c, d) => Math.hypot(a - c, b - d);
 const ang = (dx, dz) => Math.atan2(dx, dz);
@@ -26,6 +27,9 @@ const loadAutonomy = () => {
   return { ...AUTONOMY_PRESETS.full };
 };
 export const autonomy = loadAutonomy();
+// A run order, independent of the chosen autonomy preset. Resuming restores the original permissions.
+export const botBudget = { frozen: false };
+export const botMaySpend = (category) => !botBudget.frozen && autonomy[category];
 export const saveAutonomy = () => { try { localStorage.setItem(AUTO_KEY, JSON.stringify({ harvest: autonomy.harvest, build: autonomy.build, helpers: autonomy.helpers, craft: autonomy.craft, hunt: autonomy.hunt })); } catch (e) { /* ignore */ } };
 export const setAutonomyPreset = (id) => { const p = AUTONOMY_PRESETS[id]; if (!p) return; Object.assign(autonomy, { harvest: p.harvest, build: p.build, helpers: p.helpers, craft: p.craft, hunt: p.hunt }); saveAutonomy(); };
 
@@ -388,7 +392,7 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
 export const SQUAD_MODES = [
   { id: 'auto',   key: 'F1', ico: '⚔️', label: 'Auto',      ack: 'On it!',     tip: 'Bots decide for themselves',        desc: 'Bots split up on their own: defend the base, build, gather and hunt.' },
   { id: 'rally',  key: 'F5', ico: '🤝', label: 'With Me',   ack: 'With you!',  tip: 'The whole squad backs you up',      desc: 'The whole squad sticks with you, fights whatever you fight, and follows you into camps, mini-bosses and the raid boss.' },
-  { id: 'focus',  key: 'F2', ico: '🎯', label: 'My Target', ack: 'Target!',    tip: 'Everyone hits what you hit',        desc: 'Everyone attacks your current target (or the nearest boss) at once.' },
+  { id: 'focus',  key: 'F2', ico: '🎯', label: 'My Target', ack: 'Target!',    tip: 'Everyone hits what you mark',       desc: 'Select an enemy. Bot heroes break off other jobs and focus your marked target.' },
   { id: 'defend', key: 'F3', ico: '🛡️', label: 'Defend',    ack: 'Defending!', tip: 'Guard the Command Post',            desc: 'Fall back and guard the Command Post and walls.' },
   { id: 'gather', key: 'F4', ico: '🪓', label: 'Gather',    ack: 'Gathering!', tip: 'Harvest and build',                 desc: 'Harvest resources and finish building sites.' },
 ];
@@ -749,7 +753,7 @@ export const createCommander = (cx) => {
     const helpers = bt ? bt.bots().filter((b) => b.state !== 'dead').length : 0;
 
     // 1. Emergency & routine structure repairs (respects host build autonomy)
-    if (autonomy.build) {
+    if (botMaySpend('build')) {
       if (ec.post.hp < ec.postMax * 0.8) {
         const pr = bd.postRef();
         const rc = bd.repairCost({ post: true, hp: pr.hp, max: pr.max, level: pr.level });
@@ -769,7 +773,7 @@ export const createCommander = (cx) => {
     // 2. Hire Helper Bots (up to 4) after securing the first 2 starter Arrow Towers
     state.botCd -= dt;
     const wantBots = towers < 2 ? 0 : towers < 4 ? 1 : towers < 6 ? 2 : 4;
-    if (autonomy.helpers && bt && state.botCd <= 0 && helpers < wantBots && ec.canPay(bt.cost()) && !eatsTier(bt.cost())) {
+    if (botMaySpend('helpers') && bt && state.botCd <= 0 && helpers < wantBots && ec.canPay(bt.cost()) && !eatsTier(bt.cost())) {
       state.botCd = 4;
       bt.buy(null);
     }
@@ -781,7 +785,7 @@ export const createCommander = (cx) => {
     const tw2 = built.filter((s) => s.type !== 'wall'), lv2N = tw2.filter((s) => (s.level || 1) >= 2).length;
     const fortified = postTier !== 2 || (lv2N >= Math.ceil(tw2.length * 0.5) && !(bd.tierGate?.()?.need > 0));
     state.buildCd -= dt;
-    if (autonomy.build && state.buildCd <= 0 && sites.length < 2) {
+    if (botMaySpend('build') && state.buildCd <= 0 && sites.length < 2) {
       const pup = nextPostUp(bd, teamOf(cx));
       if (pup && towers >= (postTier === 1 ? 3 : 6) && fortified && ec.canPay(pup.cost)) {
         bd.upgradePost('ai'); state.buildCd = 4;
@@ -801,7 +805,7 @@ export const createCommander = (cx) => {
     // post is under 70% (seed 4242 put 10 walls up by 1:28 at T1 and the Citadel never came)
     const savingTier = !!pupNow && postTier < 3 && towers >= (postTier === 1 ? 3 : 6) && !hurtLeak && ec.post.hp >= ec.postMax * 0.7;
     const holdExtras = savingTier && fortified;
-    if (autonomy.build && state.buildCd <= 0 && sites.length < 2) {
+    if (botMaySpend('build') && state.buildCd <= 0 && sites.length < 2) {
       let want = null;
       if (arrows < 3) want = 'arrow';
       else if (walls < 5 && !savingTier) want = 'wall';
@@ -833,7 +837,7 @@ export const createCommander = (cx) => {
     state.craftCd -= dt;
     if (autonomy.craft && up && towers >= 2) {
       const inv = up.inv();
-      if (state.craftCd <= 0) {
+      if (botMaySpend('craft') && state.craftCd <= 0) {
         const plan = ['mend', 'banner', 'drive', 'well', 'nova'];
         for (const id of plan) {
           if ((inv[id] || 0) >= 1) continue;
@@ -932,17 +936,15 @@ export const createCommander = (cx) => {
     zones.sort((a, b) => b.urgency - a.urgency);
     return zones;
   };
-  // Channeling a real 5-second portal seal for an AI bot (interrupted if hit or mobs enter)
+  // The sealer holds its ground; the rest of the strike team can fight the reinforcements.
   const tickSeal = (dt, posOf) => {
     const s = state.sealing; if (!s) return;
     const { P, e } = s, l = posOf(P), c = cx.combat(), ht = cx.hunt();
-    if (!l || P.H.dead || e.closed || !ht || dist(l.x, l.z, e.t.x, e.t.z) > 4.2 || P.H.hp < s.hp - 1 || c.mobsNear(e.t.x, e.t.z, 5.0)) {
+    if (!l || P.H.dead || e.closed || !ht || brokeChannel(s, l.x, l.z)) {
       state.sealing = null; return;
     }
-    s.hp = Math.max(s.hp, P.H.hp);
-    s.t += dt;
-    if (Math.random() < dt * 12) cx.onSealTick?.(e);
-    if (s.t >= 5.0) {
+    cx.onSealTick?.(s, l, dt);
+    if (advanceChannel(s, dt, c.teamSize?.() || 1, (type) => c.spawnPortalGuard?.(e, type))) {
       state.sealing = null;
       ht.sealPortal(e, 'ai');
     }
@@ -976,7 +978,7 @@ export const createCommander = (cx) => {
 
     // ---- Phase 1: Choose and place Command Post site (only if build autonomy is on)
     if (!p) {
-      if (!autonomy.build) {
+      if (!botMaySpend('build')) {
         state.phase = 'Waiting for host Command Post';
         for (const P of alive) state.orders.set(P, { kind: 'guard_spot', label: 'Holding ground', x: 0, z: 0 });
         return;
@@ -1000,7 +1002,7 @@ export const createCommander = (cx) => {
     // ---- Phase 2: Gather wood & stone and construct the Command Post
     if (!p.built) {
       const needW = Math.max(0, 10 - (ec.stock.wood || 0)), needS = Math.max(0, 5 - (ec.stock.stone || 0));
-      if (ec.siteReady() && autonomy.build) {
+      if (ec.siteReady() && botMaySpend('build')) {
         state.phase = 'Building Command Post';
         const builder = [...alive].sort((a, b) => dist(posOf(a).x, posOf(a).z, p.t.x, p.t.z) - dist(posOf(b).x, posOf(b).z, p.t.x, p.t.z))[0];
         const bl = posOf(builder);
@@ -1304,13 +1306,14 @@ export const createCommander = (cx) => {
             const e = strikeTarget.e, l = posOf(P);
             const clear = !c.mobsNear(e.t.x, e.t.z, 5.5);
             if (idx === 0 && clear && dist(l.x, l.z, e.t.x, e.t.z) < 3.2 && !state.sealing) {
-              state.sealing = { P, e, t: 0, x: l.x, z: l.z, hp: P.H.hp };
+              state.sealing = { P, e, ...startChannel(l.x, l.z) };
+              if (P.brain) P.brain.vx = P.brain.vz = P.brain.sp = 0;
               cx.onSealStart?.(e);
             }
             const isSealer = state.sealing?.P === P;
             state.orders.set(P, {
               kind: isSealer ? 'sealing' : 'hunt',
-              label: isSealer ? `Sealing portal (${Math.ceil(5 - state.sealing.t)}s)` : (idx === 0 ? 'Advancing on portal' : 'Guarding portal strike'),
+              label: isSealer ? `Sealing portal (${Math.ceil(SEAL_SECONDS - state.sealing.t)}s)` : (idx === 0 ? 'Advancing on portal' : 'Guarding portal strike'),
               x: e.t.x, z: e.t.z, target: e,
             });
           } else {

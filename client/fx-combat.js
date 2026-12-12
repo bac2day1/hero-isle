@@ -16,6 +16,8 @@ import { bossReadyRule } from '../sim/progression.js';
 import { findSlamDanger, findBoltDodge, bestEscapeDir, pickSmartTarget, tryTacticalAbilities, findNearbyGem, isTooScary, autonomy, setAutonomyPreset, squadCmd, getHeroRole, getBotSkill, planCoopHivemind, SQUAD_MODES, scoreBuildTiles, scorePostSites, autoRolesFor, laneHoldSpot, corridorsFor, tierScoutHint } from './fx-ai.js';
 import { createGrid } from './fx-spatial.js';
 import { createCrowdEngine } from './fx-crowd.js';
+import { groundSpeed, gaitRate, heroGait } from './ground-gait.js';
+import { botBudget, botMaySpend } from './fx-ai.js';
 import { createModelPool } from './fx-gpu-fx.js';
 import { createNetCodec, OP_MOBS, OP_POS, OP_CAST } from './fx-net-bin.js';
 import { pushNet, samplePos, deltaUsable, interpDelay, reconcilePos, NET_DELAY } from './fx-netsync.js';
@@ -210,6 +212,13 @@ export const initCombat = (cx) => {
     return m;
   };
   const play = (m, name, once = false, speed = 1) => { const key = name + (once ? '!' : ''); if (m.anim === key && !once) return; m.anim = key; m.c.play(name, { once, speed, fade: once ? 0.06 : 0.15 }); };
+  const mobGait = (m, dx, dz, dt) => {
+    const speed = groundSpeed(dx, dz, dt);
+    if (!speed) { play(m, 'Idle_A'); return; }
+    const rate = gaitRate('Running_A', speed, m.c.gaitScale * m.sc, m.c.large);
+    if (m.anim === 'Running_A') m.c.setPlaySpeed(rate);
+    else play(m, 'Running_A', false, rate);
+  };
   const mobY = (m) => gY(tileAt(m.x, m.z), m.x, m.z);
   const retire = (m) => {
     m.c.resetPose?.(); m.c.wrap.visible = false; m.c.mixer.sleep = true;
@@ -260,6 +269,8 @@ export const initCombat = (cx) => {
     m.flk = 0; m.flv = 0;
     if (m.vis) puff(V(m.x, mobY(m) + 0.5 * (m.sc || 1), m.z), { size: m.d.elite ? 1.1 : 0.5, grow: 1.5, life: 0.5, color: 0x9a8f7a, rise: 0.12, a0: 0.26 });
     if (m.d.boss) {
+      raidBoss?.reset();
+      if (!gh && m.lair) bus.tell('bossDefeated', { q: m.lair.t.q, r: m.lair.t.r }, true, 'raid-defeat');
       hitstop(95); shake(0.65);
       if (!gh && R.milestones && !R.milestones.bossDead) R.milestones.bossDead = Math.round(R.t);
     }
@@ -288,6 +299,13 @@ export const initCombat = (cx) => {
       }
     }
   };
+  // Death packets are transient; the cleared lair also has to survive a late join or reconnect.
+  bus.on('bossDefeated', (d) => {
+    if (!R.ghost) return;
+    const m = mobs.find(o => o.d.boss && o.lair?.t.q === d.q && o.lair.t.r === d.r);
+    if (!m || m.state === 'dead') return;
+    m.hp = 0; m.lair.cleared = true; kill(m);
+  });
   // what the fallen leave behind depends on who killed them: soft, matte, organic ground soaks that fit KayKit's stylized terrain (no cartoon outlines)
   const decalGeo = new THREE.CircleGeometry(1, 16).rotateX(-Math.PI / 2);
   const splatCache = new Map();
@@ -652,7 +670,7 @@ export const initCombat = (cx) => {
 
   // ------------------------------------------------------------------ physical AoE telegraphs:
   // RED/CRIMSON = HOSTILE DANGER (HURTS YOU!) | CYAN/GOLD = FRIENDLY SPELL (SAFE!)
-  const telegraph = (x, z, r, dur, done, school = 'fire') => {
+  const telegraph = (x, z, r, dur, done, school = 'fire', active = null) => {
     const y = gY(tileAt(x, z), x, z), c = V(x, y, z);
     if (school === 'friendly') {
       // Safe friendly targeting glow (cyan + warm gold) — visually impossible to mistake for hostile red danger!
@@ -685,6 +703,7 @@ export const initCombat = (cx) => {
     tremble(g, smp, { n: Math.min(34, Math.round(12 + r * 5)), dur, lift: 0.45 + r * 0.12 });
     let t = 0;
     spawn({ update(dt) {
+      if (active && !active()) { D.end(); return false; }
       t += dt;
       D.fill = Math.min(1, t / Math.max(0.05, dur));
       if (Math.random() < dt * 18) {
@@ -851,9 +870,11 @@ export const initCombat = (cx) => {
     sfx.chime();
   };
   const gainXp = (v) => {
+    if (R.over) return;
     const df = getDifficulty(R.diff), evXp = R.event?.xpMul || 1, mutXp = R.mut?.xp || 1;
     const amt = Math.max(1, Math.round(v * df.xp * evXp * mutXp * TUNE.xpMul));
-    const T = P0.H; T.xp += amt; R.gems += amt;
+    R.gems += amt; if (R.beamed) return;
+    const T = P0.H; T.xp += amt;
     const postLvl = cx.build?.()?.level || 1;
     const cap = heroCapForPost(postLvl);
     while (T.xp >= T.need && T.lvl < cap) {
@@ -864,7 +885,7 @@ export const initCombat = (cx) => {
     if (T.lvl >= cap && T.xp >= T.need && !R.capWarned?.[postLvl]) {
       (R.capWarned ||= {})[postLvl] = true;
       const nx = postTierOf(postLvl + 1);
-      banner(`HERO CAP · LV ${cap}`, '#ffd34d', `XP is banking! Upgrade Command Post → Tier ${postLvl + 1} ${nx.name} to unlock Lv ${cap + 1}–${nx.heroCap}!`);
+      banner(`HERO CAP · LV ${cap}`, '#ffd34d', `XP is banking! Upgrade Command Post → Tier ${nx.tier} ${nx.name} for ${Number.isFinite(nx.heroCap) ? `Lv ${cap + 1}–${nx.heroCap}` : 'uncapped hero levels'}!`);
     }
   };
   const grantRelicBoon = (x, z) => {
@@ -1020,17 +1041,18 @@ export const initCombat = (cx) => {
     return grp;
   };
   // Reusable sky-fall craggy burning meteor helper (used by Mage R, Ember Ravager, and Obsidian Colossus!)
-  const dropBurningMeteor = (X, Z, { r = 3.2, fallDur = 1.1, sc = 1.0, friendly = true, onImpact } = {}) => {
+  const dropBurningMeteor = (X, Z, { r = 3.2, fallDur = 1.1, sc = 1.0, friendly = true, onImpact, active } = {}) => {
     const y = gY(tileAt(X, Z), X, Z);
     const rock = makeMeteorRock(sc);
     const sx = X + rand(-4.8, 4.8), sz = Z + rand(-4.2, 4.2), sy = y + 15;
     rock.position.set(sx, sy, sz); g.add(rock);
     const tr = fireTrail({ size: 0.42 * sc, color: 0xff5a10 });
-    telegraph(X, Z, r, fallDur, () => {}, friendly ? 'friendly' : 'fire');
+    telegraph(X, Z, r, fallDur, () => {}, friendly ? 'friendly' : 'fire', active);
     (sfx.meteorFall || sfx.rumble)?.({ x0: sx, z0: sz, x1: X, z1: Z, dur: fallDur });
     let t = 0;
     spawnCore({
       update(dt) {
+        if (active && !active()) { g.remove(rock); tr.stop(); return false; }
         t += dt; const k = Math.min(1, t / fallDur);
         const px = lerp(sx, X, k), py = lerp(sy, y + 0.3, k * k), pz = lerp(sz, Z, k);
         rock.position.set(px, py, pz);
@@ -1334,8 +1356,10 @@ export const initCombat = (cx) => {
     return b;
   };
   const hands = () => (CUR.ai ? !!(CUR.brain?.carry || CUR.brain?.work) : (CUR === P0 ? !!cx.carrying?.() : !!(CUR.brain?.carry || CUR.brain?.work)));
+  const channeling = () => !!window.__hunt?.channeling(CUR.nid) || !!(CUR.ai && cx.commander?.()?.sealing()?.P === CUR);
   const cast = (i, manual) => {
     const a = H.kit.ab[i]; if (H.dead || R.over || CUR.extracted) return false;
+    if (channeling()) { if (manual) nope(i, 'Channeling · move to interrupt'); return false; }
     if (H.cds[i] > 0) { if (manual) nope(i, `${a.name} cooling down · ${H.cds[i].toFixed(1)}s`); return false; }
     if (hands()) { if (manual) nope(i, 'Hands full: deliver or drop (G)'); return false; }
     const tg = bestTarget(), l = L();
@@ -1398,6 +1422,7 @@ export const initCombat = (cx) => {
     }
     if (H.v.regen && H.hp < H.max) H.hp = Math.min(H.max, H.hp + H.max * H.v.regen * dt);
     if (H.dash) { const D = H.dash, st = Math.min(D.left, D.sp * dt); const nx = l.x + D.dx * st, nz = l.z + D.dz * st; if (roomAt(nx, nz, l.x, l.z)) { l.x = nx; l.z = nz; D.left -= st; } else D.left = 0; D.t -= dt; if (D.t <= 0 || D.left <= 0.01) { H.dash = null; if (CUR.remote) CUR.ep = (CUR.ep || 0) + 1; } l.moving = true; }
+    if (channeling()) return;
     const tg = bestTarget();
     if (CUR === P0 && !P0.ai && H.target && H.target.state !== 'dead' && dist(H.target.x, H.target.z, l.x, l.z) > H.kit.basic.range + H.target.rad - 0.3 && !isMoving() && !H.dash) { chaseT -= dt; if (chaseT <= 0) { chaseT = 0.5; walkToXZ(H.target.x, H.target.z); } }
     if (tg && H.atkCd <= 0 && H.lock <= 0 && !H.dash && !hands()) { H.kit.basic.cast(tg); netEv('cast', { n: CUR.nid, i: -1, tg: tg.id }); H.atkCd = H.kit.basic.cd * H.cdMul * (H.v.lust ? 1 - 0.35 * (1 - H.hp / H.max) : 1); }
@@ -1420,7 +1445,7 @@ export const initCombat = (cx) => {
       const fan = (m.shots % 3 === 0) ? [-0.24, 0, 0.24] : [0];
       const baseA = ang(l.x - m.x, l.z - m.z), sp = 9.5, y = mobY(m) + 0.9;
       for (const off of fan) {
-        const a = baseA + off, o = boltMesh();
+        const a = baseA + off, o = boltMesh(a);
         o.position.set(m.x, y, m.z);
         shots.push({ o, x: m.x, y, z: m.z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, t: 0, life: 1.6, dmg: fan.length > 1 ? dmg * 0.72 : dmg, mine: false, hit: new Set() });
         netEv('mshot', { x: +m.x.toFixed(2), y: +y.toFixed(2), z: +m.z.toFixed(2), a: +a.toFixed(3) });
@@ -1438,8 +1463,17 @@ export const initCombat = (cx) => {
     if (d <= m.d.rng + 0.3) { hurtHero(dmg, m); sparks(V(l.x, g0y(l) + 0.8, l.z), { n: 5, speed: 3, color: 0xff6a5a, mult: 5, life: 0.25 }); }
   };
   // Hostile enemy bolts are vivid crimson-red (never violet/blue like friendly Mage/Witch/Spark Mage bolts!)
-  const boltGeo = new THREE.SphereGeometry(0.24, 10, 8), boltMat = new THREE.MeshBasicMaterial({ color: 0xff263b, toneMapped: false });
-  const boltMesh = () => { const o = new THREE.Mesh(boltGeo, boltMat); g.add(o); return o; };
+  const cinderMap = new THREE.TextureLoader().load('/assets/cinder-veins.svg');
+  cinderMap.colorSpace = THREE.SRGBColorSpace;
+  const boltGeo = new THREE.SphereGeometry(1, 24, 16), skin = boltGeo.attributes.position;
+  for (let i = 0; i < skin.count; i++) {
+    const x = skin.getX(i), y = skin.getY(i), z = skin.getZ(i);
+    const r = 0.21 + 0.037 * Math.sin(5*x + 3*z) * Math.cos(6*y - z);
+    skin.setXYZ(i, x*r + 0.045*z*z, y*r, z*(0.29 - 0.10*z));
+  }
+  boltGeo.computeVertexNormals();
+  const boltMat = new THREE.MeshStandardMaterial({ map: cinderMap, emissiveMap: cinderMap, emissive: 0xff9879, emissiveIntensity: 2.4, roughness: 0.53, metalness: 0.17 });
+  const boltMesh = (angle) => { const o = new THREE.Mesh(boltGeo, boltMat); o.rotation.order = 'YXZ'; o.rotation.y = angle; g.add(o); return o; };
   const slamFx = (sx, sz, r, boss = false) => {
     const y = gY(tileAt(sx, sz), sx, sz), p = V(sx, y, sz);
     setSchool(boss ? 'fire' : 'earth');
@@ -1560,8 +1594,9 @@ export const initCombat = (cx) => {
         m.kx = 0; m.kz = 0;
       }
     }
+    const strideX = m.x, strideZ = m.z;
     switch (m.state) {
-      case 'spawn': m.t += dt; if (m.t > 1.3) { m.state = 'chase'; play(m, 'Running_A'); } break;
+      case 'spawn': m.t += dt; if (m.t > 1.3) m.state = 'chase'; break;
       case 'idle': {
         // Fog MUST lift clearly above a camp / Mini-Boss / Raid Boss before it can aggro!
         // Mini-Bosses & Raid Boss wait for an intentional pull (player attack or stepping right inside their uncovered arena), never accidental fog-edge scouting.
@@ -1584,7 +1619,7 @@ export const initCombat = (cx) => {
         if (hd < m.rbest - 0.3) { m.rbest = hd; m.rbT = 0; }
         else if ((m.rbT += dt) > 1.5) { m.x = m.home.x; m.z = m.home.z; m.rbest = undefined; break; }
         const [dx, dz] = stepToward(m, m.home.x, m.home.z, homeFlow(m));
-        moveMob(m, dx, dz, sp * 1.4, dt); m.ry = ang(dx, dz); play(m, 'Running_A', false, 1); break;
+        moveMob(m, dx, dz, sp * 1.4, dt); m.ry = ang(dx, dz); break;
       }
       case 'chase': {
         if (m.stun > 0) { m.stun -= dt; break; }
@@ -1720,7 +1755,7 @@ export const initCombat = (cx) => {
         const tx = tS ? tS.x : breachTile ? breachTile.x : l.x, tz = tS ? tS.z : breachTile ? breachTile.z : l.z;
         const th = tS ? dist(m.x, m.z, tx, tz) - tS.rad : dh;
         const inRange = tS ? th <= d.rng + 0.2 : !breachTile && (d.ranged ? dh <= d.rng && clearLine(m.x, m.z, l.x, l.z) : dh <= d.rng + 0.18);
-        if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) { m.state = 'slam'; m.t = 0; m.hit = false; const sx = l.x, sz = l.z; m.slamPos = [sx, sz]; m.windCol = d.boss ? 0xff4a1a : 0xff7a2a; if (m.kind === 'mini' || d.boss) callout(m, d.boss ? '⚠ GROUND SLAM!' : '⚠ SLAM!', '#ff6a3a', d.slam.wind); play(m, d.slamAnim || d.anim, true, 0.8); netEv('tele', { x: +sx.toFixed(2), z: +sz.toFixed(2), r: d.slam.r, w: d.slam.wind }); telegraph(sx, sz, d.slam.r, d.slam.wind, () => { for (const Q of players) { if (Q.H.dead) continue; const qe = posOf(Q); if (qe && dist(qe.x, qe.z, sx, sz) < d.slam.r + 0.3) as(Q, () => hurtHero(d.slam.dmg * dmgMul(m), m)); } slamFx(sx, sz, d.slam.r, !!d.boss); }, d.boss ? 'fire' : 'earth'); break; }
+        if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) { m.state = 'slam'; m.t = 0; m.hit = false; const sx = l.x, sz = l.z; m.slamPos = [sx, sz]; m.windCol = d.boss ? 0xff4a1a : 0xff7a2a; if (m.kind === 'mini' || d.boss) callout(m, d.boss ? '⚠ GROUND SLAM!' : '⚠ SLAM!', '#ff6a3a', d.slam.wind); play(m, d.slamAnim || d.anim, true, 0.8); netEv('tele', { id: m.id, x: +sx.toFixed(2), z: +sz.toFixed(2), r: d.slam.r, w: d.slam.wind }); telegraph(sx, sz, d.slam.r, d.slam.wind, () => { for (const Q of players) { if (Q.H.dead) continue; const qe = posOf(Q); if (qe && dist(qe.x, qe.z, sx, sz) < d.slam.r + 0.3) as(Q, () => hurtHero(d.slam.dmg * dmgMul(m), m)); } slamFx(sx, sz, d.slam.r, !!d.boss); }, d.boss ? 'fire' : 'earth', () => R.on && m.state !== 'dead' && mobById.get(m.id) === m); break; }
         if (inRange && m.cdT <= 0) { m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z); play(m, d.anim, true, d.ranged ? 1 : 1.1); break; }
         if (inRange) { m.ry = ang(tx - m.x, tz - m.z); play(m, 'Idle_A'); break; }
         const [rawDx, rawDz] = (post && (breachTile || tS === post))
@@ -1731,7 +1766,7 @@ export const initCombat = (cx) => {
         // ...but never while threading a bridge / doorway snap or a clear-line beeline (sim/flow.js flowExact): the drift aims them into the rail
         const fl = m.flank || 0, flK = fl && dh > 3.5 && !m.flowExact ? 0.26 : 0;
         const dx = rawDx - rawDz * fl * flK, dz = rawDz + rawDx * fl * flK;
-        moveMob(m, dx, dz, sp, dt); m.ry = ang(dx, dz); m.vx = (m.x - ox) / dt; m.vz = (m.z - oz) / dt; play(m, 'Running_A', false, (0.8 + sp / 6) * (m.spMul || 1));
+        moveMob(m, dx, dz, sp, dt); m.ry = ang(dx, dz); m.vx = (m.x - ox) / dt; m.vz = (m.z - oz) / dt;
         // last resort: no flow progress for 2.5s -> one short step at the next downhill hex centre (camp mobs keep their own give-up-and-return)
         if (!m.lair) flowWatchdog(getW(), (post && (breachTile || tS === post)) ? postFlow : CUR.flow, m, dt, walkAt);
         // a camp mob that can't move for 2s (wedged on an edge) gives up and walks home along the camp path
@@ -1741,6 +1776,7 @@ export const initCombat = (cx) => {
       case 'atk': m.t += dt; if (m.stun > 0) { m.stun -= dt; m.state = 'chase'; break; } { const S = m.tS, ax = S ? S.x : l.x, az = S ? S.z : l.z; m.ry = ang(ax - m.x, az - m.z); } if (!m.hit && m.t > (d.ranged ? 0.55 : 0.4)) { m.hit = true; mobHits(m); } if (m.t > 0.9) { m.state = 'chase'; m.cdT = d.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.15); m.anim = ''; m.tS = null; } break;
       case 'slam': m.t += dt; m.ry = ang(m.slamPos[0] - m.x, m.slamPos[1] - m.z); if (m.t < d.slam.wind) m.windK = m.t / d.slam.wind; else if (!m.hit) { m.hit = true; windKick(m); } if (m.t > d.slam.wind + 0.5) { m.state = 'chase'; m.slamT = d.slam.cd * (m.phase >= 3 ? 0.72 : 1) * rand(0.9, 1.2); m.cdT = 0.8; m.anim = ''; } break;
     }
+    if (m.state === 'chase' || m.state === 'return') mobGait(m, m.x - strideX, m.z - strideZ, dt);
     if (m.d.boss && !R.ghost) raidBoss?.tick(m, dt, R);
     if (m.state !== 'dead') { m.vx *= 0.9; m.vz *= 0.9; }
     // Silky-smooth viscous crowd separation: tight 1.06x body radius so mobs pack densely & pile up against heroes/walls
@@ -1782,7 +1818,7 @@ export const initCombat = (cx) => {
       // Only sleep full-rig mob animations when buried deep inside solid cloud-covered fog
       const nap = !R.reveal && cx.deepFog ? cx.deepFog(m.x, m.z) : !show;
       m.c.mixer.skip = 1;
-      if (m.nap && !nap && m.state !== 'dead') {
+      if (m.nap && !nap && m.state !== 'dead' && m.state !== 'chase' && m.state !== 'return') {
         m.c.mixer.sleep = false;
         const want = m.state === 'idle' ? 'Idle_A' : m.state === 'spawn' ? 'Spawn_Ground' : 'Running_A';
         m.anim = '';
@@ -2005,7 +2041,7 @@ export const initCombat = (cx) => {
   };
   const waveInfoApi = () => {
     const v = wvView(), left = Math.max(0, v.calmUntil - R.t);
-    return { n: v.n, nextAt: v.at, buildWindow: left > 0, buildWindowLeft: Math.round(left * 10) / 10, lanesChanged: R.t - v.lanesAt < 6 };
+    return { n: v.n, activeLanes: v.lanes.length, nextAt: v.at, buildWindow: left > 0, buildWindowLeft: Math.round(left * 10) / 10, lanesChanged: R.t - v.lanesAt < 6 };
   };
   const suggestTowerTileApi = (id) => {
     const bd = cx.build?.(), ec = cx.econ?.(); if (!bd || !ec?.post?.built || ec.post.dead) return null;
@@ -2093,13 +2129,13 @@ export const initCombat = (cx) => {
     if (!builders.length && up && (sites.length || idle30)) builders = bots.slice().sort((a, b) => { const ea = posOf(a), eb = posOf(b); return dist(ea.x, ea.z, post.t.x, post.t.z) - dist(eb.x, eb.z, post.t.x, post.t.z); }).slice(0, 1);
     const bName = () => dispNameOf(builders[0] || bots[0]);
     // 1. the Command Post upgrade has been affordable and untouched for 30 s: the builder bot takes it (T2 Keep / T3 Citadel)
-    if (autonomy.build && up && bd && nxPost && (builders.length || bots.length) && humanQuiet && R.postIdleSince != null && R.t - R.postIdleSince >= 30 && R.t - (R.botBuildAt || -99) > 6) {
+    if (botMaySpend('build') && up && bd && nxPost && (builders.length || bots.length) && humanQuiet && R.postIdleSince != null && R.t - R.postIdleSince >= 30 && R.t - (R.botBuildAt || -99) > 6) {
       const lv0 = bd.level || 1;
       bd.upgradePost('bot');
       if ((bd.level || 1) > lv0) { R.botBuildAt = R.t; R.postIdleSince = null; toast(`<b style="color:#ffd34d">🏰 ${bName()}</b> is upgrading the Command Post → T${bd.level} ${postTierOf(bd.level).name}`, '#ffd34d'); }
     }
     // 2. from T2: upgrade the towers that cover the most-leaking lane
-    if (autonomy.build && up && bd && (bd.level || 1) >= 2 && humanQuiet && R.t - (R.botUpAt || -99) > 8) {
+    if (botMaySpend('build') && up && bd && (bd.level || 1) >= 2 && humanQuiet && R.t - (R.botUpAt || -99) > 8) {
       const lk = leakingApi() || (saveTier ? null : lanesApi().filter((q) => q.active && q.leaks20 >= 3).sort((a, b) => b.leaks20 - a.leaks20)[0]);
       const corr = lk && corridors().find((c) => laneId(c.portal) === lk.id);
       if (corr) {
@@ -2110,7 +2146,7 @@ export const initCombat = (cx) => {
     }
     // 3. stock that can pay sits unspent >= 30 s: the builder bot places the suggested tower through the same build API the human uses
     // (the reserve check uses the suggested tower's own cost: a cannon's stone & iron used to slip past an arrow-priced check and eat the Citadel fund)
-    const sg3 = autonomy.build && up && bd && !sites.length && idle30 && humanQuiet && builders.length && R.t - (R.botBuildAt || -99) > 6 ? (() => { const lk = leakingApi(); return suggestTowerTileApi(lk?.id || (wvView().lanes[0] ? laneId(wvView().lanes[0]) : null)); })() : null;
+    const sg3 = botMaySpend('build') && up && bd && !sites.length && idle30 && humanQuiet && builders.length && R.t - (R.botBuildAt || -99) > 6 ? (() => { const lk = leakingApi(); return suggestTowerTileApi(lk?.id || (wvView().lanes[0] ? laneId(wvView().lanes[0]) : null)); })() : null;
     const cost3 = sg3 && (bd?.TYPES?.[sg3.type]?.cost || towerCost), need3 = cost3 && reserveFor(cost3);
     if (sg3 && need3 && ec.canPay(need3)) {
       const sg = sg3, t = getW().map.get(sg.q + ',' + sg.r);
@@ -2270,6 +2306,14 @@ export const initCombat = (cx) => {
         if (s.trail && (s.tk = !s.tk) && !lowFx()) gpuFx.emitGlow(s.x - s.ux * 0.35, yy, s.z - s.uz * 0.35, s.vx * 0.3, 0, s.vz * 0.3, 0.1, s.heavy ? 0.08 : 0.06, s.trail, 1.5, 0, 0, -0.5, -1e4, 0, 0.06, 0.6);
       } else {
         s.o.position.x = s.x; s.o.position.z = s.z;
+        if (!s.mine) {
+          s.o.rotation.z += dt * 7;
+          if ((s.emberIn = (s.emberIn || 0) - dt) <= 0 && nearCam(s.x, s.z, 32) && fxOk(1)) {
+            s.emberIn = 0.045;
+            gpuFx.emitGlow(s.x, s.y, s.z, -s.vx * 0.12, rand(0.2, 0.8), -s.vz * 0.12, 0.28, 0.16, 0xff3932, 2.4, 1, 1, -0.65);
+            gpuFx.emitMatte(s.x, s.y, s.z, rand(-0.3, 0.3), 0.45, rand(-0.3, 0.3), 0.42, 0.19, 0x502239, -0.4, 1.5, 1.1, 0.5);
+          }
+        }
       }
       let gone = s.t > s.life;
       if (!gone && s.mine) {
@@ -2282,8 +2326,8 @@ export const initCombat = (cx) => {
           }
         });
       }
-      else if (!gone) { for (const P of players) { const e = P.host ? getLeader() : P.ent; if (!P.H.dead && P.H.inv <= 0 && dist(e.x, e.z, s.x, s.z) < 0.5) { as(P, () => hurtHero(s.dmg)); gone = true; break; } } }
-      if (gone) { if (s.inst) { if (s.mine && !s.hit.size) shotMissFx(s); else s.o.release(); } else { g.remove(s.o); sparks(V(s.x, s.y, s.z), { n: 4, speed: 3, color: 0xc98bff, mult: 5, life: 0.25 }); } shots.splice(i, 1); }
+      else if (!gone) { for (const P of players) { const e = P.host ? getLeader() : P.ent; if (!P.H.dead && P.H.inv <= 0 && dist(e.x, e.z, s.x, s.z) < 0.5) { if (!R.ghost) as(P, () => hurtHero(s.dmg)); gone = true; break; } } }
+      if (gone) { if (s.inst) { if (s.mine && !s.hit.size) shotMissFx(s); else s.o.release(); } else { g.remove(s.o); sparks(V(s.x, s.y, s.z), { n: 4, speed: 3, color: s.mine ? 0xc98bff : 0xff7949, mult: 5, life: 0.25 }); } shots.splice(i, 1); }
     }
     for (let i = stuckArr.length - 1; i >= 0; i--) { const k = stuckArr[i]; k.t += dt; if (k.t > 1.4) { k.o.release(); stuckArr.splice(i, 1); } else if (k.t > 1.05) { const d = (k.t - 1.05) * 0.5; k.o.setAim(k.x, k.y - d, k.z, k.x + k.ux, k.y - d - 0.6, k.z + k.uz, k.sc, 0); } }
     arrowInst?.flush();
@@ -2496,12 +2540,12 @@ export const initCombat = (cx) => {
         c.restore(); c.textAlign = 'center'; c.textBaseline = 'alphabetic';
       } else if (z < 1) {
         const [x2, y0] = sc2(hl.x, gy, hl.z, w, h), f = clamp(H.hp / H.max);
-        drawHeroBar(P0, x2, y0 + 10, 66, 9, f, heroInfo(P0).color, H.hitT);
+        drawHeroBar(P0, x2, y0 + 22, 66, 9, f, heroInfo(P0).color, H.hitT);
       }
     }
     for (const P of players) {
       if (P.host || P.extracted || P.H.dead || !P.ent.c.wrap.visible) continue; const e = P.ent, [x, y0, z] = sc2(e.x, gY(tileAt(e.x, e.z), e.x, e.z), e.z, w, h); if (z > 1) continue;
-      const y = y0 + 10, bw = 66, bh = 9, f = clamp(P.H.hp / P.H.max);
+      const y = y0 + 22, bw = 66, bh = 9, f = clamp(P.H.hp / P.H.max);
       const col = R.allBots ? heroInfo(P).color : (f > 0.5 ? '#7fd4ff' : f > 0.25 ? '#ffd34d' : '#ff5a4a');
       drawHeroBar(P, x, y, bw, bh, f, col, P.H.hitT);
     }
@@ -2706,6 +2750,8 @@ ${DEBRIEF_CSS}
 .rc-who{display:flex;gap:7px;align-items:center}.rc-who img,.rc-who i,.rc-aw i{display:inline-block;width:30px;height:30px;border-radius:7px;object-fit:cover;background:#0b1120}.rc-who img{width:30px;height:30px}.rc-aw img{width:46px;height:46px}.rc-who i,.rc-aw i{display:grid;place-items:center;background:var(--c);color:#0b1120;font:900 16px system-ui,sans-serif;border-radius:8px}.rc-aw i{width:46px;height:46px;flex:none}`;
   const mk = (cls, html = '', style = '') => { const e = document.createElement('div'); e.className = 'cb ' + cls; if (style) e.style.cssText = style; e.innerHTML = html; ui.appendChild(e); return e; };
   const vig = mk('cb-vig'), barEl = mk('cb-bar'), hintEl = mk('cb-hint'), tgtEl = mk('cb-tgt'), bossEl = mk('cb-boss'), runEl = mk('cb-run'), cardEl = mk('cb-card'); cardEl.style.display = 'none';
+  const raidHud = mk('cb-raid-hud'); raidHud.appendChild(bossEl);
+  css.textContent += `.cb-raid-hud{position:absolute;top:64px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:9}.cb-raid-hud>.cb-boss,.cb-raid-hud>.rb-mech{position:static;transform:none}.cb-raid-hud>.rb-mech{white-space:normal;text-align:center}body.boss-hud .nx-top,body.boss-hud .rc-strip,body.boss-hud .ec-goal{display:none!important}`;
   let bossTrail = 100;
   const rezEl = mk('cb-rez'); let rezSec = -1;
   const xpEl = mk('cb-xp', '<u></u><span></span>');
@@ -2716,7 +2762,7 @@ ${DEBRIEF_CSS}
     for (const e of [dockEl, xpEl]) e.style.display = on ? '' : 'none';
     runEl.style.display = on ? '' : 'none';
     ui.classList.toggle('cb-xpon', !!on);
-    if (!on) { tgtEl.style.display = 'none'; bossEl.style.display = 'none'; hintEl.style.opacity = 0; cx.setEventMood?.(null); }
+    if (!on) { document.body.classList.remove('boss-hud'); tgtEl.style.display = 'none'; bossEl.style.display = 'none'; hintEl.style.opacity = 0; cx.setEventMood?.(null); }
   };
   const ctaEl = mk('cb-cta', '<b>⚔ Start a run</b><span>Pick a hero and start your epic journey.</span>'); ctaEl.addEventListener('click', () => { if (ATT.on) { window.__attract?.stop(); api.reset(); } showPicker(); });
   let slotEls = [], pickCard = null;
@@ -2797,6 +2843,7 @@ ${DEBRIEF_CSS}
     } else tgtEl.style.display = 'none';
     // Full-width cinematic Boss Health Bar whenever a Boss Golem or Mini-Boss is actively engaged & visible
     const boss = live.find((m) => (m.d.boss || m.kind === 'mini') && m.state !== 'idle' && m.vis);
+    document.body.classList.toggle('boss-hud', !!boss);
     if (boss) {
       const pct = clamp(boss.hp / Math.max(1, boss.max)) * 100;
       bossTrail = pct > bossTrail ? pct : lerp(bossTrail, pct, 0.25);
@@ -2806,7 +2853,7 @@ ${DEBRIEF_CSS}
   };
   const banner = (title, color, sub = '') => { const b = mk('cb-banner', `<b style="color:${safeCol(color)}">${escHtml(title)}</b><span>${escHtml(sub)}</span>`); setTimeout(() => b.remove(), 2700); };
   const raidBoss = initRaidBoss({
-    g, ui, css, tileAt, gY, walkAt, getW, banner, toast, floater,
+    g, ui: raidHud, css, tileAt, gY, walkAt, getW, banner, toast, floater,
     players: () => players,
     posOf: (P) => posOf(P),
     spawnAtBoss: (boss, types) => {
@@ -3106,9 +3153,19 @@ ${DEBRIEF_CSS}
     return o;
   };
   let coopOrders = new Map(), coopTick = 0;
+  let focusSeat = null;
+  bus.reg('botBudget', () => botBudget.frozen, (frozen) => { botBudget.frozen = frozen === true; });
+  bus.on('ask:focus', (d, n) => {
+    const caller = players.find((p) => (p.nid ?? 0) === n);
+    if (!caller || caller.ai || caller.H.dead) return;
+    if (d.on === true) focusSeat = caller;
+    else if (caller === focusSeat) focusSeat = null;
+  });
   // bots acknowledge a new squad stance with a short word over their heads ("With you!", "Defending!") and re-think at once
   squadCmd.listeners.push((mode, who, role) => {
-    if (!R.on || R.allBots || R.ghost) return;
+    if (!R.on || R.allBots) return;
+    if (!who) bus.ask('focus', { on: mode === 'focus' });
+    if (R.ghost) return;
     const id = who ? role : mode, M = SQUAD_MODES.find((q) => q.id === id);
     let k = 0; coopTick = 0;
     for (const P of players) {
@@ -3129,12 +3186,15 @@ ${DEBRIEF_CSS}
     const ec = cx.econ?.(), humanPs = players.filter((p) => !p.ai && !p.H.dead), humans = humanPs.map(posOf), post = structs[0], postObj = ec?.post;
     // stance: a hero-locked role wins over the squad-wide mode (Auto / With Me / My Target / Defend / Gather)
     const pRole = !R.allBots ? getHeroRole(P) : 'auto';
-    const sqMode = !R.allBots ? (pRole !== 'auto' ? pRole : squadCmd.mode) : 'auto';
+    const focusCaller = !R.allBots && focusSeat && players.includes(focusSeat) && !focusSeat.H.dead && !focusSeat.extracted ? focusSeat : null;
+    const sqMode = focusCaller ? 'focus' : !R.allBots ? (pRole !== 'auto' ? pRole : squadCmd.mode) : 'auto';
+    const marked = focusCaller?.H.target || (focusCaller && R.t - (focusCaller.hitAt ?? -99) < 3 ? focusCaller.lastHit : null);
+    const orderedFoe = marked?.vis && marked.state !== 'dead' && marked.state !== 'spawn' ? marked : null;
     // "With Me": the squad backs up the human leader (you first, else the nearest human); if every human is down, guard and revive their grave
     const leadP = sqMode === 'rally' ? ((!P0.ai && !P0.H.dead && !P0.extracted) ? P0 : humanPs.slice().sort((a, b) => { const ea = posOf(a), eb = posOf(b); return dist(ea.x, ea.z, l.x, l.z) - dist(eb.x, eb.z, l.x, l.z); })[0] || null) : null;
     const graveP = sqMode === 'rally' && !leadP ? players.find((p) => !p.ai && p.H.dead && p.H.tomb && !p.extracted) || null : null;
     const withMe = !!(leadP || graveP);
-    const cmd = R.allBots ? stick(P, cx.commander?.()?.orderOf(P) || null) : withMe ? null : stick(P, coopOrders.get(P) || null);
+    const cmd = R.allBots ? stick(P, cx.commander?.()?.orderOf(P) || null) : withMe || orderedFoe ? null : stick(P, coopOrders.get(P) || null);
     let lead = null, ld = 1e9; for (const h of humans) { const d = dist(h.x, h.z, l.x, l.z); if (d < ld) { ld = d; lead = h; } }
     if (leadP) { lead = posOf(leadP); ld = dist(lead.x, lead.z, l.x, l.z); }
     const anchor = leadP ? lead : graveP ? { x: graveP.H.tomb.pos.x, z: graveP.H.tomb.pos.z } : null;
@@ -3161,22 +3221,10 @@ ${DEBRIEF_CSS}
         const ed = dist(l.x, l.z, ez.x, ez.z);
         B.mode = 'extract'; B.task = 'extract'; B.node = null; B.call = null; B.status = ed <= er ? 'Holding Beam!' : 'Sprinting to Extract!';
         if (ed > er) {
-          const dx = tx - l.x, dz = tz - l.z, dd = Math.hypot(dx, dz) || 1;
-          const sp = spd0 * 1.24, st = Math.min(dd, sp * dt);
-          const mv = slideMove(l.x, l.z, dx / dd, dz / dd, st, l);
-          if (mv) { l.x = mv[0]; l.z = mv[1]; l.ry = ang(dx, dz); l.moving = true; }
-          else {
-            const pth = pathTo(l.x, l.z, tx, tz);
-            if (pth && pth.length > 1) {
-              const wx = pth[1].x - l.x, wz = pth[1].z - l.z, wd = Math.hypot(wx, wz) || 1;
-              const mv2 = slideMove(l.x, l.z, wx / wd, wz / wd, st, l);
-              if (mv2) { l.x = mv2[0]; l.z = mv2[1]; l.ry = ang(wx, wz); l.moving = true; }
-            }
-          }
-          return;
+          const [dx, dz] = aim(B, l, tx, tz);
+          if (moveMob(l, dx, dz, spd0 * 1.24, dt, true)) { l.ry = ang(dx, dz); l.moving = true; }
         }
-        // Inside the Extraction Zone: stay anchored inside the ring and shoot/swing at any mob threatening the circle!
-        B.st = { x: tx, z: tz };
+        return; // Stay inside once there. updateHero still fights anything in range.
       }
 
       // ---- top survival check: Raid Boss WoW mechanics (hide behind pillars / soak meteor / break crystals) + red slams
@@ -3225,7 +3273,7 @@ ${DEBRIEF_CSS}
 
       // Calm, confident squad callouts (throttled globally so bots clearly communicate base emergencies & mini-boss backup!)
       if (!R.allBots && R.t - (R.botCallAt || 0) > 14) {
-        if (call && call.s === post && call.w >= 8 && post.hp < post.max * 0.82) {
+        if (post && call && call.s === post && call.w >= 8 && post.hp < post.max * 0.82) {
           R.botCallAt = R.t;
           toast(`<b style="color:#ff8a7a">🚨 ${dispNameOf(P)}:</b> Command Post under heavy siege — rallying to defend!`, '#ff8a7a');
         } else if (B.foe && (B.foe.kind === 'mini' || B.foe.d?.boss) && dist(B.foe.x, B.foe.z, l.x, l.z) < 12) {
@@ -3328,7 +3376,7 @@ ${DEBRIEF_CSS}
       B.scaryT -= dt;
       if (!B.scary || B.scary.state === 'dead' || dist(B.scary.x, B.scary.z, l.x, l.z) > 15) { B.scary = null; B.scaryT = 0; }
     } else B.scary = null;
-    const scary = B.scary;
+    const scary = orderedFoe ? null : B.scary;
     if (B.foe && (!awakeM(B.foe) || dist(B.foe.x, B.foe.z, l.x, l.z) - B.foe.rad > leash + 4)) B.foe = null;
     if ((B.ft -= dt) <= 0) {
       B.ft = B.foe ? 0.35 : 0.14;
@@ -3344,7 +3392,10 @@ ${DEBRIEF_CSS}
         if (sleeper) { aggro(sleeper); B.foe = sleeper; }
       }
     }
-    if (B.retreat || B.mode === 'sealing' || scary) B.foe = null;
+    if (orderedFoe && B.mode !== 'sealing') {
+      B.foe = orderedFoe; B.mode = 'focus'; B.retreat = false;
+      if (B.work || B.carry) dropBusy(P, '');
+    } else if (B.retreat || B.mode === 'sealing' || scary) B.foe = null;
     const foe = B.foe, fd = foe ? dist(foe.x, foe.z, l.x, l.z) - foe.rad : 1e9;
     H.target = foe || null;
     // Gatherers keep their load through nearby fights and only drop it (as a ground pile) when actually hit
@@ -3411,7 +3462,7 @@ ${DEBRIEF_CSS}
       else { tx = postObj.t.x; tz = postObj.t.z; stop = 1.9; go = true; arrive = 'deliver'; status = `Delivering ${RES[B.carry.kind].name}`; }
     } else if (B.mode === 'rez' && B.rezFor) {
       station(); status = `Reviving ${B.rezFor.H.name}`;
-    } else if (!withMe && (!foe || fd > 6.0) && !B.flee && !B.carry && window.__hunt?.chests && (() => {
+    } else if (!orderedFoe && !withMe && (!foe || fd > 6.0) && !B.flee && !B.carry && window.__hunt?.chests && (() => {
       const ch = window.__hunt.chests().find((q) => !q.opened && dd(q.x, q.z) < 13 && !nearSleeper(q.x, q.z));
       if (!ch) return false;
       if (dd(ch.x, ch.z) < 2.2) { window.__hunt.openChest(ch, null, P); return true; }
@@ -3482,7 +3533,6 @@ ${DEBRIEF_CSS}
       if (moveMob(l, B.vx, B.vz, B.sp, dt, true)) B.blk = 0;
       else { B.vx *= 0.45; B.vz *= 0.45; if ((B.blk += dt) > 1.2) { B.blk = 0; B.nav = null; B.lost = true; B.t = 0; } }
     }
-    l.moving = B.sp > (l.was === 'Running_A' ? 0.85 : 1.4);
     // Never fight attack-facing during a swing/cast (stops 180-degree spin jitter while kiting!)
     const atkFacing = l.face && l.face.t > 0;
     if (B.work) l.ry = ang(B.work.e.t.x - l.x, B.work.e.t.z - l.z);
@@ -3493,13 +3543,15 @@ ${DEBRIEF_CSS}
   const animAlly = (P, dt) => {
     const l = posOf(P), B = P.brain; if (!l) return;
     const w = l.c.wrap;
+    const dx = l.x - w.position.x, dz = l.z - w.position.z, speed = groundSpeed(dx, dz, dt);
+    l.moving = speed > 0;
     if (!H.dead && !w.userData.tomb) { if (!w.visible) w.visible = true; if (l.c.mixer.sleep) l.c.mixer.sleep = false; }
     w.position.set(l.x, w.userData.tomb ? w.position.y : lerp(w.position.y, gY(tileAt(l.x, l.z), l.x, l.z), 0.3), l.z);
     const da = adiff(l.ry, w.rotation.y); w.rotation.y += da * Math.min(1, dt * 8.5);
-    if (!H.dead && H.lock <= 0 && !H.dash) {
+    if (!H.dead && H.lock <= 0 && !H.dash && !channeling()) {
       const buildingNow = B.task === 'build_site' && !l.moving;
-      const key = B.work ? TOOL[B.work.e.node.kind].anim : B.mode === 'sealing' ? 'Ranged_Magic_Spellcasting_Long' : buildingNow ? 'Hammering' : l.moving ? 'Running_A' : 'Idle_A';
-      if (l.was !== key) { l.was = key; l.c.play(key, { fade: 0.15, speed: 1 }); }
+      const work = B.work ? TOOL[B.work.e.node.kind].anim : B.mode === 'sealing' ? 'Ranged_Magic_Spellcasting_Long' : buildingNow ? 'Hammering' : null;
+      heroGait(l, dx, dz, work ? 0 : speed, work || 'Idle_A');
     }
   };
   const mobTarget = (m) => {
@@ -3508,6 +3560,8 @@ ${DEBRIEF_CSS}
     if (pin0 && !pin0.H.dead && !pin0.extracted) { const e = posOf(pin0); if (e && (e.x - m.x) ** 2 + (e.z - m.z) ** 2 <= AGGRO.leash * AGGRO.leash) return pin0; }
     let b = null, bd = 1e9; for (const P of players) { if (P.extracted || P.H.dead) continue; const e = P.host ? getLeader() : P.ent, d = (e.x - m.x) ** 2 + (e.z - m.z) ** 2; if (d < bd) { bd = d; b = P; } } return b || players.find((p) => !p.extracted) || P0; };
   const startRun = async (name, o = {}) => {
+    botBudget.frozen = false;
+    focusSeat = null;
     document.activeElement?.blur?.();
     closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; R.botFiles = [...(o.botFiles ?? (R.allBots ? [] : lobby.getBotFiles?.() ?? []))]; P0.ai = !!o.allBots; if (R.allBots) P0.name = BOT_CALLSIGNS[0]; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
@@ -3747,7 +3801,7 @@ ${DEBRIEF_CSS}
     const rematch = cardEl.querySelector('#cb-rematch');
     if (rematch) rematch.onclick = () => { const cls = H.name || 'Knight'; stop(); startRun(cls); };
     const go = cardEl.querySelector('#cb-go');
-    if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; startDeathMarch([]); netEv('cont', {}); };
+    if (go) go.onclick = () => { cardEl.style.display = 'none'; R.over = false; R.endless = true; api.startDeathMarch([]); netEv('cont', {}); };
     cardEl.querySelector('#cb-new').onclick = () => { stop(); showPicker(); }; NET.onEnd?.(cardEl); fillPics(cardEl);
   };
   const stop = () => { if (P0.brain?.work || P0.brain?.carry) dropBusy(P0, ''); R.on = false; R.over = false; R.allBots = false; P0.ai = false; resetRun(); hideAll(false); cardEl.style.display = 'none'; setKeys(); cx.party(); cx.setSpd?.(1); H.v = {}; const l = getLeader(); l.face = null; l.was = null; mark.visible = false; };
@@ -3850,6 +3904,7 @@ ${DEBRIEF_CSS}
     for (const P of players.slice(1)) if (!want.has(P.nid)) dropAlly(P);
     for (const x of list) {
       const P = byNid(x.n);
+      if (P) P.seatAI = !!x.ai;
       if (P && P !== P0 && x.pk) P.perks = x.pk;
       if (P && P !== P0 && P.ent) { const base = (P.ent.disp || P.ent.name || '').replace(/ · AI$/, ''), want = x.ai ? base + ' · AI' : base; if (P.ent.disp !== want) P.ent.disp = want; }
       if (x.n === NET.my || P || NET.pend.has(x.n) || !x.f) continue; NET.pend.add(x.n); addAlly(x.f, { remote: true, name: x.nm, nid: x.n }).finally(() => NET.pend.delete(x.n));
@@ -3910,8 +3965,8 @@ ${DEBRIEF_CSS}
       case 'gget': { const p = gems.find((q) => q.id === e.id), P = byNid(e.n); if (p) { if (e.cp) { if (p.st !== 3) { p.st = 3; p.ht = 0; p.hx = 0; p.hy = 4.2; p.hz = 0; } p.home = true; } else { p.st = 2; p.tgt = !P || P === P0 ? getLeader() : P.ent; } } break; }
       case 'level': levelFx(e.lvl); wemit('level', { lvl: e.lvl }); break;
       case 'banner': banner(e.t, e.c, e.s); sfx.boom(0.5); break;
-      case 'mshot': { const o = boltMesh(); o.position.set(e.x, e.y, e.z); shots.push({ o, x: e.x, y: e.y, z: e.z, vx: Math.sin(e.a) * 9, vz: Math.cos(e.a) * 9, t: 0, life: 1.6, dmg: 0, mine: false, hit: new Set() }); sfx.zap(); break; }
-      case 'tele': telegraph(e.x, e.z, e.r, e.w, () => slamFx(e.x, e.z, e.r)); break;
+      case 'mshot': { const o = boltMesh(e.a), sp = e.sp ?? 9.5; o.position.set(e.x, e.y, e.z); shots.push({ o, x: e.x, y: e.y, z: e.z, vx: Math.sin(e.a) * sp, vz: Math.cos(e.a) * sp, t: 0, life: e.life ?? 1.6, dmg: 0, mine: false, hit: new Set() }); sfx.zap(); break; }
+      case 'tele': telegraph(e.x, e.z, e.r, e.w, () => slamFx(e.x, e.z, e.r), 'fire', e.id ? () => mobById.has(e.id) && mobById.get(e.id).state !== 'dead' : null); break;
       case 'fall': startFall(e.msg, e.title, e.sub); break;
       case 'end': if (!R.over) { loadR(e.r); endRun(e.win, e.gg, e.title); } break;
       case 'cont': cardEl.style.display = 'none'; R.over = false; R.endless = true; break;
@@ -3925,7 +3980,7 @@ ${DEBRIEF_CSS}
     if (q.dead) { if (!q.rezBy) q.rt = Math.max(0, q.rt - dt); }
     else if (q.lock > 0) { q.lock -= dt; if (q.lock <= 0) e.was = null; }
     if (P.remote) {
-      if (P.tx !== undefined && !q.dead) { const [nx, nz] = samplePos(P, performance.now(), NET.delay), dx = nx - e.x, dz = nz - e.z; e.moving = Math.hypot(dx, dz) > 0.04; e.x = nx; e.z = nz; if (!(e.face && e.face.t > 0)) e.ry = P.try; } else e.moving = false;
+      if (P.tx !== undefined && !q.dead) { const [nx, nz] = samplePos(P, performance.now(), NET.delay); e.x = nx; e.z = nz; if (!(e.face && e.face.t > 0)) e.ry = P.try; }
       animAlly(P, dt);
     } else if (q.dash && !q.dead) { const D = q.dash, st = Math.min(D.left, D.sp * dt), nx = e.x + D.dx * st, nz = e.z + D.dz * st; if (roomAt(nx, nz, e.x, e.z)) { e.x = nx; e.z = nz; D.left -= st; } else D.left = 0; D.t -= dt; if (D.t <= 0 || D.left <= 0.01) q.dash = null; }
   };
@@ -3935,10 +3990,11 @@ ${DEBRIEF_CSS}
     const w = m.c.wrap, d = m.d; m.vis = shown(m.x, m.z); m.hitT = Math.max(0, m.hitT - dt);
     if (m.state === 'dead') { stepDeadMob(m, dt); return; }
     {
-      if (m.tx !== undefined) { const ox = m.x, oz = m.z, [nx, nz] = samplePos(m, now, NET.delay, drawnPos); m.x = nx; m.z = nz; m.ry = m.try; m.mv = lerp(m.mv || 0, Math.hypot(m.x - ox, m.z - oz) / Math.max(dt, 1e-3), 0.2); }
+      const ox = m.x, oz = m.z;
+      if (m.tx !== undefined) { const [nx, nz] = samplePos(m, now, NET.delay, drawnPos); m.x = nx; m.z = nz; m.ry = m.try; }
       if (m.pst !== m.state) { m.pst = m.state; if (m.state === 'atk') play(m, d.anim, true, d.ranged ? 1 : 1.1); else if (m.state === 'slam') { play(m, d.slamAnim || d.anim, true, 0.8); if (m.kind === 'mini' || d.boss) callout(m, d.boss ? '⚠ GROUND SLAM!' : '⚠ SLAM!', '#ff6a3a', d.slam?.wind || 1); } else if (m.state === 'spawn') m.anim = ''; }
       if (m.state === 'spawn') { m.t += dt; if (m.anim !== 'Spawn_Ground!') play(m, 'Spawn_Ground', true); }
-      else if (m.state === 'chase' || m.state === 'return') play(m, m.mv > 0.6 ? 'Running_A' : 'Idle_A', false, 0.8 + d.sp / 6);
+      else if (m.state === 'chase' || m.state === 'return') mobGait(m, m.x - ox, m.z - oz, dt);
       else if (m.state === 'idle') play(m, 'Idle_A');
     }
     m.y = mobY(m); w.position.set(m.x, lerp(w.position.y, m.y, 0.3), m.z);
@@ -3969,7 +4025,7 @@ ${DEBRIEF_CSS}
   // on the host a remote player's body follows what their own browser reports, while the host's game does the fighting for them
   const applyNet = (P, dt) => {
     const e = P.ent, n = P.net; e.moving = false; if (!n || H.dead || H.dash) return;
-    const [tx, tz] = samplePos(n, performance.now(), NET.delay), dx = tx - e.x, dz = tz - e.z; e.moving = Math.hypot(dx, dz) > 0.03; e.x = tx; e.z = tz; if (!(e.face && e.face.t > 0)) e.ry = n.try;
+    const [tx, tz] = samplePos(n, performance.now(), NET.delay); e.x = tx; e.z = tz; if (!(e.face && e.face.t > 0)) e.ry = n.try;
   };
 
   // ------------------------------------------------------------------ per frame
@@ -4103,39 +4159,8 @@ ${DEBRIEF_CSS}
     suggestTowerTile: (id) => (R.on ? suggestTowerTileApi(id) : null), suggestPostTiles: () => suggestPostTilesApi(), postState: () => postStateApi(),
     roles: () => (R.on ? rolesApi() : []), setRole: (P, role) => setRoleApi(P, role),
     get on() { return R.on; }, get dead() { return H.dead; }, get extracted() { return !!P0.extracted; }, get frozen() { return intro.on || emerge.on; }, get recallCd() { return recallCd; }, recallBots, onLocalExtracted, camFocus: () => (R.on && fall.on && fall.focus) || (R.on && H.dead && !R.over && structs[0] && !players.some((p) => p !== P0 && !p.H.dead) && structs[0]) || null, coreBeamed: () => { R.beamed = true; }, gameOver: (msg) => { if (!R.on || R.over) return; if (R.beamed) { banner('COMMAND POST LOST', '#ff6a5a', 'Post powerups are locked. The run continues until everyone left behind has fallen.'); return; } startFall(msg, 'COMMAND POST DESTROYED', 'The base is lost. Everything you built went with it.'); }, victory: (msg) => { if (R.on && !R.over) endRun(true, msg, 'VICTORY'); },     mobsNear: (x, z, r) => live.some((m) => m.state !== 'dead' && m.state !== 'idle' && !m.lair && dist(m.x, m.z, x, z) < r),
-    spawnPortalGuards: (e) => {
-      if (!e || e.closed || R.ghost || TUNE.paused) return;
-      // Relentless 4-burst HYPER-SPAWN straight out of THIS portal while the 8s seal ritual runs!
-      const n1 = 10 + players.length * 2;
-      const n2 = 9 + players.length * 2;
-      const n3 = 8 + players.length * 2;
-      const n4 = 6 + players.length;
-      const total = n1 + n2 + n3 + n4 + 1;
-      const px = e.t.x, pz = e.t.z, py = gY(e.t, px, pz);
-      sfx.horn?.(); shake(0.5);
-      ring(V(px, py + 0.16, pz), { r: 6.8, color: 0xc070ff, life: 0.9, mult: 3 });
-      flash(V(px, py + 2.2, pz), { color: 0xd060ff, k: 24, life: 0.5, dist: 14 });
-      banner('🌀 PORTAL HYPER-SPAWN!', '#d896ff', `${total} guardians + Portal Warden erupting — HOLD THE 7.5 m CIRCLE!`);
-      for (let i = 0; i < n1; i++) spawnAt(e, i % 3 === 0 ? 'rogue' : 'warrior');
-      afterCore(1.8, () => {
-        if (!R.on || R.over || e.closed) return;
-        ring(V(px, py + 0.16, pz), { r: 5.5, color: 0xff4a8a, life: 0.7, mult: 3 });
-        for (let i = 0; i < n2; i++) spawnAt(e, i % 2 === 0 ? 'mage' : 'warrior');
-      });
-      afterCore(3.7, () => {
-        if (!R.on || R.over || e.closed) return;
-        sfx.horn?.();
-        ring(V(px, py + 0.16, pz), { r: 6.2, color: 0xff3a5a, life: 0.8, mult: 3 });
-        spawnAt(e, 'warlord');
-        for (let i = 0; i < n3; i++) spawnAt(e, i % 2 === 0 ? 'rogue' : 'warrior');
-      });
-      afterCore(5.8, () => {
-        if (!R.on || R.over || e.closed) return;
-        for (let i = 0; i < n4; i++) spawnAt(e, i % 3 === 0 ? 'mage' : 'rogue');
-      });
-      toast(`<b>🌀 PORTAL HYPER-SPAWN!</b> · ${total} enemies + Warden pouring out — survive inside the purple circle for 8s!`, '#d896ff');
-    },
-    busy: () => R.on && (H.lock > 0 || H.dead), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
+    spawnPortalGuard: (e, type) => { if (!e.closed && !R.ghost && !TUNE.paused && mobs.length < 2004) spawnAt(e, type); },
+    busy: () => R.on && (H.lock > 0 || H.dead || channeling()), get state() { return { R, H: { ...H, target: !!H.target }, mobs: mobs.length, live: live.length, gems: gems.length } },
     mobs: () => mobs, queryMobs: (x, z, r, fn) => mobGrid.query(x, z, r, fn), mobsIn: (x, z, r) => mobGrid.inRadius(x, z, r),
     // clears fog for good around a point (fx-hunt's scouting reveals: the hunt layer is not handed the world's fog control)
     revealFog: (x, z, r, k = 1) => cx.revealFog?.(x, z, r, k),
@@ -4248,7 +4273,7 @@ ${DEBRIEF_CSS}
       if (w) { WV.n = w[0]; WV.at = w[1]; WV.left = w[2]; WV.lanes = w[3].map(at).filter(Boolean); WV.quiet = at(w[4]); WV.k = w[5]; dir.next = w[6]; dir.n = w[7]; dir.lord = w[8]; WV.acc = w[9]; WV.calmUntil = w[10] || 0; for (const p of P) { p.assault = WV.lanes.includes(p); p.quiet = p === WV.quiet; } }
       else { WV.at = R.t + 8; }
       for (const m of mobs) {
-        delete m.tx; delete m.tz; delete m.try; delete m.pst; delete m.mv; m.slamT = rand(2.5, 4.5); m.cdT = rand(0.2, 0.9);
+        delete m.tx; delete m.tz; delete m.try; delete m.pst; m.slamT = rand(2.5, 4.5); m.cdT = rand(0.2, 0.9);
         if (m.state === 'atk' || m.state === 'slam') { m.state = 'chase'; m.t = 0; }
       }
       uid = mobs.reduce((a, m) => Math.max(a, m.id), uid); NET.gid = gems.reduce((a, g) => Math.max(a, g.id || 0), NET.gid) + 1000;

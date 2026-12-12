@@ -3,6 +3,7 @@
 // while every connected browser (including the room leader) renders as a thin high-FPS client.
 import { generate, fromWorld, DIRS, RES, canStep, isWalkable, hexDist, MAP_R, tileIndex, tileAtFast } from './world-gen.js';
 import { createGrid } from '../client/fx-spatial.js';
+import { startChannel, advanceChannel, brokeChannel, SEAL_REACH } from './portal-channel.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import {
   MOB, ECHO_POW, dist, adiff, fmt, compass, clamp,
@@ -273,13 +274,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
 
   const gainXp = (v) => {
+    if (R.over) return;
     const amt = tune.xpMul > 0 ? Math.max(1, Math.round(v * diffCfg.xp * (R.event?.xpMul || 1) * (R.mut?.xp || 1) * tune.xpMul)) : 0;
-    teamXp.xp += amt; R.gems += amt;
+    R.gems += amt; if (R.beamed) return;
+    teamXp.xp += amt;
     const cap = heroCapForPost(post?.lvl || 1);
     while (teamXp.xp >= teamXp.need && teamXp.lvl < cap) {
       teamXp.xp -= teamXp.need; teamXp.lvl++; teamXp.need = needFor(teamXp.lvl, pressure());
       for (const P of players) {
-        if (P.ai) { const total = Object.values(P.perks).reduce((a, b) => a + b, 0), id = AI_PERK_PLAN.find((k, i) => i >= total && (P.perks[k] || 0) < 5) || 'dmg'; P.perks[id] = (P.perks[id] || 0) + 1; PERK_FX[id]?.(P.pm); }
+        if (P.ai) { const total = Object.values(P.perks).reduce((a, b) => a + b, 0), id = AI_PERK_PLAN.find((k, i) => i >= total && (P.perks[k] || 0) < 5) || AI_PERK_PLAN.find((k) => (P.perks[k] || 0) < 5); if (id) { P.perks[id] = (P.perks[id] || 0) + 1; PERK_FX[id]?.(P.pm); } }
         P.H.lvl = teamXp.lvl; P.H.need = teamXp.need; applyHeroLevel(P); P.H.hp = P.H.max;
       }
       pushEv('level', { lvl: teamXp.lvl }, true);
@@ -475,9 +478,16 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
 
   // Hero combat (basic attacks + Q/E/R abilities)
+  let focusCaller = null;
+  const focusFor = (P) => {
+    if (!P.ai || !focusCaller?.remote || focusCaller.H.dead) return null;
+    const m = mobById.get(focusCaller.targetId);
+    return m && m.state !== 'dead' && m.state !== 'spawn' ? m : null;
+  };
   const bestTargetFor = (P, range) => {
-    const want = P.targetId ? mobById.get(P.targetId) : null;
+    const focus = focusFor(P), want = focus || (P.targetId ? mobById.get(P.targetId) : null);
     if (want && want.state !== 'dead' && want.state !== 'spawn' && dist(P.x, P.z, want.x, want.z) <= range + want.rad + 1.5) return want;
+    if (focus) return null;
     let best = null, bestSc = -1e9;
     mobGrid.query(P.x, P.z, range + 1.5, (m) => {
       if (m.state === 'dead' || m.state === 'spawn') return;
@@ -549,9 +559,17 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       return;
     }
     if (P.meta.regen) H.hp = Math.min(H.max, H.hp + H.max * P.meta.regen * dt);
+    if (P.seal) return;
     // AI movement (bots & covered disconnected humans)
     if (P.ai) {
-      const tgt = bestTargetFor(P, 22);
+      const sealer = players.find((hero) => hero.seal && !hero.H.dead);
+      if (sealer && dist(P.x, P.z, sealer.x, sealer.z) > 6) {
+        const [dx, dz] = stepTowardTile(W, sealer.flow, tileAt, P, sealer.x, sealer.z, () => false);
+        moveMobOnTerrain(W, P, dx, dz, 4.6 * (P.meta.spd || 1) * P.pm.spd * dt);
+        P.ry = ang(dx, dz);
+        return;
+      }
+      const tgt = focusFor(P) || bestTargetFor(P, 22);
       const sp = 4.6 * (P.meta.spd || 1) * P.pm.spd;
       if (tgt) {
         const d = dist(P.x, P.z, tgt.x, tgt.z), want = P.meta.rng > 4 ? P.meta.rng * 0.72 : 1.3;
@@ -576,7 +594,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           let n = 0; mobGrid.query(cxp, czp, ab.aoe, (m) => { if (m.state !== 'dead' && dist(m.x, m.z, cxp, czp) <= ab.aoe) n++; });
           if (n >= ab.aiCast || (tgt.d.elite && !ab.self)) { castAbility(P, i); break; }
         }
-      } else if (post && post.built && dist(P.x, P.z, post.x, post.z) > 6) {
+      } else if (!sealer && post && post.built && dist(P.x, P.z, post.x, post.z) > 6) {
         const dx = post.x - P.x, dz = post.z - P.z, l = Math.hypot(dx, dz) || 1;
         const nx = P.x + (dx / l) * sp * dt, nz = P.z + (dz / l) * sp * dt;
         if (walkAt(nx, nz)) { P.x = nx; P.z = nz; P.ry = ang(dx, dz); }
@@ -766,11 +784,12 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     const inRange = tS ? th <= d.rng + 0.2 : !breachTile && dh <= d.rng + 0.18;
     if (!tS && !breachTile && d.slam && m.slamT <= 0 && dh < d.slam.r + 3.5) {
       m.state = 'slam'; m.t = 0; m.hit = false; m.slamPos = [targetP.x, targetP.z];
-      pushEv('tele', { x: r2(targetP.x), z: r2(targetP.z), r: d.slam.r, w: d.slam.wind }, true);
+      pushEv('tele', { id: m.id, x: r2(targetP.x), z: r2(targetP.z), r: d.slam.r, w: d.slam.wind }, true);
       return;
     }
     if (inRange && m.cdT <= 0) {
       m.state = 'atk'; m.t = 0; m.hit = false; m.tS = tS; m.ry = ang(tx - m.x, tz - m.z);
+      if (d.ranged) pushEv('mshot', { x: m.x, z: m.z, y: (tileAt(m.x, m.z)?.y || 0) + 0.9, a: m.ry, sp: dist(m.x, m.z, tx, tz) / 0.55, life: 0.55 });
       return;
     }
     if (!inRange) {
@@ -811,7 +830,18 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     floodBudget = 2;
     for (let i = 0; i < players.length; i++) refreshHeroFlow(players[i], dt);
     buildPostFlow(W, structs, tileAt, postFlow, false);
-    for (let i = 0; i < players.length; i++) stepHero(players[i], dt);
+    for (const P of players) {
+      const s = P.seal;
+      if (s) {
+        if (R.over || P.H.dead || P.ai || s.portal.closed || brokeChannel(s, P.x, P.z)) endChannel(P, 'interrupted');
+        else if (advanceChannel(s, dt, players.length, (type) => { if (!tune.paused && mobs.length < 2004) spawnAtPortal(s.portal, type); })) {
+          const p = s.portal; endChannel(P, 'complete'); p.closed = true; R.hunt.portals++;
+          if (WV.lanes.includes(p)) { WV.lanes = WV.lanes.filter((q) => q !== p); WV.sealed++; }
+          emitWorld('seal', { q: p.t.q, r: p.t.r, loot: [] }, true, `seal:${p.t.q},${p.t.r}`);
+        }
+      }
+      stepHero(P, dt);
+    }
     stepTowers(dt);
     // Calm Command Post repairs itself (0.5%/s after 10s without damage, same as the browser) so isolated leaks never snowball
     if (post && post.built && !post.dead && post.hp < post.max) {
@@ -882,7 +912,11 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     P.lastPosMs = now;
     P.x = x; P.z = z; P.ry = Number.isFinite(ry) ? ry : 0;
   };
-  const onCast = (nid, slot) => { const P = byNid(nid); if (P && P.remote) castAbility(P, slot | 0); };
+  const endChannel = (P, reason) => {
+    if (!P.seal) return;
+    P.seal = null; emitWorld('channel', { n: P.nid, reason }, false);
+  };
+  const onCast = (nid, slot) => { const P = byNid(nid); if (P && P.remote && !P.seal) castAbility(P, slot | 0); };
   const onTarget = (nid, id) => { const P = byNid(nid); if (P && P.remote) P.targetId = Number(id) | 0; };
   const onRespawn = (nid) => { const P = byNid(nid); if (P && P.remote && !P.H.dead) hurtHero(P, 999999, true); };
   const cover = (nid) => { const P = byNid(nid); if (!P || !P.remote || P.cov) return; P.cov = true; P.remote = false; P.ai = true; };
@@ -896,6 +930,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
   const dropHuman = (nid) => {
     const P = byNid(nid); if (!P) return;
+    if (P === focusCaller) focusCaller = null;
+    endChannel(P, 'interrupted');
     players.splice(players.indexOf(P), 1);
     fillSquad();
   };
@@ -914,6 +950,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     const actor = byNid(from);
     if (!actor) return;
     switch (k) {
+      case 'ask:focus':
+        if (actor.remote && !actor.H.dead && d.on === true) focusCaller = actor;
+        else if (d.on === false && focusCaller === actor) focusCaller = null;
+        break;
       case 'ask:dep': {
         const n = Number(d.n);
         if (typeof d.k === 'string' && STOCK_KEYS.includes(d.k) && Number.isFinite(n) && n > 0) {
@@ -1040,12 +1080,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       }
       case 'ask:seal': {
         const p = portals.find((q) => !q.closed && q.t.q === d.q && q.t.r === d.r);
-        if (p && !actor.H.dead && Math.hypot(actor.x - p.t.x, actor.z - p.t.z) <= 6) {
-          p.closed = true; R.hunt.portals++;
-          if (WV.lanes.includes(p)) { WV.lanes = WV.lanes.filter((q) => q !== p); WV.sealed++; } emitWorld('seal', { q: d.q, r: d.r, loot: [] }, true, `seal:${d.q},${d.r}`);
+        if (actor.seal) break;
+        if (!p || R.over || actor.ai || actor.H.dead || dist(actor.x, actor.z, p.t.x, p.t.z) > SEAL_REACH || players.some((P) => P.seal?.portal === p)) {
+          emitWorld('channel', { n: from, reason: 'unavailable' }, false); break;
         }
+        actor.seal = { ...startChannel(actor.x, actor.z), portal: p };
+        emitWorld('channel', { n: from, q: d.q, r: d.r }, false);
         break;
       }
+      case 'ask:cancelSeal': endChannel(actor, 'interrupted'); break;
       default:
         break;
     }
@@ -1087,7 +1130,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     },
     res: () => { for (const k of STOCK_KEYS) stock[k] += 50; emitWorld('stock', { ...stock }, true, 'stock'); },
     xp: () => {
-      if (teamXp.lvl >= heroCapForPost(post?.lvl || 1)) return;
+      if (R.beamed || teamXp.lvl >= heroCapForPost(post?.lvl || 1)) return;
       teamXp.xp = teamXp.need; gainXp(0);
     },
   };

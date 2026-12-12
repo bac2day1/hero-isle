@@ -24,6 +24,8 @@ import { createCommander } from './fx-ai.js';
 import { initCoords } from './fx-coords.js';
 import { initSettings } from './fx-settings.js';
 import { fuseSkinned } from './fx-crowd.js';
+import { groundSpeed, heroGait } from './ground-gait.js';
+import { SEAL_SECONDS } from '../sim/portal-channel.js';
 
 // fog-of-war film: covers the whole island (land reaches ~2*(MAP_R+1) world units from the middle) at ~0.54u per texel
 const SZ = 4 * (MAP_R + 3), O0 = -SZ / 2, N = Math.min(384, Math.ceil(SZ / 0.54 / 16) * 16), CELL = SZ / N;
@@ -278,7 +280,17 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ heroes (made once, reused for every map)
   const HERO = ['Ranger', 'Knight', 'Mage'].map((name) => { const r = ROSTER.find((x) => x.cls === name); return { name, file: r.file, weapons: r.weapons, disp: r.label }; });
-  for (const h of HERO) { h.c = await char(h.file, 1.0); fuseSkinned(h.c); for (const w of h.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A'); h.x = 0; h.z = 0; h.moving = false; h.ry = 0; }
+  // Draw only the occluded part of a teammate against already-rendered walls/terrain;
+  // the normal lit skin draws last, untouched wherever it is visible.
+  const allyInk = new THREE.MeshBasicMaterial({ color: 0x86b9c9, depthFunc: THREE.GreaterDepth, depthWrite: false });
+  const prepareHero = (c) => {
+    for (const skin of fuseSkinned(c)) {
+      const ink = new THREE.SkinnedMesh(skin.geometry, allyInk);
+      ink.bind(skin.skeleton, skin.bindMatrix); ink.position.copy(skin.position); ink.quaternion.copy(skin.quaternion); ink.scale.copy(skin.scale);
+      ink.frustumCulled = false; ink.renderOrder = 1; skin.renderOrder = 2; skin.parent.add(ink);
+    }
+  };
+  for (const h of HERO) { h.c = await char(h.file, 1.0); prepareHero(h.c); for (const w of h.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A'); h.x = 0; h.z = 0; h.moving = false; h.ry = 0; }
   let leader = HERO[0], combat = null, econ = null, build = null, upg = null, bots = null, hunt = null, net = null, coach = null, commander = null, slowMul = 1, heroSpd = 1;
   // Every class can wear a few different characters (see fx-heroes.js); same animations, different look. Loaded the first time they are picked.
   const LOOKS = {};
@@ -287,7 +299,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const setLook = async (name, file) => {
     const h = HERO.find((x) => x.name === name), L = LOOKS[name]?.find((x) => x[0] === file); if (!h || !L || h.file === file) return;
     let c = looks.get(file);
-    if (!c) { c = await char(file, 1.0); fuseSkinned(c); for (const w of L[2]) await equip(c, ...w); g.add(c.wrap); looks.set(file, c); }
+    if (!c) { c = await char(file, 1.0); prepareHero(c); for (const w of L[2]) await equip(c, ...w); g.add(c.wrap); looks.set(file, c); }
     const old = h.c; c.wrap.position.copy(old.wrap.position); c.wrap.rotation.y = old.wrap.rotation.y; c.wrap.visible = old.wrap.visible; c.mixer.sleep = false;
     old.wrap.visible = false; old.mixer.sleep = true; h.c = c; h.file = file; h.disp = L[1]; h.tip = null; h.was = null; c.play('Idle_A');
   };
@@ -403,12 +415,21 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   showKeys(KEYS0, 6);
   const miniEl = document.createElement('div'); miniEl.className = 'wx wx-mini'; const mini = document.createElement('canvas'); mini.width = 520; mini.height = 450; mini.style.cssText = ''; miniEl.appendChild(mini); ui.appendChild(miniEl);
   // the minimap grows with the screen (about a fifth of the width, never taller than a third of the height)
-  const fitMini = () => { const Z = window.__uiZ || 1, w = stage.clientWidth / Z, h = stage.clientHeight / Z; let mw = Math.max(156, Math.min(440, w * 0.21)); if (mw * 135 / 156 > h * 0.34) mw = Math.max(156, h * 0.34 * 156 / 135); miniEl.style.setProperty('--mw', Math.round(mw) + 'px'); miniEl.style.setProperty('--mh', Math.round(mw * 135 / 156) + 'px'); };
+  const fitMini = () => {
+    const Z = window.__uiZ || 1, w = stage.clientWidth / Z, h = stage.clientHeight / Z;
+    const mw = Math.round(Math.max(156, Math.min(440, w * 0.21, h * 0.34 * 156 / 135))), mh = Math.round(mw * 135 / 156);
+    miniEl.style.setProperty('--mw', mw + 'px'); miniEl.style.setProperty('--mh', mh + 'px');
+    for (const canvas of [mini, viewC]) {
+      const px = Math.max(1, Math.round(mw * Z * devicePixelRatio)), py = Math.max(1, Math.round(mh * Z * devicePixelRatio));
+      if (canvas.width !== px || canvas.height !== py) { canvas.width = px; canvas.height = py; }
+      canvas.getContext('2d').setTransform(px / 520, 0, 0, py / 450, 0, 0);
+    }
+  };
   let miniOn = true; miniEl.style.display = 'block';
   // camera view box on the minimap (drawn every frame on its own layer) with a yellow arrow on its top edge showing which way the camera looks; the minimap itself always keeps north at the top
   const viewC = document.createElement('canvas'); viewC.width = 520; viewC.height = 450; viewC.style.cssText = 'position:absolute;left:4px;top:4px;width:var(--mw,156px);height:var(--mh,135px);pointer-events:none'; miniEl.appendChild(viewC); fitMini(); new ResizeObserver(fitMini).observe(stage); addEventListener('ui-scale', () => { fitMini(); requestAnimationFrame(() => syncDockPos()); });
   const chips = [];
-  const addChip = (cls, html, color, pos, vis) => { const el = document.createElement('div'); el.className = 'wx ' + cls; el.style.setProperty('--c', color); el.innerHTML = html; ui.appendChild(el); chips.push({ el, pos, vis }); return el; };
+  const addChip = (cls, html, color, pos, vis, persistent = false) => { const el = document.createElement('div'); el.className = 'wx ' + cls; el.style.setProperty('--c', color); el.innerHTML = html; ui.appendChild(el); chips.push({ el, pos, vis, persistent }); return el; };
   // toasts are for passing events only: the Next strip swallows the ones that repeat it, and a repeat of a showing toast just restarts it
   const toast = (html, color) => {
     if (window.__nudge?.swallow?.(html)) return;
@@ -429,7 +450,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       return reuse;
     }
     const h = { name: name || r.label, disp: name || r.label, file, ally: true, x: 0, z: 0, ry: 0, moving: false, was: null, lv: 0, gone: false };
-    h.c = await char(file, 1.0); fuseSkinned(h.c); for (const w of r.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A');
+    h.c = await char(file, 1.0); prepareHero(h.c); for (const w of r.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A');
     addChip('wx-name wx-ally', String(h.name || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])), '#9fd8ff', V(), () => h.c.wrap.visible && !h.gone)._h = h; ALLY.push(h); return h;
   };
   const dropHero = (h) => { h.gone = true; h.c.wrap.visible = false; h.c.mixer.sleep = true; };
@@ -456,7 +477,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     for (const o of [...things.children]) { if (!o.userData?.keepInWorld && !lootBeam.some((b) => b.g === o)) things.remove(o); }
     for (const c of skelUsed.splice(0)) { c.wrap.visible = false; g.add(c.wrap); skelPool.push(c); }
-    chips.filter((c) => !c.el._h).forEach((c) => c.el.remove()); chips.splice(0, chips.length, ...chips.filter((c) => c.el._h));
+    const keepChip = (c) => c.persistent || c.el._h;
+    chips.filter((c) => !keepChip(c)).forEach((c) => c.el.remove()); chips.splice(0, chips.length, ...chips.filter(keepChip));
     if (golemC) { golemC.wrap.visible = false; golemC.mixer.sleep = true; }
     for (const pm of portalMats) pm.dispose?.();
     ents = []; cloudItems = []; buildings = []; portalMats.length = 0; springs.length = 0;
@@ -722,7 +744,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const cancelWalk = () => { path = []; pathRes?.(false); pathRes = null; };
   let totalS = 0;
   // During a run the hero looks at the mouse while the keys decide where it walks (strafing when the two differ).
-  let mouseE = null, aimMode = 'run';
+  let mouseE = null;
   const moveHeroes = (dt) => {
     // Free-cam / Boss-Spectate / Extracted Spectator WASD & Arrow smooth camera panning across the island!
     if (freeCam || combat?.allBots?.() || combat?.extracted) {
@@ -737,7 +759,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       }
       if (combat?.allBots?.() || combat?.extracted) return;
     }
-    let moved = false, keyMove = false, mvA = leader.ry;
+    const startX = leader.x, startZ = leader.z;
     keyV.set((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), 0, (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0));
     if (combat?.dead || combat?.frozen) { keyV.set(0, 0, 0); if (path.length) cancelWalk(); }
     if (keyV.x || keyV.z) {
@@ -746,44 +768,40 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       if (camFwd.lengthSq() < 1e-4) camFwd.set(0, 0, -1); else camFwd.normalize();
       const dx = camFwd.x * keyV.z - camFwd.z * keyV.x, dz = camFwd.z * keyV.z + camFwd.x * keyV.x, dl = Math.hypot(dx, dz) || 1, st = SPEED * 1.2 * speedMul * slowMul * heroSpd * dt / dl;
       const mv = slideMove(leader.x, leader.z, dx, dz, st * dl, leader) || unstick(leader.x, leader.z);
-      if (mv) { const [mx, mz] = mv; mvA = Math.atan2(dx, dz); leader.ry = mvA; leader.x = mx; leader.z = mz; moved = true; keyMove = true; }
+      if (mv) { const [mx, mz] = mv; if (mx !== leader.x || mz !== leader.z) leader.ry = Math.atan2(mx - leader.x, mz - leader.z); leader.x = mx; leader.z = mz; }
     }
     if (path.length) {
       let step = SPEED * speedMul * slowMul * heroSpd * dt;
       while (step > 0 && path.length) {
         const w = path[0], dx = w.x - leader.x, dz = w.z - leader.z, d = Math.hypot(dx, dz);
-        if (d <= step) { leader.x = w.x; leader.z = w.z; step -= d; path.shift(); } else { leader.x += dx / d * step; leader.z += dz / d * step; leader.ry = Math.atan2(dx, dz); step = 0; }
-        moved = true;
+        if (d > 0) leader.ry = Math.atan2(dx, dz);
+        if (d <= step) { leader.x = w.x; leader.z = w.z; step -= d; path.shift(); } else { leader.x += dx / d * step; leader.z += dz / d * step; step = 0; }
       }
       if (!path.length) { pathRes?.(true); pathRes = null; }
     }
-    aimMode = 'run';
     if (mouseE && combat?.on && !combat.dead && !combat.frozen && !combat.faceLocked() && !econ?.working() && !econ?.holding() && !path.length) {
       const m = groundHit(mouseE);
       if (m && Math.hypot(m.x - leader.x, m.z - leader.z) > 0.7) {
         leader.ry = Math.atan2(m.x - leader.x, m.z - leader.z);
-        if (keyMove) { const rel = Math.atan2(Math.sin(mvA - leader.ry), Math.cos(mvA - leader.ry)), a = Math.abs(rel); aimMode = a < 1.0 ? 'run' : a < 2.2 ? (rel > 0 ? 'sl' : 'sr') : 'back'; }
       }
     }
     const last = trail[trail.length - 1], dl = Math.hypot(leader.x - last.x, leader.z - last.z);
     if (dl > 0.2) { trail.push({ x: leader.x, z: leader.z, s: last.s + dl }); if (trail.length > 80) trail.shift(); }
     const S0 = trail[trail.length - 1].s + Math.hypot(leader.x - trail[trail.length - 1].x, leader.z - trail[trail.length - 1].z);
-    leader.moving = moved;
     HERO.forEach((h, i) => {
+      const ox = i ? h.x : startX, oz = i ? h.z : startZ;
       if (i) {
         const want = S0 - i * 1.25; let k = trail.length - 1; while (k > 0 && trail[k].s > want) k--;
         const a = trail[k], b = trail[Math.min(k + 1, trail.length - 1)], span = b.s - a.s, f = span > 1e-4 ? clamp((want - a.s) / span) : 1;
-        const nx = lerp(a.x, b.x, f), nz = lerp(a.z, b.z, f), dx = nx - h.x, dz = nz - h.z; h.moving = Math.hypot(dx, dz) > 0.004;
-        if (h.moving) h.ry = Math.atan2(dx, dz); h.x = nx; h.z = nz;
+        h.x = lerp(a.x, b.x, f); h.z = lerp(a.z, b.z, f);
       }
+      const dx = h.x - ox, dz = h.z - oz, speed = groundSpeed(dx, dz, dt);
+      h.moving = speed > 0;
+      if (i && h.moving) h.ry = Math.atan2(dx, dz);
       const t = W.map.get(fromWorld(h.x, h.z).q + ',' + fromWorld(h.x, h.z).r), w = h.c.wrap;
       w.position.set(h.x, w.userData.tomb ? w.position.y : lerp(w.position.y, gY(t, h.x, h.z), 0.25), h.z);
       let da = h.ry - w.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); w.rotation.y += da * Math.min(1, dt * 12);
-      const key = h.moving ? (h === leader ? aimMode : 'run') : h === leader && econ?.holding() ? 'hold' : 'idle';
-      if (key !== h.was && !(h === leader && (combat?.busy() || econ?.working()))) {
-        h.was = key; const clip = { run: 'Running_A', sl: 'Running_Strafe_Left', sr: 'Running_Strafe_Right', back: 'Walking_Backwards', hold: 'Holding_A', idle: 'Idle_A' }[key];
-        h.c.play(clip, { speed: h.moving ? 0.9 + speedMul * 0.1 : 1 });
-      }
+      if (!(h === leader && (combat?.busy() || econ?.working()))) heroGait(h, dx, dz, speed, h === leader && econ?.holding() ? 'Holding_A' : 'Idle_A');
     });
   };
   const viewers = () => [
@@ -928,8 +946,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       if (knownAt(e.t.x, e.t.z) <= 0.45) continue;
       const seen = seenAt(e.t.x, e.t.z) > 0.3, F = portalFrame(e);
       // ritual progress: the hero's own channel, or an AI bot's (its ticks ping the portal)
-      const human = hs && hs.e === e ? clamp(hs.t / 8) : -1, ai = e.sealPing && now - e.sealPing < 0.35;
-      e.ritual = human >= 0 ? human : ai ? Math.min(1, (e.ritual || 0) + dt / 5) : Math.max(0, (e.ritual || 0) - dt * 0.8);
+      const human = hs && hs.e === e ? clamp(hs.t / SEAL_SECONDS) : -1, ai = e.sealPing && now - e.sealPing < 0.35;
+      e.ritual = human >= 0 ? human : ai ? Math.min(1, (e.ritual || 0) + dt / SEAL_SECONDS) : Math.max(0, (e.ritual || 0) - dt * 0.8);
       const rk = e.ritual; e.burst = Math.max(0, (e.burst || 0) - dt * 2.5);
       if (e.pm) { e.pm.uniforms.uK.value = rk * 1.4 + e.burst * 0.8; e.pm.uniforms.uSpin.value = 1 + rk * 2.5; }
       if (rk > 0.01) e.gate.rotation.z = Math.sin(now * 37) * 0.012 * rk + Math.sin(now * 23) * 0.006 * rk; else if (e.gate.rotation.z) e.gate.rotation.z = 0;
@@ -1164,8 +1182,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     for (const t of W.tiles) if (t.type !== 'water' || t.river) { x0 = Math.min(x0, t.x); x1 = Math.max(x1, t.x); z0 = Math.min(z0, t.z); z1 = Math.max(z1, t.z); }
     let w = x1 - x0 + 10, h = z1 - z0 + 10; if (w / h < MW / MH) w = h * MW / MH; else h = w * MH / MW;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, v = { W, x0: cx - w / 2, z0: cz - h / 2, w, h };
-    // terrain samples (~0.68u apart, as before) with their tile and fog-texel indices worked out once per island
-    v.OW = Math.round(w / 0.68); v.OH = Math.round(h / 0.68); v.tile = new Int32Array(v.OW * v.OH).fill(-1); v.fog = new Int32Array(v.OW * v.OH).fill(-1);
+    // Sample the hex boundaries once; fog updates reuse the tile colours rather than repainting each sample.
+    v.OW = Math.round(w / 0.32); v.OH = Math.round(h / 0.32); v.tile = new Int32Array(v.OW * v.OH).fill(-1); v.fog = new Int32Array(v.OW * v.OH).fill(-1);
     for (let j = 0; j < v.OH; j++) for (let i = 0; i < v.OW; i++) {
       const x = v.x0 + (i + 0.5) * (w / v.OW), z = v.z0 + (j + 0.5) * (h / v.OH), hh = fromWorld(x, z), t = W.map.get(hh.q + ',' + hh.r), k = j * v.OW + i;
       if (t) v.tile[k] = t.i; v.fog[k] = px(x, z);
@@ -1182,23 +1200,23 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     mv = { x0: cx - w / 2, z0: cz - h / 2, w, h };
   };
   const HEXC = { water: '#2f6fb0', bridge: '#c18a4a', mountain: '#8d909a', hill: '#a68b55', forest: '#2f6b3a', grass: '#86b653' };
-  // Smooth 30 FPS minimap: cache the blurred terrain layer of the whole island into an offscreen canvas (rebuilt at most ~2-3 Hz while the
+  // Cache the terrain layer of the whole island into an offscreen canvas (rebuilt at most ~2-3 Hz while the
   // fog changes), then crop the current view out of it and draw crisp moving entities, team & graves on top at 30 FPS.
   const off = document.createElement('canvas');
   const terrainMini = document.createElement('canvas'); terrainMini.width = 2 * MW; terrainMini.height = 2 * MH;
   let terrainMiniDirty = true, miniFogDirty = false, miniTerrAt = 0;
   const drawMiniTerrain = () => {
     if (!W) return;
-    const v = isleView(), tc = terrainMini.getContext('2d'), oc = off.getContext('2d'), img = oc.createImageData(v.OW, v.OH), d = img.data, tl = W.tiles;
+    const v = isleView(), tc = terrainMini.getContext('2d'), oc = off.getContext('2d'), img = v.image ||= oc.createImageData(v.OW, v.OH), d = img.data, colors = W.tiles.map(tileRGB);
     for (let k = 0; k < v.tile.length; k++) {
       const ti = v.tile[k]; if (ti < 0) continue;
       const fp = v.fog[k], kn = revealAll ? 1 : fp < 0 ? 0 : Gf[fp];
-      if (kn < 0.15) continue;
-      const col = tileRGB(tl[ti]), dim = revealAll || (fp >= 0 && Rf[fp] > 0.4) ? 1 : 0.6, p = k * 4;
+      if (kn < 0.15) { d[k*4+3] = 0; continue; }
+      const col = colors[ti], dim = revealAll || (fp >= 0 && Rf[fp] > 0.4) ? 1 : 0.6, p = k * 4;
       d[p] = col[0] * dim; d[p + 1] = col[1] * dim; d[p + 2] = col[2] * dim; d[p + 3] = 255 * Math.min(1, kn * 1.5);
     }
     oc.putImageData(img, 0, 0);
-    tc.globalAlpha = 1; tc.clearRect(0, 0, 2 * MW, 2 * MH); tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = 'high'; tc.filter = 'blur(5px)'; tc.drawImage(off, 0, 0, 2 * MW, 2 * MH); tc.filter = 'none';
+    tc.globalAlpha = 1; tc.clearRect(0, 0, 2 * MW, 2 * MH); tc.imageSmoothingEnabled = false; tc.drawImage(off, 0, 0, 2 * MW, 2 * MH);
     terrainMiniDirty = false; miniFogDirty = false; miniTerrAt = performance.now();
   };
   const RGB = Object.fromEntries(Object.entries(HEXC).map(([k, v]) => [k, [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16)]]));
@@ -1637,13 +1655,13 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     makeBot: async (file) => { const c = await char(file, 0.82); g.add(c.wrap); c.play('Idle_A'); return c; },
   });
   window.__bots = bots;
-  hunt = initHunt({ things, toast, css, addChip, combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, getLeader: () => leader, getEnts: () => ents, active: () => g.visible && !!W, tileAt, gY, patchObj, revealAll: () => revealAll });
+  hunt = initHunt({ things, toast, css, addChip, cancelWalk, combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, getLeader: () => leader, getEnts: () => ents, active: () => g.visible && !!W, tileAt, gY, patchObj, revealAll: () => revealAll });
   window.__hunt = hunt;
   commander = createCommander({
     combat: () => combat, econ: () => econ, build: () => build, upg: () => upg, bots: () => bots, hunt: () => hunt, getW: () => W, getEnts: () => ents, getLeader: () => leader,
     isKnown: (x, z) => !fogOn || revealAll || knownAt(x, z) > 0.2,
-    onSealTick: (e) => (e.sealPing = performance.now() / 1000) && sparks(V(e.t.x + rand(-0.9, 0.9), 1.1 + rand(0, 1.5), e.t.z), { n: 3, speed: 2, color: 0xd9a6ff, mult: 5, life: 0.4 }),
-    onSealStart: (e) => { ring(V(e.t.x, e.t.y + 0.15, e.t.z), { r: 2.8, color: 0xc070ff, life: 0.7, mult: 3 }); worldText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', '#d9a6ff'); sfx.ping?.(1.1); },
+    onSealTick: (s, body, dt) => hunt.channelArt(s, body, dt),
+    onSealStart: (e) => { worldText(V(e.t.x, e.t.y + 2.4, e.t.z), 'SEALING PORTAL', '#d9a6ff'); sfx.ping?.(1.1); },
   });
   window.__commander = commander;
   // 1-Click Live 3D Late-Game Raid Boss Showcase (?demo=raidboss):

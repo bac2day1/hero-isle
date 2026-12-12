@@ -11,6 +11,7 @@ import { setSchool, tremble, spike, eruptCone, eruptField, blob } from './fx-ear
 import { lightColumn } from './fx-kit.js';
 import { dist } from '../sim/combat-rules.js';
 import { isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from '../sim/raid-math.js';
+const CATACLYSM_RADIUS = 18;
 
 export const initRaidBoss = (cx) => {
   const { g, ui, css, tileAt, gY, walkAt, getW, banner, toast, floater, spawnAtBoss, hurtHeroByBoss, players, posOf } = cx;
@@ -380,8 +381,9 @@ export const initRaidBoss = (cx) => {
       if (runState?.milestones) runState.milestones.bossP2 = Math.round(runState.t);
       banner('PHASE 2 · CATACLYSM', '#ff8a3a', 'Hide behind Obsidian Pillars during Cataclysm · Kite out of magma!');
       sfx.rumble?.(); phaseBurst(boss, 0xff7a2a);
-      while (S.pillars.filter((p) => !p.dead).length < 3) {
-        const a = rand(0, 6.283), px = boss.x + Math.cos(a) * 6.5, pz = boss.z + Math.sin(a) * 6.5;
+      const start = rand(0, 6.283);
+      for (let i = 0; i < 36 && S.pillars.filter((p) => !p.dead).length < 3; i++) {
+        const a = start + i * 2.4, r = 5 + i % 4, px = boss.x + Math.cos(a) * r, pz = boss.z + Math.sin(a) * r;
         if (walkAt(px, pz)) spawnObsidianPillar(px, pz);
       }
       spawnAtBoss?.(boss, ['warrior', 'warrior', 'mage', 'mage']);
@@ -447,15 +449,16 @@ export const initRaidBoss = (cx) => {
     // ---- Active Lethal Line-of-Sight Cataclysm (92% max HP if exposed; visible emerald safe zones behind every pillar!) ----
     if (S.cataclysm) {
       S.cataclysm.t += dt;
+      const { x: blastX, z: blastZ } = S.cataclysm;
       const left = Math.max(0, S.cataclysm.dur - S.cataclysm.t);
       if (S.cataclysm.zone) S.cataclysm.zone.fill = Math.min(1, S.cataclysm.t / S.cataclysm.dur);
-      showMech(`🔥 CATACLYSM · HIDE BEHIND PILLAR! · ${left.toFixed(1)}s`, '#ff5a2a', (left / S.cataclysm.dur) * 100);
+      showMech(`CATACLYSM · Get out or take cover · ${left.toFixed(1)}s`, '#ff5a2a', (left / S.cataclysm.dur) * 100);
       // Paint glowing emerald safe-shadow beacons behind every standing Obsidian Pillar so players read cover instantly!
       if (!S.cataclysm.safePainted) {
         S.cataclysm.safePainted = true;
         for (const p of S.pillars) {
           if (p.dead) continue;
-          const spot = hideSpotBehindPillar(boss.x, boss.z, p);
+          const spot = hideSpotBehindPillar(blastX, blastZ, p);
           const sy = gy(spot.x, spot.z);
           ring(V(spot.x, sy + 0.16, spot.z), { r: 2.1, color: 0x7dffa0, life: S.cataclysm.dur, mult: 3.5 });
           sparks(V(spot.x, sy + 0.4, spot.z), { n: 12, speed: 2.4, dir: V(0, 1, 0), cone: 0.4, color: 0x7dffa0, mult: 6, life: 1.0 });
@@ -472,15 +475,15 @@ export const initRaidBoss = (cx) => {
         S.cataclysm = null;
         const crush = triggerCaveInBonus(boss, living);
         setSchool('fire');
-        eruptField(g, V(boss.x, by, boss.z), 13.5, V(boss.x, by, boss.z), { hold: 0.75 });
-        ring(V(boss.x, by + 0.2, boss.z), { r: 18, color: 0xff5a2a, life: 0.9, mult: 4.5 });
-        dome(V(boss.x, by + 1, boss.z), { r: 6, color: 0xff5a2a, life: 0.7, mult: 2.2 });
-        explosion(V(boss.x, by + 0.6, boss.z), 1.8, { color: 0xff5a2a, dirt: true });
-        flash(V(boss.x, by + 3.0, boss.z), { color: 0xff8a3a, k: 30, life: 0.4, dist: 22 });
+        const centre = V(blastX, gy(blastX, blastZ), blastZ);
+        eruptField(g, centre, 13.5, centre, { hold: 0.75 });
+        explosion(centre, 1.8, { color: 0xff5a2a, dirt: true });
+        flash(centre.clone().add(V(0, 3, 0)), { color: 0xff8a3a, k: 30, life: 0.4, dist: 22 });
         shake(0.85); hitstop(160); (sfx.bossSlam || sfx.boom)?.({ x: boss.x, z: boss.z });
-        for (const h of living) {
+        for (const h of livingInArena(centre)) {
+          if (dist(h.x, h.z, blastX, blastZ) > CATACLYSM_RADIUS) continue;
           const hy = gy(h.x, h.z);
-          if (isBehindPillar(boss.x, boss.z, h.x, h.z, S.pillars)) {
+          if (isBehindPillar(blastX, blastZ, h.x, h.z, S.pillars)) {
             ring(V(h.x, hy + 0.15, h.z), { r: 1.8, color: 0x7dffa0, life: 0.65, mult: 3.5 });
             floater?.(h.x, hy + 1.9, h.z, 'SHIELDED!', '#7dffa0', 1.3);
           } else {
@@ -627,15 +630,16 @@ export const initRaidBoss = (cx) => {
       S.cataCd -= dt;
       if (S.cataCd <= 0) {
         S.cataCd = 24;
-        S.cataclysm = { t: 0, dur: 4.5, safePainted: false };
+        const x = boss.x, z = boss.z;
+        S.cataclysm = { x, z, t: 0, dur: 4.5, safePainted: false };
         // the whole arena fills red; only the shadow behind a pillar is safe
         S.cataclysm.zone = addDanger({
-          x: boss.x, z: boss.z, r: 26, col: 0xff3a12, label: 'HIDE BEHIND A PILLAR!',
-          follow: () => S.boss && { x: S.boss.x, z: S.boss.z },
-          test: (x, z) => !!S.boss && dist(x, z, S.boss.x, S.boss.z) <= 26 && !isBehindPillar(S.boss.x, S.boss.z, x, z, S.pillars),
-          exit: (x, z) => {
-            let best = null, bd = 1e9;
-            for (const p of S.pillars) { if (p.dead || !S.boss) continue; const sp = hideSpotBehindPillar(S.boss.x, S.boss.z, p), d = dist(x, z, sp.x, sp.z); if (d < bd) { bd = d; best = [sp.x, sp.z]; } }
+          x, z, r: CATACLYSM_RADIUS, col: 0xff3a12, label: 'LEAVE THE BLAST OR TAKE COVER!',
+          test: (hx, hz) => dist(hx, hz, x, z) <= CATACLYSM_RADIUS && !isBehindPillar(x, z, hx, hz, S.pillars),
+          exit: (hx, hz) => {
+            const dx = hx-x, dz = hz-z, d0 = Math.hypot(dx,dz), edge = CATACLYSM_RADIUS + 0.6;
+            let best = [x + (d0 ? dx/d0 : 1)*edge, z + (d0 ? dz/d0 : 0)*edge], bd = dist(hx,hz,...best);
+            for (const p of S.pillars) { if (p.dead) continue; const sp = hideSpotBehindPillar(x, z, p), d = dist(hx, hz, sp.x, sp.z); if (d < bd) { bd = d; best = [sp.x, sp.z]; } }
             return best;
           },
         });
@@ -658,7 +662,7 @@ export const initRaidBoss = (cx) => {
             spawn({ update(dt2) {
               if (gId !== S.gen || !S.boss || S.boss.state === 'dead') return false;
               wt -= dt2; if (wt > 0) return true;
-              cx.dropBurningMeteor(tx, tz, { r: 3.0, fallDur: 1.35, sc: 1.1, friendly: false, onImpact: (ix, iz) => {
+              cx.dropBurningMeteor(tx, tz, { r: 3.0, fallDur: 1.35, sc: 1.1, friendly: false, active: () => gId === S.gen && S.boss === boss && boss.state !== 'dead', onImpact: (ix, iz) => {
                 if (gId !== S.gen) return;
                 spawnMagmaPool(ix, iz, 2.5, 10);
                 for (const h2 of livingInArena(boss)) if (dist(h2.x, h2.z, ix, iz) <= 3.1) hurtHeroByBoss?.(h2.P, Math.round(h2.P.H.max * 0.34), boss, 'brimstone');
@@ -760,12 +764,11 @@ export const initRaidBoss = (cx) => {
   const aiDirective = (P, pos) => {
     const boss = S.boss;
     if (!boss || boss.state === 'dead' || !pos || dist(pos.x, pos.z, boss.x, boss.z) > 28) return null;
-    if (S.cataclysm && S.pillars.some((p) => !p.dead)) {
-      const bestP = S.pillars.filter((p) => !p.dead).sort((a, b) => dist(pos.x, pos.z, a.x, a.z) - dist(pos.x, pos.z, b.x, b.z))[0];
-      if (bestP) {
-        const spot = hideSpotBehindPillar(boss.x, boss.z, bestP);
-        return { x: spot.x, z: spot.z, label: 'Hiding behind pillar!' };
-      }
+    if (S.cataclysm) {
+      const zone = S.cataclysm.zone;
+      if (!zone.test(pos.x, pos.z)) return { x: pos.x, z: pos.z, label: 'Clear of Cataclysm' };
+      const [x,z] = zone.exit(pos.x, pos.z);
+      return { x, z, label: 'Escaping Cataclysm!' };
     }
     if (S.soak) return { x: S.soak.x, z: S.soak.z, label: 'Soaking Astral Meteor!' };
     const crys = S.crystals.filter((c) => !c.dead).sort((a, b) => dist(pos.x, pos.z, a.x, a.z) - dist(pos.x, pos.z, b.x, b.z))[0];
