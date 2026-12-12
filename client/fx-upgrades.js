@@ -884,7 +884,8 @@ export const initUpgrades = (cx) => {
       shadow.position.set(x, y + 0.03, z); things.add(shadow);
       const H0 = 9; g.position.y = y + H0; things.add(g);
       const base = cgeo.attributes.position.array.slice();
-      let vy = -6, t = 0, landed = false, tl = 0, pulse = 0.4, flow = 0, ember = 0;
+      const REACH = 14; // matches the War Banner's rally aura reach
+      let vy = -6, t = 0, landed = false, tl = 0, pulse = 0.4, flow = 0, ember = 0, borderAcc = 0, borderIdx = 0;
       const sp = { ax: 0, az: 0, vx: 0, vz: 0 }, fall = { on: false, th: 0, w: 0, dir: rand(0, 6.283), thud: false, sink: 0 };
       if (!guest()) C().mods.surge = Math.max(C().mods.surge, 25); const fx = { dead: false };
       sfx.whoosh?.();
@@ -921,9 +922,28 @@ export const initUpgrades = (cx) => {
             const ey = y + (Math.random() < 0.45 ? 3.55 : rand(2.35, 3.25));
             gpuFx.emitGlow(ex, ey, z + rand(-0.18, 0.18), rand(0.3, 0.9), rand(0.9, 1.8), rand(-0.3, 0.3), rand(0.65, 1.15), rand(0.08, 0.14), Math.random() < 0.5 ? 0xffd36a : 0xff6b3a, 2.8, 0, 0.6, -0.4);
           }
+          // Organic, living firelight & ember perimeter marking the War Banner's full 14 m reach (soft blurred wisps & drifting sparks, zero crisp circle!)
+          if ((borderAcc -= dt) <= 0) {
+            borderAcc = 0.09;
+            for (let k = 0; k < 2; k++) {
+              const a = (borderIdx++ * 2.39996 + t * 0.25 + rand(-0.14, 0.14)) % 6.2832;
+              const rr = REACH + Math.sin(a * 5 + t * 1.4) * 0.45 + rand(-0.4, 0.35);
+              const bx = x + Math.cos(a) * rr, bz = z + Math.sin(a) * rr, by = gy(bx, bz);
+              const tx = -Math.sin(a) * 0.55, tz = Math.cos(a) * 0.55;
+              // Soft ground-hugging ember mist glow + drifting fire motes that clearly define the boundary
+              gpuFx.emitGlow(bx, by + 0.22, bz, tx * 0.5, rand(0.18, 0.45), tz * 0.5, rand(1.1, 1.7), rand(0.68, 1.05), k ? 0xff7838 : 0xffc65c, 1.35, 0, 0.4, 0.18);
+              gpuFx.emitGlow(bx + rand(-0.35, 0.35), by + 0.18, bz + rand(-0.35, 0.35), tx + rand(-0.2, 0.2), rand(0.9, 1.85), tz + rand(-0.2, 0.2), rand(0.7, 1.25), rand(0.09, 0.16), k ? 0xffe28a : 0xff5e36, 3.0, 0, 0.5, -0.45);
+            }
+          }
           if (tl > 0.15 && (pulse -= dt) <= 0) {
-            pulse = 2.0; poolGlow(V(x, y, z), 3.6, 1.2, 0.34, 0xff7a4a);
-            for (const h of heroes()) { const hy = gy(h.x, h.z); if (Math.hypot(h.x - x, h.z - z) < 14) sparks(V(h.x, hy + 0.2, h.z), { n: 4, speed: 1.8, dir: V(0, 1, 0), cone: 0.4, color: 0xffb86a, mult: 3.5, life: 0.7, grav: -1.5, size: 0.5 }); }
+            pulse = 1.9; poolGlow(V(x, y, z), 4.2, 1.2, 0.34, 0xff7a4a);
+            // Soft warm ground-glow patches distributed organically around the outer reach so territory stays legible even in dense battles
+            for (let p = 0; p < 10; p++) {
+              const a = (p / 10) * 6.2832 + t * 0.18 + rand(-0.18, 0.18), rr = REACH + rand(-0.55, 0.45);
+              const px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+              poolGlow(V(px, gy(px, pz), pz), rand(2.0, 2.7), 1.95, 0.22, p % 2 ? 0xff9a44 : 0xff5236);
+            }
+            for (const h of heroes()) { const hy = gy(h.x, h.z); if (Math.hypot(h.x - x, h.z - z) < REACH) sparks(V(h.x, hy + 0.2, h.z), { n: 4, speed: 1.8, dir: V(0, 1, 0), cone: 0.4, color: 0xffb86a, mult: 3.5, life: 0.7, grav: -1.5, size: 0.5 }); }
           }
           // courage flows from the banner to every hero while it stands: motes drift along to them
           if ((flow -= dt) <= 0) {

@@ -448,7 +448,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     const inv = d.me && U?.inv ? U.inv() : null;
     const gad = inv && U.CRAFTS ? U.CRAFTS.map((g) => { const n = inv[g.id] || 0; return `<span class="${n ? '' : 'no'}" style="--c:${g.color}">${U.gadgetSvg ? U.gadgetSvg(g.id) : g.icon}${n ? `<em>${n}</em>` : ''}</span>`; }).join('') : '';
     const role = P?.ai ? getHeroRole(P) : '';
-    const foot = d.me ? '<span>That\'s you</span><span>Hover a modifier for perks</span>' : `<span>${escA(b.status || 'Ready')}</span>${P?.ai ? `<span>Click: role <b>${escA(role)}</b></span>` : ''}`;
+    const foot = d.me ? '<span>Click: ping on map</span><span>Hover a modifier for perks</span>' : `<span>${escA(b.status || 'Ready')}</span><span>Click: ping${P?.ai ? ` · R-click: <b>${escA(role)}</b>` : ''}</span>`;
     const subCls = [d.cls, d.archetype && d.archetype !== d.cls ? d.archetype : '', d.role].filter(Boolean).join(' · ');
     const html = `<div class="hd"><span class="em">${heroIconSvg(d.file, 26, d.color)}</span><div class="nmw"><b>${escA(d.name)}${d.me && !/^you$/i.test(d.name) ? ' <small style="display:inline;color:#ffd34d">· YOU</small>' : ''}</b><small>${escA(subCls)}</small></div><span class="lv">Lv ${d.lvl || 1}</span></div>`
       + `<div class="hpb${pct < 35 ? ' low' : ''}"><u style="width:${pct}%"></u><span>${d.dead ? 'DOWN' : `${Math.ceil(d.hp)} / ${Math.round(d.max)}`}</span></div>`
@@ -607,18 +607,19 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
       btn.className = `sq-row${isMe ? ' me' : ''}${b.dead ? ' dead' : ''}${!b.dead && pct < 35 ? ' low' : ''}`;
       btn.style.setProperty('--c', b.color);
       btn.dataset.i = idx;
-      btn.setAttribute('aria-label', b.dead ? `${b.name} is fallen — click to ping location on minimap` : isMe ? 'Your hero' : `${b.name} — ${b.status} · role ${rl} (click to change)`);
+      btn.setAttribute('aria-label', b.dead ? `${b.name} is fallen — click to ping location on minimap` : `${b.name} — click to ping on minimap${P.ai ? ` · right-click to change role (${rl})` : ''}`);
       btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe && !/^you$/i.test(b.name) ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span><span class="act" title="${escA(isMe ? 'You' : b.status)}">${actIco}</span></b><small>${b.dead ? '💀 REZ' : pct + '%'}${locTxt ? `<span class="loc">${locTxt}</span>` : ''}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · Lv ${b.lvl || 1}${perksN ? ` · ${perksN}p` : ''}</span></div>`;
-      if (b.dead) {
-        btn.onclick = (e) => {
-          e.stopPropagation();
-          const gx = P.H.tomb?.pos?.x ?? b.x ?? ent?.x, gz = P.H.tomb?.pos?.z ?? b.z ?? ent?.z;
-          if (Number.isFinite(gx) && Number.isFinite(gz)) {
-            window.__mapPing?.(gx, gz, { kind: 'dead', label: '💀 ' + b.name, ensureVisible: true, broadcast: true });
-          }
-        };
-      } else if (P.ai) {
-        btn.onclick = (e) => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const px = b.dead ? (P.H.tomb?.pos?.x ?? b.x ?? ent?.x) : (ent?.x ?? b.x);
+        const pz = b.dead ? (P.H.tomb?.pos?.z ?? b.z ?? ent?.z) : (ent?.z ?? b.z);
+        if (Number.isFinite(px) && Number.isFinite(pz)) {
+          window.__mapPing?.(px, pz, { kind: b.dead ? 'dead' : 'ping', label: (b.dead ? '💀 ' : '') + b.name, ensureVisible: true, broadcast: false });
+        }
+      };
+      if (P.ai) {
+        btn.oncontextmenu = (e) => {
+          e.preventDefault();
           e.stopPropagation();
           const nxt = cycleHeroRole(P);
           sfx.ping?.(1.3);
