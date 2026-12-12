@@ -1,6 +1,6 @@
 // Smart Bot AI: tactical combat helpers (shared by all AI teammates) + Team Commander (macro strategy for bots-only games).
 // Pure logic (zero Three.js, zero DOM) — optional visual callbacks (onSealTick, onSealStart) are passed by the client.
-import { DIRS, isWalkable, hexDist, flood, RES } from '../sim/world-gen.js';
+import { DIRS, canStep, isWalkable, hexDist, flood, RES } from '../sim/world-gen.js';
 import { scoutTarget, scoutHint } from '../sim/scout-hint.js';
 import { postUpCost } from '../sim/progression.js';
 import { SEAL_SECONDS, advanceChannel, startChannel, brokeChannel } from '../sim/portal-channel.js';
@@ -194,20 +194,21 @@ export const heroStrengthOf = (file) => HERO_STRENGTH[file] || { tank: 5, suppor
 
 // Honest fog-of-war frontier finder: picks the nearest walkable explored hex that borders unexplored fog
 // so bots explore like real human scouts without ever cheating on hidden map contents!
-export const findFogFrontier = (W, fromX, fromZ, isKnown, claimed = []) => {
+export const findFogFrontier = (W, fromX, fromZ, isKnown, claimed = [], spread = [], reach = null) => {
   if (!W?.tiles) return null;
   let best = null, bestSc = 1e9;
   for (let i = 0; i < W.tiles.length; i += 2) {
     const t = W.tiles[i];
-    if (!isWalkable(t) || !isKnown(t.x, t.z)) continue;
+    if (!isWalkable(t) || !isKnown(t.x, t.z) || (reach?.size && !reach.has(t.q + ',' + t.r))) continue;
     let touchesFog = false;
     for (let k = 0; k < 6; k++) {
       const n = W.map.get((t.q + DIRS[k][0]) + ',' + (t.r + DIRS[k][1]));
-      if (n && isWalkable(n) && !isKnown(n.x, n.z)) { touchesFog = true; break; }
+      if (n && canStep(t, n, k) && !isKnown(n.x, n.z)) { touchesFog = true; break; }
     }
     if (!touchesFog) continue;
     if (claimed.some((c) => dist(c.x, c.z, t.x, t.z) < 12)) continue;
-    const d = dist(fromX, fromZ, t.x, t.z);
+    let d = dist(fromX, fromZ, t.x, t.z);
+    for (const p of spread) d += Math.max(0, 12 - dist(p.x, p.z, t.x, t.z)) * 2;
     if (d < bestSc) { bestSc = d; best = t; }
   }
   return best;
@@ -229,10 +230,10 @@ export const watchGatherer = (P, now, kind) => {
 // Team Hivemind Coordinator (used in solo/co-op with humans so AI bots work as one cohesive team):
 // Reads what humans are already handling comfortably, respects fog-of-war honesty, matches hero strengths,
 // reinforces the weakest-DPS flanks, and guarantees no living bot ever sits idle.
-// scoutOk: fog scouting / frontier exploring is allowed (gated until the Command Post has stood 120 s); holdSpot(P) -> { x, z, label }
+// scoutOk: after construction, hold lanes until the Command Post has stood 120 s; holdSpot(P) -> { x, z, label }
 // is where an idle bot holds its lane instead (meadow edge of an assault lane).
 // needKinds: what the next goal is short of (goalNeeds), so gatherers fetch the Save goal's missing kinds instead of the nearest node
-export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests, W, posOf, awakeM, isKnown, squadMode = 'auto', roleOf = () => 'auto', scoutOk = true, holdSpot = null, needKinds = [], now = NaN }) => {
+export const planCoopHivemind = ({ players, live, structs, nodes, chests, W, posOf, awakeM, isKnown, squadMode = 'auto', roleOf = () => 'auto', scoutOk = true, holdSpot = null, openingSite = null, needKinds = [], now = NaN, permissions = autonomy }) => {
   const orders = new Map();
   const known = isKnown || (() => true);
   const humans = players.filter((p) => !p.ai && !p.H.dead);
@@ -240,6 +241,15 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
   if (!ais.length) return orders;
 
   const post = structs[0] || null;
+  const stance = (p) => roleOf(p) === 'auto' ? squadMode : roleOf(p);
+  const humanSpots = humans.map(posOf).filter(Boolean);
+  const heading = (p) => p.moveAngle ?? p.ry;
+  const spread = post ? [] : humanSpots.map((p) => p.moving
+    ? { x: p.x + 5 * Math.sin(heading(p)), z: p.z + 5 * Math.cos(heading(p)) } : p);
+  const humanLooting = (ch) => humanSpots.some((p) => {
+    const dx = ch.x - p.x, dz = ch.z - p.z, d = Math.hypot(dx, dz);
+    return d < 3.5 || (p.moving && d < 10 && dx * Math.sin(heading(p)) + dz * Math.cos(heading(p)) > 0.8 * d);
+  });
   const used = new Set();
   const claimedNodes = new Set();
   // A sleeping Raid Boss is for the humans to pull: bots never scout, gather or loot inside its arena (frontiers near it count as claimed)
@@ -275,9 +285,9 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
   // Also check humans who are genuinely overwhelmed (>4 mobs or <50% HP) so bots rush to peel!
   for (const h of humans) {
     const e = posOf(h); if (!e) continue;
-    let n = 0, hpSum = 0;
-    for (const m of live) if (awakeM(m) && !m.lair && dist(m.x, m.z, e.x, e.z) < 10) { n++; hpSum += m.hp; }
-    if (n >= 5 || (n >= 2 && h.H.hp < h.H.max * 0.5)) {
+    let n = 0, hpSum = 0, elite = false;
+    for (const m of live) if (awakeM(m) && (!post || !m.lair) && known(m.x, m.z) && dist(m.x, m.z, e.x, e.z) < 10) { n++; hpSum += m.hp; elite ||= !!m.d?.elite; }
+    if (n >= 5 || (!post && elite) || (n >= (post ? 2 : 1) && h.H.hp < h.H.max * 0.5)) {
       flanks.push({ x: e.x, z: e.z, s: null, n, deficit: hpSum + (h.H.hp < h.H.max * 0.45 ? 350 : 120) });
     }
   }
@@ -301,20 +311,20 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
       const P = pickBestBot((q) => {
         const eff = roleOf(q) !== 'auto' ? roleOf(q) : squadMode;
         if (eff === 'gather' || eff === 'rally') return -1e6;
-        const st = heroStrengthOf(q.ent?.file);
+        const st = heroStrengthOf(q.ent?.file || q.file);
         const e = posOf(q);
         const d = e ? dist(e.x, e.z, fl.x, fl.z) : 10;
-        return (k === 0 ? st.tank * 3 : st.carry * 2.5 + st.support * 2) - d * 0.4;
+        return (k === 0 ? st.tank * 3 : st.carry * 2.5 + st.support * 2) - d * (post ? 0.4 : 2) - (!post && (q.brain?.work || q.brain?.carry) ? 20 : 0);
       });
       if (!P) break;
       used.add(P);
-      orders.set(P, { kind: 'defend', label: fl.s ? 'Reinforcing weakest flank' : 'Peeling for teammate', x: fl.x, z: fl.z });
+      orders.set(P, { kind: 'defend', label: fl.s ? 'Reinforcing weakest flank' : 'Peeling for teammate', x: fl.x, z: fl.z, urgent: !fl.s });
     }
   }
 
-  // 2. Discovered resource gathering (only known nodes! skips nodes a human is already mining; prefers Scouts)
-  if (autonomy.harvest && nodes?.length) {
-    const knownNodes = nodes.filter((e) => e.node && !e.node.spent && e.node.amount > 0 && known(e.t.x, e.t.z) && !inBossArena(e.t.x, e.t.z) && !humans.some((h) => { const p = posOf(h); return p && dist(p.x, p.z, e.t.x, e.t.z) < 4.5; }));
+  // A landing site can receive loads, but before placement there is nowhere to deliver.
+  if (permissions.harvest && (post || openingSite) && nodes?.length) {
+    const knownNodes = nodes.filter((e) => e.node && !e.node.spent && e.node.amount > 0 && (post || needKinds.includes(e.node.kind)) && known(e.t.x, e.t.z) && !inBossArena(e.t.x, e.t.z) && !humans.some((h) => { const p = posOf(h); return p && dist(p.x, p.z, e.t.x, e.t.z) < 4.5; }));
     const wantGatherers = Math.max(1, Math.min(Math.ceil(ais.length / 2), knownNodes.length));
     let assignedG = 0;
     while (assignedG < wantGatherers) {
@@ -322,7 +332,9 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
         const eff = roleOf(q) !== 'auto' ? roleOf(q) : squadMode;
         if (eff === 'defend' || eff === 'rally') return -1e6;
         const st = heroStrengthOf(q.ent?.file);
-        return (eff === 'gather' ? 30 : 0) + st.scout * 3.5;
+        const e = posOf(q);
+        const trip = openingSite && !post && e ? dist(e.x, e.z, openingSite.x, openingSite.z) : 0;
+        return (eff === 'gather' ? 30 : 0) + st.scout * 3.5 - trip;
       });
       if (!P) break;
       const pe = posOf(P) || { x: 0, z: 0 };
@@ -348,18 +360,25 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
     }
   }
 
-  // 3. Discovered chests (only known chests!)
-  if (autonomy.hunt && chests?.length) {
+  // Match the closest free looter/chest pair first, not the first chest in map generation order.
+  if (permissions.hunt && chests?.length) {
+    const pairs = [];
     for (const ch of chests) {
-      if (ch.fell || !known(ch.x, ch.z) || inBossArena(ch.x, ch.z) || humanHandling(ch.x, ch.z, 0)) continue;
-      const P = pickBestBot((q) => ((roleOf(q) !== 'auto' ? roleOf(q) : squadMode) === 'rally' ? -1e6 : 0) + heroStrengthOf(q.ent?.file).scout * 3 - dist(posOf(q)?.x || 0, posOf(q)?.z || 0, ch.x, ch.z) * 0.5);
-      if (!P) break;
-      used.add(P);
+      if (ch.opened || ch.fell || !known(ch.x, ch.z) || inBossArena(ch.x, ch.z) || humanLooting(ch)) continue;
+      for (const P of ais) {
+        if (used.has(P) || P.brain?.work || P.brain?.carry || !['auto', 'focus'].includes(stance(P))) continue;
+        const e = posOf(P);
+        if (e) pairs.push({ P, ch, cost: dist(e.x, e.z, ch.x, ch.z) });
+      }
+    }
+    const taken = new Set();
+    for (const { P, ch } of pairs.sort((a, b) => a.cost - b.cost)) {
+      if (used.has(P) || taken.has(ch)) continue;
+      used.add(P); taken.add(ch); spread.push(ch);
       orders.set(P, { kind: 'chest', label: 'Claiming chest', x: ch.x, z: ch.z, target: ch });
     }
   }
-
-  // 4. NEVER SIT IDLE: remaining bots explore the nearest unexplored fog frontier (spreading across angles!) or reinforce base perimeter
+  // Remaining bots explore different fog edges or reinforce the base perimeter.
   for (const P of ais) {
     if (used.has(P)) continue;
     const eff = roleOf(P) !== 'auto' ? roleOf(P) : squadMode;
@@ -369,19 +388,24 @@ export const planCoopHivemind = ({ players, live, structs, nodes, sites, chests,
       orders.set(P, { kind: 'escort', label: 'Escorting you', x: he.x, z: he.z });
       continue;
     }
-    if (eff === 'defend' && post) {
-      orders.set(P, { kind: 'defend', label: 'Holding perimeter', x: post.x, z: post.z });
+    if (eff === 'defend' && (post || openingSite)) {
+      const base = post || openingSite;
+      orders.set(P, { kind: 'defend', label: 'Holding perimeter', x: base.x, z: base.z });
       continue;
     }
     const hs = holdSpot?.(P);
     if (hs && (!scoutOk || hs.prefer)) { orders.set(P, { kind: 'anchor', label: hs.label || 'Holding lane', x: hs.x, z: hs.z }); continue; }
-    const frontier = scoutOk ? findFogFrontier(W, pe.x, pe.z, known, claimedFrontiers) : null;
-    if (frontier && autonomy.hunt) {
-      claimedFrontiers.push(frontier);
+    const canScout = permissions.hunt && (!post || scoutOk) && (post || ['auto', 'focus'].includes(eff));
+    const frontier = canScout ? findFogFrontier(W, pe.x, pe.z, known, claimedFrontiers, spread, P.flow?.d) : null;
+    if (frontier) {
+      if (post) claimedFrontiers.push(frontier); else spread.push(frontier);
       orders.set(P, { kind: 'scout', label: 'Exploring fog frontier', x: frontier.x, z: frontier.z });
     } else if (post) {
       const a = (P.slot || 1) * 2.1;
       orders.set(P, { kind: 'patrol', label: 'Sweeping perimeter', x: post.x + Math.cos(a) * 8, z: post.z + Math.sin(a) * 8 });
+    } else if (humanSpots.length) {
+      const h = humanSpots.reduce((a, b) => dist(a.x, a.z, pe.x, pe.z) <= dist(b.x, b.z, pe.x, pe.z) ? a : b);
+      orders.set(P, { kind: 'escort', label: 'Covering teammate', x: h.x, z: h.z });
     }
   }
   return orders;

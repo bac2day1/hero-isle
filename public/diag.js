@@ -1,5 +1,6 @@
 // Hero Isle Health Check: audits graphics / CPU / network, benchmarks the real game per quality tier,
 // and produces a compact text report + a full JSON report for the dev team.
+import { assess4k144, meets144 } from './diag-target.js';
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const r1 = (v) => (Number.isFinite(v) ? Math.round(v * 10) / 10 : null);
@@ -315,6 +316,12 @@ function measureIn(iw, ctx, seconds, label, onTick) {
   return new Promise((ok) => {
     const gfx = iw.__gfx, combat = iw.__combat, core = ctx.core;
     const frames = [], cpuMs = [], gpuMs = [], perSec = [], longTasks = [], loafs = [];
+    const cnv = core?.renderer?.domElement || iw.document.querySelector('#stage canvas');
+    const nativeSize = () => cnv?.width === 3840 && cnv?.height === 2160 &&
+      core?.composer?.readBuffer.width === 3840 && core.composer.readBuffer.height === 2160;
+    let native4k = nativeSize(), battleActive = true;
+    const info = core?.renderer?.info, autoReset = info?.autoReset, calls = [], triangles = [];
+    if (info) { info.autoReset = false; info.reset(); }
     const res0 = gfx?.getResScale?.(), tier0 = gfx?.tier?.();
     let resChanges = 0, tierChanges = 0, lastRes = res0, lastTier = tier0, hiddenFrames = 0;
     const prog0 = core?.renderer?.info?.programs?.length ?? null;
@@ -360,15 +367,18 @@ function measureIn(iw, ctx, seconds, label, onTick) {
       }
     } catch {}
     const start = iw.performance.now(), end = start + seconds * 1000;
-    let last = 0;
+    let last = 0, first = null;
     const loop = (t) => {
+      first ??= t; native4k &&= nativeSize(); battleActive &&= !!combat?.on && !combat.run.over;
       if (last) {
         const d = t - last; frames.push(d);
+        if (info) { calls.push(info.render.calls); triangles.push(info.render.triangles); }
         if (iw.document.hidden || document.hidden) hiddenFrames++;
         const s = core?.S?.cpu; if (Number.isFinite(s)) cpuMs.push(s);
         if (d > sec.worst) sec.worst = d;
         sec.n++;
       }
+      info?.reset();
       last = t;
       const rs = gfx?.getResScale?.(); if (rs !== lastRes) { resChanges++; lastRes = rs; }
       const tr = gfx?.tier?.(); if (tr !== lastTier) { tierChanges++; lastTier = tr; }
@@ -383,12 +393,12 @@ function measureIn(iw, ctx, seconds, label, onTick) {
     const finish = () => {
       for (const o of obs) { try { o.disconnect(); } catch {} }
       unwrapGpu?.();
+      if (info) info.autoReset = autoReset;
       const fs = stats(frames);
-      const cnv = iw.document.querySelector('#stage canvas') || iw.document.querySelector('canvas');
-      const info = core?.renderer?.info;
       const gi = (() => { try { return gfx?.info?.(); } catch { return null; } })();
+      const elapsedMs = last - first;
       ok({
-        label, seconds, frames: frames.length, fps: fs.mean ? r1(1000 / fs.mean) : null,
+        label, seconds, elapsedMs, native4k, battleActive, frames: frames.length, fps: elapsedMs > 0 ? r1(frames.length * 1000 / elapsedMs) : null,
         frameMs: fs, frameHist: hist(frames),
         pctOver33: frames.length ? r1((frames.filter((v) => v > 33.4).length / frames.length) * 100) : null,
         pctOver20: frames.length ? r1((frames.filter((v) => v > 20).length / frames.length) * 100) : null,
@@ -399,7 +409,7 @@ function measureIn(iw, ctx, seconds, label, onTick) {
         memMB: { before: mem0 != null ? r1(mem0 / 2 ** 20) : null, after: iw.performance?.memory ? r1(iw.performance.memory.usedJSHeapSize / 2 ** 20) : null },
         canvas: cnv ? { width: cnv.width, height: cnv.height, megapixels: r2((cnv.width * cnv.height) / 1e6) } : null,
         resScale: { start: r2(res0), end: r2(lastRes), changes: resChanges }, tier: { start: tier0, end: lastTier, changes: tierChanges },
-        renderer: info ? { calls: info.render?.calls, triangles: info.render?.triangles, programs: info.programs?.length, programsAdded: prog0 != null ? (info.programs?.length ?? 0) - prog0 : null, textures: info.memory?.textures, geometries: info.memory?.geometries } : null,
+        renderer: info ? { calls: stats(calls).p50, triangles: stats(triangles).p50, programs: info.programs?.length, programsAdded: prog0 != null ? (info.programs?.length ?? 0) - prog0 : null, textures: info.memory?.textures, geometries: info.memory?.geometries } : null,
         gfxInfo: gi, mobsEnd: combat?.state?.live ?? null,
         hiddenFrames, invalid: hiddenFrames > frames.length * 0.05 || (fs.p50 > 95 && (stats(cpuMs).p50 ?? 0) < 30), // ~10 fps with little work = background throttling
         perSecond: perSec,
@@ -442,7 +452,7 @@ async function stepGame(ctx) {
     if (director?.TUNE) Object.assign(director.TUNE, { spawnMul: 3, rampSec: 0, godMode: true });
     try { if (combat.run) combat.run.reveal = true; } catch {}
     // same starting crowd for every tier so tiers compare fairly (spawnMul 3 keeps adding more during the run)
-    const crowd = (n) => { try { combat.devClearMobs?.(); iw.__stress?.(n, 0); combat.callWarlord?.(); } catch {} };
+    const crowd = (n) => { combat.devClearMobs(); const s = iw.__stress(n, 0); if (s.error) throw new Error(s.error); combat.callWarlord?.(); return s.mobsAdded; };
     try { const s = iw.__stress?.(220, 16); out.stress = s; } catch (e) { out.notes.push('stress: ' + e.message); }
     try { combat.callWarlord?.(); } catch {}
     await sleep(2500);
@@ -450,13 +460,13 @@ async function stepGame(ctx) {
     const fixed = ids.filter((id) => id !== 'auto');
     const runs = fixed.map((id) => ({ id, label: gfx.presets[id]?.label || id }));
     if (ids.includes('auto')) runs.push({ id: 'auto', label: gfx.presets.auto?.label || 'Auto' });
-    if (fixed.length) runs.push({ id: fixed[0], label: `Worst case: ${gfx.presets[fixed[0]]?.label || fixed[0]} · native · max crowd`, worst: true });
+    if (fixed.length) runs.push({ id: fixed[0], label: `Worst case: ${gfx.presets[fixed[0]]?.label || fixed[0]} · max crowd`, worst: true });
     const secs = ctx.seconds;
     for (let i = 0; i < runs.length; i++) {
       const r = runs[i];
       if (!frame.isConnected) break;
       try {
-        crowd(r.worst ? 600 : 220);
+        const spawned = crowd(r.worst ? 600 : 220);
         const tSet = performance.now();
         gfx.set(r.id);
         const pre = `${i + 1}/${runs.length} · ${r.label.replace(/^[^\w]+/, '')}`;
@@ -464,7 +474,7 @@ async function stepGame(ctx) {
         showHud(`Benchmark ${pre} · warming up`);
         const warm = await withTimeout(measureIn(iw, ctx, 2, 'warmup'), 15000, 'warmup');
         const m = await withTimeout(measureIn(iw, ctx, secs, r.label, (s) => { showHud(`Benchmark ${pre} · ${Math.max(0, secs - s)} s`); setProg(i / runs.length + s / secs / runs.length); }), (secs + 30) * 1000, r.label);
-        m.id = r.id; m.worstCase = !!r.worst; m.switchMs = r1(performance.now() - tSet - (warm.seconds + m.seconds) * 1000); m.warmupWorstMs = warm.worstMs; m.warmupHitches100 = warm.hitches100;
+        m.id = r.id; m.spawned = spawned; m.worstCase = !!r.worst; m.switchMs = r1(performance.now() - tSet - (warm.seconds + m.seconds) * 1000); m.warmupWorstMs = warm.worstMs; m.warmupHitches100 = warm.hitches100;
         out.tiers.push(m);
       } catch (e) { out.errors.push(`${r.label}: ${e.message}`); }
     }
@@ -531,13 +541,14 @@ function diagnose(R) {
   let rec = null;
   if (game?.tiers?.length) {
     const fixed = game.tiers.filter((t) => !t.worstCase && t.id !== 'auto');
-    const ok = (t) => t.frameMs.p95 <= 22 && t.hitches500 === 0 && t.pctOver33 < 3;
-    // tiers are listed best-looking first: take the best-looking smooth one; if none is smooth (e.g. CPU-bound), the best-looking
-    // tier that is within 10% of the smoothest, since dropping quality further would only cost looks
-    const score = (t) => (t.invalid ? 1e9 : t.frameMs.p95 + t.pctOver33 * 0.3 + t.hitches100 * 4 + t.hitches500 * 60);
-    rec = fixed.find((t) => !t.invalid && ok(t)) || null;
-    if (!rec && fixed.length) { const best = Math.min(...fixed.map(score)); rec = fixed.find((t) => score(t) <= best * 1.1) || fixed[fixed.length - 1]; }
+    const interrupted = ENV.hiddenEvents > 0 || ENV.blurEvents > 0 || sys?.visibility?.state === 'hidden';
+    rec = interrupted ? null : fixed.find((t) => t.canvas && meets144(t) && t.spawned === 220 && game.stress?.towersAdded === 16) || null;
     game.recommended = rec?.id || null;
+    game.target4k144 = assess4k144(game, sys, interrupted);
+    const { status, reasons } = game.target4k144;
+    const measured = game.tiers.filter((t) => t.id === 'ultra').map((t) => `${t.worstCase ? 'Max' : 'Standard'} crowd: ${t.fps} FPS at ${t.canvas?.width ?? '?'}×${t.canvas?.height ?? '?'}, 99% within ${t.frameMs.p99 ?? '?'} ms.`);
+    add(status === 'passed' ? 'good' : 'warn', `4K Ultra / 144 FPS: ${status === 'unverified' ? 'not verified' : status}`,
+      measured.join(' '), reasons.length ? reasons : ['Target: 144+ average, 99% of frames within one refresh (~6.94 ms), no 100 ms freezes.'], { key: '4k144' });
     const locks = game.tiers.reduce((a, t) => a + t.hitches500, 0), spikes = game.tiers.reduce((a, t) => a + t.hitches100, 0);
     const allLongTasks = game.tiers.flatMap((t) => t.loaf.top);
     const scriptHot = {};
@@ -560,9 +571,7 @@ function diagnose(R) {
     if (memGrow.length) add('warn', 'Memory grew quickly during play', 'Big memory growth leads to garbage-collection pauses.', ['Team: check for per-frame allocations.'], { key: 'mem' });
     const cpuBound = fixed.filter((t) => t.gameCpuMs.p50 > 14);
     if (cpuBound.length >= Math.max(1, fixed.length - 1)) add('warn', 'The processor (CPU) is the bottleneck', `Game logic takes ~${Math.round(cpuBound[0].gameCpuMs.p50)} ms per frame on every tier, so lowering graphics won't help much.`, ['Close other apps; plug in the charger; Power mode "Best performance".'], { key: 'cpu' });
-    const best = fixed.find((t) => t.id === rec?.id);
-    if (best && ok(best)) add('good', `Recommended quality: ${best.label}`, `Runs at ~${Math.round(best.fps)} fps with no freezes on your setup.`, [`In the game: Settings → Graphics → ${best.label.replace(/^[^\w]+/, '')}.`], { key: 'rec' });
-    else if (best) add('warn', `Best available quality: ${best.label}`, `No tier was perfectly smooth with this huge test crowd; lower tiers were not meaningfully smoother (~${Math.round(best.fps)} fps here).`, ['Fix the red items above first, then run again.'], { key: 'rec' });
+    if (rec) add('good', `144 FPS at measured size: ${rec.label}`, `Standard crowd: ${rec.fps} fps at ${rec.canvas.width}×${rec.canvas.height}.`, [], { key: 'rec' });
   } else if (R.steps.game) add('warn', "Couldn't run the game benchmark", (R.steps.game.error || game?.errors?.join('; ') || 'unknown error'), ['Make sure the game loads normally at /play.html, then run again.'], { key: 'gamefail' });
   if (!F.some((f) => f.level !== 'good')) add('good', 'Everything looks healthy', 'No problems found on this computer.', [], { key: 'ok' });
   F.sort((a, b) => LV[b.level] - LV[a.level]);
@@ -579,7 +588,7 @@ async function run() {
   const quick = seconds < 15;
   const skip = new Set((QS.get('skip') || '').split(',').filter(Boolean));
   ENV.hiddenEvents = 0; ENV.blurEvents = 0; ENV.hiddenMs = 0; ENV.log.length = 0;
-  REPORT = { tool: 'hero-isle-health-check', version: 1, startedAt: new Date().toISOString(), page: location.href, settings: { secondsPerTier: seconds, skip: [...skip] }, steps: {} };
+  REPORT = { tool: 'hero-isle-health-check', version: 2, startedAt: new Date().toISOString(), page: location.href, settings: { secondsPerTier: seconds, skip: [...skip] }, steps: {} };
   $('#intro').hidden = true; $('#results').hidden = true; $('#progress').hidden = false;
   const steps = STEPS.map((s) => ({ ...s, est: s.id === 'game' ? 25 + 7 * (seconds + 3) : s.id === 'gpu' && quick ? 6 : s.est }));
   progTotal = steps.length; progDone = 0;
@@ -672,7 +681,7 @@ function render(R) {
       <table class="tiers"><thead><tr><th style="width:22%">Quality</th><th style="width:28%">Frame time (typical / worst 5%)</th><th class="hide-s" style="width:18%">FPS over time</th><th style="width:16%">Freezes</th><th class="hide-s" style="width:16%">Render size</th></tr></thead><tbody>` +
       game.tiers.map((t) => {
         const f = t.frameMs, rec = t.id === game.recommended && !t.worstCase && t.id !== 'auto';
-        const l = t.hitches500 ? 'bad' : lvl(f.p95, 22, 40);
+        const l = t.hitches500 ? 'bad' : meets144(t) ? 'good' : 'warn';
         return `<tr class="${rec ? 'rec' : ''}"><td>${dot(t.invalid ? 'na' : l)} <b>${esc(t.label)}</b>${rec ? ' <span class="chip good">recommended</span>' : ''}${t.invalid ? ' <span class="chip bad">tab hidden: invalid</span>' : ''}<div class="muted">${t.fps ?? '?'} fps avg · ${t.mobsEnd ?? '?'} enemies</div></td>
           <td><div class="barrow" style="grid-template-columns:1fr"><div class="track"><u class="${lvl(f.p50, 18, 30)}" style="width:${Math.min(100, (f.p50 / mx) * 100)}%"></u><em>${r1(f.p50)} / ${r1(f.p95)} ms</em></div></div>${histBars(t.frameHist)}</td>
           <td class="hide-s">${spark(t.perSecond)}</td>
@@ -699,6 +708,7 @@ function textReport(R) {
   if (net) L.push(`NET rtt p50/p95/max=${net.rttMs.p50}/${net.rttMs.p95}/${net.rttMs.max} jitter=${net.jitterMs} err=${net.errors} dl=${net.download.mbps}Mbit/s ws=${net.websocket?.connectMs ?? net.websocket?.error}ms`);
   if (game) {
     L.push(`GAME load=${game.loadMs}ms orig=${game.originalQuality} rec=${game.recommended} ingame="${game.gpuInGame?.gpu || ''}" [${game.gpuInGame?.gpuClass || ''}]`);
+    if (game.target4k144) L.push(`4K ULTRA / 144 FPS: ${game.target4k144.status}. ${game.target4k144.reasons.join(' ')}`);
     for (const t of game.tiers || []) L.push(`  ${t.id}${t.worstCase ? '*WORST' : ''}: fps=${t.fps} p50/p95/p99/max=${t.frameMs.p50}/${t.frameMs.p95}/${t.frameMs.p99}/${t.frameMs.max} >33=${t.pctOver33}% h100=${t.hitches100} h500=${t.hitches500} cpu=${t.gameCpuMs.p50 ?? '-'} gpu=${t.gameGpuMs.p50 ?? '-'} cv=${t.canvas?.width}x${t.canvas?.height} res=${t.resScale.start}->${t.resScale.end}(${t.resScale.changes}) tier=${t.tier.start}->${t.tier.end} mobs=${t.mobsEnd} lt=${t.longTasks.count}/${t.longTasks.totalMs}ms loaf=${t.loaf.count} progs+${t.renderer?.programsAdded ?? '-'} mem=${t.memMB.before}->${t.memMB.after}MB switch=${t.switchMs}ms warmWorst=${t.warmupWorstMs}${t.invalid ? ' INVALID(hidden)' : ''}`);
     if (game.hotScripts?.length) L.push('  hot: ' + game.hotScripts.join(' | '));
     const lf = (game.tiers || []).flatMap((t) => t.loaf.top.slice(0, 2).map((l) => `${t.id}:${l.ms}ms[${l.scripts.map((s) => `${s.src}:${s.fn || s.invoker}=${s.ms}`).join(',')}]`)).slice(0, 8);

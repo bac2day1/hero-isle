@@ -35,7 +35,7 @@ class OutputPass extends Pass {
 	/**
 	 * Constructs a new output pass.
 	 */
-	constructor() {
+	constructor( bloomPass = null ) {
 
 		super();
 
@@ -54,6 +54,8 @@ class OutputPass extends Pass {
 		 * @type {Object}
 		 */
 		this.uniforms = UniformsUtils.clone( OutputShader.uniforms );
+		this.bloomPass = bloomPass;
+		if ( bloomPass ) this.uniforms.tBloom = { value: null };
 
 		/**
 		 * The pass material.
@@ -91,6 +93,7 @@ class OutputPass extends Pass {
 
 		this.uniforms[ 'tDiffuse' ].value = readBuffer.texture;
 		this.uniforms[ 'toneMappingExposure' ].value = renderer.toneMappingExposure;
+		if ( this.bloomPass ) this.uniforms.tBloom.value = this.bloomPass.enabled ? this.bloomPass.renderTargetsHorizontal[ 0 ].texture : null;
 
 		// rebuild defines if required
 
@@ -100,6 +103,7 @@ class OutputPass extends Pass {
 			this._toneMapping = renderer.toneMapping;
 
 			this.material.defines = {};
+			if ( this.bloomPass ) this.material.defines.OUTPUT_BLOOM = '';
 
 			if ( ColorManagement.getTransfer( this._outputColorSpace ) === SRGBTransfer ) this.material.defines.SRGB_TRANSFER = '';
 

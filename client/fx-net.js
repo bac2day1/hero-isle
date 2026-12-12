@@ -1,6 +1,7 @@
 // Online play: connect to the room server, lobby (room code, hero picks), and the message router.
 // The host's browser runs the whole fight; guests send their moves and replay what the host reports (see api.net in fx-combat.js).
 import { bus } from './fx-bus.js';
+import { autonomy } from './fx-ai.js';
 import { sfx } from './fx-core.js';
 import { heroIconSvg } from './fx-heroes.js';
 import { TUNE_DEFAULTS, sanitizeTune, setTune } from '../sim/director.js';
@@ -235,7 +236,7 @@ export const initNet = (cx) => {
   const clsOf = (f) => heroOf(f).cls;
   const hostStart = async () => {
     if (!S.host || S.phase !== 'lobby') return;
-    if (S.dedicated) { send({ t: 'start' }); return; }
+    if (S.dedicated) { send({ t: 'start', botHunt: autonomy.hunt }); return; }
     S.phase = 'loading'; S.ready.clear(); S.seed = Math.floor(1000 + Math.random() * 9000); render();
     const guests = S.players.filter((p) => p.id !== S.id), R = C().run; R.len = S.len; R.team = Math.max(R.team || 4, Math.min(8, S.players.length));
     toPlayers({ t: 'prep', seed: S.seed, len: S.len });

@@ -1,7 +1,8 @@
 // Headless authoritative dedicated game simulation for Hero Isle.
 // Zero Three.js, zero DOM — runs inside serve.mjs (Node.js) at up to 120 Hz on LAN (30 Hz on Internet)
 // while every connected browser (including the room leader) renders as a thin high-FPS client.
-import { generate, fromWorld, DIRS, RES, canStep, isWalkable, hexDist, MAP_R, tileIndex, tileAtFast } from './world-gen.js';
+import { generate, fromWorld, DIRS, RES, canStep, isWalkable, hexDist, MAP_R, tileIndex, tileAtFast, HERO_SIGHT, markVisibleHexes } from './world-gen.js';
+import { planCoopHivemind } from '../client/fx-ai.js';
 import { createGrid } from '../client/fx-spatial.js';
 import { startChannel, advanceChannel, brokeChannel, SEAL_REACH } from './portal-channel.js';
 import { CHEST_REACH, rollSupplyChest } from './supply-chest.js';
@@ -15,7 +16,7 @@ import {
 } from './combat-rules.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep, stepTowardTile, moveMobOnTerrain, mobCanStand, flowWatchdog } from './flow.js';
 import { getDifficulty, pickWaveMutator, pickIslandEvent, RELIC_BLESSINGS, calcAdaptiveMul } from './mutators.js';
-import { TUNE_DEFAULTS, sanitizeTune, spawnVolume, waveVolume } from './director.js';
+import { TUNE_DEFAULTS, sanitizeTune, spawnVolume, waveVolume, enemyHitScale } from './director.js';
 import { POST_TIERS, postUpCost, citadelGate, RAID_PACE_SEC, POST_HP, POST_REGEN, postRegenPct, capPostHit, canBuildType, heroCapForPost, maxTowerLvlForPost } from './progression.js';
 
 export const MT = ['spawn', 'chase', 'idle', 'atk', 'slam', 'return', 'dead'];
@@ -100,7 +101,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r1 = (v) => Math.round(v * 10) / 10;
 const ang = (dx, dz) => Math.atan2(dx, dz);
 
-export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
+export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], botHunt = true, onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
   const rand = (a, b) => a + rng() * (b - a);
   const mode = NET_MODES[netMode] ? netMode : 'lan';
   const cfg = NET_MODES[mode];
@@ -132,6 +133,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const nodes = new Map(); // "q,r" -> { q, r, kind, amount }
   const portals = [];      // { t, closed, assault, quiet }
   const openedChests = new Set();
+  const chestTiles = W.tiles.filter((t) => t.poi?.kind === 'chest');
   for (const t of W.tiles) {
     if (t.feat === 'portal' || t.portal) portals.push({ t, closed: false, assault: false, quiet: false });
     const nd0 = t.node;
@@ -255,7 +257,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const prog = () => R.t / Math.max(1, R.len);
   const pressure = () => calcPressure(players);
   const hpMul = () => calcHpMul({ prog: prog(), lvl: teamXp.lvl, pressure: pressure(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0 }) * diffCfg.hp * R.adapt * tune.mobHp;
-  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * diffCfg.dmg * tune.mobDmg;
+  const dmgMul = (m) => calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * enemyHitScale(diffCfg, R.t, R.len, tune) * tune.mobDmg;
 
   const addMob = (type, x, z, o = {}) => {
     const d = MOB[type]; if (!d) return null;
@@ -540,6 +542,35 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     return true;
   };
 
+  const explored = new Uint8Array(W.tiles.length), viewpoints = new Set();
+  let openingOrders = new Map(), nextOpeningPlan = 0;
+  const planOpening = () => {
+    if (R.over || post?.built || R.t < nextOpeningPlan || !players.some((p) => p.ai && !p.H.dead)) return;
+    nextOpeningPlan = R.t + 0.6;
+    for (const p of players) {
+      if (p.H.dead) continue;
+      if (!p.ai) p.moving = R.t - (p.movedAt ?? -1) < 0.5;
+      const t = tileAt(p.x, p.z);
+      if (t && !viewpoints.has(t)) { viewpoints.add(t); markVisibleHexes(W, t.q, t.r, HERO_SIGHT, explored); }
+    }
+    openingOrders = planCoopHivemind({
+      players, live, structs, W, posOf: (p) => p, openingSite: post,
+      chests: chestTiles.filter((t) => explored[t.i] && !openedChests.has(t)),
+      isKnown: (x, z) => !!explored[tileAt(x, z)?.i], awakeM: (m) => m.state !== 'spawn' && m.state !== 'idle',
+      permissions: { hunt: botHunt, harvest: false },
+    });
+  };
+  const followOpeningOrder = (P, order, step) => {
+    const d = dist(P.x, P.z, order.x, order.z);
+    if (order.kind === 'chest' && d < CHEST_REACH) {
+      openSupplyChest(P, order.target); nextOpeningPlan = 0;
+    } else if (d > (order.kind === 'escort' ? 3.5 : 1)) {
+      const t = tileAt(order.x, order.z); if (!t) return;
+      if (P.openingFlow?.tile !== t) P.openingFlow = { tile: t, d: floodFrom(W, t) };
+      const [dx, dz] = stepTowardTile(W, P.openingFlow, tileAt, P, order.x, order.z);
+      if (moveMobOnTerrain(W, P, dx, dz, Math.min(d, step))) P.ry = ang(dx, dz);
+    }
+  };
   const stepHero = (P, dt) => {
     const H = P.H;
     for (let i = 0; i < 3; i++) if (H.cds[i] > 0) H.cds[i] = Math.max(0, H.cds[i] - dt);
@@ -572,7 +603,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         P.ry = ang(dx, dz);
         return;
       }
-      const tgt = focusFor(P) || bestTargetFor(P, 22);
+      const order = !R.over && !post?.built && !sealer && openingOrders.get(P);
+      const tgt = focusFor(P) || bestTargetFor(P, order && order.kind !== 'defend' ? Math.max(5, P.meta.rng) : 22);
       const sp = 4.6 * (P.meta.spd || 1) * P.pm.spd;
       if (tgt) {
         const d = dist(P.x, P.z, tgt.x, tgt.z), want = P.meta.rng > 4 ? P.meta.rng * 0.72 : 1.3;
@@ -597,10 +629,11 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           let n = 0; mobGrid.query(cxp, czp, ab.aoe, (m) => { if (m.state !== 'dead' && dist(m.x, m.z, cxp, czp) <= ab.aoe) n++; });
           if (n >= ab.aiCast || (tgt.d.elite && !ab.self)) { castAbility(P, i); break; }
         }
+      } else if (order) {
+        followOpeningOrder(P, order, sp * dt);
       } else if (!sealer && post && post.built && dist(P.x, P.z, post.x, post.z) > 6) {
-        const dx = post.x - P.x, dz = post.z - P.z, l = Math.hypot(dx, dz) || 1;
-        const nx = P.x + (dx / l) * sp * dt, nz = P.z + (dz / l) * sp * dt;
-        if (walkAt(nx, nz)) { P.x = nx; P.z = nz; P.ry = ang(dx, dz); }
+        const [dx, dz] = stepTowardTile(W, postFlow, tileAt, P, post.x, post.z);
+        if (moveMobOnTerrain(W, P, dx, dz, sp * dt)) P.ry = ang(dx, dz);
       }
     }
     // Auto basic attack
@@ -833,6 +866,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     floodBudget = 2;
     for (let i = 0; i < players.length; i++) refreshHeroFlow(players[i], dt);
     buildPostFlow(W, structs, tileAt, postFlow, false);
+    planOpening();
     for (const P of players) {
       const s = P.seal;
       if (s) {
@@ -913,6 +947,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (moved > credit) { P.ep++; return; }
     P.moveCredit = credit - moved;
     P.lastPosMs = now;
+    if (moved > 0.01) { P.moveAngle = ang(x - P.x, z - P.z); P.movedAt = R.t; }
     P.x = x; P.z = z; P.ry = Number.isFinite(ry) ? ry : 0;
   };
   const endChannel = (P, reason) => {
@@ -944,6 +979,15 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const validCost = (c) => c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).every((k) => STOCK_KEYS.includes(k) && Number.isFinite(c[k]) && c[k] >= 0 && c[k] <= 500);
   const canPay = (c) => validCost(c) && Object.keys(c).every((k) => (stock[k] || 0) >= c[k]);
   const pay = (c, sign = -1) => { for (const k of Object.keys(c)) if (STOCK_KEYS.includes(k)) stock[k] = Math.max(0, Math.round(stock[k] + sign * c[k])); emitWorld('stock', { ...stock }, true, 'stock'); };
+  const openSupplyChest = (actor, t) => {
+    if (R.over || actor.H.dead || t?.poi?.kind !== 'chest' || openedChests.has(t) || dist(actor.x, actor.z, t.x, t.z) > CHEST_REACH) return;
+    openedChests.add(t);
+    const spec = rollSupplyChest(post?.lvl || 1, [], rng);
+    if (Object.keys(spec.res).length) pay(spec.res, 1);
+    if (spec.xp) spec.xp = gainXp(spec.xp);
+    R.hunt.chests++;
+    emitWorld('chest', { x: t.x, z: t.z, spec }, true, `chest:${t.q},${t.r}`);
+  };
   const basePerks = Object.create(null);
   const PERK_CAPS = { titan: 1, frenzy: 1, up0: 1, up1: 1, up2: 1, tdmg: 3, trate: 3, bld: 3, post: 3 };
   const PERK_MAX_STACK = 5;
@@ -1082,15 +1126,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         break;
       }
       case 'ask:chest': {
-        if (R.over || actor.H.dead || !actor.remote || !Number.isFinite(d.x) || !Number.isFinite(d.z)) break;
-        const t = tileAt(d.x, d.z);
-        if (t?.poi?.kind !== 'chest' || openedChests.has(t) || dist(actor.x, actor.z, t.x, t.z) > CHEST_REACH) break;
-        openedChests.add(t);
-        const spec = rollSupplyChest(post?.lvl || 1, [], rng);
-        if (Object.keys(spec.res).length) pay(spec.res, 1);
-        if (spec.xp) spec.xp = gainXp(spec.xp);
-        R.hunt.chests++;
-        emitWorld('chest', { x: t.x, z: t.z, spec }, true, `chest:${t.q},${t.r}`);
+        if (actor.remote && Number.isFinite(d.x) && Number.isFinite(d.z)) openSupplyChest(actor, tileAt(d.x, d.z));
         break;
       }
       case 'ask:seal': {

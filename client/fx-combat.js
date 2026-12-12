@@ -9,7 +9,8 @@ import { ROSTER, CLASSES, createStudio, heroIconImg, heroIconSvg } from './fx-he
 import { ABILITY_ICONS, applyAbilityIcons } from './fx-ability-icons.js';
 import { createLobby } from './fx-lobby.js';
 import { DIRS, canStep, isWalkable, hexDist, RES } from '../sim/world-gen.js';
-import { TOOL, toolFile, carryMulFor, HARVEST_COL, harvestDust } from './fx-economy.js';
+import { TOOL, toolFile, carryMulFor, HARVEST_COL, harvestDust, POST_COST } from './fx-economy.js';
+import { CHEST_REACH } from '../sim/supply-chest.js';
 import { bus } from './fx-bus.js';
 import { goalNeeds, nextPostUp } from './fx-ai.js';
 import { bossReadyRule } from '../sim/progression.js';
@@ -28,7 +29,7 @@ import { initRaidBoss } from './fx-raid-boss.js';
 import { raidBossHpFor } from '../sim/raid-math.js';
 import { renderDebriefHTML, DEBRIEF_CSS } from './fx-debrief.js';
 import { nearestStruct, floodFrom, buildPostFlow, nextBreachStep as nextBreachFrom, stepTowardTile, nearestFlowTile, flowWatchdog } from '../sim/flow.js';
-import { TUNE, spawnVolume, waveVolume } from '../sim/director.js';
+import { TUNE, spawnVolume, waveVolume, enemyHitScale } from '../sim/director.js';
 
 const ICON = {
   bow: '<path d="M6 4c8 2 12 8 12 16M6 4v16c4-1 8-1 12 0" fill="none"/><path d="M5 12h13M15 9l3 3-3 3" fill="none"/>',
@@ -185,7 +186,7 @@ export const initCombat = (cx) => {
   };
   const dmgMul = (m) => {
     const df = getDifficulty(R.diff);
-    return calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * df.dmg * TUNE.mobDmg;
+    return calcDmgMul(m, { prog: prog(), extractCharging: !!R.extract?.charging, dmOn: !!R.dm?.on, dmRound: R.dm?.round || 0, pressure: pressure() }) * enemyHitScale(df, R.t, R.len) * TUNE.mobDmg;
   };
   const SWARM_TINTS = [0xffffff, 0xeae0cf, 0xd4e3d0, 0xf2dcd0, 0xc8d7ea, 0xe5d4ea];
   const addMob = (type, x, z, o = {}) => {
@@ -3194,7 +3195,8 @@ ${DEBRIEF_CSS}
     const leadP = sqMode === 'rally' ? ((!P0.ai && !P0.H.dead && !P0.extracted) ? P0 : humanPs.slice().sort((a, b) => { const ea = posOf(a), eb = posOf(b); return dist(ea.x, ea.z, l.x, l.z) - dist(eb.x, eb.z, l.x, l.z); })[0] || null) : null;
     const graveP = sqMode === 'rally' && !leadP ? players.find((p) => !p.ai && p.H.dead && p.H.tomb && !p.extracted) || null : null;
     const withMe = !!(leadP || graveP);
-    const cmd = R.allBots ? stick(P, cx.commander?.()?.orderOf(P) || null) : withMe || orderedFoe ? null : stick(P, coopOrders.get(P) || null);
+    const opening = !R.allBots && !postObj?.built;
+    const cmd = R.allBots ? stick(P, cx.commander?.()?.orderOf(P) || null) : withMe || orderedFoe ? null : opening ? coopOrders.get(P) : stick(P, coopOrders.get(P) || null);
     let lead = null, ld = 1e9; for (const h of humans) { const d = dist(h.x, h.z, l.x, l.z); if (d < ld) { ld = d; lead = h; } }
     if (leadP) { lead = posOf(leadP); ld = dist(lead.x, lead.z, l.x, l.z); }
     const anchor = leadP ? lead : graveP ? { x: graveP.H.tomb.pos.x, z: graveP.H.tomb.pos.z } : null;
@@ -3301,9 +3303,12 @@ ${DEBRIEF_CSS}
         else { const a = Math.atan2(call.x - call.h.x, call.z - call.h.z), r = melee ? 3.2 : 2.2, dir = melee ? a + side : a + Math.PI + side; B.st = { x: call.h.x + Math.sin(dir) * r, z: call.h.z + Math.cos(dir) * r }; }
       } else if (cmd) {
         B.call = null;
+        if (opening && cmd.urgent && busy) dropBusy(P, '');
         if (B.carry) { B.task = 'deliver'; B.mode = 'deliver'; }
         else if (B.work) { B.task = 'harvest'; B.mode = 'harvest'; }
-        else if (cmd.kind === 'gather' && postObj && !B.retreat && (B.pile = pileFor(P, l, ec))) {
+        else if (opening && cmd.kind === 'gather' && cmd.node && !B.retreat) {
+          B.node = cmd.node; B.task = 'harvest'; B.mode = 'harvest';
+        } else if (cmd.kind === 'gather' && postObj && !B.retreat && (B.pile = pileFor(P, l, ec))) {
           B.node = null; B.task = 'pile'; B.mode = 'harvest';
         } else if (cmd.kind === 'gather' && postObj && !B.retreat) {
           let best = null, bs = 1e9; const stock = ec.stock || {}, pref = cmd.pref;
@@ -3327,7 +3332,7 @@ ${DEBRIEF_CSS}
           if (!best) B.st = { x: cmd.x, z: cmd.z };
         } else {
           B.node = null; B.task = cmd.kind; B.mode = cmd.kind;
-          const a = P.slot * 1.7, spread = (cmd.kind === 'anchor' || cmd.kind === 'guard_spot') ? (melee ? 2.2 : 3.8) : 1.1;
+          const a = P.slot * 1.7, spread = opening && cmd.kind === 'scout' ? 0 : (cmd.kind === 'anchor' || cmd.kind === 'guard_spot') ? (melee ? 2.2 : 3.8) : 1.1;
           B.st = { x: cmd.x + Math.sin(a) * spread, z: cmd.z + Math.cos(a) * spread };
         }
       } else {
@@ -3425,8 +3430,9 @@ ${DEBRIEF_CSS}
       tx = basePt.x; tz = basePt.z; stop = 1.35;
       const d = dd(tx, tz), dHub = dd(hub.x, hub.z);
       // Wide arrival hysteresis + calm bubble around the player so wingmen never micro-step or jitter when you nudge!
-      if (B.rest) { if (d > 3.6 && (!away || dHub > 5.8)) B.rest = false; }
-      else if (d < 1.45 || (away && dHub < 4.4)) B.rest = true;
+      const formation = away && !(opening && cmd && cmd.kind !== 'escort');
+      if (B.rest) { if (d > 3.6 && (!formation || dHub > 5.8)) B.rest = false; }
+      else if (d < 1.45 || (formation && dHub < 4.4)) B.rest = true;
       go = !B.rest;
     };
 
@@ -3462,7 +3468,7 @@ ${DEBRIEF_CSS}
       else { tx = postObj.t.x; tz = postObj.t.z; stop = 1.9; go = true; arrive = 'deliver'; status = `Delivering ${RES[B.carry.kind].name}`; }
     } else if (B.mode === 'rez' && B.rezFor) {
       station(); status = `Reviving ${B.rezFor.H.name}`;
-    } else if (!orderedFoe && !withMe && (!foe || fd > 6.0) && !B.flee && !B.carry && window.__hunt?.chests && (() => {
+    } else if (!opening && !orderedFoe && !withMe && (!foe || fd > 6.0) && !B.flee && !B.carry && window.__hunt?.chests && (() => {
       const ch = window.__hunt.chests().find((q) => !q.opened && dd(q.x, q.z) < 13 && !nearSleeper(q.x, q.z));
       if (!ch) return false;
       if (dd(ch.x, ch.z) < 2.2) { window.__hunt.openChest(ch, null, P); return true; }
@@ -3497,6 +3503,7 @@ ${DEBRIEF_CSS}
       tx = cmd.target.x; tz = cmd.target.z; stop = 1.65; go = dd(tx, tz) > stop; status = cmd.label;
     } else if (B.task === 'chest' && cmd?.target && !cmd.target.opened) {
       tx = cmd.target.x; tz = cmd.target.z; stop = 1.4; go = dd(tx, tz) > stop; status = cmd.label;
+      if (opening && dd(tx, tz) < CHEST_REACH) { window.__hunt.openChest(cmd.target, null, P); go = false; coopTick = 0; }
     } else {
       station();
     }
@@ -3562,6 +3569,7 @@ ${DEBRIEF_CSS}
   const startRun = async (name, o = {}) => {
     botBudget.frozen = false;
     focusSeat = null;
+    coopTick = 0; coopOrders.clear(); sticky.clear();
     document.activeElement?.blur?.();
     closePicker(); cx.ecoReset?.(); await warm(); resetRun(); if (R.dirty && !o.ghost) await cx.fresh(); R.dirty = true; R.ghost = !!o.ghost; R.allBots = !!o.allBots; R.botFiles = [...(o.botFiles ?? (R.allBots ? [] : lobby.getBotFiles?.() ?? []))]; P0.ai = !!o.allBots; if (R.allBots) P0.name = BOT_CALLSIGNS[0]; P0.brain = { retreat: false, t: 0 }; NET.ev.length = 0; NET.gid = 0; NET.hsig = ''; NET.ep = 0;
     await cx.setLook(name, R.look[name] || cx.LOOKS[name][0][0]);
@@ -3644,7 +3652,7 @@ ${DEBRIEF_CSS}
         // camp guards fight as crowd figures (one batched draw for many); their placed rig stays hidden while the guard lives
         const opts = { def, sleep: true, home, lair: e, sc: c.wrap.scale.x, name: def.name, kind: e.kind, hp: Math.round(def.hp * hpScale), tierMul };
         const crowdM = e.kind === 'camp' ? addMob('guard', p.x, p.z, opts) : null;
-        if (crowdM) { crowdM.rig = c; c.wrap.visible = false; c.mixer.sleep = true; e.adopted.push(c); return; }
+        if (crowdM) { crowdM.rig = c; c.wrap.visible = false; c.mixer.sleep = true; c.wrap.removeFromParent(); e.adopted.push(c); return; }
         const m = addMob(e.kind === 'camp' ? 'guard' : e.kind, p.x, p.z, { ...opts, c });
         if (m) {
           m.own = false;
@@ -3655,8 +3663,19 @@ ${DEBRIEF_CSS}
       const set = new Set(e.adopted); e.live = (e.live || []).filter((w) => ![...set].some((c) => c.wrap === w)); e.chars = e.chars.filter((c) => !set.has(c));
     }
   };
-  const releaseLairs = () => {
-    for (const e of getEnts()) { if (!e.adopted) continue; for (const c of e.adopted) { const m = mobs.find((o) => o.c === c || o.rig === c); if (m && m.state !== 'dead') { c.wrap.visible = true; c.mixer.sleep = false; e.chars.push(c); e.live.push(c.wrap); c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z); c.resetPose?.(); c.play('Idle_A', { fade: 0 }); } } e.adopted = null; }
+  const releaseLairs = (retiring) => {
+    for (const e of getEnts()) {
+      if (!e.adopted) continue;
+      for (const c of e.adopted) {
+        const m = retiring.find((o) => o.c === c || o.rig === c);
+        if (!m || m.state === 'dead') continue;
+        if (m.rig === c) g.add(c.wrap);
+        c.wrap.visible = true; c.mixer.sleep = false; e.chars.push(c); e.live.push(c.wrap);
+        c.wrap.position.set(m.home.x, gY(tileAt(m.home.x, m.home.z), m.home.x, m.home.z), m.home.z);
+        c.resetPose?.(); c.play('Idle_A', { fade: 0 });
+      }
+      e.adopted = null;
+    }
   };
   const resetRun = () => {
     introOff(); fall.on = false; fall.focus = null; raidBoss?.reset(); clearDangers(); calls.length = 0; floats.length = 0; Object.assign(mods, baseMods());
@@ -3666,8 +3685,9 @@ ${DEBRIEF_CSS}
     R.extract = null; R.dm = null; R.beamed = false; recallCd = 0;
     document.body.classList.remove('is-spectating');
     for (const P of players) { P.extracted = false; P.lifting = false; }
-    for (const m of [...mobs]) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
-    releaseLairs(); mobs.length = 0; live.length = 0; iterMobs.length = 0; mobById.clear(); mobGrid.rebuild(live); uid = 0; R.ghost = false;
+    const retiring = [...mobs];
+    for (const m of retiring) { if (!m.own && m.state === 'dead') { m.c.wrap.visible = false; } retire(m); }
+    releaseLairs(retiring); mobs.length = 0; live.length = 0; iterMobs.length = 0; mobById.clear(); mobGrid.rebuild(live); uid = 0; R.ghost = false;
     for (const p of gems) p.o.release(); gems.length = 0; for (const gp of gemInsts) gp.flush();
     for (const s of shots) { if (s.inst) s.o.release(); else g.remove(s.o); } shots.length = 0; for (const k of stuckArr) k.o.release(); stuckArr.length = 0; arrowInst?.flush(); knifeInst?.flush(); clearDecals();
     for (const f of fxList) { g.remove(f.o); } fxList.length = 0; floats.length = 0; H.target = null; mark.visible = false; clearAI();
@@ -4060,13 +4080,16 @@ ${DEBRIEF_CSS}
     if (R.allBots && !R.over) cx.commander?.()?.update(dt, players, live, structs, posOf, awakeM);
     else if (!R.over && (coopTick -= dt) <= 0) {
       coopTick = getBotSkill().think;
-      const ec = cx.econ?.();
+      const ec = cx.econ?.(), opening = !ec?.post?.built;
       coopOrders = planCoopHivemind({
-        players, live, structs, nodes: ec?.nodes?.() || [], sites: [], chests: [],
-        W: getW(), posOf, awakeM, isKnown: cx.isKnown, squadMode: squadCmd.mode, roleOf: getHeroRole,
-        scoutOk: scoutGateOk(), holdSpot: (P) => holdSpotFor(P), needKinds: goalNeeds(ec, cx.build?.(), players.length), now: R.t,
+        players, live, structs, nodes: ec?.nodes?.() || [], chests: opening ? window.__hunt?.chests() : [],
+        W: getW(), posOf, awakeM, isKnown: cx.isKnown, squadMode: squadCmd.mode,
+        roleOf: (P) => opening && squadCmd.mode === 'auto' && getHeroRole(P) === 'auto'
+          ? ({ hold: 'defend', gather: 'gather' }[R.roleLock?.get(P)] || 'auto') : getHeroRole(P),
+        openingSite: ec?.post?.t, scoutOk: scoutGateOk(), holdSpot: (P) => holdSpotFor(P),
+        needKinds: opening ? Object.keys(POST_COST).filter((k) => (ec?.stock[k] || 0) < POST_COST[k]) : goalNeeds(ec, cx.build?.(), players.length), now: R.t,
       });
-      applyRoleOrders(ec);
+      if (!opening) applyRoleOrders(ec);
     }
     if (!R.over) laneTick(dt);
     if (P0.ai) { if (!P0.extracted && !P0.lifting) as(P0, () => { if (!R.over) brain(P0, dt); updateHero(dt); animAlly(P0, dt); }); }

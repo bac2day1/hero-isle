@@ -291,7 +291,7 @@ const launchSim = (r) => {
   if (!readyMembers.length) { r.running = false; bcastLob(r); return; }
   const humans = readyMembers.map((m) => ({ nid: m.id, name: m.name, file: r.picks[m.id] || 'Knight.glb' }));
   const sim = createServerSim({
-    seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', humans,
+    seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', humans, botHunt: r.botHunt,
     onWorldEvent: (ev) => announce(r, null, { ...ev, from: 0 }),
   });
   for (const m of live(r)) m.alive = true; // synchronous world-gen pause must never falsely trip a heartbeat timeout
@@ -421,6 +421,7 @@ wss.on('connection', (ws, req) => {
           bcastLob(r); break;
         case 'start':
           if (!isHost || r.running) break;
+          r.botHunt = o.botHunt !== false;
           r.running = true; r.seed = crypto.randomInt(1000, 9999); r.ready.clear();
           announce(r, null, { t: 'prep', from: 0, seed: r.seed, len: r.len });
           r.prepTimer = setTimeout(() => launchSim(r), 25000);

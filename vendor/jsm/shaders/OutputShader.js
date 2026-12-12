@@ -46,6 +46,9 @@ const OutputShader = {
 		precision highp float;
 
 		uniform sampler2D tDiffuse;
+		#ifdef OUTPUT_BLOOM
+			uniform sampler2D tBloom;
+		#endif
 
 		#include <tonemapping_pars_fragment>
 		#include <colorspace_pars_fragment>
@@ -55,6 +58,9 @@ const OutputShader = {
 		void main() {
 
 			gl_FragColor = texture2D( tDiffuse, vUv );
+			#ifdef OUTPUT_BLOOM
+				gl_FragColor += texture2D( tBloom, vUv );
+			#endif
 
 			// tone mapping
 

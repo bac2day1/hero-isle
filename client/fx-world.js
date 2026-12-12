@@ -4,7 +4,7 @@
 import {
   THREE, S, rand, clamp, lerp, easeOut, V, scene, camera, controls, stage, renderer, load, inst, char, onTick, spawn, sun, sparks, debris, puff, star, ring, flash, popText, sfx, poolGlow, glowRise, equip, lightning, ownMats, gpuFx, getTier, after, scorch, floorAt,
 } from './fx-core.js';
-import { generate, toWorld, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H, MAP_R } from '../sim/world-gen.js';
+import { generate, fromWorld, hexDist, DIRS, RES, isWalkable, findPath, mulberry32, groundY, canStep, dirTo, LV_H, MAP_R, HERO_SIGHT, markVisibleHexes } from '../sim/world-gen.js';
 import { lightColumn } from './fx-kit.js';
 import { initCombat } from './fx-combat.js';
 import { ROSTER } from './fx-heroes.js';
@@ -96,13 +96,62 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     return seasonMats.get(k);
   };
   const patchObj = (o) => o.traverse((m) => { if (m.material) m.material = Array.isArray(m.material) ? m.material.map(applyFog) : applyFog(m.material); });
+  const islandProp = async (file) => {
+    const o = await inst(file);
+    patchObj(o);
+    // Prepare bounds at island generation, not on the first pan toward this mesh.
+    o.traverse((m) => { if (m.isMesh && !m.isSkinnedMesh) {
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      m.frustumCulled = true;
+    } });
+    o.visible = false;
+    return o;
+  };
+  const fading = new Set();
+  const prepareLandmark = (e, roots) => {
+    const mats = new Set(), casters = [];
+    for (const root of roots) root.traverse(m => {
+      if (!m.isMesh) return;
+      if (m.castShadow) casters.push(m);
+      for (const mat of [].concat(m.material)) if (!mat.isShaderMaterial) mats.add(mat);
+    });
+    e.fade = { roots, casters, mats: [...mats].map(m => [m, m.opacity, m.transparent]), k: 0, target: 0 };
+  };
+  const paintLandmark = (e, k) => {
+    const f = e.fade, a = k * k * (3 - 2 * k), partial = k > 0 && k < 1;
+    for (const [m, opacity, transparent] of f.mats) {
+      const blend = transparent || partial;
+      if (m.transparent !== blend) { m.transparent = blend; m.needsUpdate = true; }
+      m.opacity = opacity * a;
+    }
+    if (e.pm) e.pm.uniforms.uReveal.value = a;
+    if (partial && !f.depth && f.casters.length) {
+      f.depth = new THREE.MeshDepthMaterial({ alphaHash: true });
+      for (const m of f.casters) m.customDepthMaterial = f.depth;
+    }
+    if (f.depth) {
+      f.depth.opacity = a;
+      if (!partial) {
+        for (const m of f.casters) m.customDepthMaterial = undefined;
+        f.depth.dispose(); f.depth = null;
+      }
+    }
+    f.k = k;
+  };
+  const updateLandmark = (e, immediate = false) => {
+    const f = e.fade;
+    f.target = +(e.ship ? seenAt(e.t.x, e.t.z) > 0.5 : revealAll || knownAt(e.t.x, e.t.z) > 0.45);
+    if (immediate) paintLandmark(e, f.target);
+    for (const root of f.roots) root.visible = f.k > 0;
+    if (f.k !== f.target) fading.add(e);
+  };
 
   const Rf = new Float32Array(N * N), Gf = new Float32Array(N * N), tg = new Float32Array(N * N), tmp = new Float32Array(N * N), pixHex = new Int32Array(N * N);
   let W = null, visHex = null, lastKey = '', revealAll = false, Gsaved = null, hold = false;
   window.fxWorld = { get W() { return W; } };
   // hero camera zoom-out limit (room to look over the home meadow and plan a maze), hero sight radius in hexes, and how far from the
   // middle the camera may wander before it is pulled back over the island (set per island once it is built)
-  const HERO_ZOOM = 32, HERO_SIGHT = 5; let islandR = 54;
+  const HERO_ZOOM = 32; let islandR = 54;
   const px = (x, z) => { const i = Math.floor((x - O0) / CELL), j = Math.floor((z - O0) / CELL); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   const seenAt = (x, z) => { const p = px(x, z); return p < 0 ? 0 : Rf[p]; };
   const knownAt = (x, z) => { const p = px(x, z); return p < 0 ? 0 : Gf[p]; };
@@ -136,25 +185,12 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       fogOn = true; revealAll = false; uni.fogOn.value = 1;
       for (let i = 0; i < Gf.length; i++) { Gf[i] = Math.min(Gf[i], k); Rf[i] = Math.min(Rf[i], k); data[i * 4] = Rf[i] * 255; data[i * 4 + 1] = Gf[i] * 255; data[i * 4 + 3] = 255; }
       fogTex.needsUpdate = true;
-      for (const it of cloudItems) { it.cur = 1; setItem(it, 1); }
+      for (const it of cloudItems) if (it.cur !== 1) setCloud(it, 1);
       hold = true;
     },
     release: () => { hold = false; lastKey = ''; },
   };
 
-  const visibleFrom = (v) => {
-    const rad = v.rad + (W.map.get(v.q + ',' + v.r)?.lv >= 1 ? 1 : 0), a = toWorld(v.q, v.r);
-    for (let dq = -rad; dq <= rad; dq++) for (let dr = -rad; dr <= rad; dr++) {
-      const q = v.q + dq, r = v.r + dr, t = W.map.get(q + ',' + r); if (!t) continue;
-      const n = hexDist(v.q, v.r, q, r); if (n > rad) continue;
-      let f = 0, ok = true;
-      for (let k = 1; k < n && ok; k++) {
-        const x = lerp(a.x, t.x, k / n) + 0.001, z = lerp(a.z, t.z, k / n) + 0.002, h = fromWorld(x, z), m = W.map.get(h.q + ',' + h.r);
-        if (!m || m.type === 'mountain') ok = false; else if (m.type === 'forest' && ++f >= 2) ok = false;
-      }
-      if (ok) visHex[t.i] = 1;
-    }
-  };
   const blur = () => {
     for (let pass = 0; pass < 2; pass++) {
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = j * N + i; tmp[p] = (tg[j * N + Math.max(0, i - 1)] + 2 * tg[p] + tg[j * N + Math.min(N - 1, i + 1)]) * 0.25; }
@@ -162,7 +198,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
   };
   const retarget = (viewers) => {
-    visHex.fill(0); for (const v of viewers) visibleFrom(v);
+    visHex.fill(0); for (const v of viewers) markVisibleHexes(W, v.q, v.r, v.rad, visHex);
     for (let p = 0; p < N * N; p++) tg[p] = pixHex[p] >= 0 ? visHex[pixHex[p]] : 0;
     blur();
   };
@@ -213,6 +249,23 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const setItem = (it, k = 1) => {
     _q.setFromAxisAngle(_y, it.ry || 0); const s = it.s * k; _s.set(s, s, s); _p.set(it.x, it.y, it.z); _m.compose(_p, _q, _s);
     for (const r of it.refs) { r.im.setMatrixAt(r.i, r.tmp.multiplyMatrices(_m, r.m)); r.im.instanceMatrix.needsUpdate = true; }
+  };
+  // Keep only visible clouds in each chunk's draw range. Moving its last slot into a hole
+  // preserves every other cloud's transform, including ones still fading at the fog edge.
+  const setCloud = (it, k) => {
+    if (k === 0 || it.cur === 0) for (const r of it.refs) {
+      const { im, slots } = r;
+      if (k === 0) {
+        const tail = slots.pop();
+        if (tail !== r) {
+          slots[r.i] = tail; tail.i = r.i;
+          im.setMatrixAt(tail.i, tail.tmp); im.instanceMatrix.needsUpdate = true;
+        }
+      } else { r.i = slots.length; slots.push(r); }
+      im.count = slots.length; im.visible = im.count > 0;
+    }
+    it.cur = k;
+    if (k > 0) { it.y = it.y0 + (1 - k) * 2.2; setItem(it, k); }
   };
   // River water drifts toward the sea. Each river tile carries which way the water arrives and leaves (world directions), whether it is the mouth, whether it bends,
   // and how far along its river it starts. The shader lays the glints out in river coordinates (distance along the channel, offset across it) so they follow every
@@ -267,6 +320,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
         geo.setAttribute('aFlow', new THREE.InstancedBufferAttribute(af, 4)); geo.setAttribute('aMeta', new THREE.InstancedBufferAttribute(am, 4));
       }
       const im = new THREE.InstancedMesh(geo, fmat, list.length);
+      im.matrixAutoUpdate = false; // only the individual instance matrices move
       if (list[0].flow) im.userData.ownFlow = true;
       if (list.some((it) => it.col)) list.forEach((it, i) => im.setColorAt(i, it.col || _white));
       im.frustumCulled = false; im.castShadow = cast(list[0].file); im.receiveShadow = true; out.push(im); if (chunk) im.userData.chunk = true;
@@ -307,7 +361,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const skel = async () => {
     let c = skelPool.pop();
     if (!c) { c = await char('Skeleton_Warrior.glb', 1.0); fuseSkinned(c); await equip(c, 'Skeleton_Blade.gltf', 'r'); await equip(c, 'Skeleton_Shield_Small_A.gltf', 'l'); }
-    skelUsed.push(c); c.wrap.scale.setScalar(1); c.wrap.visible = false; c.mixer.sleep = true; return c;
+    g.add(c.wrap); skelUsed.push(c); c.wrap.scale.setScalar(1); c.wrap.visible = false; c.mixer.sleep = true; return c;
   };
 
   // ------------------------------------------------------------------ UI
@@ -469,6 +523,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   seedTrail(0, 0);
 
   const clearWorld = () => {
+    for (const e of fading) paintLandmark(e, 1);
+    fading.clear();
     combat?.reset(); econ?.reset(); build?.reset();
     for (const o of [...terrain.children]) {
       terrain.remove(o);
@@ -476,7 +532,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       o.dispose?.();
     }
     for (const o of [...things.children]) { if (!o.userData?.keepInWorld && !lootBeam.some((b) => b.g === o)) things.remove(o); }
-    for (const c of skelUsed.splice(0)) { c.wrap.visible = false; g.add(c.wrap); skelPool.push(c); }
+    for (const c of skelUsed.splice(0)) { c.wrap.visible = false; c.mixer.sleep = true; c.wrap.removeFromParent(); skelPool.push(c); }
     const keepChip = (c) => c.persistent || c.el._h;
     chips.filter((c) => !keepChip(c)).forEach((c) => c.el.remove()); chips.splice(0, chips.length, ...chips.filter(keepChip));
     if (golemC) { golemC.wrap.visible = false; golemC.mixer.sleep = true; }
@@ -615,12 +671,14 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const cl = [];
     for (const t of W.tiles) { const ci = { file: pick(['cloud_big.gltf', 'cloud_big.gltf', 'cloud_small.gltf']), x: t.x + rand(-0.5, 0.5), y: 1.5 + t.y + rng() * 0.4, z: t.z + rand(-0.4, 0.4), s: 0.78 + rng() * 0.22, ry: rng() * 6.28, t, base: 0, cur: 1 }; ci.base = ci.s; ci.y0 = ci.y; cl.push(ci); }
     const cloudMeshes = await batch(cl, terrain, { chunk: 26, plain: (m) => new THREE.MeshStandardMaterial({ color: 0xe4ecff, emissive: 0x3a4666, roughness: 1, flatShading: true, fog: true }) });
+    const slots = new Map(cloudMeshes.map((im) => [im, []]));
+    for (const it of cl) for (const r of it.refs) { r.slots = slots.get(r.im); r.slots[r.i] = r; }
     for (const c of cloudMeshes) { c.castShadow = false; c.receiveShadow = false; }
     cloudItems = cl;
 
     // things you can find
     const gAt = (x, z) => { const h = fromWorld(x, z); return groundY(W.map.get(h.q + ',' + h.r), x, z); };
-    const mk = async (file, x, z, sc, ry = 0) => { const o = await inst(file); patchObj(o); o.position.set(x, gAt(x, z), z); o.scale.setScalar(sc); o.rotation.y = ry; things.add(o); return o; };
+    const mk = async (file, x, z, sc, ry = 0) => { const o = await islandProp(file); o.position.set(x, gAt(x, z), z); o.scale.setScalar(sc); o.rotation.y = ry; things.add(o); return o; };
     for (const t of W.tiles) {
       if (t.portal) {
         const e = { kind: 'portal', t, name: 'Spawn portal', color: '#c070ff', abbr: '☠' }, gate = await mk('arch_gate.gltf', t.x, t.z, 0.55, Math.atan2(-t.x, -t.z)); e.stat = [gate]; e.gate = gate; ents.push(e);
@@ -658,7 +716,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     }
     if (my !== gen) return;
     for (const sp of W.ships) {
-      const b = W.map.get(sp.q + ',' + sp.r), l = W.map.get(sp.lq + ',' + sp.lr), f = W.map.get(sp.sq + ',' + sp.sr), o = await inst('ship_red_full.gltf'); patchObj(o); o.scale.setScalar(0.8); things.add(o);
+      const b = W.map.get(sp.q + ',' + sp.r), l = W.map.get(sp.lq + ',' + sp.lr), f = W.map.get(sp.sq + ',' + sp.sr), o = await islandProp('ship_red_full.gltf'); o.scale.setScalar(0.8); things.add(o);
       ents.push({ kind: 'ship', t: { q: b.q, r: b.r, x: f.x, z: f.z }, name: 'Raider ship', color: '#5ad1ff', abbr: '⚓', live: [o], ship: { o, b, l, f, off: sp.id * 8.3, ang: 0 } });
     }
     found = Object.fromEntries(Object.keys(RES).map((k) => [k, 0])); found.portal = 0; found.boss = 0; found.mini = 0; found.camp = 0; found.chest = 0; found.ruin = 0; found.ship = 0;
@@ -672,6 +730,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     for (const h of HERO) { h.x = 0; h.z = 0; h.c.wrap.position.set(0, 0, 0); h.c.play('Idle_A'); }
     seedTrail(0, 0); path = []; pathRes?.(false); pathRes = null;
     updateMask(0, viewers(), true); updateMask(0, viewers(), true);
+    for (const e of ents) if (e.stat || e.ship) { prepareLandmark(e, e.stat || e.live); updateLandmark(e, true); }
     renderHud(); renderRecipe(); drawMini(); drawPlan();
     camera.position.set(0, 20, 14); controls.target.set(0, 0, 0); camDelta.set(0, 0, 0); lastLx = 0; lastLz = 0;
   };
@@ -814,8 +873,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (!found) return;
     for (const e of ents) {
       const s = seenAt(e.t.x, e.t.z);
-      if (e.stat) for (const o of e.stat) o.visible = revealAll || knownAt(e.t.x, e.t.z) > 0.45;
-      if (e.live) for (const o of e.live) o.visible = s > 0.5;
+      if (e.fade && (e.stat || e.ship)) updateLandmark(e);
+      if (e.live && !e.ship) for (const o of e.live) o.visible = s > 0.5;
       if (e.chars) for (const c of e.chars) c.mixer.sleep = deepFog(e.t.x, e.t.z);
       if (!e.found && s > 0.6) {
         e.found = true; const key = e.kind === 'node' ? e.node.kind : e.kind; found[key]++; if (e.kind === 'node') found[e.node.kind] = found[e.node.kind];
@@ -972,6 +1031,15 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   onTick((dt, real) => {
     if (!g.visible || !W) return;
     clock += dt * speedMul; flowU.uFlowT.value = clock; moveHeroes(dt);
+    for (const e of fading) {
+      const f = e.fade;
+      // Once a chest opens or a gate is sealed its animation owns the meshes.
+      if (!e.stat && !e.ship) { paintLandmark(e, 1); fading.delete(e); continue; }
+      const k = f.k + clamp(f.target - f.k, -real * 3, real * 3);
+      paintLandmark(e, k);
+      for (const root of f.roots) root.visible = k > 0;
+      if (k === f.target) fading.delete(e);
+    }
     const cine = window.__attract?.pose(dt);
     if (cine) { camera.position.copy(cine.p); controls.target.copy(cine.t); }
     else if (lockOn()) { // hero cam: the view is pinned to the leader's chest; the player can only turn, tilt and zoom within [4.5..24u]
@@ -998,7 +1066,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       miniFogDirty = true;
       for (const it of cloudItems) {
         const k = knownAt(it.t.x, it.t.z), c = fogOn ? 1 - smooth(0.1, 0.85, k) : 0;
-        if (Math.abs(c - it.cur) > 0.003) { const y = it.y; it.y = it.y0 + (1 - c) * 2.2; setItem(it, Math.max(0.0001, c)); it.y = y; it.cur = c; }
+        if (Math.abs(c - it.cur) > 0.003 || (c === 0 && it.cur > 0)) setCloud(it, c);
       }
     }
     if (miniOn) {
@@ -1073,20 +1141,17 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     for (const pm of portalMats) pm.uniforms.uT.value += dt;
     if (S.juice) for (const t of springs) if (knownAt(t.x, t.z) > 0.45 && seenAt(t.x, t.z) > 0.3 && Math.random() < dt * 3) puff(V(t.x + rand(-0.4, 0.4), t.y + 0.15, t.z + rand(-0.4, 0.4)), { size: 0.5, grow: 1.6, life: 2.2, color: 0xdff4ff, mult: 1.2, rise: 0.45, drift: 0.15, a0: 0.22 });
     tickPortals(dt);
-    const w = stage.clientWidth, h = stage.clientHeight, far = camera.position.distanceTo(controls.target) > 30;
+    const w = stage.clientWidth, h = stage.clientHeight;
     // world chips never draw over the minimap or its button tray (the point sits under the panel = it is off-view); they zoom with the HUD, so their px are divided by --ui
     const UZ = window.__uiZ || 1, sR = stage.getBoundingClientRect(), mr = miniEl.getBoundingClientRect(), tr = tray.getBoundingClientRect();
     const mL = miniOn ? mr.left - sR.left - 6 : 1e9, mT = mr.top - sR.top - 6, mR = mr.right - sR.left + 6, mB = Math.max(mr.bottom, tr.bottom) - sR.top + 6;
     for (const c of chips) {
-      const hero = c.el._h; let p = c.pos;
       // Team level is shared across all heroes and shown in the top bar — no redundant Lv chip floating above each hero's head
-      if (hero) { c.el.style.display = 'none'; continue; }
-      p = c.pos;
-      const show = g.visible && c.vis() && (hero ? !far : true); if (!show) { c.el.style.display = 'none'; continue; }
-      pv.copy(p).project(camera); if (!hero) { pv.copy(c.pos); pv.project(camera); }
+      if (c.el._h || !c.vis()) { c.el.style.display = 'none'; continue; }
+      pv.copy(c.pos).project(camera);
       const sx = (pv.x * 0.5 + 0.5) * w, sy = (-pv.y * 0.5 + 0.5) * h;
-      if (sx > mL && sx < mR && sy > mT && sy < mB) { c.el.style.display = 'none'; continue; }
-      c.el.style.display = hero ? 'inline-flex' : 'block';
+      if (pv.z < -1 || pv.z > 1 || sx < -256 || sx > w + 256 || sy < -128 || sy > h + 128 || (sx > mL && sx < mR && sy > mT && sy < mB)) { c.el.style.display = 'none'; continue; }
+      c.el.style.display = 'block';
       // chips sit in the 3D view: they grow with the HUD only up to 125% so a 4K screen does not get billboard-sized pills over the battlefield
       const CZ = Math.min(UZ, 1.25); if (c.z !== CZ) { c.z = CZ; c.el.style.zoom = CZ; }
       c.el.style.left = (sx / CZ) + 'px'; c.el.style.top = (sy / CZ) + 'px';
@@ -1365,7 +1430,6 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   let viewSm = null;
   const drawView = (dt = 0.016) => {
     syncMiniView();
-    const c = viewC.getContext('2d'); c.clearRect(0, 0, 520, 450);
     camera.updateMatrixWorld();
     const cp = camera.position, maxReach = Math.max(140, cp.y * 5), raw = VCORN.map(([nx, ny]) => {
       _vd.set(nx, ny, 0.5).unproject(camera).sub(cp).normalize();
@@ -1373,6 +1437,14 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       const t = Math.min(_vd.y < -0.02 ? -cp.y / _vd.y : 1e9, maxReach / hl);
       return [mxp(cp.x + _vd.x * t), myp(cp.z + _vd.z * t)];
     });
+    // Nothing to repaint while the camera footprint and all lane badges are stationary.
+    let dirty = !viewSm || raw.some(([x, y], i) => Math.abs(x - viewSm[i][0]) > 0.02 || Math.abs(y - viewSm[i][1]) > 0.02);
+    for (const e of ents) if (e.kind === 'portal') {
+      const badge = e.closed ? 0 : e.assault ? 2 : e.quiet ? 1 : 0;
+      if (e.viewBadge !== badge) { e.viewBadge = badge; dirty = true; }
+    }
+    if (!dirty) return;
+    const c = viewC.getContext('2d'); c.clearRect(0, 0, 520, 450);
     if (!viewSm) viewSm = raw.map((p) => p.slice());
     else {
       const k = 1 - Math.exp(-Math.min(dt, 0.05) * 14);

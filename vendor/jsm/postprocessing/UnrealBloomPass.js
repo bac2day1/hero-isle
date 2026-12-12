@@ -92,6 +92,8 @@ class UnrealBloomPass extends Pass {
 		 * @default false
 		 */
 		this.needsSwap = false;
+		// A following OutputPass can add the finished bloom before tone mapping instead.
+		this.compositeOnly = false;
 
 		// internals
 
@@ -292,7 +294,7 @@ class UnrealBloomPass extends Pass {
 
 		// Render input to screen
 
-		if ( this.renderToScreen ) {
+		if ( ! this.compositeOnly && this.renderToScreen ) {
 
 			this._fsQuad.material = this._basic;
 			this._basic.map = readBuffer.texture;
@@ -355,14 +357,9 @@ class UnrealBloomPass extends Pass {
 
 		if ( maskActive ) renderer.state.buffers.stencil.setTest( true );
 
-		if ( this.renderToScreen ) {
+		if ( ! this.compositeOnly ) {
 
-			renderer.setRenderTarget( null );
-			this._fsQuad.render( renderer );
-
-		} else {
-
-			renderer.setRenderTarget( readBuffer );
+			renderer.setRenderTarget( this.renderToScreen ? null : readBuffer );
 			this._fsQuad.render( renderer );
 
 		}

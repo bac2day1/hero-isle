@@ -896,9 +896,9 @@ let portalMat; // one shared portal look (Portals and Horde scenes both build th
   const gate = await inst('arch_gate.gltf'); gate.scale.setScalar(1.15); gate.position.set(0, 0, -2.6); g.add(gate);
   const dl = node(gate, 'arch_gate_left'), dr = node(gate, 'arch_gate_right'); const dlx = dl.position.x, drx = dr.position.x; dl.position.x = dlx * 1.9; dr.position.x = drx * 1.9;
   portalMat = () => new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uK: { value: 0 }, uA: { value: new THREE.Color(0xff3a2a) }, uB: { value: new THREE.Color(0xffa040) }, uSpin: { value: 1 } },
+    uniforms: { uT: { value: 0 }, uK: { value: 0 }, uA: { value: new THREE.Color(0xff3a2a) }, uB: { value: new THREE.Color(0xffa040) }, uSpin: { value: 1 }, uReveal: { value: 1 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec2 vUv; uniform float uT,uSpin,uK; uniform vec3 uA,uB;
+    fragmentShader: `varying vec2 vUv; uniform float uT,uSpin,uK,uReveal; uniform vec3 uA,uB;
       float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
       float fbm(vec2 p){ float s=0.,a=.5; for(int i=0;i<5;i++){ s+=a*n(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
@@ -910,7 +910,7 @@ let portalMat; // one shared portal look (Portals and Horde scenes both build th
         float hole=smoothstep(.0,.5,r);
         vec3 col=mix(uA*.6,uB,smoothstep(.25,.8,f))*(.05+pow(clamp(f,0.,1.),2.2)*1.5)*hole*body + uB*arcs*2.2 + vec3(1.)*arcs*.5 + uA*pow(clamp(1.-r,0.,1.),4.)*.25;
         // NaN-safe (pow bases clamped, output clamped): one NaN pixel is smeared over the screen by the bloom
-        gl_FragColor=vec4(clamp(col*(1.+uK*.6),0.,64.),1.); }`,
+        gl_FragColor=vec4(clamp(col*(1.+uK*.6),0.,64.)*uReveal,1.); }`,
     transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
   const mat = portalMat();
   const disc = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.7), mat); disc.position.set(0, 2.3, -2.6); g.add(disc);

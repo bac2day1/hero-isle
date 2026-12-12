@@ -41,6 +41,12 @@ export const tuneDiff = (t = TUNE) => Object.fromEntries(Object.entries(t).filte
 // Quick 3-minute runs (len <= 300s) squeeze the ramp into the first 60s so the short mode still peaks.
 export const RAMP_FLOOR = 0.16;
 export const rampSecFor = (len, t = TUNE) => (len <= 300 ? Math.min(60, t.rampSec) : t.rampSec);
+// Keep the opening and the horde size intact. Soften hits as the director reaches full strength.
+export const enemyHitScale = (difficulty, runT, len, t = TUNE) => {
+  const ramp = rampSecFor(len, t);
+  const relief = difficulty.id === 'nightmare' ? 0 : ramp > 0 ? clamp(2 * runT / ramp - 1) : 1;
+  return difficulty.dmg * (1 - 0.08 * relief);
+};
 export const rampMul = (runT, len, t = TUNE) => {
   const T = rampSecFor(len, t);
   if (!(T > 0)) return 1;

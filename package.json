@@ -7,7 +7,7 @@
     "start": "node server/launcher.mjs",
     "lan": "node server/launcher.mjs",
     "serve": "node server/serve.mjs",
-    "test": "node --test --test-concurrency=1 tests/sim.test.mjs tests/pathing.test.mjs tests/server-sim.test.mjs tests/netcode.test.mjs tests/relay.test.mjs tests/auth.test.mjs tests/updater.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/sim.test.mjs tests/pathing.test.mjs tests/server-sim.test.mjs tests/netcode.test.mjs tests/relay.test.mjs tests/auth.test.mjs tests/updater.test.mjs tests/diag.test.mjs"
   },
   "keywords": [],
   "author": "",

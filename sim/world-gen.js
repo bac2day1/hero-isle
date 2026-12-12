@@ -55,6 +55,21 @@ export const fromWorld = (x, z) => {
   return { q, r };
 };
 export const hexDist = (aq, ar, bq, br) => (Math.abs(aq - bq) + Math.abs(aq + ar - bq - br) + Math.abs(ar - br)) / 2;
+export const HERO_SIGHT = 5;
+export const markVisibleHexes = (W, q, r, radius, mask) => {
+  const rad = radius + (W.map.get(q + ',' + r)?.lv >= 1 ? 1 : 0), a = toWorld(q, r);
+  for (let dq = -rad; dq <= rad; dq++) for (let dr = -rad; dr <= rad; dr++) {
+    const n = hexDist(0, 0, dq, dr); if (n > rad) continue;
+    const t = W.map.get((q + dq) + ',' + (r + dr)); if (!t || mask[t.i]) continue;
+    let trees = 0, ok = true;
+    for (let k = 1; k < n && ok; k++) {
+      const h = fromWorld(a.x + (t.x - a.x) * (k / n) + 0.001, a.z + (t.z - a.z) * (k / n) + 0.002);
+      const m = W.map.get(h.q + ',' + h.r);
+      if (!m || m.type === 'mountain' || (m.type === 'forest' && ++trees >= 2)) ok = false;
+    }
+    if (ok) mask[t.i] = 1;
+  }
+};
 // edge k: 0=E 1=NE 2=NW 3=W 4=SW 5=SE
 export const DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 

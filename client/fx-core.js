@@ -78,7 +78,8 @@ controls.minDistance = 3;
 controls.maxDistance = 22;
 controls.target.set(0, 1, 0);
 
-export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: gfxCfg.samples }));
+// Keep multisampled depth for the scene; bloom and output only sample its resolved color.
+export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: gfxCfg.samples, resolveDepthBuffer: false }));
 composer.addPass(new RenderPass(scene, camera));
 export const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.5, 1.05);
 // NaN/Inf guard on the bloom input: one bad pixel anywhere in the scene (a degenerate normal, a pow of a negative) gets blurred by the bloom
@@ -91,10 +92,11 @@ export const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.6, 0.5, 
     m.needsUpdate = true;
   }
 }
+bloom.compositeOnly = true; // add glow at output, without writing and resolving the full-size MSAA scene again
 composer.addPass(bloom);
 // OutputPass draws to the canvas, so nothing needs to swap: the scene always renders into renderTarget1 and renderTarget2 is never
 // allocated (with the default swap both full-size multisampled targets were alive, doubling VRAM at 4K).
-const outputPass = new OutputPass(); outputPass.needsSwap = false;
+const outputPass = new OutputPass(bloom); outputPass.needsSwap = false;
 composer.addPass(outputPass);
 
 scene.add(new THREE.HemisphereLight(0xcfdcff, 0x5a4a38, 1.1));
@@ -112,7 +114,7 @@ const gpuClass = /swiftshader|llvmpipe|software|basic render/i.test(gpuName) ? '
   : /intel|iris|uhd|hd graphics|radeon\(tm\)|vega \d|mali|adreno|powervr|apple/i.test(gpuName) ? 'integrated' : 'discrete';
 // Internal render size for a tier: never above the screen's own pixels (or 2x), and never above the tier's pixel budget.
 const tierRatio = (cfg, w, h) => Math.max(0.25, Math.min(devicePixelRatio || 1, 2, Math.sqrt((cfg.maxH * cfg.maxH * 16 / 9) / (w * h))));
-const BLOOM_H = 540; // bloom works at a fixed screen-relative size: identical glow width on every tier, and it costs almost nothing
+const BLOOM_H = 540; // fixed screen-relative size keeps the same halo width across tiers
 let fitKey = '', pixRatio = 1;
 const fit = () => {
   const w = Math.max(1, stage.clientWidth), h = Math.max(1, stage.clientHeight);

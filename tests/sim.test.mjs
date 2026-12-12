@@ -13,7 +13,7 @@ import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTe
 import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActStatus } from '../sim/progression.js';
 import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from '../sim/raid-math.js';
 import { analyzeDebrief, fmtK } from '../client/fx-debrief.js';
-import { TUNE, TUNE_DEFAULTS, sanitizeTune, setTune, resetTune, tuneDiff, rampMul, spawnVolume } from '../sim/director.js';
+import { TUNE, TUNE_DEFAULTS, sanitizeTune, setTune, resetTune, tuneDiff, rampMul, spawnVolume, enemyHitScale } from '../sim/director.js';
 
 const tileAtOf = (W) => (x, z) => {
   const { q, r } = fromWorld(x, z);
@@ -413,6 +413,19 @@ test('director: opening ramp is a trickle at 0:00, noticeable by 3:00 and full p
   assert.equal(spawnVolume(400, 1200, { ...TUNE_DEFAULTS, spawnMul: 2 }), 2);
 });
 
+test('enemy hits ease into the full horde on lower tiers; Nightmare keeps its original hits', () => {
+  for (const tier of Object.values(DIFFICULTIES)) {
+    const full = tier.dmg * (tier.id === 'nightmare' ? 1 : 0.92);
+    for (const [len, ramp] of [[2400, 300], [180, 60]]) {
+      assert.equal(enemyHitScale(tier, ramp / 2, len), tier.dmg);
+      assert.ok(Math.abs(enemyHitScale(tier, ramp * 0.75, len) - (tier.dmg + full) / 2) < 1e-10);
+      assert.equal(enemyHitScale(tier, ramp, len), full);
+      assert.equal(enemyHitScale(tier, len, len), full);
+    }
+    assert.equal(enemyHitScale(tier, 0, 2400, { rampSec: 0 }), full);
+  }
+});
+
 test('director: sanitizeTune clamps and rejects junk (safe for untrusted network input)', () => {
   const junk = JSON.parse('{"__proto__":{"polluted":1},"spawnMul":99,"mobHp":"2","mobDmg":null,"heroDmg":NaN,"godMode":"yes","paused":true,"evil":5,"rampSec":-3}'.replace('NaN', '"NaN"'));
   const clean = sanitizeTune(junk);
@@ -496,7 +509,34 @@ test('balance: landing role call by squad size (1x B · 2x B+H · 4x B,H,H,G · 
   assert.deepEqual(count(autoRolesFor(sq(8))), { build: 2, hold: 4, gather: 2 });
 });
 
-test('balance: co-op bots never scout fog before the scout gate opens', () => {
+test('opening squad splits around two humans, then reprioritizes a marked site and a fight', () => {
+  const hero = (ai, x, z) => ({ ai, H: { hp: 100, max: 100 }, ent: { x, z } });
+  const builder = hero(false, 0, 0), looter = hero(false, 4, 0);
+  Object.assign(looter.ent, { moving: true, ry: Math.PI / 2 });
+  const players = [builder, looter, hero(true, 0, 3), hero(true, -3, 0), hero(true, 0, -3)];
+  const free = { x: -8, z: 0 }, claimed = { x: 11, z: 0 }, hidden = { x: 22, z: 0 };
+  const node = (kind, x, z) => ({ t: { x, z }, node: { kind, amount: 40 } });
+  const wood = node('wood', 0, 1), stone = node('stone', 0, 8);
+  const ctx = { W: generate(4242), players, posOf: (p) => p.ent, isKnown: (x, z) => Math.hypot(x, z) < 14,
+    structs: [], live: [], awakeM: () => true, chests: [claimed, hidden, free], nodes: [wood, stone], scoutOk: false };
+  const orders = [...planCoopHivemind(ctx).values()];
+  assert.deepEqual(orders.filter((o) => o.kind === 'chest').map((o) => o.target), [free]);
+  const scouts = orders.filter((o) => o.kind === 'scout');
+  assert.equal(scouts.length, 2, 'no harvesting before there is a delivery site');
+  assert.ok(Math.hypot(scouts[0].x - scouts[1].x, scouts[0].z - scouts[1].z) > 6, 'scouts cover different ground');
+
+  builder.H.hp = 35;
+  const active = [...planCoopHivemind({ ...ctx, openingSite: builder.ent, needKinds: ['wood', 'stone'],
+    live: [{ x: 0, z: -2, hp: 20 }] }).values()];
+  assert.deepEqual(active.map((o) => o.kind).sort(), ['chest', 'defend', 'gather']);
+  assert.equal(active.find((o) => o.kind === 'gather').node, stone, 'leave the deposit beside the human alone');
+  assert.equal(active.find((o) => o.kind === 'defend').x, builder.ent.x);
+
+  const escort = planCoopHivemind({ ...ctx, squadMode: 'rally' });
+  assert.ok([...escort.values()].every((o) => o.kind === 'escort'), 'explicit orders beat autonomous opening jobs');
+});
+
+test('balance: after the Post is built, co-op bots hold lanes until the scout gate opens', () => {
   const mk = (slot) => ({ ai: true, slot, H: { dead: false, hp: 100, max: 100 }, ent: { x: slot, z: 0, file: 'Ranger.glb' } });
   const players = [{ ai: false, H: { dead: false, hp: 100, max: 100 }, ent: { x: 0, z: 0 } }, mk(1), mk(2), mk(3)];
   const W = generate(4242);

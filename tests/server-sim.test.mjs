@@ -92,6 +92,28 @@ test('a nearby player opens a supply chest for the whole squad exactly once', ()
   assert.deepEqual([sim.stock.copper, sim.stock.iron, sim.R.gems, sim.R.hunt.chests], [3, 2, spec.xp, 1]);
 });
 
+test('opening bots split up, bring in real loot before construction, then return to the completed Post', () => {
+  const sim = createServerSim({ seed: 1337, rng: mulberry32(42), humans: [{ nid: 1, file: 'Knight.glb' }] });
+  sim.setTune({ paused: true });
+  const bots = sim.players.filter((p) => p.ai), site = sim.W.map.get('0,0');
+  const step = (seconds) => { for (let i = 0; i < seconds * 30; i++) sim.step(1 / 30); };
+  step(2);
+  for (const [i, p] of bots.entries()) {
+    assert.ok(Math.hypot(p.x, p.z) > 5, 'left the landing area');
+    for (const q of bots.slice(i + 1)) assert.ok(Math.hypot(q.x - p.x, q.z - p.z) > 5, 'not stacking on one job');
+  }
+  sim.onAsk('ask:post', site, 1);
+  assert.equal(sim.post.built, false);
+  step(8);
+  const loot = sim.worldLog.filter(([k]) => k === 'chest');
+  assert.ok(loot.length > 0 && sim.R.hunt.chests === loot.length);
+  assert.ok(sim.R.gems > 0 || Object.values(sim.stock).some((n) => n > 0), 'real squad rewards, not just chest orders');
+  sim.onAsk('ask:buildpost', {}, 1);
+  assert.equal(sim.post.built, true);
+  step(18);
+  assert.ok(bots.every((p) => Math.hypot(p.x - site.x, p.z - site.z) <= 6.1), 'scouts return across terrain to guard the Post');
+});
+
 test('the first LAN position update obeys the spawn movement allowance', () => {
   const sim = createServerSim({ seed: 1337, humans: [{ nid: 1, file: 'Knight.glb' }] });
   const start = sim.posOf(1);
