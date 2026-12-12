@@ -106,7 +106,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r1 = (v) => Math.round(v * 10) / 10;
 const ang = (dx, dz) => Math.atan2(dx, dz);
 
-export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], botHunt = true, onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
+export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], botFiles = [], botHunt = true, onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
   const rand = (a, b) => a + rng() * (b - a);
   const mode = NET_MODES[netMode] ? netMode : 'lan';
   const cfg = NET_MODES[mode];
@@ -126,7 +126,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     on: true, over: false, endless: false, t: 0, len: Number(len) || 180, diff: diffCfg.id,
     kills: 0, towerKills: 0, towerDmg: 0, towerHeals: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
     hunt: { portals: 0, camps: 0, chests: 0, minis: 0 },
-    team: teamSize > 0 ? Math.max(1, Math.min(8, teamSize)) : Math.max(4, Math.min(8, humans.length || 4)),
+    team: teamSize > 0 ? Math.max(Math.min(8, humans.length), Math.min(8, teamSize)) : Math.max(4, Math.min(8, humans.length || 4)),
     extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || 180) <= 300 ? 52 : 125, adapt: 1,
   };
   const mods = baseMods();
@@ -231,6 +231,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     players.push(P);
     return P;
   };
+  const preferredBots = Array.isArray(botFiles) ? botFiles.filter((f) => typeof f === 'string' && Object.hasOwn(HERO_META, f)) : [];
   for (const h of humans) makePlayer({ nid: h.nid, name: h.name, file: h.file, ai: false });
   const fillSquad = () => {
     const want = Math.max(0, R.team - players.filter((p) => !p.ai).length);
@@ -242,7 +243,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     let idx = 0;
     while (players.filter((p) => p.ai).length < want) {
       const used = new Set(players.map((p) => p.file));
-      const f = AI_POOL.find((x) => !used.has(x)) || AI_POOL[idx++ % AI_POOL.length];
+      const f = preferredBots.find((x) => !used.has(x)) || AI_POOL.find((x) => !used.has(x)) || AI_POOL[idx++ % AI_POOL.length];
       makePlayer({ nid: nextAiNid++, file: f, ai: true });
     }
   };
@@ -255,7 +256,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const binMobState = new Map();
   const evQueue = [];
   const timers = []; // { t, fn }
-  let uid = WOOKAR_SEAT, gid = 0, keyCount = 0, baseKey = 0, wvT = 0, hsSig = '', hsT = 0, tickNo = 0;
+  let uid = WOOKAR_SEAT, gid = 0, keyCount = 0, baseKey = 0, wvT = 0, hsSig = '', hsT = 0, postSig = '', tickNo = 0;
   let dirtyEvent = false;
 
   const pushEv = (e, d, urgent = false) => {
@@ -294,7 +295,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     while (teamXp.xp >= teamXp.need && teamXp.lvl < cap) {
       teamXp.xp -= teamXp.need; teamXp.lvl++; teamXp.need = needFor(teamXp.lvl, pressure());
       for (const P of players) {
-        if (P.ai) { const total = Object.values(P.perks).reduce((a, b) => a + b, 0), id = AI_PERK_PLAN.find((k, i) => i >= total && (P.perks[k] || 0) < 5) || AI_PERK_PLAN.find((k) => (P.perks[k] || 0) < 5); if (id) { P.perks[id] = (P.perks[id] || 0) + 1; PERK_FX[id]?.(P.pm); } }
+        if (P.ai) { const total = Object.values(P.perks).reduce((a, b) => a + b, 0), id = AI_PERK_PLAN.find((k, i) => i >= total && (P.perks[k] || 0) < 5) || AI_PERK_PLAN.find((k) => (P.perks[k] || 0) < 5); if (id) { P.perks[id] = (P.perks[id] || 0) + 1; PERK_FX[id]?.(P.pm); if (P.cov) emitWorld('perk', { id, n: P.nid }, true); } }
         P.H.lvl = teamXp.lvl; P.H.need = teamXp.need; applyHeroLevel(P); P.H.hp = P.H.max;
       }
       pushEv('level', { lvl: teamXp.lvl }, true);
@@ -971,7 +972,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     });
     const s = { h, m: [], r: rsum(key), x: [teamXp.xp, teamXp.need, teamXp.lvl], w: waveHud(), a: live.length, mod: {} };
     if (workers.bots.length && keyCount % Math.max(1, Math.floor(cfg.snapHz / 10)) === 0) s.mod.bots = workers.snapshot();
-    if (key && post?.built) s.mod.post = [Math.round(post.hp), post.max, post.dead ? 1 : 0];
+    if (post?.built) {
+      const hpR = Math.round(post.hp), sigP = `${hpR}:${post.max}:${post.dead ? 1 : 0}`;
+      if (key || sigP !== postSig) { postSig = sigP; s.mod.post = [hpR, post.max, post.dead ? 1 : 0]; }
+    }
     if (key && builds.length) s.mod.bd = builds.filter(b => !b.dead).map(b => [b.id, 100, Math.round(b.hp)]);
     if (--wvT <= 0) {
       wvT = 12;
@@ -1024,13 +1028,40 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const onCast = (nid, slot) => { const P = byNid(nid); if (P && P.remote && !P.seal) castAbility(P, slot | 0); };
   const onTarget = (nid, id) => { const P = byNid(nid); if (P && P.remote) P.targetId = Number(id) | 0; };
   const onRespawn = (nid) => { const P = byNid(nid); if (P && P.remote && !P.H.dead) hurtHero(P, 999999, true); };
-  const cover = (nid) => { const P = byNid(nid); if (!P || !P.remote || P.cov) return; P.cov = true; P.remote = false; P.ai = true; };
-  const uncover = (nid) => { const P = byNid(nid); if (!P || !P.cov) return; P.cov = false; P.ai = false; P.remote = true; P.ep++; keyCount = 0; };
+  const cover = (nid) => {
+    const P = byNid(nid);
+    if (!P || !P.remote || P.cov) return;
+    P.cov = true; P.remote = false; P.ai = true;
+    hsSig = '';
+  };
+  const uncover = (nid) => {
+    const P = byNid(nid);
+    if (!P || !P.cov) return false;
+    P.cov = false; P.ai = false; P.remote = true; P.ep++;
+    P.moveCredit = 5.5; P.lastPosMs = undefined;
+    keyCount = 0; hsSig = '';
+    return true;
+  };
+  const takeoverBot = (oldNid, { nid, name }) => {
+    const P = byNid(oldNid);
+    if (!P || !P.cov) return null;
+    P.nid = nid;
+    if (name) P.name = name;
+    P.cov = false; P.ai = false; P.remote = true; P.ep++;
+    P.moveCredit = 5.5; P.lastPosMs = undefined;
+    for (const entry of worldLog) {
+      if (entry[0] === 'perk' && entry[1]?.n === oldNid) entry[1] = { ...entry[1], n: nid };
+    }
+    keyCount = 0; hsSig = '';
+    return P;
+  };
   const addHuman = ({ nid, name, file }) => {
-    let P = byNid(nid); if (P) return P;
+    let P = byNid(nid); if (P) { if (P.cov) uncover(nid); return P; }
     P = makePlayer({ nid, name, file, ai: false });
+    const seats = players.filter((p) => !p.ai || p.cov).length;
+    if (seats > R.team) R.team = Math.min(8, seats);
     fillSquad();
-    keyCount = 0;
+    keyCount = 0; hsSig = '';
     return P;
   };
   const dropHuman = (nid) => {
@@ -1317,7 +1348,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     seed, mode, cfg, W, R, players, mobs, builds, stock, worldLog,
     step, packSnapshot, spawnStress, setTune, getTune: () => ({ ...tune }), devAct,
     spawnMobAt: (type, x, z) => addMob(type, x, z, { state: 'chase' }), // test hook
-    onPos, onCast, onTarget, onRespawn, onAsk, cover, uncover, addHuman, dropHuman, requestResync,
+    onPos, onCast, onTarget, onRespawn, onAsk, cover, uncover, takeoverBot, addHuman, dropHuman, requestResync,
+    hasPlayer: (nid) => !!byNid(nid),
     posOf: (nid) => { const P = byNid(nid); return P ? [P.x, P.z] : [spawnCenter.x, spawnCenter.z]; },
     spots: () => Object.fromEntries(players.map((P) => [P.nid, [P.x, P.z]])),
     coreBeamed: () => { R.beamed = true; },

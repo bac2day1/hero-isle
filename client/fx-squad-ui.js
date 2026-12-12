@@ -113,6 +113,21 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .sq-ack.on{display:block;animation:sqAck 3.2s ease forwards}
   @keyframes sqAck{0%{opacity:0;transform:translateY(-4px)}8%{opacity:1;transform:none}82%{opacity:1}100%{opacity:0}}
   .sq-list{pointer-events:auto;display:flex;flex-direction:column;gap:3px;background:rgba(10,16,28,.64);border:1px solid rgba(159,216,255,.16);border-radius:10px;padding:4px 5px}
+  .sq-post{display:grid;grid-template-columns:1fr auto;gap:2px 5px;padding:4.5px 6px 5px;margin-bottom:2px;border-radius:7px;background:linear-gradient(90deg,rgba(255,211,77,.14),rgba(12,20,34,.82));border-left:3px solid var(--c,#ffd34d);border-bottom:1px solid rgba(255,211,77,.2);color:#fff6d6;text-align:left;font:600 10px/1.15 system-ui,sans-serif}
+  .sq-post.warn{border-left-color:#ffb83a}
+  .sq-post.low{background:linear-gradient(90deg,rgba(255,90,74,.24),rgba(42,14,18,.88));border-left-color:#ff5a4a;border-bottom-color:rgba(255,90,74,.38)}
+  .sq-post.hurt{box-shadow:inset 0 0 0 1px rgba(255,90,74,.75)}
+  .sq-post.dead{background:rgba(90,22,22,.68);border-left-color:#ff5a4a;color:#ffd0cc}
+  .sq-post.unbuilt{background:rgba(12,20,34,.54);border-left-color:#7d8ea8;border-bottom-color:rgba(159,216,255,.14);color:#b7c6df}
+  .sq-post b{font:800 10.5px system-ui;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sq-post small{font:800 9.5px ui-monospace,monospace;font-variant-numeric:tabular-nums;color:var(--c,#ffd34d);text-align:right;white-space:nowrap}
+  .sq-post.dead small,.sq-post.low small{color:#ff7a70}
+  .sq-post.unbuilt small{color:#8fa3c7}
+  .sq-post .hp{grid-column:1/3;height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin:1.5px 0 1px}
+  .sq-post .hp u{display:block;height:100%;background:linear-gradient(90deg,#f5b935,#7dffa0);transition:width .2s}
+  .sq-post.warn .hp u{background:linear-gradient(90deg,#e67e22,#ffd34d)}
+  .sq-post.low .hp u,.sq-post.dead .hp u{background:linear-gradient(90deg,#d8342a,#ff6a5a)}
+  .sq-post.unbuilt .hp u{background:rgba(255,211,77,.45)}
   .sq-row{display:grid;grid-template-columns:1fr auto;gap:2px 5px;padding:3.5px 6px;border-radius:7px;background:rgba(12,20,34,.68);border-left:3px solid var(--c,#9fd8ff);color:#eaf2ff;text-align:left;cursor:pointer;border-top:0;border-right:0;border-bottom:0;font:600 10px/1.15 system-ui,sans-serif}
   .sq-row:hover{background:rgba(28,44,72,.82)}
   .sq-row.me{background:rgba(255,211,77,.12)}
@@ -326,7 +341,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     const Z = window.__uiZ || 1, maxTop = stage.clientHeight / Z - 64 - hc.offsetHeight - 12;
     hc.style.top = Math.max(0, Math.min(maxTop, row ? row.offsetTop - 12 : 0)) + 'px';
   };
-  list.addEventListener('pointermove', (e) => { const r = e.target.closest?.('.sq-row'); const i = r ? +r.dataset.i : -1; if (i !== hcIdx) { hcIdx = i; hc.classList.remove('on'); void hc.offsetWidth; paintHc(); } });
+  list.addEventListener('pointermove', (e) => { const r = e.target.closest?.('.sq-row'); const i = r && r.dataset.i !== undefined ? +r.dataset.i : -1; if (i !== hcIdx) { hcIdx = i; hc.classList.remove('on'); void hc.offsetWidth; paintHc(); } });
   list.addEventListener('pointerleave', () => { hcIdx = -1; paintHc(); });
 
   window.addEventListener('keydown', (e) => {
@@ -398,6 +413,34 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     const sr = stage.getBoundingClientRect(), pv = V();
     let sosHtml = '', sosGoal = '';
     list.innerHTML = '';
+
+    // Command Post status row pinned to the top of the party frames
+    const postMax = Math.max(1, econ?.postMax || 1);
+    const tierInfo = postTierOf(postTier);
+    const postEl = document.createElement('div');
+    if (p?.built) {
+      const pDead = !!p.dead || p.hp <= 0;
+      const pHp = pDead ? 0 : Math.ceil(p.hp);
+      const pPct = pDead ? 0 : Math.max(0, Math.min(100, Math.round((p.hp / postMax) * 100)));
+      const pCol = pDead || pPct < 35 ? '#ff5a4a' : pPct < 60 ? '#ffb83a' : '#ffd34d';
+      const pdx = p.t ? p.t.x - meEnt.x : 0, pdz = p.t ? p.t.z - meEnt.z : 0, pdd = Math.round(Math.hypot(pdx, pdz));
+      const pLoc = p.t && pdd >= 6 ? `${dirArrow(pdx, pdz)}${pdd} m` : '';
+      postEl.className = `sq-post${pDead ? ' dead' : pPct < 35 ? ' low' : pPct < 60 ? ' warn' : ''}${!pDead && p.hurt > 0 ? ' hurt' : ''}`;
+      postEl.style.setProperty('--c', pCol);
+      postEl.title = pDead ? 'Command Post destroyed' : `Command Post (${tierInfo.badge}) — ${pHp} / ${Math.round(postMax)} HP (${pPct}%)`;
+      postEl.innerHTML = `<b>🏰 <span>Command Post</span>${!pDead && pPct < 35 ? '<span class="act">⚠️</span>' : ''}</b><small>${pDead ? '💀 FALLEN' : `${pHp}/${Math.round(postMax)}`}</small><div class="hp"><u style="width:${pPct}%"></u></div><div class="sq-sub"><em>${tierInfo.badge}</em><span>${pPct}%${pLoc ? ` · ${pLoc}` : ''}</span></div>`;
+    } else if (p) {
+      const prog = Math.max(0, Math.min(100, Math.round((p.prog || 0) * 100)));
+      postEl.className = 'sq-post unbuilt';
+      postEl.title = 'Command Post — Under construction';
+      postEl.innerHTML = `<b>🏰 <span>Command Post</span></b><small>Building…</small><div class="hp"><u style="width:${Math.max(12, prog)}%"></u></div><div class="sq-sub"><em>Construction site</em><span>Deliver materials</span></div>`;
+    } else {
+      postEl.className = 'sq-post unbuilt';
+      postEl.title = 'Command Post — Press B to place your fortress';
+      postEl.innerHTML = `<b>🏰 <span>Command Post</span></b><small>Not built</small><div class="hp"><u style="width:0%"></u></div><div class="sq-sub"><em>No fortress yet</em><span>Press B to place</span></div>`;
+    }
+    list.appendChild(postEl);
+
     c.players.forEach((P, idx) => {
       const b = rows[idx]; if (!b) return;
       const pct = b.dead ? 0 : Math.max(0, Math.min(100, Math.round((b.hp / Math.max(1, b.max)) * 100)));

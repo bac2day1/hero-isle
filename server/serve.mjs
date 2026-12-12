@@ -287,11 +287,11 @@ const renameGuest = (room, member, value) => {
   member.name = name;
   announce(room, null, { t: 'renamed', id: member.id, name });
 };
-const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, running: r.running, netMode: r.netMode, diff: r.diff || 'standard' });
+const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, team: r.team, running: r.running, netMode: r.netMode, diff: r.diff || 'standard' });
 const stopSim = (r) => {
   if (r.loop) { clearInterval(r.loop); r.loop = null; }
   if (r.prepTimer) { clearTimeout(r.prepTimer); r.prepTimer = null; }
-  r.sim = null; r.running = false; r.ready.clear();
+  r.sim = null; r.running = false; r.ready.clear(); r.departed?.clear();
 };
 const launchSim = (r) => {
   if (!r.dedicated || r.sim || !r.running) return;
@@ -300,7 +300,7 @@ const launchSim = (r) => {
   if (!readyMembers.length) { r.running = false; bcastLob(r); return; }
   const humans = readyMembers.map((m) => ({ nid: m.id, name: m.name, file: r.picks[m.id] || 'Knight.glb' }));
   const sim = createServerSim({
-    seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', humans, botHunt: r.botHunt,
+    seed: r.seed, len: r.len, netMode: r.netMode, diff: r.diff || 'standard', teamSize: r.team, botFiles: r.botFiles, humans, botHunt: r.botHunt,
     onWorldEvent: (ev) => announce(r, null, { ...ev, from: 0 }),
   });
   for (const m of live(r)) m.ws.isAlive = true; // synchronous world-gen pause must never falsely trip a heartbeat timeout
@@ -335,14 +335,20 @@ const launchSim = (r) => {
     }
   }, Math.max(4, Math.floor(1000 / tickHz)));
 };
-// a guest's grace ran out: their seat is released
+// a guest's grace ran out: in the lobby their seat is released; mid-run their AI-covered hero stays in the fight so they can rejoin and take it back
 const dropSeat = (r, m) => {
   if (r.members.get(m.id) !== m || open(m)) return;
   const wasHost = r.host === m.id;
+  const pickFile = r.picks[m.id] || 'Knight.glb';
   r.members.delete(m.id);
   delete r.picks[m.id];
-  if (r.sim) r.sim.dropHuman(m.id);
   if (!r.members.size) { stopSim(r); rooms.delete(r.code); updater.notifyIdle(); return; }
+  if (r.sim && r.sim.hasPlayer(m.id)) {
+    r.sim.cover(m.id);
+    r.departed.set(m.id, { id: m.id, token: m.token, name: m.name, file: pickFile });
+  } else if (r.sim) {
+    r.sim.dropHuman(m.id);
+  }
   if (wasHost) r.host = (live(r)[0] ?? [...r.members.values()][0]).id;
   announce(r, null, { t: 'leave', id: m.id, players: roster(r), host: r.host, wasHost: wasHost ? m.id : 0 });
   if (r.dedicated) bcastLob(r);
@@ -369,7 +375,7 @@ wss.on('connection', (ws, req) => {
   if (q.get('create')) {
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', msg: 'Server room limit reached. Try again shortly.' }); ws.close(); return; }
     room = code();
-    r = { code: room, host: null, next: 1, members: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, diff: 'standard', len: 180, picks: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
+    r = { code: room, host: null, next: 1, members: new Map(), departed: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, diff: 'standard', len: 180, team: MAX, botFiles: [], picks: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
     rooms.set(room, r);
   }
   if (!r) {
@@ -381,6 +387,15 @@ wss.on('connection', (ws, req) => {
   }
   ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; }); ws.on('error', () => {});
   const seat = token && [...r.members.values()].find((m) => m.token === token);
+  const departed = !seat && token && r.sim && [...r.departed.values()].find((d) => d.token === token && r.sim.hasPlayer(d.id));
+  const sendReconnectState = (targetWs) => {
+    if (!r.sim) return;
+    const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(targetWs, { t: 'tune', from: 0, tune: tn });
+    // These are current balances/roster/structure entries, not transactions. Never replay a payment or a gadget effect.
+    for (const [k, d, key] of r.sim.worldLog) if (['post', 'postbuilt', 'stock', 'inv', 'bot', 'botx', 'b', 'seal'].includes(k))
+      send(targetWs, { t: 'w', k, d, key, kp: 1, from: 0 });
+  };
+  const simMeta = (id) => r.sim ? { seed: r.seed, spot: r.sim.posOf(id), time: r.sim.R.t } : {};
   if (seat) {
     // a player coming back (or a second tab with the same token takes over): same id, same seat, same hero
     clearTimeout(seat.timer); clearTimeout(seat.hostTimer); seat.timer = seat.hostTimer = null;
@@ -388,20 +403,27 @@ wss.on('connection', (ws, req) => {
     if (open(seat)) seat.ws.close();
     seat.ws = ws; me = seat;
     if (r.sim) r.sim.uncover(me.id);
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, picks: r.picks, len: r.len, running: r.running });
-    if (r.sim) {
-      const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn });
-      // These are current balances/roster entries, not transactions. Never replay a payment or a gadget effect.
-      for (const [k, d, key] of r.sim.worldLog) if (['post', 'postbuilt', 'stock', 'inv', 'bot', 'botx'].includes(k))
-        send(ws, { t: 'w', k, d, key, kp: 1, from: 0 });
-    }
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, len: r.len, running: r.running, ...simMeta(me.id) });
+    sendReconnectState(ws);
     if (wasAway) announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
+  } else if (departed) {
+    if (r.members.size >= MAX) { send(ws, { t: 'error', msg: 'That room is full (8 players).' }); ws.close(); return; }
+    r.departed.delete(departed.id);
+    me = { id: departed.id, name: departed.name, token: departed.token, ws, timer: null, hostTimer: null, n: 0, ts: Date.now() };
+    r.members.set(me.id, me);
+    r.picks[me.id] = departed.file;
+    r.sim.uncover(me.id);
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, len: r.len, running: r.running, ...simMeta(me.id) });
+    sendReconnectState(ws);
+    announce(r, me, { t: 'join', id: me.id, name: me.name, players: roster(r) });
+    announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
+    if (r.dedicated) bcastLob(r);
   } else {
     if (r.members.size >= MAX) { send(ws, { t: 'error', msg: 'That room is full (8 players).' }); ws.close(); return; }
     me = { id: r.next++, name, token, ws, timer: null, hostTimer: null, n: 0, ts: Date.now() };
     r.members.set(me.id, me); r.host ??= me.id;
     r.picks[me.id] ??= 'Knight.glb';
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), dedicated: r.dedicated, netMode: r.netMode, picks: r.picks, len: r.len, running: r.running });
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, len: r.len, running: r.running });
     announce(r, me, { t: 'join', id: me.id, name, players: roster(r) });
     if (r.dedicated) bcastLob(r);
   }
@@ -433,9 +455,14 @@ wss.on('connection', (ws, req) => {
           if ([180, 1200].includes(Number(o.len))) r.len = Number(o.len);
           if (typeof o.netMode === 'string' && Object.hasOwn(NET_MODES, o.netMode)) r.netMode = o.netMode;
           if (typeof o.diff === 'string' && Object.hasOwn(DIFFICULTIES, o.diff)) r.diff = o.diff;
+          { const tm = Math.round(Number(o.team)); if (tm >= 1 && tm <= MAX) r.team = tm; }
+          if (Array.isArray(o.botFiles)) r.botFiles = o.botFiles.filter((f) => typeof f === 'string' && Object.hasOwn(HERO_META, f)).slice(0, MAX);
           bcastLob(r); break;
         case 'start':
           if (!isHost || r.running) break;
+          if (typeof o.diff === 'string' && Object.hasOwn(DIFFICULTIES, o.diff)) r.diff = o.diff;
+          { const tm = Math.round(Number(o.team)); if (tm >= 1 && tm <= MAX) r.team = tm; }
+          if (Array.isArray(o.botFiles)) r.botFiles = o.botFiles.filter((f) => typeof f === 'string' && Object.hasOwn(HERO_META, f)).slice(0, MAX);
           r.botHunt = o.botHunt !== false;
           r.running = true; r.seed = crypto.randomInt(1000, 9999); r.ready.clear();
           announce(r, null, { t: 'prep', from: 0, seed: r.seed, len: r.len });
@@ -446,12 +473,42 @@ wss.on('connection', (ws, req) => {
           r.ready.add(me.id);
           if (live(r).every((m) => r.ready.has(m.id))) launchSim(r);
           break;
+        case 'rejoin': {
+          if (!r.sim) break;
+          let rejoined = false;
+          if (r.sim.hasPlayer(me.id)) {
+            r.sim.uncover(me.id);
+            rejoined = true;
+          } else {
+            const f = r.picks[me.id] || 'Knight.glb';
+            r.picks[me.id] = f;
+            r.sim.addHuman({ nid: me.id, name: me.name, file: f });
+          }
+          r.sim.requestResync();
+          send(ws, { t: 'late', from: 0, seed: r.seed, len: r.len, diff: r.diff || 'standard', team: r.team, spot: r.sim.posOf(me.id), picks: r.picks, log: r.sim.worldLog, time: r.sim.R.t, rejoined });
+          { const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn }); }
+          break;
+        }
         case 'want': {
           if (!r.sim) break;
-          const f = (typeof o.f === 'string' && Object.hasOwn(HERO_META, o.f)) ? o.f : (r.picks[me.id] || 'Knight.glb');
-          r.picks[me.id] = f;
-          r.sim.addHuman({ nid: me.id, name: me.name, file: f });
-          send(ws, { t: 'late', from: 0, seed: r.seed, len: r.len, spot: r.sim.posOf(me.id), picks: r.picks, log: r.sim.worldLog, time: r.sim.R.t });
+          let rejoined = false;
+          if (r.sim.hasPlayer(me.id)) {
+            r.sim.uncover(me.id);
+            rejoined = true;
+          } else {
+            const depByName = [...r.departed.values()].find((d) => d.name.toLowerCase() === me.name.toLowerCase() && r.sim.hasPlayer(d.id));
+            if (depByName && r.sim.takeoverBot(depByName.id, { nid: me.id, name: me.name })) {
+              r.departed.delete(depByName.id);
+              r.picks[me.id] = depByName.file;
+              rejoined = true;
+            } else {
+              const f = (typeof o.f === 'string' && Object.hasOwn(HERO_META, o.f)) ? o.f : (r.picks[me.id] || 'Knight.glb');
+              r.picks[me.id] = f;
+              r.sim.addHuman({ nid: me.id, name: me.name, file: f });
+            }
+          }
+          r.sim.requestResync();
+          send(ws, { t: 'late', from: 0, seed: r.seed, len: r.len, diff: r.diff || 'standard', team: r.team, spot: r.sim.posOf(me.id), picks: r.picks, log: r.sim.worldLog, time: r.sim.R.t, rejoined });
           { const tn = r.sim.getTune(); if (Object.keys(tuneDiff(tn)).length) send(ws, { t: 'tune', from: 0, tune: tn }); }
           bcastLob(r); break;
         }

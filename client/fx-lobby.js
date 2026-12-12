@@ -341,7 +341,7 @@ export const createLobby = (deps) => {
       const r = await fetch('/api/rooms', { cache: 'no-store' });
       if (!r.ok) return;
       const d = await r.json();
-      L.rooms = Array.isArray(d?.rooms) ? d.rooms : [];
+      L.rooms = Array.isArray(d) ? d : (Array.isArray(d?.rooms) ? d.rooms : []);
       if (L.isOpen && L.step === 1 && L.mode === 'join') render();
     } catch {}
   };
@@ -397,7 +397,8 @@ export const createLobby = (deps) => {
     deps.setLook?.(r.cls, r.file);
     persist();
     if (inRoom()) {
-      if (amHost()) { close(); netApi()?.hostStart?.(); }
+      if (NS()?.running) { close(); netApi()?.joinRunning?.(L.my); }
+      else if (amHost()) { close(); netApi()?.hostStart?.(); }
       else { L.msg = { tone: 'warn', text: 'Waiting for the room host to launch…' }; render(); }
       return;
     }
@@ -449,12 +450,12 @@ export const createLobby = (deps) => {
       const act = b.dataset.act, val = b.dataset.v;
       if (act === 'close') { deps.onCancel?.(); return; }
       if (act === 'step') { const n = +val; if (n === 3 && teamSize() <= 1) return; L.step = n; L.msg = null; play('ping', 1.15); render(); return; }
-      if (act === 'mode') { if (inRoom()) return; L.mode = val; L.msg = null; play('ping', 1.15); persist(); if (val === 'join') fetchRooms(true); render(); return; }
+      if (act === 'mode') { if (inRoom()) return; L.mode = val; if (val === 'host' && !L.sizePicked) { deps.setTeam?.(8); normalizeBots(); } L.msg = null; play('ping', 1.15); persist(); if (val === 'join') fetchRooms(true); render(); return; }
       if (act === 'netmode') { L.netMode = val; netApi()?.setNetMode?.(val); persist(); play('ping', 1.1); render(); return; }
       if (act === 'host-create') {
         const net = netApi(); if (!net) { L.msg = { tone: 'err', text: 'Online service not ready yet.' }; render(); return; }
         net.state.name = L.name.trim() || net.state.name || 'Host';
-        net.state.netMode = L.netMode;
+        net.setCfg?.({ netMode: L.netMode, team: teamSize(), diff: st8().diff || 'standard' });
         net.connect(true);
         L.msg = { tone: 'ok', text: 'Creating ' + (L.netMode === 'lan' ? 'LAN 120Hz' : 'Internet 30Hz') + ' room…' };
         render(); return;
@@ -475,8 +476,9 @@ export const createLobby = (deps) => {
         navigator.clipboard?.writeText(link).then(() => { L.msg = { tone: 'ok', text: 'Invite link copied for room ' + code + '!' }; render(); }).catch(() => { prompt('Copy invite link:', link); });
         return;
       }
-      if (act === 'diff') { deps.setDiff?.(val); play('ping', 1.1); render(); return; }
-      if (act === 'size') { deps.setTeam?.(+val); normalizeBots(); play('ping', 1.15); render(); return; }
+      if (act === 'diff') { deps.setDiff?.(val); if (amHost()) netApi()?.setCfg?.({ diff: val }); play('ping', 1.1); render(); return; }
+      if (act === 'size') { L.sizePicked = true; deps.setTeam?.(+val); normalizeBots(); if (amHost()) netApi()?.setCfg?.({ team: +val }); play('ping', 1.15); render(); return; }
+      if (act === 'join-fight') { deploy(); return; }
       if (act === 'order') { deps.setAutonomyPreset?.(val); play('ping', 1.15); render(); return; }
       if (act === 'pick-me') { setMyHero(val); return; }
       if (act === 'rename') { netApi()?.editName(); return; }
@@ -547,12 +549,13 @@ export const createLobby = (deps) => {
       if (liveRoom && !amHost()) {
         netBoxHtml = `<div class="lb-netbox">
           <div class="lb-codechip"><span>JOINED</span><b>${esc(S.room || '----')}</b></div>
-          <div style="flex:1;font:700 12.5px system-ui;color:#9dffb8">Connected to host · Pick your hero in Step 2!</div>
+          <div style="flex:1;font:700 12.5px system-ui;color:#9dffb8">${S.running ? 'Battle is in progress — jump in or retake your hero!' : 'Connected to host · Pick your hero in Step 2!'}</div>
+          ${S.running ? '<button type="button" class="lb-btn sm go" data-act="join-fight">⚔️ Join the Fight</button>' : ''}
           <button type="button" class="lb-btn sm red" data-act="leave-room">Leave Room</button>
         </div>`;
       } else {
         const rmBtns = L.rooms.length
-          ? L.rooms.slice(0, 4).map((r) => `<button type="button" class="lb-rm" data-act="join-go" data-v="${esc(r.code)}"><b>${esc(r.code)}</b><span>${esc(r.hostName)} · ${r.players}/${r.max}</span></button>`).join('')
+          ? L.rooms.slice(0, 4).map((r) => `<button type="button" class="lb-rm" data-act="join-go" data-v="${esc(r.code)}"><b>${esc(r.code)}</b><span>${esc(r.hostName)} · ${r.players}/${r.max}${r.running ? ' · Live' : ''}</span></button>`).join('')
           : '<span style="opacity:.65;font-size:12px">No open rooms right now — enter a 4-letter code.</span>';
         netBoxHtml = `<div class="lb-netbox">
           <div class="lb-fld"><label for="lb-name">Your Name</label><input id="lb-name" class="lb-in" value="${esc(L.name || S?.name || '')}" placeholder="Hero name"></div>
@@ -714,11 +717,14 @@ export const createLobby = (deps) => {
     const leftBtn = L.step === 1
       ? '<button type="button" class="lb-btn" data-act="close">Cancel</button>'
       : '<button type="button" class="lb-btn" data-act="back">← Back</button>';
-    const rightBtn = L.step === 1
-      ? '<button type="button" class="lb-btn go" data-act="next">Next: Choose Hero →</button>'
-      : L.step === 2 && hasStep3
-        ? `<button type="button" class="lb-btn hero" style="--c:${myHero.color}" data-act="next">Next: Squad &amp; Bots →</button>`
-        : `<button type="button" class="lb-btn go" data-act="deploy" ${guest() ? 'disabled' : ''}>⚔️ ${guest() ? 'Waiting for Host…' : 'Launch Expedition (' + myHero.label + ')'}</button>`;
+    const inRunningRoom = liveRoom && !!S?.running;
+    const rightBtn = inRunningRoom
+      ? `<button type="button" class="lb-btn go" data-act="deploy">⚔️ Join the Fight (${myHero.label})</button>`
+      : L.step === 1
+        ? '<button type="button" class="lb-btn go" data-act="next">Next: Choose Hero →</button>'
+        : L.step === 2 && hasStep3
+          ? `<button type="button" class="lb-btn hero" style="--c:${myHero.color}" data-act="next">Next: Squad &amp; Bots →</button>`
+          : `<button type="button" class="lb-btn go" data-act="deploy" ${guest() ? 'disabled' : ''}>⚔️ ${guest() ? 'Waiting for Host…' : 'Launch Expedition (' + myHero.label + ')'}</button>`;
 
     const card = root.querySelector('.lb-card');
     card.innerHTML = `

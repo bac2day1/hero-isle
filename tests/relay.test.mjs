@@ -266,7 +266,7 @@ test('dedicated server runs authoritative match loop, streams snapshots & binary
 
   // Authoritative snapshots + binary OP_MOBS stream from server (from === 0)
   const snap1 = await guest.next((m) => m.t === 's' && m.from === 0 && m.s);
-  assert.ok(snap1.s.h.length === 4, '4-hero squad synced by server');
+  assert.equal(snap1.s.h.length, 8, 'default online room fills empty seats with AI up to an 8-hero squad');
 
   // Leader drops: server keeps ticking and streaming snapshots to guest without pausing!
   host.ws.close();
@@ -350,6 +350,84 @@ test('all eight LAN seats enter the same island and receive advancing world and 
     assert.deepEqual(b.s.h.map((h) => h[0]), [1, 2, 3, 4, 5, 6, 7, 8]);
     assert.ok(frames.get(s) > 1, 'this seat receives binary crowd frames');
   }));
+});
+
+test('3 humans in an online room get 5 AI bots (8 total) and host squad config is honored', async (t) => {
+  const { host, room } = await newRoom('three-host'); t.after(() => host.ws.terminate());
+  const p2 = await connect(`room=${room}&name=Ben&token=three-2`); t.after(() => p2.ws.terminate());
+  const p3 = await connect(`room=${room}&name=Cara&token=three-3`); t.after(() => p3.ws.terminate());
+  await p2.next((m) => m.t === 'hello');
+  await p3.next((m) => m.t === 'hello');
+  host.ws.send(JSON.stringify({ t: 'start' }));
+  for (const c of [host, p2, p3]) { await c.next((m) => m.t === 'prep'); c.ws.send(JSON.stringify({ t: 'ready' })); }
+  await host.next((m) => m.t === 'go');
+  const snap = await host.next((m) => m.t === 's' && m.s?.hs);
+  assert.equal(snap.s.hs.length, 8, '3 humans + 5 AI bots = 8 heroes');
+  assert.equal(snap.s.hs.filter((h) => !h.ai).length, 3, '3 human heroes');
+  assert.equal(snap.s.hs.filter((h) => h.ai).length, 5, '5 AI bot heroes');
+
+  // Custom squad size (6) + chosen bot files
+  const { host: h2, room: r2 } = await newRoom('custom-host'); t.after(() => h2.ws.terminate());
+  h2.ws.send(JSON.stringify({ t: 'cfg', team: 6, botFiles: ['Vampire.glb', 'Druid.glb'] }));
+  const lob = await h2.next((m) => m.t === 'lob' && m.team === 6);
+  assert.equal(lob.team, 6);
+  h2.ws.send(JSON.stringify({ t: 'start' }));
+  await h2.next((m) => m.t === 'prep');
+  h2.ws.send(JSON.stringify({ t: 'ready' }));
+  await h2.next((m) => m.t === 'go');
+  const snap2 = await h2.next((m) => m.t === 's' && m.s?.hs);
+  assert.equal(snap2.s.hs.length, 6, 'custom 6-hero squad honored');
+  assert.ok(snap2.s.hs.some((h) => h.ai && h.f === 'Vampire.glb'));
+  assert.ok(snap2.s.hs.some((h) => h.ai && h.f === 'Druid.glb'));
+});
+
+test('a disconnected player can rejoin after grace and take back over the AI bot that took their place', async (t) => {
+  const { host, room } = await newRoom('rejoin-host'); t.after(() => host.ws.terminate());
+  const p2 = await connect(`room=${room}&name=Ben&token=rejoin-ben`); t.after(() => p2.ws.terminate());
+  await p2.next((m) => m.t === 'hello');
+  p2.ws.send(JSON.stringify({ t: 'pick', f: 'Mage.glb' }));
+  await host.next((m) => m.t === 'lob' && m.picks?.[2] === 'Mage.glb');
+  host.ws.send(JSON.stringify({ t: 'start' }));
+  for (const c of [host, p2]) { await c.next((m) => m.t === 'prep'); c.ws.send(JSON.stringify({ t: 'ready' })); }
+  await p2.next((m) => m.t === 'go');
+  const beforeDrop = await host.next((m) => m.t === 's' && m.s?.hs);
+  assert.equal(beforeDrop.s.hs.find((h) => h.n === 2)?.ai, 0);
+
+  // Player 2 disconnects and stays gone past GUEST_GRACE_MS (700ms in test env)
+  p2.ws.close();
+  await host.next((m) => m.t === 'presence' && m.id === 2 && m.state === 'away');
+  const coveredSnap = await host.next((m) => m.t === 's' && m.s?.hs?.some((h) => h.n === 2 && h.ai === 1));
+  assert.equal(coveredSnap.s.hs.find((h) => h.n === 2)?.f, 'Mage.glb', 'AI bot took over Ben\'s Mage');
+  await host.next((m) => m.t === 'leave' && m.id === 2, 3000);
+  // Hero stays alive in the match as an AI bot after grace expires!
+  const postGrace = await host.next((m) => m.t === 's' && m.s?.h?.some((h) => h[0] === 2));
+  assert.ok(postGrace.s.h.some((h) => h[0] === 2), 'AI bot still holds Ben\'s hero past grace');
+
+  // Rejoin with same token (e.g. reopened tab): reclaims exact seat 2 and gets full late-join bootstrap via rejoin
+  const back = await connect(`room=${room}&name=Ben&token=rejoin-ben`); t.after(() => back.ws.terminate());
+  const hello = await back.next((m) => m.t === 'hello');
+  assert.equal(hello.resumed, true);
+  assert.equal(hello.id, 2);
+  assert.equal(hello.picks[2], 'Mage.glb');
+  back.ws.send(JSON.stringify({ t: 'rejoin' }));
+  const late = await back.next((m) => m.t === 'late');
+  assert.equal(late.rejoined, true);
+  assert.equal(late.picks[2], 'Mage.glb');
+  const backSnap = await host.next((m) => m.t === 's' && m.s?.hs?.some((h) => h.n === 2 && h.ai === 0));
+  assert.equal(backSnap.s.hs.find((h) => h.n === 2)?.ai, 0, 'Ben took back control from the AI bot');
+
+  // Disconnect again past grace, then rejoin from a totally new browser/token with the same name via want
+  back.ws.close();
+  await host.next((m) => m.t === 'leave' && m.id === 2, 3000);
+  const fresh = await connect(`room=${room}&name=Ben&token=fresh-browser-token`); t.after(() => fresh.ws.terminate());
+  const freshHello = await fresh.next((m) => m.t === 'hello');
+  assert.equal(freshHello.running, true);
+  fresh.ws.send(JSON.stringify({ t: 'want', f: 'Ranger.glb' }));
+  const freshLate = await fresh.next((m) => m.t === 'late');
+  assert.equal(freshLate.rejoined, true, 'fresh browser matched departed hero by name');
+  assert.equal(freshLate.picks[freshHello.id], 'Mage.glb', 'took over the departed Mage bot rather than spawning a brand-new hero');
+  const afterTakeover = await host.next((m) => m.t === 's' && m.s?.hs?.some((h) => h.n === freshHello.id && h.ai === 0 && h.f === 'Mage.glb'));
+  assert.equal(afterTakeover.s.hs.length, 8, 'squad stays at 8 with no duplicate hero');
 });
 
 

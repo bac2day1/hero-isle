@@ -518,3 +518,26 @@ test('server Citadel upgrade waits for the squad gate (Lv 2 towers per active la
   assert.equal(sim.post.lvl, 2, 'three Lv 2 towers, but the Keep has not held to wave 12 yet');
   assert.ok(Object.entries(need).every(([k, v]) => sim.stock[k] === v), 'a refused upgrade charges nothing');
 });
+
+test('Command Post HP changes stream immediately in snapshots and takeoverBot preserves hero state', () => {
+  const { sim, ask } = workshop();
+  // First pack is a keyframe; second pack is a delta
+  const first = sim.packSnapshot();
+  assert.ok(Array.isArray(first.json.s.mod.post), 'keyframe includes post HP');
+  const unchanged = sim.packSnapshot();
+  assert.equal(unchanged.json.s.mod.post, undefined, 'unchanged post HP omitted on non-keyframe');
+  sim.damagePost(120);
+  const damaged = sim.packSnapshot();
+  assert.deepEqual(damaged.json.s.mod.post, [Math.round(sim.post.hp), sim.post.max, 0], 'post HP change streams immediately on non-keyframe');
+
+  // Cover player 2, give them a perk, move them, then hand that bot to nid 9
+  const p2 = sim.players.find((p) => p.nid === 2);
+  p2.x = 7.5; p2.z = -4.25; p2.H.hp = 42;
+  ask('pick', { id: 'dmg' }, 2);
+  sim.cover(2);
+  assert.equal(p2.ai, true);
+  const taken = sim.takeoverBot(2, { nid: 9, name: 'Ben' });
+  assert.equal(taken, p2);
+  assert.deepEqual([taken.nid, taken.ai, taken.remote, taken.x, taken.z, taken.H.hp], [9, false, true, 7.5, -4.25, 42]);
+  assert.ok(sim.worldLog.some(([k, d]) => k === 'perk' && d.id === 'dmg' && d.n === 9), 'perk log updated to new nid');
+});

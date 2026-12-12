@@ -4454,7 +4454,7 @@ ${DEBRIEF_CSS}
     cast: (nid, i) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => cast(i, false)); },
     target: (nid, id) => { const P = byNid(nid); if (P && P.remote) P.H.target = id ? mobById.get(id) || null : null; },
     respawnMe: (nid) => { const P = byNid(nid); if (P && P.remote && R.on && !R.over) as(P, () => { if (!H.dead) die(); }); },
-    addRemote: async (r) => { if (byNid(r.nid)) return; const P = await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); if (P && R.on) { const AI = players.filter((p) => p.ai).pop(); if (AI) dropAlly(AI); } return P; },
+    addRemote: async (r) => { const cur = byNid(r.nid); if (cur) { if (cur.cov) api.net.uncover(r.nid); return cur; } const P = await addAlly(r.file, { remote: true, name: r.name, nid: r.nid }); if (P && R.on) { const AI = players.filter((p) => p.ai && !p.cov).pop() || players.filter((p) => p.ai).pop(); if (AI) dropAlly(AI); } return P; },
     dropRemote: async (nid) => { const P = byNid(nid); if (P && (P.remote || P.cov)) { dropAlly(P); if (R.on && !R.ghost) await fillTeam(); } },
     pos: (nid) => { const P = byNid(nid); return P ? [posOf(P).x, posOf(P).z] : null; },
     remotes: () => players.filter((P) => P.remote && !P.ai && P.ent && !P.H.dead).map((P) => ({ x: P.ent.x, z: P.ent.z, nid: P.nid })),
