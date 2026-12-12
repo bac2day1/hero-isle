@@ -837,7 +837,7 @@ export const initUpgrades = (cx) => {
         return (U._bannerTex = { map, emMap });
       })();
 
-      const x = x0 + 1.6, z = z0 - 0.8, y = gy(x, z), g = new THREE.Group(), mast = new THREE.Group(); g.position.set(x, y, z); g.add(mast);
+      const x = x0 + 1.6, z = z0 - 0.8, y = gy(x, z), g = new THREE.Group(), mast = new THREE.Group(); g.position.set(x, y, z); mast.scale.setScalar(1.38); g.add(mast);
       const wood = new THREE.MeshStandardMaterial({ color: 0x4b311c, roughness: 0.78, metalness: 0.08 });
       const iron = new THREE.MeshStandardMaterial({ color: 0x3b424d, roughness: 0.45, metalness: 0.72 });
       const gold = new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.65, roughness: 0.28, emissive: 0x6e4406, emissiveIntensity: 0.5 });

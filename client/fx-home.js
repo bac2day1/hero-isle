@@ -21,56 +21,90 @@ export const initHome = ({ stage, combat, net, toast }) => {
 
   const style = document.createElement('style');
   style.textContent = `
-  .hm-nav{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:5px;flex-wrap:nowrap;justify-content:center;
-    padding:6px 8px;border-radius:999px;background:rgba(248,250,255,.94);border:1.5px solid rgba(20,34,64,.16);color:#142038;
-    font:700 12.5px system-ui,sans-serif;backdrop-filter:blur(10px);box-shadow:0 12px 34px rgba(8,14,28,.36);pointer-events:auto;max-width:96vw}
+  .hm-nav{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:12;display:none;align-items:center;gap:7px;flex-wrap:nowrap;justify-content:center;
+    padding:6px 8px;border-radius:16px;background:linear-gradient(180deg,rgba(18,26,46,.95),rgba(9,14,26,.97));border:1px solid rgba(255,255,255,.15);color:#eaf2ff;
+    font:700 13px system-ui,-apple-system,"Segoe UI",sans-serif;backdrop-filter:blur(10px);box-shadow:0 16px 40px rgba(0,0,0,.58),inset 0 1px 0 rgba(255,255,255,.09);pointer-events:auto;max-width:96vw}
   body.attract .hm-nav{display:flex}
   body.attract .cb-cta{display:none !important}
-  .hm-nav.dark{background:rgba(12,18,32,.94);border-color:rgba(159,216,255,.45);color:#eaf2ff}
-  .hm-nav button{border:1px solid transparent;border-radius:999px;background:rgba(20,34,64,.07);color:inherit;font:700 12px system-ui,sans-serif;padding:7px 12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-  .hm-nav.dark button{background:rgba(255,255,255,.08)}
-  .hm-nav button:hover{border-color:#2678ff}
-  .hm-nav button.on{background:rgba(20,34,64,.16);border-color:rgba(20,34,64,.35)}
-  .hm-nav.dark button.on{background:rgba(159,216,255,.18);border-color:rgba(159,216,255,.55);color:#fff}
-  .hm-nav button.hm-play,.hm-nav.dark button.hm-play{background:linear-gradient(180deg,#ffe066,#ffc832);color:#221600;border-color:#ffdb58;font-weight:900;padding:8px 18px;font-size:13.5px;box-shadow:0 4px 14px rgba(255,200,50,.4)}
-  .hm-nav button.hm-play:hover,.hm-nav.dark button.hm-play:hover{filter:brightness(1.06)}
-  .hm-nav .hm-user{background:rgba(38,120,255,.12);border-color:rgba(38,120,255,.28)}
-  .hm-nav.dark .hm-user{background:rgba(125,255,160,.14);border-color:rgba(125,255,160,.32)}
+  .hm-nav button{min-height:38px;border:1px solid rgba(255,255,255,.13);border-radius:11px;background:rgba(255,255,255,.06);color:#eaf2ff;font:800 12.5px/1 system-ui,sans-serif;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;transition:background .14s,border-color .14s,transform .12s,filter .14s}
+  .hm-nav button:hover{background:rgba(255,255,255,.13);border-color:rgba(255,211,77,.5);transform:translateY(-1px)}
+  .hm-nav button:active{transform:translateY(1px) scale(.98)}
+  .hm-nav button.on{background:linear-gradient(180deg,rgba(255,211,77,.22),rgba(255,211,77,.08));border-color:rgba(255,211,77,.65);color:#fff}
+  .hm-nav button.hm-play{background:linear-gradient(180deg,#ffe27a,#ffc533);color:#231700;border-color:transparent;font-weight:900;padding:0 20px;font-size:13.5px;box-shadow:0 6px 20px -6px #ffc533}
+  .hm-nav button.hm-play:hover{filter:brightness(1.07);border-color:transparent}
+  .hm-nav .hm-user{background:rgba(103,216,255,.1);border-color:rgba(103,216,255,.32);color:#dff4ff}
+  .hm-nav .hm-user:hover{background:rgba(103,216,255,.18);border-color:#67d8ff}
 
-  .hm-modal{position:absolute;inset:0;z-index:26;display:none;place-items:center;background:rgba(8,14,26,.74);pointer-events:auto;font-family:system-ui,sans-serif}
+  /* Unified Dark-Glass Overlays matching New Expedition (fx-lobby.js) */
+  .hm-modal{position:absolute;inset:0;z-index:45;display:none;place-items:center;padding:12px;background:radial-gradient(120% 90% at 50% 0%,rgba(40,62,112,.38),rgba(4,7,14,.9));pointer-events:auto;font:500 13px/1.35 system-ui,-apple-system,"Segoe UI",sans-serif;color:#eaf2ff;-webkit-font-smoothing:antialiased}
   .hm-modal.on{display:grid}
-  .hm-card{width:min(920px,95vw);max-height:86vh;overflow-y:auto;border-radius:20px;padding:clamp(14px,3vw,24px);background:#f7f9fe;color:#142038;border:1.5px solid #d5dff2;box-shadow:0 24px 70px rgba(0,0,0,.45)}
-  .hm-card.dark{background:#111a2e;color:#eaf2ff;border-color:#263658}
-  .hm-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-  .hm-top h2{margin:0;font-size:21px}
-  .hm-close{margin-left:auto;border:1px solid rgba(120,140,180,.35);background:transparent;color:inherit;border-radius:999px;padding:5px 13px;font:700 12px system-ui;cursor:pointer}
-  .hm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
-  .hm-box{background:#fff;border:1px solid #dbe3f3;border-radius:14px;padding:14px 16px}
-  .hm-card.dark .hm-box{background:#18233c;border-color:#27385a}
-  .hm-box h3{margin:0 0 8px;font-size:14px;text-transform:uppercase;letter-spacing:.06em;opacity:.7}
-  .hm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-  .hm-btn{border:0;border-radius:10px;background:#1f6feb;color:#fff;font:700 13px system-ui;padding:8px 14px;cursor:pointer}
-  .hm-btn.gold{background:#ffd34d;color:#221600;font-weight:800}
-  .hm-btn.ok{background:#0f9d58;color:#fff}
-  .hm-btn.alt{background:rgba(120,140,180,.18);color:inherit}
-  .hm-btn:hover{filter:brightness(1.06)}
-  .hm-in{border:1px solid rgba(120,140,180,.4);background:rgba(120,140,180,.08);color:inherit;border-radius:9px;padding:7px 11px;font:700 14px system-ui}
-  .hm-in.code{width:96px;text-transform:uppercase;letter-spacing:.18em;text-align:center}
-  .hm-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:12px}
-  .hm-stat{background:#fff;border:1px solid #dbe3f3;border-radius:12px;padding:10px 12px;text-align:center}
-  .hm-card.dark .hm-stat{background:#18233c;border-color:#27385a}
-  .hm-stat b{display:block;font-size:20px;line-height:1.1}.hm-stat span{font-size:11px;opacity:.7}
-  .hm-ach{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:9px}
-  .hm-ac{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;background:#fff;border:1px solid #dbe3f3;opacity:.52}
-  .hm-card.dark .hm-ac{background:#18233c;border-color:#27385a}
-  .hm-ac.got{opacity:1;border-color:#0f9d58;box-shadow:0 0 0 1px rgba(15,157,88,.25)}
-  .hm-ac i{font-style:normal;font-size:22px}.hm-ac b{display:block;font-size:13px}.hm-ac small{display:block;font-size:11.5px;opacity:.75}
-  .hm-tab{width:100%;border-collapse:collapse;font-size:12.5px}
-  .hm-tab th,.hm-tab td{text-align:left;padding:7px 8px;border-bottom:1px solid rgba(120,140,180,.2)}
-  .hm-room{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:rgba(120,140,180,.1);margin:5px 0}
-  .hm-msg{font-size:12.5px;font-weight:700;min-height:18px;color:#0f9d58;margin-top:6px}
-  .hm-msg.err{color:#d92b3a}
-  body.attract .cb-cta{bottom:16px !important}`;
+  .hm-modal *{box-sizing:border-box}
+  .hm-card{position:relative;width:min(1040px,96vw);max-height:92vh;display:flex;flex-direction:column;gap:14px;padding:16px 20px 18px;border-radius:20px;
+    background:linear-gradient(180deg,rgba(18,26,46,.97),rgba(9,14,26,.98));border:1px solid rgba(255,255,255,.14);color:#eaf2ff;
+    box-shadow:0 32px 96px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.09);animation:hmIn .18s ease-out;overflow:hidden}
+  @keyframes hmIn{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+  .hm-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:11px;border-bottom:1px solid rgba(255,255,255,.09);flex:0 0 auto}
+  .hm-brand{display:flex;flex-direction:column;line-height:1.05;flex:0 0 auto}
+  .hm-brand b{font:900 10px/1 system-ui;letter-spacing:.22em;color:#ffd34d}
+  .hm-brand span{font:900 19px/1.15 system-ui;letter-spacing:-.01em;color:#fff}
+  .hm-tabs{display:flex;align-items:center;gap:5px;padding:4px;border-radius:14px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08)}
+  .hm-tabbtn{display:inline-flex;align-items:center;gap:7px;min-height:36px;padding:0 14px;border-radius:10px;border:1px solid transparent;background:transparent;cursor:pointer;font:800 12.5px/1 system-ui;color:#9eb0d0;white-space:nowrap;transition:background .14s,border-color .14s,color .14s}
+  .hm-tabbtn:hover{background:rgba(255,255,255,.06);color:#fff}
+  .hm-tabbtn.on{background:linear-gradient(180deg,rgba(255,211,77,.24),rgba(255,211,77,.09));border-color:rgba(255,211,77,.65);color:#fff}
+  .hm-x{width:36px;height:36px;border-radius:11px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#eaf2ff;cursor:pointer;font:800 15px system-ui;flex:0 0 auto;display:grid;place-items:center;transition:background .14s,border-color .14s}
+  .hm-x:hover{background:rgba(255,106,90,.18);border-color:rgba(255,106,90,.48)}
+  .hm-body{display:flex;flex-direction:column;gap:13px;overflow-y:auto;padding-right:2px;scrollbar-width:thin;scrollbar-color:rgba(255,211,77,.35) transparent}
+
+  .hm-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+  .hm-stat{padding:11px 10px;border-radius:13px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);text-align:center}
+  .hm-stat b{display:block;font:900 20px/1.1 system-ui;color:#fff;font-variant-numeric:tabular-nums}
+  .hm-stat.gold b{color:#ffd34d}
+  .hm-stat.ok b{color:#7dffa0}
+  .hm-stat span{display:block;font:750 10.5px/1.2 system-ui;letter-spacing:.04em;text-transform:uppercase;color:#8fa3c7;margin-top:4px}
+
+  .hm-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .hm-box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:15px;padding:13px 15px}
+  .hm-box h3{margin:0 0 8px;font:850 11px/1 system-ui;letter-spacing:.12em;text-transform:uppercase;color:#8fa3c7;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .hm-sub{font:600 12px/1.35 system-ui;color:#9eb0d0;margin:0 0 9px}
+  .hm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .hm-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 13px;border-radius:10px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.07);color:#eaf2ff;font:800 12.5px/1 system-ui;cursor:pointer;white-space:nowrap;transition:background .14s,border-color .14s,filter .14s}
+  .hm-btn:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.28)}
+  .hm-btn.gold{background:linear-gradient(180deg,#ffe27a,#ffc533);color:#231700;border-color:transparent;box-shadow:0 5px 16px -6px #ffc533}
+  .hm-btn.ok{background:linear-gradient(180deg,rgba(125,255,160,.25),rgba(125,255,160,.1));border-color:rgba(125,255,160,.55);color:#9dffb8}
+  .hm-btn.ok:hover{background:rgba(125,255,160,.28)}
+  .hm-btn.alt{background:rgba(255,255,255,.05);color:#cfe0ff}
+  .hm-btn.red{border-color:rgba(255,106,90,.45);background:rgba(255,106,90,.12);color:#ffd2cc}
+  .hm-btn.sm{min-height:28px;padding:0 10px;font-size:11.5px;border-radius:8px}
+  .hm-in{height:36px;padding:0 11px;border-radius:9px;border:1px solid rgba(255,255,255,.2);background:#0a1222;color:#fff;font:700 13px system-ui}
+  .hm-in:focus{border-color:#ffd34d;outline:none}
+  .hm-pkrow{display:flex;justify-content:space-between;align-items:center;font:700 12px system-ui;margin-top:7px;padding:6px 10px;border-radius:9px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.08)}
+
+  .hm-prog{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:13px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1)}
+  .hm-prog b{font:850 13px system-ui;color:#ffd34d;white-space:nowrap}
+  .hm-prog-bar{flex:1;height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+  .hm-prog-bar i{display:block;height:100%;background:linear-gradient(90deg,#ffd34d,#7dffa0);border-radius:99px;transition:width .25s ease}
+  .hm-ach{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+  .hm-ac{display:flex;gap:11px;align-items:center;padding:11px 12px;border-radius:13px;background:rgba(255,255,255,.035);border:1.5px solid rgba(255,255,255,.09);opacity:.58;transition:border-color .14s,background .14s,opacity .14s}
+  .hm-ac.got{opacity:1;background:linear-gradient(135deg,rgba(125,255,160,.14),rgba(255,211,77,.05));border-color:rgba(125,255,160,.5);box-shadow:0 0 18px -8px rgba(125,255,160,.55)}
+  .hm-ac i{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.1);font-style:normal;font-size:20px;flex:0 0 38px}
+  .hm-ac.got i{border-color:rgba(125,255,160,.5);background:rgba(125,255,160,.14)}
+  .hm-ac b{display:flex;align-items:center;gap:6px;font:850 13px/1.15 system-ui;color:#fff}
+  .hm-ac.got b::after{content:"✓";padding:1px 5px;border-radius:99px;background:rgba(125,255,160,.2);color:#7dffa0;font:900 10px system-ui}
+  .hm-ac small{display:block;font:600 11.5px/1.3 system-ui;color:#9eb0d0;margin-top:2px}
+
+  .hm-tab{width:100%;border-collapse:collapse;font:650 12.5px system-ui;font-variant-numeric:tabular-nums}
+  .hm-tab th{text-align:left;padding:7px 10px;font:850 10.5px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#8fa3c7;border-bottom:1px solid rgba(255,255,255,.1)}
+  .hm-tab td{text-align:left;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);color:#e2ecff}
+  .hm-tab tr:last-child td{border-bottom:none}
+  .hm-tab tr:hover td{background:rgba(255,255,255,.04)}
+  .hm-rank{display:inline-grid;place-items:center;min-width:26px;height:22px;padding:0 6px;border-radius:7px;background:rgba(255,255,255,.08);font:900 11px ui-monospace,monospace}
+  .hm-rank.r1{background:rgba(255,211,77,.24);color:#ffd34d;border:1px solid rgba(255,211,77,.5)}
+  .hm-rank.r2{background:rgba(206,220,242,.2);color:#e2ecff;border:1px solid rgba(206,220,242,.4)}
+  .hm-rank.r3{background:rgba(235,148,88,.22);color:#ffb98a;border:1px solid rgba(235,148,88,.45)}
+  .hm-msg{font:750 12px system-ui;min-height:17px;color:#7dffa0;margin-top:6px}
+  .hm-msg.err{color:#ff8a7a}
+  body.attract .cb-cta{bottom:16px !important}
+  @media (max-width:860px){.hm-kpi{grid-template-columns:repeat(3,1fr)}.hm-grid{grid-template-columns:1fr}.hm-ach{grid-template-columns:repeat(2,1fr)}.hm-brand{display:none}}`;
   document.head.appendChild(style);
 
   const nav = document.createElement('div'); nav.className = 'hm-nav';
@@ -111,25 +145,16 @@ export const initHome = ({ stage, combat, net, toast }) => {
     nav.innerHTML = `
       <button class="hm-play" data-tab="play">⚔ Start a Run</button>
       <button data-tab="profile" class="hm-user">${kindBadge} ${esc(user?.name || 'Guest')}</button>
-      <button data-tab="ach" title="Achievements">🏆 ${achN}</button>
-      <button data-tab="settings" title="Settings (O)">⚙ Settings</button>
-      <button data-sfx="1" title="SFX Shopping List">🔊 SFX</button>
-      <button data-theme="1" title="Toggle light / dark menus">${dark ? '☀ Light' : '🌙 Dark'}</button>`;
+      <button data-tab="ach" title="Achievements &amp; Leaderboard">🏆 ${achN}</button>`;
     nav.querySelectorAll('[data-tab]').forEach((b) => {
       b.classList.toggle('on', activeTab === b.dataset.tab);
       b.onclick = (e) => { e.stopPropagation(); openTab(b.dataset.tab); };
     });
-    nav.querySelector('[data-sfx]').onclick = (e) => { e.stopPropagation(); window.open('sfx-shopping-list.html', '_blank'); };
-    nav.querySelector('[data-theme]').onclick = (e) => {
-      e.stopPropagation();
-      applyTheme(!dark);
-      paintNav();
-      if (user) apiFetch('/api/profile', { method: 'PATCH', body: JSON.stringify({ prefs: { theme: dark ? 'dark' : 'light' } }) });
-    };
   };
 
   const close = () => { activeTab = ''; modal.classList.remove('on'); paintNav(); };
   modal.onclick = (e) => { if (e.target === modal) close(); };
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && activeTab) { e.preventDefault(); close(); } });
 
   const setMsg = (txt, err = false) => { const m = card.querySelector('.hm-msg'); if (m) { m.textContent = txt; m.classList.toggle('err', err); } };
 
@@ -199,55 +224,76 @@ export const initHome = ({ stage, combat, net, toast }) => {
   const renderTab = () => {
     paintNav();
     if (!activeTab) return;
+    const got = new Set(user?.achievements || []);
+    const achTotal = achievements.length || 12;
+    const headTitle = activeTab === 'profile' ? 'Profile & Account' : achSubTab === 'lb' ? 'Server Leaderboard' : 'Achievements';
+    const headerHtml = `<div class="hm-head">
+      <div class="hm-brand"><b>HERO ISLE</b><span>${headTitle}</span></div>
+      <div class="hm-tabs" role="tablist">
+        <button type="button" class="hm-tabbtn${activeTab === 'profile' ? ' on' : ''}" data-nav="profile">👤 Profile</button>
+        <button type="button" class="hm-tabbtn${activeTab === 'ach' && achSubTab === 'ach' ? ' on' : ''}" data-nav="ach">🏆 Achievements (${got.size}/${achTotal})</button>
+        <button type="button" class="hm-tabbtn${activeTab === 'ach' && achSubTab === 'lb' ? ' on' : ''}" data-nav="lb">🏅 Leaderboard</button>
+      </div>
+      <button type="button" class="hm-x" id="hm-x" title="Close (Esc)">✕</button>
+    </div>`;
+
     if (activeTab === 'profile') {
       const st = user?.stats || {}, hist = user?.history || [];
       const filtered = hist.filter((h) => histFilter === 'all' ? true : histFilter === 'wins' ? h.win : histFilter === 'dm' ? (h.dmRound || 0) > 0 : !!h.online);
       const acctLabel = user?.kind === 'google' ? `Google Account (${esc(user.email)})` : user?.kind === 'passkey' ? `Passkey Account (${user.passkeyCount} key${user.passkeyCount === 1 ? '' : 's'})` : 'Guest Account (saved via secure cookie)';
-      const pkRows = (user?.passkeys || []).map((p) => `<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;margin-top:5px;padding:4px 8px;border-radius:8px;background:rgba(120,140,180,.12)"><span>🔑 Key #${p.idx + 1} (${esc(p.tag)}…)</span><button class="hm-btn alt" style="padding:2px 8px;font-size:11px" data-delpk="${p.idx}">Remove</button></div>`).join('');
+      const favR = ROSTER.find((r) => r.file === user?.favHero) || ROSTER[0];
+      const pkRows = (user?.passkeys || []).map((p) => `<div class="hm-pkrow"><span>🔑 Key #${p.idx + 1} (${esc(p.tag)}…)</span><button type="button" class="hm-btn sm red" data-delpk="${p.idx}">Remove</button></div>`).join('');
       const histRows = filtered.length
         ? filtered.slice(0, 15).map((h) => `<tr><td>${h.win ? '🏆 Win' : '💀 Loss'}${h.dmRound ? ` · DM Rd ${h.dmRound}` : ''}</td><td>${esc(h.hero)}</td><td>${esc(h.mode)}</td><td>${fmt(h.time)}</td><td>${h.kills}${h.towerKills ? ` <small style="opacity:.65">(${h.towerKills} tw)</small>` : ''}</td><td>Lv ${h.level}</td></tr>`).join('')
-        : '<tr><td colspan="6" style="opacity:.65">No matching runs yet — jump into an expedition to build your history!</td></tr>';
-      card.innerHTML = `<div class="hm-top"><h2>👤 Profile &amp; Account</h2><button class="hm-close" id="hm-x">Close</button></div>
+        : '<tr><td colspan="6" style="opacity:.62;text-align:center;padding:14px">No matching runs yet — launch an expedition to build your match history!</td></tr>';
+      card.innerHTML = `${headerHtml}<div class="hm-body">
         <div class="hm-kpi">
           <div class="hm-stat"><b>${st.runs || 0}</b><span>Runs Played</span></div>
-          <div class="hm-stat"><b>${st.wins || 0}</b><span>Victories</span></div>
-          <div class="hm-stat"><b>${st.kills || 0}</b><span>Lifetime Kills</span></div>
-          <div class="hm-stat"><b>${st.bosses || 0}</b><span>Bosses Felled</span></div>
+          <div class="hm-stat ok"><b>${st.wins || 0}</b><span>Victories</span></div>
+          <div class="hm-stat"><b>${(st.kills || 0).toLocaleString()}</b><span>Lifetime Kills</span></div>
+          <div class="hm-stat gold"><b>${st.bosses || 0}</b><span>Bosses Felled</span></div>
           <div class="hm-stat"><b>${st.bestDmRound ? 'Rd ' + st.bestDmRound : '—'}</b><span>Best Death March</span></div>
-          <div class="hm-stat"><b>${st.fastestWin ? fmt(st.fastestWin) : fmt(st.bestTime || 0)}</b><span>${st.fastestWin ? 'Fastest Extract' : 'Longest Run'}</span></div>
+          <div class="hm-stat gold"><b>${st.fastestWin ? fmt(st.fastestWin) : fmt(st.bestTime || 0)}</b><span>${st.fastestWin ? 'Fastest Extract' : 'Longest Run'}</span></div>
         </div>
         <div class="hm-grid">
           <div class="hm-box">
-            <h3>Player Identity</h3>
-            <div style="font-size:12px;opacity:.75;margin-bottom:6px">${acctLabel}</div>
+            <h3><span>Player Identity</span></h3>
+            <p class="hm-sub">${acctLabel}</p>
             <div class="hm-row">
-              <input class="hm-in" id="hm-nm" maxlength="16" value="${esc(user?.name || '')}">
+              <span id="hm-fav-ico" style="display:inline-grid;place-items:center">${heroIconSvg(favR, 34)}</span>
+              <input class="hm-in" id="hm-nm" maxlength="16" value="${esc(user?.name || '')}" placeholder="Hero name" style="flex:1;min-width:110px">
               <select class="hm-in" id="hm-fav">${ROSTER.map((r) => `<option value="${r.file}" ${user?.favHero === r.file ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>
-              <button class="hm-btn ok" id="hm-save">Save</button>
+              <button type="button" class="hm-btn gold" id="hm-save">Save</button>
             </div>
             <div class="hm-msg"></div>
           </div>
           <div class="hm-box">
-            <h3>Passkey &amp; Google Account</h3>
-            <p style="margin:4px 0 8px;font-size:12.5px;opacity:.75">Guest history &amp; achievements carry over automatically when you add a Passkey or Google account.</p>
+            <h3><span>Passkey &amp; Google Account</span></h3>
+            <p class="hm-sub">Guest history &amp; achievements carry over automatically when you link a Passkey or Google account.</p>
             <div class="hm-row">
-              <button class="hm-btn" id="hm-pk-reg">🔑 Add Passkey</button>
-              <button class="hm-btn alt" id="hm-pk-in">🔑 Sign in w/ Passkey</button>
-              <button class="hm-btn alt" id="hm-g-in">${googleClientId ? 'G Sign in w/ Google' : 'G Google (set GOOGLE_CLIENT_ID)'}</button>
-              ${user?.kind !== 'guest' ? '<button class="hm-btn alt" id="hm-out">Sign out</button>' : ''}
+              <button type="button" class="hm-btn ok" id="hm-pk-reg">🔑 Add Passkey</button>
+              <button type="button" class="hm-btn" id="hm-pk-in">🔑 Sign in w/ Passkey</button>
+              <button type="button" class="hm-btn alt" id="hm-g-in">${googleClientId ? 'G Sign in w/ Google' : 'G Google'}</button>
+              ${user?.kind !== 'guest' ? '<button type="button" class="hm-btn red" id="hm-out">Sign out</button>' : ''}
             </div>
             ${pkRows}
           </div>
         </div>
-        <div class="hm-box" style="margin-top:12px">
-          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px">
-            <h3 style="margin:0">Match History (${filtered.length})</h3>
-            <div class="hm-row" style="gap:4px">
-              ${[['all','All'],['wins','🏆 Wins'],['dm','☠ Death March'],['online','🌐 LAN/Online']].map(([k,l]) => `<button class="hm-btn ${histFilter === k ? 'ok' : 'alt'}" style="padding:3px 9px;font-size:11px" data-hf="${k}">${l}</button>`).join('')}
-            </div>
-          </div>
+        <div class="hm-box">
+          <h3>
+            <span>Match History (${filtered.length})</span>
+            <span class="hm-row" style="gap:5px">
+              ${[['all','All'],['wins','🏆 Wins'],['dm','☠ Death March'],['online','🌐 Online']].map(([k,l]) => `<button type="button" class="hm-btn sm ${histFilter === k ? 'ok' : 'alt'}" data-hf="${k}">${l}</button>`).join('')}
+            </span>
+          </h3>
           <table class="hm-tab"><tr><th>Result</th><th>Hero</th><th>Mode</th><th>Time</th><th>Kills</th><th>Level</th></tr>${histRows}</table>
-        </div>`;
+        </div>
+      </div>`;
+      card.querySelector('#hm-fav')?.addEventListener('change', (e) => {
+        const rr = ROSTER.find((r) => r.file === e.target.value) || ROSTER[0];
+        const box = card.querySelector('#hm-fav-ico');
+        if (box) box.innerHTML = heroIconSvg(rr, 34);
+      });
       card.querySelectorAll('[data-hf]').forEach((b) => { b.onclick = () => { histFilter = b.dataset.hf; renderTab(); }; });
       card.querySelectorAll('[data-delpk]').forEach((b) => {
         b.onclick = async () => {
@@ -286,32 +332,31 @@ export const initHome = ({ stage, combat, net, toast }) => {
         if (r.ok) { user = r.data.user; toast?.('Switched to a fresh Guest profile', '#ffd34d'); renderTab(); }
       });
     } else if (activeTab === 'ach') {
-      const got = new Set(user?.achievements || []);
+      const pct = Math.round((got.size / Math.max(1, achTotal)) * 100);
       const lbRows = leaderboard.length
-        ? leaderboard.map((r, i) => `<tr><td><b>#${i + 1}</b></td><td>${esc(r.name)}</td><td>${r.wins} / ${r.runs}</td><td>${r.kills.toLocaleString()}</td><td>${r.bestDmRound ? '☠ Rd ' + r.bestDmRound : '—'}</td><td>${r.fastestWin ? fmt(r.fastestWin) : '—'}</td></tr>`).join('')
-        : '<tr><td colspan="6" style="opacity:.65">No completed runs on this server yet — finish an expedition to claim #1!</td></tr>';
-      card.innerHTML = `<div class="hm-top">
-          <h2>${achSubTab === 'ach' ? `🏆 Achievements (${got.size} / ${achievements.length})` : '🏅 Server Leaderboard'}</h2>
-          <div class="hm-row" style="gap:6px">
-            <button class="hm-btn ${achSubTab === 'ach' ? 'ok' : 'alt'}" data-asub="ach">🏆 Achievements</button>
-            <button class="hm-btn ${achSubTab === 'lb' ? 'ok' : 'alt'}" data-asub="lb">🏅 Leaderboard</button>
-          </div>
-          <button class="hm-close" id="hm-x">Close</button>
-        </div>
+        ? leaderboard.map((r, i) => `<tr><td><span class="hm-rank ${i < 3 ? 'r' + (i + 1) : ''}">#${i + 1}</span></td><td><b>${esc(r.name)}</b></td><td>${r.wins} / ${r.runs}</td><td>${r.kills.toLocaleString()}</td><td>${r.bestDmRound ? '☠ Rd ' + r.bestDmRound : '—'}</td><td>${r.fastestWin ? fmt(r.fastestWin) : '—'}</td></tr>`).join('')
+        : '<tr><td colspan="6" style="opacity:.62;text-align:center;padding:16px">No completed runs on this server yet — finish an expedition to claim #1!</td></tr>';
+      card.innerHTML = `${headerHtml}<div class="hm-body">
         ${achSubTab === 'ach'
-          ? `<div class="hm-ach">${achievements.map((a) => `<div class="hm-ac${got.has(a.id) ? ' got' : ''}"><i>${a.ico}</i><div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>`
-          : `<div class="hm-box"><p>Casual standings from player-reported runs. Scores are not server-verified.</p><table class="hm-tab"><tr><th>Rank</th><th>Player</th><th>Wins / Runs</th><th>Total Slays</th><th>Death March Best</th><th>Fastest Clear</th></tr>${lbRows}</table></div>`}`;
-      card.querySelectorAll('[data-asub]').forEach((b) => {
-        b.onclick = async () => {
-          achSubTab = b.dataset.asub;
-          if (achSubTab === 'lb') {
-            const r = await apiFetch('/api/leaderboard');
-            if (r.ok && Array.isArray(r.data.leaderboard)) leaderboard = r.data.leaderboard;
-          }
-          renderTab();
-        };
-      });
+          ? `<div class="hm-prog"><b>🏆 ${got.size} / ${achTotal} Unlocked</b><div class="hm-prog-bar"><i style="width:${pct}%"></i></div><span style="font:800 12px ui-monospace,monospace;color:#9eb0d0">${pct}%</span></div>
+             <div class="hm-ach">${achievements.map((a) => `<div class="hm-ac${got.has(a.id) ? ' got' : ''}"><i>${a.ico}</i><div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div>`).join('')}</div>`
+          : `<div class="hm-box"><h3><span>Expedition Standings</span><small style="text-transform:none;letter-spacing:0;opacity:.75">Casual server standings from completed runs</small></h3><table class="hm-tab"><tr><th>Rank</th><th>Player</th><th>Wins / Runs</th><th>Total Slays</th><th>Death March Best</th><th>Fastest Clear</th></tr>${lbRows}</table></div>`}
+      </div>`;
     }
+    card.querySelectorAll('[data-nav]').forEach((b) => {
+      b.onclick = async () => {
+        const dest = b.dataset.nav;
+        sfx.ping?.(1.1);
+        if (dest === 'profile') { activeTab = 'profile'; await loadAccount(); renderTab(); }
+        else if (dest === 'ach') { activeTab = 'ach'; achSubTab = 'ach'; await loadAccount(); renderTab(); }
+        else if (dest === 'lb') {
+          activeTab = 'ach'; achSubTab = 'lb';
+          const r = await apiFetch('/api/leaderboard');
+          if (r.ok && Array.isArray(r.data.leaderboard)) leaderboard = r.data.leaderboard;
+          renderTab();
+        }
+      };
+    });
     card.querySelector('#hm-x')?.addEventListener('click', close);
   };
 
