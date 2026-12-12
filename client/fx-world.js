@@ -351,12 +351,15 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   const LOOKS = {};
   for (const r of ROSTER) (LOOKS[r.cls] ||= []).push([r.file, r.label, r.weapons]);
   const looks = new Map(HERO.map((h) => [h.file, h.c]));
+  const lookSeq = new Map();
   const setLook = async (name, file) => {
     const h = HERO.find((x) => x.name === name), L = LOOKS[name]?.find((x) => x[0] === file); if (!h || !L || h.file === file) return;
+    const seq = (lookSeq.get(name) || 0) + 1; lookSeq.set(name, seq);
     let c = looks.get(file);
-    if (!c) { c = await char(file, 1.0); prepareHero(c); for (const w of L[2]) await equip(c, ...w); g.add(c.wrap); looks.set(file, c); }
-    const old = h.c; c.wrap.position.copy(old.wrap.position); c.wrap.rotation.y = old.wrap.rotation.y; c.wrap.visible = old.wrap.visible; c.mixer.sleep = false;
-    old.wrap.visible = false; old.mixer.sleep = true; h.c = c; h.file = file; h.disp = L[1]; h.tip = null; h.was = null; c.play('Idle_A');
+    if (!c) { c = await char(file, 1.0); prepareHero(c); for (const w of L[2]) await equip(c, ...w); g.add(c.wrap); c.wrap.visible = false; c.mixer.sleep = true; looks.set(file, c); }
+    if (lookSeq.get(name) !== seq) return;
+    const old = h.c; c.wrap.position.copy(old.wrap.position); c.wrap.rotation.y = old.wrap.rotation.y; c.wrap.visible = old.wrap.visible; c.mixer.sleep = !old.wrap.visible;
+    old.wrap.visible = false; old.mixer.sleep = true; h.c = c; h.file = file; h.disp = L[1]; h.tip = null; h.was = null; c.play('Idle_A', { fade: 0 });
   };
   const skelPool = [], skelUsed = []; let golemC = null, wookarC = null;
   const skel = async () => {
@@ -531,10 +534,17 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       return reuse;
     }
     const h = { name: name || r.label, disp: name || r.label, file, ally: true, x: 0, z: 0, ry: 0, moving: false, was: null, lv: 0, gone: false };
-    h.c = await char(file, 1.0); prepareHero(h.c); for (const w of r.weapons) await equip(h.c, ...w); g.add(h.c.wrap); h.c.play('Idle_A');
+    h.c = await char(file, 1.0); prepareHero(h.c); for (const w of r.weapons) await equip(h.c, ...w); g.add(h.c.wrap);
+    h.c.play('Idle_A', { fade: 0 });
+    h.c.wrap.visible = false;
     addChip('wx-name wx-ally', String(h.name || '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])), '#9fd8ff', V(), () => h.c.wrap.visible && !h.gone)._h = h; ALLY.push(h); return h;
   };
-  const dropHero = (h) => { h.gone = true; h.c.wrap.visible = false; h.c.mixer.sleep = true; };
+  const dropHero = (h) => { if (!h) return; h.gone = true; h.c.wrap.visible = false; h.c.mixer.sleep = true; };
+  const clearAllies = () => {
+    for (const a of ALLY) dropHero(a);
+    const activeWraps = new Set(HERO.map((h) => h.c));
+    for (const c of looks.values()) if (!activeWraps.has(c)) { c.wrap.visible = false; c.mixer.sleep = true; }
+  };
   const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 
   // ------------------------------------------------------------------ build a world
@@ -1842,7 +1852,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     teleport: (x, z) => { cancelWalk(); for (const h of HERO) { h.x = x; h.z = z; } seedTrail(x, z); lastLx = x; lastLz = z; },
     setLeader: (name) => { const i = HERO.findIndex((h) => h.name === name); if (i > 0) HERO.unshift(...HERO.splice(i, 1)); leader = HERO[0]; HERO.forEach((h, k) => { h.c.wrap.visible = !k; h.was = null; h.lv = 0; }); },
     party: () => { HERO.forEach((h) => { h.c.wrap.visible = true; h.was = null; }); },
-    makeHero, dropHero, lockHeroCam, enterSpectatorCam,
+    makeHero, dropHero, clearAllies, lockHeroCam, enterSpectatorCam,
     setKeys: (t) => showKeys(t),
     fresh: () => newWorld(seed), newSeed: (s) => { token++; cancelWalk(); return newWorld(s); }, seed: () => seed,
   });

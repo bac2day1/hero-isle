@@ -3127,26 +3127,34 @@ ${DEBRIEF_CSS}
     const raw = (P.name || P.ent?.disp || '').replace(/ · AI$/, '').trim();
     return raw || pickBotName();
   };
+  let runGen = 0;
   const addAlly = async (file, o = {}) => {
     const r = ROSTER.find((x) => x.file === file); if (!r) return null;
     if (!o.remote && players.some((p) => p.ai && (p.ent?.file || R.look[p.H.name]) === file)) return null;
+    const g0 = runGen;
     const callsign = o.name || pickBotName();
     const ent = await cx.makeHero(file, callsign);
+    // If the run was reset or restarted while this model loaded, drop the stale mesh immediately so no frozen T-pose ghost remains!
+    if (g0 !== runGen || (!o.remote && players.some((p) => p.ai && (p.ent?.file || R.look[p.H.name]) === file))) {
+      cx.dropHero(ent);
+      return null;
+    }
     const P = { id: ++pid, nid: o.nid ?? 100 + pid, name: callsign, ai: !o.remote, remote: !!o.remote, ep: 0, net: null, perks: {}, pm: hm(), H: mkH(), ent, flow: { key: '', d: new Map(), t: 0 }, slot: players.length, brain: { retreat: false, t: 0 } };
     setupHero(P, r.cls, file); players.push(P);
-    const [x, z] = spawnSpot(P.slot); ent.x = x; ent.z = z; ent.ry = 0; ent.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); ent.c.wrap.visible = !intro.on; ent.moving = false;
+    const [x, z] = spawnSpot(P.slot); ent.x = x; ent.z = z; ent.ry = 0; ent.c.wrap.position.set(x, gY(tileAt(x, z), x, z), z); ent.c.play('Idle_A', { fade: 0 }); ent.c.wrap.visible = !intro.on; ent.c.mixer.sleep = !!intro.on; ent.moving = false;
     refreshFlowFor(P, true); return P;
   };
   const dropAlly = (P) => { const i = players.indexOf(P); if (i < 1) return; if (P.brain?.work || P.brain?.carry) dropBusy(P, ''); players.splice(i, 1); P.H.tomb?.dispose(); P.H.tomb = null; cx.dropHero(P.ent); players.forEach((p, k) => (p.slot = k)); };
-  const clearAI = () => { for (const P of players.slice(1)) dropAlly(P); };
+  const clearAI = () => { for (const P of players.slice(1)) dropAlly(P); cx.clearAllies?.(); };
   // fill the empty team slots with AI heroes of classes the team is missing
   const fillTeamNow = async () => {
+    const g0 = runGen;
     const want = Math.max(0, R.team - players.filter((p) => !p.ai).length);
     while (players.filter((p) => p.ai).length > want) {
       const drop = players.filter((p) => p.ai && !p.cov).pop() || players.filter((p) => p.ai).pop();
       if (!drop) break; dropAlly(drop);
     }
-    while (players.filter((p) => p.ai).length < want) {
+    while (g0 === runGen && players.filter((p) => p.ai).length < want) {
       const haveF = players.map((p) => p.ent?.file || R.look[p.H.name]).filter(Boolean);
       // Respect the exact unique bot hero files chosen in the New Game Lobby first!
       const chosenFile = (R.botFiles || []).find((f) => f && !haveF.includes(f) && ROSTER.some((x) => x.file === f));
@@ -3783,6 +3791,7 @@ ${DEBRIEF_CSS}
     }
   };
   const resetRun = () => {
+    runGen++;
     towerSeries.length = 0; R.towerHeals = 0;
     introOff(); fall.on = false; fall.focus = null; raidBoss?.reset(); clearDangers(); calls.length = 0; floats.length = 0; Object.assign(mods, baseMods());
     if (R.team === 1) { mods.towerRate *= 1.62; mods.towerDmg *= 1.65; }
