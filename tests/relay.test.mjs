@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import WebSocket from 'ws';
+import { bus } from '../client/fx-bus.js';
 
 const PORT = 18000 + Math.floor(Math.random() * 1000);
 const base = `ws://127.0.0.1:${PORT}/ws`;
@@ -257,6 +258,29 @@ test('dedicated server runs authoritative match loop, streams snapshots & binary
   assert.ok(snap2.s.r.t > snap1.s.r.t, 'match clock keeps advancing on dedicated server even while leader is away');
   assert.ok(binMobs > 0, 'guest received binary OP_MOBS frames stamped from server (0)');
   guest.ws.close();
+});
+
+test('a stocked Command Post finishes over LAN and unlocks the first tower', async (t) => {
+  const { host } = await newRoom('post-builder');
+  t.after(() => host.ws.terminate());
+  const send = (o) => host.ws.send(JSON.stringify(o));
+  const client = { ...bus, online: true, host: false, out: send };
+  send({ t: 'start' });
+  await host.next((m) => m.t === 'prep');
+  send({ t: 'ready' });
+  await host.next((m) => m.t === 'go');
+  client.ask('post', { q: 0, r: 0 });
+  await host.next((m) => m.k === 'post');
+  client.ask('dep', { k: 'wood', n: 10 });
+  client.ask('dep', { k: 'stone', n: 5 });
+  await host.next((m) => m.k === 'stock' && m.d.wood === 10 && m.d.stone === 5);
+  client.ask('buildpost');
+  await host.next((m) => m.k === 'postbuilt');
+  client.ask('dep', { k: 'wood', n: 6 });
+  client.ask('dep', { k: 'stone', n: 4 });
+  client.ask('b:place', { type: 'arrow', q: 1, r: 0 });
+  const placed = await host.next((m) => m.k === 'b' && m.d.type === 'place');
+  assert.equal(placed.d.d.type, 'arrow');
 });
 
 test('all eight LAN seats enter the same island and receive advancing world and crowd updates', async (t) => {

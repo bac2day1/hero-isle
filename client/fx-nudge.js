@@ -519,6 +519,7 @@ export const initNudge = ({ stage, ui, things, combat, econ, build, coach, world
   };
   strip.addEventListener('click', (ev) => {
     ev.stopPropagation(); const g = G.cur; if (!g?.key) return;
+    if (g.id === 'cp-build') { EC().buildPost(); return; }
     if (g.key === 'B') { BD()?.open_?.(true); if (!BD()?.open) EC()?.startPlacing?.(); peekGoal(); return; }
     if (g.key === 'Enter') { BD()?.placeHint?.(); return; }
     window.dispatchEvent(new KeyboardEvent('keydown', { code: g.key.length === 1 ? 'Key' + g.key : g.key, key: g.key.toLowerCase(), bubbles: true }));

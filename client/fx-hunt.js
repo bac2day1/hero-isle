@@ -9,6 +9,7 @@ import { tremble, blob } from './fx-earth.js';
 import { RES, hexDist, MID_RING, MAP_R } from '../sim/world-gen.js';
 import { compass } from '../sim/combat-rules.js';
 import { bus } from './fx-bus.js';
+import { CHEST_REACH, rollSupplyChest } from '../sim/supply-chest.js';
 import { startChannel, advanceChannel, brokeChannel, SEAL_REACH, SEAL_SECONDS } from '../sim/portal-channel.js';
 
 const EXTRACT_R = 6.5, EXTRACT_CHARGE = 60;
@@ -52,19 +53,10 @@ export const initHunt = (cx) => {
   // ------------------------------------------------------------ loot & dual boons (Hero Advancement + Tech Resource Boons)
   const craftIds = () => UP()?.CRAFTS.map((c) => c.id) || [];
   const roll = (tier) => { // tier: 'chest' | 'camp' | 'mini'
-    const spec = { res: {}, item: null, xp: 0, relic: false }, r = Math.random();
+    if (tier === 'chest') return rollSupplyChest(cx.build?.()?.level || 1, craftIds());
+    const spec = { res: {}, item: null, xp: 0, relic: false };
     const add = (k, n) => { spec.res[k] = (spec.res[k] || 0) + n; };
-    if (tier === 'chest') {
-      // metal-weighted: the chest is where T2/T3 metals come from early, the meadow already has plenty of wood & stone
-      // Citadel metals (silver/gold) only come out of chests once the Keep stands: a lucky gold chest at 0:50 let a 4x squad skip
-      // straight to T3 at 2:55; before T2 the same rolls pay the Keep's copper/iron instead
-      const basic = ['wood', 'stone'], keep = (cx.build?.()?.level || 1) >= 2;
-      if (r < 0.60) { add(keep && Math.random() < 0.2 ? pickOf(['silver', 'gold']) : pickOf(['copper', 'iron']), int(4, 6)); add(pickOf(basic), 4); }
-      else if (r < 0.80) { spec.item = pickOf(craftIds()); add(pickOf(basic), 3); }
-      else if (r < 0.92) spec.xp = 20;
-      else if (keep) { add('gold', 2); add('silver', 3); spec.xp = 12; }
-      else { add('copper', 3); add('iron', 2); spec.xp = 12; }
-    } else if (tier === 'mini') {
+    if (tier === 'mini') {
       // Mini-Boss Dual Boon: major Tech Resource cache (accelerating Tier 2 Keep / Tier 3 Citadel) + Hero Relic Blessing + big XP!
       // always enough silver + gold that one mini-boss and the mid-ring nodes cover the Tier 3 Citadel (8 silver, 6 gold);
       // before the Keep stands the same cache pays Keep metals instead (a pre-T2 silver/gold haul let co-op squads rush the Citadel)
@@ -149,7 +141,7 @@ export const initHunt = (cx) => {
     const isBoss = c.tier === 'boss';
     spec ||= isBoss ? { res: { gold: 8, silver: 8 }, xp: 80 } : roll(c.tier || 'chest');
     bus.tell('chest', { x: c.x, z: c.z, spec }, true, 'chest:' + Math.round(c.x * 10) + ',' + Math.round(c.z * 10));
-    if (c.ent) { const e = c.ent, st = e.stat || [], back = st[0] ? playOpen(st[0], c.x, c.z, st.slice(1)) : null; e.opened = true; e.stat = null; undone.push(() => { back?.(); e.opened = false; e.stat = st; }); }
+    if (c.ent) { const e = c.ent, st = e.stat || [], back = st[0] ? playOpen(st[0], c.x, c.z, st.slice(1)) : null; e.opened = true; e.stat = null; undone.push(() => { back?.(); e.opened = false; e.chestRef = null; e.stat = st; }); }
     if (c.drop) {
       if (c.col) { c.col.k = 0; things.remove(c.col.g); }
       playOpen(c.o, c.x, c.z);
@@ -421,7 +413,7 @@ export const initHunt = (cx) => {
   const targetNow = () => {
     const l = getLeader(); let best = null, bd = SEAL_REACH;
     for (const e of getEnts()) { if (e.kind !== 'portal' || e.closed || !known(e)) continue; const d = Math.hypot(e.t.x - l.x, e.t.z - l.z); if (d < bd) { bd = d; best = { type: 'portal', e, x: e.t.x, z: e.t.z }; } }
-    for (const c of chestsNow()) { const d = Math.hypot(c.x - l.x, c.z - l.z); if (d < Math.min(bd, 2.8)) { bd = d; best = { type: 'chest', c, x: c.x, z: c.z }; } }
+    for (const c of chestsNow()) { const d = Math.hypot(c.x - l.x, c.z - l.z); if (d < Math.min(bd, CHEST_REACH)) { bd = d; best = { type: 'chest', c, x: c.x, z: c.z }; } }
     return best;
   };
   const channelArt = (s, body, dt) => {

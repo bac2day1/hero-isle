@@ -108,6 +108,8 @@ hero-isle/
 | `M` | Toggle Full Island Map |
 | `Drag` / `Wheel` | Orbit camera / Zoom |
 
+Place the Command Post with `B`, deliver **10 wood and 5 stone**, then press `F` at the site (or click the Build objective). A finished Post unlocks walls and towers. To open a supply chest, stand beside it with empty hands and press `F`. In LAN and online expeditions its resources or XP go to the squad once, whoever opens it.
+
 ---
 
 ## 📊 Interactive Companion Dashboards

@@ -8,7 +8,7 @@ export const bus = {
   get guest() { return this.online && !this.host; },
   on(t, f) { (this.h[t] ||= []).push(f); },
   fire(t, d, from) { for (const f of this.h[t] || []) f(d, from); },
-  ask(t, d) { if (this.online && !this.host) this.out?.({ t: 'w', k: 'ask:' + t, d, to: 'host' }); else this.fire('ask:' + t, d, this.my); },
+  ask(t, d = {}) { if (this.online && !this.host) this.out?.({ t: 'w', k: 'ask:' + t, d, to: 'host' }); else this.fire('ask:' + t, d, this.my); },
   // `key` lets a newer message replace an older one in the late-join log (e.g. the stockpile only needs its latest value)
   tell(t, d, keep = true, key = null) {
     if (!this.online || !this.host) return;

@@ -73,6 +73,25 @@ test('Internet mode applies camera interest filtering while Pure LAN sends the f
   assert.equal(NET_MODES.internet.tickHz, 30);
 });
 
+test('a nearby player opens a supply chest for the whole squad exactly once', () => {
+  const sim = createServerSim({ seed: 1337, netMode: 'internet', rng: () => 0.99,
+    humans: [{ nid: 1, file: 'Knight.glb' }, { nid: 2, file: 'Ranger.glb' }] });
+  const chest = sim.W.tiles.find((t) => t.poi?.kind === 'chest');
+  const open = (id) => sim.onAsk('ask:chest', { x: chest.x, z: chest.z }, id);
+  open(1);
+  assert.equal(sim.R.hunt.chests, 0, 'a distant chest stays closed');
+
+  for (const p of sim.players.slice(0, 2)) { p.x = chest.x; p.z = chest.z; }
+  open(1); open(2);
+  const events = sim.worldLog.filter(([k]) => k === 'chest');
+  assert.equal(events.length, 1, 'rejoining clients replay one opening');
+  const { x, z, spec } = events[0][1];
+  assert.deepEqual([x, z], [chest.x, chest.z]);
+  assert.deepEqual(spec.res, { copper: 3, iron: 2 });
+  assert.ok(spec.xp > 0);
+  assert.deepEqual([sim.stock.copper, sim.stock.iron, sim.R.gems, sim.R.hunt.chests], [3, 2, spec.xp, 1]);
+});
+
 test('the first LAN position update obeys the spawn movement allowance', () => {
   const sim = createServerSim({ seed: 1337, humans: [{ nid: 1, file: 'Knight.glb' }] });
   const start = sim.posOf(1);

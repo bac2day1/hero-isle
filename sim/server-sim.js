@@ -4,6 +4,7 @@
 import { generate, fromWorld, DIRS, RES, canStep, isWalkable, hexDist, MAP_R, tileIndex, tileAtFast } from './world-gen.js';
 import { createGrid } from '../client/fx-spatial.js';
 import { startChannel, advanceChannel, brokeChannel, SEAL_REACH } from './portal-channel.js';
+import { CHEST_REACH, rollSupplyChest } from './supply-chest.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
 import {
   MOB, ECHO_POW, dist, adiff, fmt, compass, clamp,
@@ -130,6 +131,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const stock = { wood: 0, stone: 0, copper: 0, iron: 0, silver: 0, gold: 0 };
   const nodes = new Map(); // "q,r" -> { q, r, kind, amount }
   const portals = [];      // { t, closed, assault, quiet }
+  const openedChests = new Set();
   for (const t of W.tiles) {
     if (t.feat === 'portal' || t.portal) portals.push({ t, closed: false, assault: false, quiet: false });
     const nd0 = t.node;
@@ -274,9 +276,9 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   };
 
   const gainXp = (v) => {
-    if (R.over) return;
+    if (R.over) return 0;
     const amt = tune.xpMul > 0 ? Math.max(1, Math.round(v * diffCfg.xp * (R.event?.xpMul || 1) * (R.mut?.xp || 1) * tune.xpMul)) : 0;
-    R.gems += amt; if (R.beamed) return;
+    R.gems += amt; if (R.beamed) return 0;
     teamXp.xp += amt;
     const cap = heroCapForPost(post?.lvl || 1);
     while (teamXp.xp >= teamXp.need && teamXp.lvl < cap) {
@@ -287,6 +289,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       }
       pushEv('level', { lvl: teamXp.lvl }, true);
     }
+    return amt;
   };
 
   const killMob = (m, by) => {
@@ -1076,6 +1079,18 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           BASE_PERK_FX[d.id](mods);
         }
         emitWorld('perk', { id: d.id, n: from }, true);
+        break;
+      }
+      case 'ask:chest': {
+        if (R.over || actor.H.dead || !actor.remote || !Number.isFinite(d.x) || !Number.isFinite(d.z)) break;
+        const t = tileAt(d.x, d.z);
+        if (t?.poi?.kind !== 'chest' || openedChests.has(t) || dist(actor.x, actor.z, t.x, t.z) > CHEST_REACH) break;
+        openedChests.add(t);
+        const spec = rollSupplyChest(post?.lvl || 1, [], rng);
+        if (Object.keys(spec.res).length) pay(spec.res, 1);
+        if (spec.xp) spec.xp = gainXp(spec.xp);
+        R.hunt.chests++;
+        emitWorld('chest', { x: t.x, z: t.z, spec }, true, `chest:${t.q},${t.r}`);
         break;
       }
       case 'ask:seal': {
