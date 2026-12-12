@@ -10,7 +10,7 @@ export const UI_SIZES = [['auto', 'Auto'], ['0.9', '90%'], ['1', '100%'], ['1.15
 const UI = { mode: 'auto', z: 1 };
 try { const v = localStorage.getItem(UI_KEY); if (v && UI_SIZES.some(([k]) => k === v)) UI.mode = v; } catch { /* private mode */ }
 export const uiAuto = (w = innerWidth, h = innerHeight) => { const s = Math.min(w / 1920, h / 1080); return s >= 1 ? Math.min(2, s) : Math.max(0.85, Math.min(1, s / 0.75)); };
-const HUD_ROOTS = ['.ig-bar', '.ig-xp', '.ig-minibar', '.sq-wrap', '.tn', '.rc-strip', '.st-gear', '.nx-top', '.nx-stat', '.sp-bar', '.sp-xpbar', '.sp-status', '.sp-minibar', '.sp-new', '.sp-squad',
+const HUD_ROOTS = ['.ig-bar', '.ig-xp', '.ig-minibar', '.sq-wrap', '.sq-dock', '.tn', '.ig-tune', '.rc-strip', '.st-gear', '.nx-top', '.nx-stat', '.sp-bar', '.sp-xpbar', '.sp-status', '.sp-minibar', '.sp-new', '.sp-squad',
   '.hi-tray', '.wx-hud', '.wx-toasts', '.wx-keys', '.wx-mini', '.wx-plan', '.hi-spec-pill', '.ec-bar', '.cb-hint', '.cb-tgt', '.cb-boss', '.cb-run', '.cb-card', '.cb-rez', '.cb-xp', '.cb-dock', '.cb-bar', '.cb-cta', '.cb-banner',
   '.cb-raid-hud', '.rb-mech', '.bd-pal', '.bd-info', '.up-draft', '.up-team', '.up-hot', '.up-shop', '.up-callout', '.up-lvl', '.up-modal', '.bt-wheel', '.nt-hud', '.nt-chat', '.ht-ext', '.ht-channel'];
 const applyUi = () => {

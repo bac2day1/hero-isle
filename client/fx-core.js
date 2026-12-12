@@ -229,7 +229,12 @@ const cache = new Map();
 // Tiles you edit by hand go in assets/custom (same file name); the dev server lists that folder and the lab loads those instead of the stock ones.
 const customList = fetch('/__custom').then((r) => (r.ok ? r.json() : [])).catch(() => []);
 export const load = (f) => {
-  if (!cache.has(f)) cache.set(f, customList.then((list) => new Promise((res, rej) => loader.load((list.includes(f) ? '/assets/custom/' : '/assets/') + f, res, undefined, rej))));
+  if (!cache.has(f)) {
+    const p = customList.then((list) => new Promise((res, rej) => loader.load((list.includes(f) ? '/assets/custom/' : '/assets/') + f, res, undefined, rej)));
+    // Never permanently cache a failed load so transient network glitches recover cleanly on retry
+    p.catch(() => { if (cache.get(f) === p) cache.delete(f); });
+    cache.set(f, p);
+  }
   return cache.get(f);
 };
 export const ownMats = (o) => o.traverse((m) => {
@@ -777,6 +782,17 @@ export const sfx = {
   thud: () => { tone({ f0: 150, f1: 45, dur: 0.22, g: 0.8 }); noise({ dur: 0.1, f0: 1400, f1: 200, g: 0.4 }); },
   crack: () => { noise({ dur: 0.14, f0: 7000, f1: 900, type: 'highpass', g: 0.7 }); tone({ f0: 900, f1: 200, dur: 0.08, type: 'square', g: 0.2 }); },
   ping: (f = 1) => { tone({ f0: 1500 * f, f1: 1480 * f, dur: 0.5, g: 0.25 }); tone({ f0: 2250 * f, f1: 2240 * f, dur: 0.35, g: 0.1 }); },
+  // Gentle, legible two-note minimap ping chime (clear harmonic bell; warmer alert pair for fallen hero SOS)
+  mapPing: (kind = 'ping') => {
+    if (kind === 'dead') {
+      tone({ f0: 523.25, f1: 520, dur: 0.38, type: 'triangle', g: 0.17 });
+      tone({ f0: 392.0, f1: 390, dur: 0.55, type: 'sine', g: 0.16, at: 0.14 });
+    } else {
+      tone({ f0: 587.33, f1: 589, dur: 0.36, type: 'sine', g: 0.15 });
+      tone({ f0: 880.0, f1: 882, dur: 0.52, type: 'triangle', g: 0.13, at: 0.11 });
+      tone({ f0: 1174.66, f1: 1174, dur: 0.4, type: 'sine', g: 0.05, at: 0.11 });
+    }
+  },
   chime: () => [880, 1108, 1318, 1760].forEach((f, i) => tone({ f0: f, f1: f, dur: 0.9, g: 0.18, at: i * 0.07 })),
   hammer: () => { tone({ f0: 1800, f1: 1700, dur: 0.18, type: 'triangle', g: 0.3 }); noise({ dur: 0.06, f0: 5000, f1: 2500, type: 'highpass', g: 0.4 }); },
   creak: () => tone({ f0: 180, f1: 340, dur: 0.5, type: 'sawtooth', g: 0.06 }),
@@ -906,12 +922,12 @@ export const carryLoad = (c, o, { across = 'z' } = {}) => {
   o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1); o.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(o), sz = box.getSize(new THREE.Vector3()), ctr = box.getCenter(new THREE.Vector3());
   const turn = across === 'z'; if (turn) { o.rotation.y = Math.PI / 2; [sz.x, sz.z] = [sz.z, sz.x]; ctr.set(ctr.z, ctr.y, -ctr.x); }
-  const reach = z.dot(mid.clone().sub(chestP)), s = Math.min(gap * 1.08 / (sz.x || 1), 0.26 / (sz.y || 1), Math.max(0.12, 2 * (reach - 0.11) + 0.08) / (sz.z || 1));
+  const reach = z.dot(mid.clone().sub(chestP)), s = Math.min(gap * 1.42 / (sz.x || 1), 0.42 / (sz.y || 1), Math.max(0.24, 2 * (reach - 0.07) + 0.16) / (sz.z || 1));
   o.scale.setScalar(s); o.position.copy(ctr).multiplyScalar(-s);
   const holder = new THREE.Object3D();
   B.chest.add(holder);
   B.chest.updateWorldMatrix(true, false); B.chest.matrixWorld.decompose(_ca, _cq, _cs);
-  holder.position.copy(B.chest.worldToLocal(mid.clone().addScaledVector(z, Math.max(0, 0.11 + sz.z * s * 0.5 - reach)).addScaledVector(y, -0.02)));
+  holder.position.copy(B.chest.worldToLocal(mid.clone().addScaledVector(z, Math.max(0, 0.10 + sz.z * s * 0.5 - reach)).addScaledVector(y, 0.02)));
   holder.quaternion.copy(_cq).invert().multiply(new THREE.Quaternion().setFromRotationMatrix(_cm.makeBasis(x, y, z)));
   holder.scale.set(1 / _cs.x, 1 / _cs.y, 1 / _cs.z);
   holder.add(o);

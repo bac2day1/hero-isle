@@ -395,7 +395,10 @@ export const planCoopHivemind = ({ players, live, structs, nodes, chests, W, pos
     }
     const hs = holdSpot?.(P);
     if (hs && (!scoutOk || hs.prefer)) { orders.set(P, { kind: 'anchor', label: hs.label || 'Holding lane', x: hs.x, z: hs.z }); continue; }
-    const canScout = permissions.hunt && (!post || scoutOk) && (post || ['auto', 'focus'].includes(eff));
+    // Before the Command Post is built, bots always fan out to scout fog, chests & deposits (even under Base Guard / Gatherers)
+    // unless explicitly ordered to Escort Only or With Me.
+    const openScout = !post && (permissions.hunt || permissions.harvest || permissions.build) && eff !== 'rally' && eff !== 'defend';
+    const canScout = (permissions.hunt && (!post || scoutOk) && (post || ['auto', 'focus'].includes(eff))) || openScout;
     const frontier = canScout ? findFogFrontier(W, pe.x, pe.z, known, claimedFrontiers, spread, P.flow?.d) : null;
     if (frontier) {
       if (post) claimedFrontiers.push(frontier); else spread.push(frontier);
@@ -403,6 +406,13 @@ export const planCoopHivemind = ({ players, live, structs, nodes, chests, W, pos
     } else if (post) {
       const a = (P.slot || 1) * 2.1;
       orders.set(P, { kind: 'patrol', label: 'Sweeping perimeter', x: post.x + Math.cos(a) * 8, z: post.z + Math.sin(a) * 8 });
+    } else if (openScout) {
+      // Even on frame 1 before fog settles (or when fog is off), fan out across the home meadow instead of standing still at spawn
+      const origin = openingSite || humanSpots[0] || pe;
+      const idx = ais.indexOf(P), a = (idx / Math.max(1, ais.length)) * 6.2832 + 0.4;
+      const tx = origin.x + Math.cos(a) * 11, tz = origin.z + Math.sin(a) * 11;
+      spread.push({ x: tx, z: tz });
+      orders.set(P, { kind: 'scout', label: 'Scouting meadow', x: tx, z: tz });
     } else if (humanSpots.length) {
       const h = humanSpots.reduce((a, b) => dist(a.x, a.z, pe.x, pe.z) <= dist(b.x, b.z, pe.x, pe.z) ? a : b);
       orders.set(P, { kind: 'escort', label: 'Covering teammate', x: h.x, z: h.z });

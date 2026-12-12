@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import { WebSocketServer } from 'ws';
 import { createServerSim, NET_MODES, HERO_META, MT } from '../sim/server-sim.js';
+import { RAID_PACE_SEC } from '../sim/progression.js';
 import { DIFFICULTIES } from '../sim/mutators.js';
 import { sanitizeTune, tuneDiff } from '../sim/director.js';
 import { createNetCodec } from '../client/fx-net-bin.js';
@@ -287,11 +288,15 @@ const renameGuest = (room, member, value) => {
   member.name = name;
   announce(room, null, { t: 'renamed', id: member.id, name });
 };
-const bcastLob = (r) => announce(r, null, { t: 'lob', from: 0, picks: r.picks, len: r.len, team: r.team, running: r.running, netMode: r.netMode, diff: r.diff || 'standard' });
+const bcastLob = (r) => announce(r, null, {
+  t: 'lob', from: 0, host: r.host, picks: r.picks, len: r.len, team: r.team, running: r.running,
+  netMode: r.netMode, diff: r.diff || 'standard',
+  lobReady: [...(r.lobReady || [])], pings: r.pings || {}, botSlots: r.botSlots || [],
+});
 const stopSim = (r) => {
   if (r.loop) { clearInterval(r.loop); r.loop = null; }
   if (r.prepTimer) { clearTimeout(r.prepTimer); r.prepTimer = null; }
-  r.sim = null; r.running = false; r.ready.clear(); r.departed?.clear();
+  r.sim = null; r.running = false; r.ready.clear(); r.lobReady?.clear(); r.departed?.clear();
 };
 const launchSim = (r) => {
   if (!r.dedicated || r.sim || !r.running) return;
@@ -342,6 +347,8 @@ const dropSeat = (r, m) => {
   const pickFile = r.picks[m.id] || 'Knight.glb';
   r.members.delete(m.id);
   delete r.picks[m.id];
+  r.lobReady?.delete(m.id);
+  delete r.pings?.[m.id];
   if (!r.members.size) { stopSim(r); rooms.delete(r.code); updater.notifyIdle(); return; }
   if (r.sim && r.sim.hasPlayer(m.id)) {
     r.sim.cover(m.id);
@@ -375,7 +382,7 @@ wss.on('connection', (ws, req) => {
   if (q.get('create')) {
     if (rooms.size >= MAX_ROOMS) { send(ws, { t: 'error', msg: 'Server room limit reached. Try again shortly.' }); ws.close(); return; }
     room = code();
-    r = { code: room, host: null, next: 1, members: new Map(), departed: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, diff: 'standard', len: 180, team: MAX, botFiles: [], picks: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
+    r = { code: room, host: null, next: 1, members: new Map(), departed: new Map(), dedicated: DEDICATED, netMode: DEFAULT_NET_MODE, diff: 'standard', len: RAID_PACE_SEC, team: MAX, botFiles: [], botSlots: [], picks: {}, lobReady: new Set(), pings: {}, running: false, seed: 0, sim: null, loop: null, ready: new Set(), prepTimer: null };
     rooms.set(room, r);
   }
   if (!r) {
@@ -403,7 +410,7 @@ wss.on('connection', (ws, req) => {
     if (open(seat)) seat.ws.close();
     seat.ws = ws; me = seat;
     if (r.sim) r.sim.uncover(me.id);
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, len: r.len, running: r.running, ...simMeta(me.id) });
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, lobReady: [...r.lobReady], pings: r.pings, botSlots: r.botSlots, len: r.len, running: r.running, ...simMeta(me.id) });
     sendReconnectState(ws);
     if (wasAway) announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
   } else if (departed) {
@@ -413,7 +420,7 @@ wss.on('connection', (ws, req) => {
     r.members.set(me.id, me);
     r.picks[me.id] = departed.file;
     r.sim.uncover(me.id);
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, len: r.len, running: r.running, ...simMeta(me.id) });
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), resumed: true, dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, lobReady: [...r.lobReady], pings: r.pings, botSlots: r.botSlots, len: r.len, running: r.running, ...simMeta(me.id) });
     sendReconnectState(ws);
     announce(r, me, { t: 'join', id: me.id, name: me.name, players: roster(r) });
     announce(r, me, { t: 'presence', id: me.id, state: 'back', name: me.name });
@@ -423,7 +430,7 @@ wss.on('connection', (ws, req) => {
     me = { id: r.next++, name, token, ws, timer: null, hostTimer: null, n: 0, ts: Date.now() };
     r.members.set(me.id, me); r.host ??= me.id;
     r.picks[me.id] ??= 'Knight.glb';
-    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, len: r.len, running: r.running });
+    send(ws, { t: 'hello', id: me.id, room, host: r.host, players: roster(r), dedicated: r.dedicated, netMode: r.netMode, diff: r.diff || 'standard', team: r.team, picks: r.picks, lobReady: [...r.lobReady], pings: r.pings, botSlots: r.botSlots, len: r.len, running: r.running });
     announce(r, me, { t: 'join', id: me.id, name, players: roster(r) });
     if (r.dedicated) bcastLob(r);
   }
@@ -445,26 +452,57 @@ wss.on('connection', (ws, req) => {
       }
       let o; try { o = JSON.parse(raw); } catch { return; }
       if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.t !== 'string') return;
-      if (o.t === 'ping') { send(ws, { t: 'pong', ts: Number(o.ts) || 0 }); return; }
+      if (o.t === 'ping') {
+        if (Number.isFinite(o.rtt) && o.rtt >= 0 && o.rtt <= 9999) {
+          const prev = r.pings[me.id];
+          r.pings[me.id] = Math.round(o.rtt);
+          if (!r.running && prev !== r.pings[me.id]) bcastLob(r);
+        }
+        send(ws, { t: 'pong', ts: Number(o.ts) || 0 });
+        return;
+      }
       switch (o.t) {
         case 'rename': renameGuest(r, me, o.name); break;
         case 'chat': announce(r, me, { t: 'chat', from: me.id, txt: String(o.txt ?? '').slice(0, 120) }); break;
+        case 'mping': {
+          const x = Number(o.x), z = Number(o.z);
+          if (!Number.isFinite(x) || !Number.isFinite(z)) break;
+          const kind = o.kind === 'dead' ? 'dead' : 'ping';
+          const label = String(o.label ?? me.name ?? '').slice(0, 24);
+          announce(r, me, { t: 'mping', from: me.id, x: +x.toFixed(2), z: +z.toFixed(2), kind, label });
+          break;
+        }
         case 'pick': if (typeof o.f === 'string' && Object.hasOwn(HERO_META, o.f)) { r.picks[me.id] = o.f; bcastLob(r); } break;
+        case 'lobReady':
+          if (r.running) break;
+          if (o.on) r.lobReady.add(me.id); else r.lobReady.delete(me.id);
+          bcastLob(r); break;
+        case 'promote': {
+          if (!isHost || r.running) break;
+          const targetId = Math.round(Number(o.id));
+          const target = r.members.get(targetId);
+          if (!target || target.id === me.id || !open(target)) break;
+          r.host = target.id;
+          announce(r, null, { t: 'promoted', host: r.host, by: me.id, players: roster(r) });
+          bcastLob(r);
+          break;
+        }
         case 'cfg':
           if (!isHost || r.running) break;
-          if ([180, 1200].includes(Number(o.len))) r.len = Number(o.len);
           if (typeof o.netMode === 'string' && Object.hasOwn(NET_MODES, o.netMode)) r.netMode = o.netMode;
           if (typeof o.diff === 'string' && Object.hasOwn(DIFFICULTIES, o.diff)) r.diff = o.diff;
           { const tm = Math.round(Number(o.team)); if (tm >= 1 && tm <= MAX) r.team = tm; }
+          if (Array.isArray(o.botSlots)) r.botSlots = o.botSlots.slice(0, MAX).map((f) => (typeof f === 'string' && Object.hasOwn(HERO_META, f)) ? f : null);
           if (Array.isArray(o.botFiles)) r.botFiles = o.botFiles.filter((f) => typeof f === 'string' && Object.hasOwn(HERO_META, f)).slice(0, MAX);
           bcastLob(r); break;
         case 'start':
           if (!isHost || r.running) break;
           if (typeof o.diff === 'string' && Object.hasOwn(DIFFICULTIES, o.diff)) r.diff = o.diff;
           { const tm = Math.round(Number(o.team)); if (tm >= 1 && tm <= MAX) r.team = tm; }
+          if (Array.isArray(o.botSlots)) r.botSlots = o.botSlots.slice(0, MAX).map((f) => (typeof f === 'string' && Object.hasOwn(HERO_META, f)) ? f : null);
           if (Array.isArray(o.botFiles)) r.botFiles = o.botFiles.filter((f) => typeof f === 'string' && Object.hasOwn(HERO_META, f)).slice(0, MAX);
           r.botHunt = o.botHunt !== false;
-          r.running = true; r.seed = crypto.randomInt(1000, 9999); r.ready.clear();
+          r.running = true; r.seed = crypto.randomInt(1000, 9999); r.ready.clear(); r.lobReady.clear();
           announce(r, null, { t: 'prep', from: 0, seed: r.seed, len: r.len });
           r.prepTimer = setTimeout(() => launchSim(r), 25000);
           break;
@@ -560,6 +598,12 @@ wss.on('connection', (ws, req) => {
     if (o.t === 'chat') {
       o.txt = String(o.txt ?? '').slice(0, 120); o.from = me.id;
       announce(r, me, o); return;
+    }
+    if (o.t === 'mping') {
+      const x = Number(o.x), z = Number(o.z);
+      if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+      announce(r, me, { t: 'mping', from: me.id, x: +x.toFixed(2), z: +z.toFixed(2), kind: o.kind === 'dead' ? 'dead' : 'ping', label: String(o.label ?? me.name ?? '').slice(0, 24) });
+      return;
     }
     if (o.t === 'w') {
       if (typeof o.k !== 'string') return;

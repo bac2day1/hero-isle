@@ -49,7 +49,7 @@ const HOTKEYS = ['Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0'], KEYNAME = ['
 export const initUpgrades = (cx) => {
   const { things, toast, ui, css, combat, econ, build, iconSvg, getLeader, active, tileAt, gY } = cx;
   const C = () => combat(), EC = () => econ(), BD = () => build();
-  const U = { stacks: {}, pending: 0, offer: null, t: 0, level: 0, rerolled: 0, inv: {}, shopOpen: false, teamOpen: false, fresh: 0, seq: 0, fx: [] };
+  const U = { stacks: {}, pending: 0, offer: null, t: 0, level: 0, rerolled: 0, inv: {}, shopOpen: false, teamOpen: false, autoPerks: false, fresh: 0, seq: 0, fx: [] };
   const guest = () => bus.online && !bus.host;
   const syncInv = () => bus.tell('inv', { ...U.inv }, true, 'inv');
   const listeners = [], emit = (type, d) => { for (const f of listeners) f(type, d); };
@@ -60,8 +60,22 @@ export const initUpgrades = (cx) => {
   .up-draft{display:none !important}
   .up-pktab{--c:#ff9a6a;display:none}
   .up-pktab.has-pts{--c:#ffd34d;animation:upPkPulse 1.6s ease-in-out infinite}
-  .up-pktab.has-pts.open{animation:none}
+  .up-pktab.has-pts.open,.up-pktab.auto{animation:none}
+  .up-pktab.auto{--c:#ffd34d}
   .up-pktab.has-pts .dk-b{box-shadow:0 0 0 2px #0b111d,0 0 12px rgba(255,211,77,.9)}
+  /* Match the action-bar auto-cast treatment: subtle gold corner brackets + orbiting soft golden glints when Auto-Perks is active */
+  .up-pktab .ac{position:absolute;inset:3px;border-radius:9px;pointer-events:none;opacity:.45;transition:opacity .3s;--g:rgba(255,214,110,.9);
+    background:linear-gradient(var(--g),var(--g)) left top/8px 2px,linear-gradient(var(--g),var(--g)) left top/2px 8px,linear-gradient(var(--g),var(--g)) right top/8px 2px,linear-gradient(var(--g),var(--g)) right top/2px 8px,
+      linear-gradient(var(--g),var(--g)) left bottom/8px 2px,linear-gradient(var(--g),var(--g)) left bottom/2px 8px,linear-gradient(var(--g),var(--g)) right bottom/8px 2px,linear-gradient(var(--g),var(--g)) right bottom/2px 8px;background-repeat:no-repeat;filter:blur(.35px)}
+  .up-pktab.auto .ac{opacity:.95}
+  .up-pktab .spk{position:absolute;inset:-4px;border-radius:15px;pointer-events:none;opacity:0;transition:opacity .45s;filter:blur(1.5px);z-index:2}
+  .up-pktab .spk i{position:absolute;inset:0;border-radius:inherit;padding:4px;box-sizing:border-box;
+    background:conic-gradient(from var(--cb-a),transparent 0deg,rgba(255,206,96,0) 18deg,rgba(255,226,150,.85) 58deg,#fffbe8 70deg,rgba(255,214,110,.35) 84deg,transparent 104deg,transparent 180deg,rgba(255,206,96,0) 198deg,rgba(255,226,150,.85) 238deg,#fffbe8 250deg,rgba(255,214,110,.35) 264deg,transparent 284deg);
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:cbspin 2.8s linear infinite paused}
+  .up-pktab .spk b{position:absolute;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%;background:radial-gradient(circle,#fffbe8 0,rgba(255,224,140,.75) 32%,rgba(255,210,100,0) 70%);opacity:0;animation:cbtw 2.8s ease-in-out infinite paused}
+  .up-pktab .spk b:nth-of-type(1){left:22%;top:2px}.up-pktab .spk b:nth-of-type(2){left:calc(100% - 2px);top:62%;animation-delay:-.95s}.up-pktab .spk b:nth-of-type(3){left:38%;top:calc(100% - 2px);animation-delay:-1.9s}
+  .up-pktab.auto .spk{opacity:1}.up-pktab.auto .spk i,.up-pktab.auto .spk b{animation-play-state:running}
+  .up-pktab.flip{animation:cbflip .45s cubic-bezier(.3,1.8,.5,1)}
   @keyframes upPkPulse{0%,100%{box-shadow:0 6px 16px rgba(0,0,0,.45),0 0 6px rgba(255,211,77,.25)}50%{box-shadow:0 6px 16px rgba(0,0,0,.45),0 0 20px rgba(255,211,77,.7)}}
   /* compact chip docked at the left edge of the ability bar (the Next-Objective HUD owns the big call-to-action priority) */
   .up-callout{position:absolute;left:calc(50% - 250px);top:calc(100% - 70px);display:none;align-items:center;gap:7px;padding:5px 7px 5px 9px;border-radius:999px;pointer-events:auto;cursor:pointer;z-index:7;background:rgba(14,18,30,.9);border:1px solid rgba(255,211,77,.55);color:#ffe9a8;font:800 13.5px/1 system-ui,sans-serif;white-space:nowrap;transform:translate(-100%,-50%);transform-origin:100% 50%;animation:upChip 2.6s ease-in-out infinite}
@@ -87,8 +101,11 @@ export const initUpgrades = (cx) => {
   .up-pickhdr .t b{font:900 17px/1 system-ui,sans-serif;letter-spacing:.08em;color:#ffd34d;text-shadow:0 0 12px rgba(255,211,77,.45)}
   .up-pickhdr .t small{font:700 10.5px/1.2 system-ui,sans-serif;color:#cfe8d6}
   .up-pickhdr div{display:flex;gap:4px}
-  .up-pickhdr button{white-space:nowrap;padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.07);color:#eef4ff;font:800 10px system-ui;cursor:pointer}
+  .up-pickhdr button{white-space:nowrap;padding:3px 8px;border-radius:999px;border:1px solid rgba(255,255,255,.24);background:rgba(255,255,255,.07);color:#eef4ff;font:800 10px system-ui;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
   .up-pickhdr button:hover{border-color:#ffd34d}.up-pickhdr button[disabled]{opacity:.35;cursor:default}
+  .up-pickhdr button.auto-on,.up-autobtn.auto-on{background:linear-gradient(180deg,#ffe58a,#ffd34d);border-color:#fff0a8;color:#241a00;box-shadow:0 0 12px -2px rgba(255,211,77,.75)}
+  .up-autobtn{padding:2px 8px;border-radius:999px;border:1px solid rgba(255,211,77,.35);background:rgba(255,211,77,.09);color:#ffe9a8;font:800 9.5px system-ui;cursor:pointer;letter-spacing:.02em}
+  .up-autobtn:hover{border-color:#ffd34d;background:rgba(255,211,77,.2)}
   .up-dlist{display:flex;flex-direction:column;gap:6px}
   .up-card{padding:8px 10px;border-radius:11px;background:rgba(18,26,44,.94);border:1.5px solid var(--c,#7dffa0);cursor:pointer;display:grid;grid-template-columns:34px 1fr auto;gap:2px 9px;align-items:center;color:#e8eefc;transition:transform .1s,background .12s}
   .up-card:hover{transform:translateX(-2px);background:rgba(30,44,72,.98)}
@@ -100,12 +117,32 @@ export const initUpgrades = (cx) => {
   .up-card kbd{grid-row:1;grid-column:3;background:#ffd34d;color:#241a00;border-radius:5px;padding:1px 6px;font:900 10px ui-monospace,monospace}
   .up-card u{grid-column:2/4;text-decoration:none;font:800 9.5px system-ui;opacity:.7;letter-spacing:.05em}
   .up-sec{padding:7px 9px;border-radius:10px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);display:flex;flex-direction:column;gap:5px}
-  .up-sec h5{margin:0;font:900 10px system-ui;letter-spacing:.07em;color:#8fa3c7;text-transform:uppercase}
-  .up-abs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
-  .up-ab{padding:5px 6px;border-radius:8px;background:rgba(12,18,32,.8);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);text-align:center}
-  .up-ab b{display:block;font:800 10.5px system-ui;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .up-ab i{font-style:normal;font:800 10px ui-monospace,monospace;color:#ffd34d}
-  .up-pk{display:flex;flex-wrap:wrap;gap:4px}.up-pk span{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:7px;padding:2px 7px;font:700 10.5px system-ui,sans-serif;color:#e8f0ff}.up-pk span.base{border-color:rgba(106,180,255,.5);color:#bfe0ff}.up-pk em{opacity:.55;font-style:normal;font-size:11px}
+  .up-sec h5{margin:0;font:900 10px system-ui;letter-spacing:.07em;color:#8fa3c7;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+  .up-sec h5 small{font:600 9.5px system-ui;text-transform:none;letter-spacing:0;opacity:.75}
+  .up-mods{display:flex;flex-direction:column;gap:3px}
+  .up-mod{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4.5px 7px;border-radius:8px;background:rgba(12,18,32,.78);border:1px solid rgba(255,255,255,.08);cursor:help;transition:background .12s,border-color .12s}
+  .up-mod:hover{background:rgba(28,42,70,.92);border-color:rgba(255,211,77,.48)}
+  .up-mod .ml{display:inline-flex;align-items:center;gap:6px;font:700 11px system-ui;color:#dbe7ff;min-width:0}
+  .up-mod .ml i{font-style:normal;font-size:13px;line-height:1}
+  .up-mod .mv{font:900 10.5px ui-monospace,monospace;color:#7dffa0;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+  .up-mod .mv .mb{color:#8fa3c7;font-weight:700}
+  .up-mod .mv .ma{color:#7dffa0}
+  .up-mod .mv.neg,.up-mod .mv.neg .ma{color:#ff8a7a}.up-mod .mv.gold,.up-mod .mv.gold .ma{color:#ffd34d}.up-mod .mv.dim{color:#8fa3c7;font-weight:700}
+  .up-mod.preview{background:linear-gradient(90deg,rgba(255,211,77,.18),rgba(125,255,160,.12));border-color:#ffd34d;box-shadow:0 0 12px -3px rgba(255,211,77,.55)}
+  .up-mod.preview.neg-prev{background:linear-gradient(90deg,rgba(255,106,90,.2),rgba(40,14,18,.88));border-color:#ff7a6a}
+  .up-mod.preview .mv{color:#ffd34d}
+  .up-mod .marr{color:#ffd34d;font-weight:900;margin:0 2px}
+  .up-mod .mnew{color:#7dffa0;font-weight:900}
+  .up-mod.neg-prev .mnew{color:#ff8a7a}
+  .up-mod .mtag{font:800 8.5px system-ui;padding:1px 5px;border-radius:999px;background:rgba(106,180,255,.2);border:1px solid rgba(106,180,255,.45);color:#bfe0ff;margin-left:3px}
+  .up-mtip-float{position:fixed;display:none;flex-direction:column;gap:4px;min-width:215px;max-width:290px;z-index:45;padding:8px 10px;border-radius:10px;
+    background:rgba(8,14,26,.98);border:1px solid rgba(255,211,77,.5);box-shadow:0 12px 28px rgba(0,0,0,.72);pointer-events:none;font-family:system-ui,sans-serif;color:#eef4ff}
+  .up-mtip-float.on{display:flex}
+  .up-mtip-float small{font:800 9px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#8fa3c7}
+  .up-mtip-float .mbase{font:700 10.8px ui-monospace,monospace;color:#cfe0ff;padding-bottom:3px;border-bottom:1px solid rgba(255,255,255,.1)}
+  .up-mtip-float div{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 10.8px system-ui;color:#eef4ff}
+  .up-mtip-float div em{font-style:normal;font:800 10px ui-monospace,monospace;color:#ffd34d;white-space:nowrap}
+  .up-mods .none{font:600 11px system-ui;color:#8fa3c7;opacity:.75;padding:2px}
   /* Gadgets (6-0): a compact section docked inside the ability dock (fx-combat .cb-dock), right of Q E R; undocked it falls back beside the bar */
   .up-hot{left:calc(50% + 230px);bottom:30px;transform:none;display:none;flex-direction:column;align-items:flex-start;gap:5px;pointer-events:auto;z-index:4}
   .cb-dock > .up-hot{position:relative !important;left:auto !important;top:auto !important;bottom:auto !important;align-self:center;padding:0 0 0 18px;border-left:1px solid rgba(255,255,255,.12)}
@@ -130,15 +167,54 @@ export const initUpgrades = (cx) => {
   .up-slot .tip i{display:block;margin-top:5px;font-style:normal;font-weight:700;font-size:11px;opacity:.6}
   .up-slot:hover .tip{opacity:1;transform:translateX(-50%)}
   .up-tab{--c:#c9a8ff;display:none}
-  .up-shop{width:296px;padding:9px;display:none;flex-direction:column;gap:6px}
-  .up-shop h4{margin:0 2px;font:900 12px system-ui,sans-serif;letter-spacing:.06em;color:#c9a8ff;display:flex;justify-content:space-between;align-items:center}.up-shop h4 span{opacity:.65;font-weight:700;cursor:pointer}
-  .up-shop .sub{margin:0 2px 2px;font:600 10.5px/1.3 system-ui;color:#9eb0d0}
-  .up-craft{display:grid;grid-template-columns:28px 1fr auto;gap:1px 8px;align-items:center;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.08);font:600 10.8px/1.3 system-ui,sans-serif;color:#dfe6f6}
-  .up-craft .ic{grid-row:1/3;font-size:20px;text-align:center}.up-craft b{font-size:12px;color:var(--c)}.up-craft p{grid-column:2/4;margin:2px 0 0;opacity:.75}
-  .up-craft .cost{display:flex;gap:7px;flex-wrap:wrap;font:700 10.5px system-ui,sans-serif}.up-craft .cost .lack{color:#ff8a7a}
-  .up-craft button{grid-row:1/3;grid-column:3;background:var(--c);color:#10141f;border:0;border-radius:8px;padding:5px 9px;font:900 10.5px system-ui,sans-serif;cursor:pointer}.up-craft button[disabled]{opacity:.35;cursor:default}`;
+  .up-shop{width:332px;padding:9px 10px;display:none;flex-direction:column;gap:5.5px}
+  .up-shop h4{margin:0 2px;font:900 12px system-ui,sans-serif;letter-spacing:.06em;color:#c9a8ff;display:flex;justify-content:space-between;align-items:center}.up-shop h4 span{opacity:.68;font-weight:700;cursor:pointer;padding:2px 6px;border-radius:6px}.up-shop h4 span:hover{opacity:1;background:rgba(255,255,255,.1)}
+  .up-shop .sub{margin:0 2px 1px;font:600 10.5px/1.25 system-ui;color:#9eb0d0}
+  .up-craft{width:100%;display:grid;grid-template-columns:40px 1fr;gap:2px 9px;align-items:center;padding:6.5px 9px;border-radius:11px;text-align:left;
+    background:linear-gradient(135deg,color-mix(in srgb,var(--c) 11%,rgba(18,26,44,.94)),rgba(11,16,30,.96));
+    border:1.5px solid color-mix(in srgb,var(--c) 32%,rgba(255,255,255,.1));border-left:4px solid var(--c);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 8px rgba(0,0,0,.28);
+    font:600 10.8px/1.25 system-ui,sans-serif;color:#dfe6f6;cursor:pointer;
+    transition:transform .12s cubic-bezier(.2,.8,.3,1),background .14s ease,border-color .14s ease,box-shadow .14s ease,opacity .14s ease}
+  .up-craft:not(:disabled):hover{transform:translateY(-2px);
+    background:linear-gradient(135deg,color-mix(in srgb,var(--c) 24%,rgba(22,32,54,.98)),color-mix(in srgb,var(--c) 8%,rgba(12,18,34,.98)));
+    border-color:var(--c);box-shadow:0 8px 22px -6px color-mix(in srgb,var(--c) 65%,transparent),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),inset 0 1px 0 rgba(255,255,255,.18)}
+  .up-craft:not(:disabled):active{transform:translateY(1px) scale(.985);
+    background:linear-gradient(135deg,color-mix(in srgb,var(--c) 30%,rgba(16,24,42,.98)),rgba(10,15,28,.98));
+    box-shadow:inset 0 2px 7px rgba(0,0,0,.5),0 0 0 1px var(--c)}
+  .up-craft:focus-visible{outline:2px solid #ffd34d;outline-offset:1px}
+  .up-craft:disabled{opacity:.44;cursor:not-allowed;filter:saturate(.65);border-left-color:color-mix(in srgb,var(--c) 45%,#556)}
+  .up-craft .ic{grid-row:1/4;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:var(--c);
+    background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--c) 26%,#1a243d),rgba(9,14,26,.92));
+    border:1.5px solid color-mix(in srgb,var(--c) 48%,transparent);transition:transform .14s ease,box-shadow .14s ease}
+  .up-craft .ic svg{width:24px;height:24px}
+  .up-craft:not(:disabled):hover .ic{transform:scale(1.08);box-shadow:0 0 14px -2px color-mix(in srgb,var(--c) 75%,transparent)}
+  .up-craft .uhd{display:flex;align-items:center;gap:6px;min-width:0;background:none;padding:0;border:0}
+  .up-craft kbd{flex:none;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;display:grid;place-items:center;border-radius:5px;
+    background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);color:#fff;font:900 10px/1 ui-monospace,monospace}
+  .up-craft .uhd b{font:850 12.5px/1.15 system-ui;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .up-craft:not(:disabled):hover .uhd b{color:var(--c)}
+  .up-craft .qty{margin-left:auto;display:inline-flex;align-items:center;gap:5px;flex:none}
+  .up-craft .have{padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--c) 20%,rgba(255,255,255,.06));border:1px solid color-mix(in srgb,var(--c) 55%,transparent);color:var(--c);font:900 10px/1 ui-monospace,monospace}
+  .up-craft .add{padding:2px 7px;border-radius:999px;background:var(--c);color:#0b111e;font:900 9.5px/1.1 system-ui;letter-spacing:.03em;opacity:0;transform:translateX(4px);transition:opacity .12s ease,transform .12s ease}
+  .up-craft:not(:disabled):hover .add,.up-craft:not(:disabled):focus-visible .add{opacity:1;transform:none}
+  .up-craft p{margin:0;font:550 10.4px/1.25 system-ui;color:#b8c8e6}
+  .up-craft .cost{display:flex;gap:8px;flex-wrap:wrap;margin-top:1px;font:800 10.5px ui-monospace,monospace}.up-craft .cost .lack{color:#ff8a7a}`;
   const el = (cls, parent = ui) => { const d = document.createElement('div'); d.className = 'wx ' + cls; parent.appendChild(d); return d; };
   const draftEl = el('up-draft'), pkTab = el('up-pktab', cx.tray || ui), teamEl = el('hi-drawer up-team'), hotEl = el('up-hot'), tabEl = el('up-tab', cx.tray || ui), shopEl = el('hi-drawer up-shop');
+  const modTip = document.createElement('div'); modTip.className = 'up-mtip-float'; document.body.appendChild(modTip);
+  const hideModTip = () => { modTip.classList.remove('on'); };
+  const showModTip = (anchorEl, html, side = 'left') => {
+    modTip.innerHTML = html;
+    modTip.classList.add('on');
+    const r = anchorEl.getBoundingClientRect(), tw = modTip.offsetWidth || 230, th = modTip.offsetHeight || 80;
+    let x = side === 'right' ? r.right + 10 : r.left - tw - 10;
+    if (x < 8) x = r.right + 10;
+    if (x + tw > innerWidth - 8) x = Math.max(8, innerWidth - tw - 8);
+    const y = Math.max(8, Math.min(innerHeight - th - 8, r.top + r.height / 2 - th / 2));
+    modTip.style.left = Math.round(x) + 'px';
+    modTip.style.top = Math.round(y) + 'px';
+  };
   const calloutEl = el('up-callout');
   calloutEl.title = 'Open Hero Perks (P) and pick a perk';
   calloutEl.addEventListener('click', (e) => { e.stopPropagation(); setTeam(true); });
@@ -212,6 +288,150 @@ export const initUpgrades = (cx) => {
     }
     U.offer = null; renderTeam(true);
   };
+  const setAutoPerks = (on) => {
+    U.autoPerks = !!on;
+    pkTab.classList.remove('flip'); void pkTab.offsetWidth; pkTab.classList.add('flip');
+    sfx.ping?.(U.autoPerks ? 1.3 : 0.85);
+    if (U.autoPerks && U.pending > 0) autoPickAll();
+    else renderTeam(true);
+    if (U.autoPerks && U.pending <= 0 && U.teamOpen) setTeam(false);
+    toast?.(U.autoPerks ? '<b>⚡ Auto-Perks ON</b> · perks will auto-pick on level-up (right-click P to pause)' : '<b>Auto-Perks OFF</b> · pick perks manually on level-up', U.autoPerks ? '#ffd34d' : '#9fd8ff');
+  };
+  const toggleAutoPerks = () => setAutoPerks(!U.autoPerks);
+
+  // Build stat/ability modifier summaries with exact contributing perks for hover inspection
+  const perkById = (id) => PERKS.find((p) => p.id === id);
+  const srcList = (counts, specs) => specs.map(([id, fmtNote]) => {
+    const n = counts?.[id] || 0; if (!n) return null;
+    const p = perkById(id); if (!p) return null;
+    return { icon: p.icon, name: p.name, count: n, note: fmtNote(n) };
+  }).filter(Boolean);
+  const pctSigned = (v) => (v >= 0 ? `+${v}%` : `${v}%`);
+  const heroModifiers = (st) => {
+    if (!st) return [];
+    const pm = st.pm || {}, pk = st.perks || {}, bs = st.base || null, out = [];
+    const addCore = (icon, label, baseTxt, augTxt, sources, tone = '') => {
+      out.push({ icon, label, baseTxt, augTxt, val: augTxt ? `${baseTxt} (${augTxt})` : baseTxt, sources, tone: sources.length ? tone : 'dim' });
+    };
+    const addBonus = (icon, label, val, sources, tone = '') => {
+      if (sources.length) out.push({ icon, label, baseTxt: '', augTxt: val, val, sources, tone });
+    };
+    const dmgPct = Math.round(((pm.dmg || 1) - 1) * 100);
+    addCore('⚔️', 'Basic Damage', bs ? String(bs.nowDmg) : '100%', dmgPct ? pctSigned(dmgPct) : '', srcList(pk, [['dmg', (n) => `+${Math.round((1.2 ** n - 1) * 100)}%`], ['glass', (n) => `+${Math.round((1.3 ** n - 1) * 100)}%`], ['exec', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`]]));
+    const hpPct = Math.round(((pm.hp || 1) - 1) * 100);
+    addCore('❤️', 'Max Health', bs ? String(bs.nowMax) : '100%', hpPct ? pctSigned(hpPct) : '', srcList(pk, [['hp', (n) => `+${Math.round((1.25 ** n - 1) * 100)}%`], ['aegis', (n) => `+${Math.round((1.2 ** n - 1) * 100)}%`], ['ward', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`], ['vamp', (n) => `+${Math.round((1.12 ** n - 1) * 100)}%`]]));
+    const cdPct = Math.round((1 - (pm.cd || 1)) * 100);
+    addCore('⏱️', 'Cooldowns', `${Math.round((pm.cd || 1) * 100)}%`, cdPct ? `-${cdPct}%` : '', srcList(pk, [['cd', (n) => `-${Math.round((1 - 0.88 ** n) * 100)}%`], ['frenzy', (n) => `-${Math.round((1 - 0.78 ** n) * 100)}%`]]));
+    const critAdd = Math.round((pm.crit || 0) * 100), critTotal = (bs?.crit || 0) + critAdd;
+    addCore('🍀', 'Crit Chance', `${critTotal}%`, critAdd ? `+${critAdd}%` : '', srcList(pk, [['crit', (n) => `+${n * 10}%`], ['titan', (n) => `+${n * 12}%`]]));
+    const takenPct = Math.round(((pm.taken || 1) - 1) * 100), takenNow = Math.round((bs?.taken || 100) * (pm.taken || 1));
+    addCore('🛡️', 'Damage Taken', `${takenNow}%`, takenPct ? pctSigned(takenPct) : '', srcList(pk, [['stone', (n) => `-${Math.round((1 - 0.92 ** n) * 100)}%`], ['aegis', (n) => `-${Math.round((1 - 0.86 ** n) * 100)}%`], ['glass', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`]]), takenPct > 0 ? 'neg' : '');
+    const spdPct = Math.round(((pm.spd || 1) - 1) * 100), spdNow = Math.round((bs?.spd || 100) * (pm.spd || 1));
+    addCore('👟', 'Move Speed', `${spdNow}%`, spdPct ? `+${spdPct}%` : '', srcList(pk, [['spd', (n) => `+${Math.round((1.08 ** n - 1) * 100)}%`], ['hoard', (n) => `+${Math.round((1.1 ** n - 1) * 100)}%`]]));
+    const elitePct = Math.round(((pm.elite || 1) - 1) * 100);
+    addBonus('👹', 'Boss & Elite DMG', `+${elitePct}%`, srcList(pk, [['slayer', (n) => `+${Math.round((1.25 ** n - 1) * 100)}%`], ['exec', (n) => `+${Math.round((1.25 ** n - 1) * 100)}%`], ['titan', (n) => `+${Math.round((1.45 ** n - 1) * 100)}%`]]));
+    addBonus('🩸', 'Life on Kill', `+${Math.round(pm.kh || 0)} HP`, srcList(pk, [['kh', (n) => `+${n * 2} HP`], ['vamp', (n) => `+${n * 5} HP`]]));
+    const magPct = Math.round(((pm.magnet || 1) - 1) * 100);
+    addBonus('🧲', 'Gem Magnet', `+${magPct}%`, srcList(pk, [['mag', (n) => `+${Math.round((1.45 ** n - 1) * 100)}%`], ['hoard', (n) => `+${Math.round((1.85 ** n - 1) * 100)}%`]]));
+    const rezPct = Math.round(((pm.rez || 1) - 1) * 100);
+    addBonus('✨', 'Revive Speed', `+${rezPct}%`, srcList(pk, [['rez', (n) => `+${Math.round((1.4 ** n - 1) * 100)}%`], ['ward', (n) => `+${Math.round((1.75 ** n - 1) * 100)}%`]]));
+    const respPct = Math.round((1 - (pm.respawn || 1)) * 100);
+    addBonus('💨', 'Respawn Time', `-${respPct}%`, srcList(pk, [['res', (n) => `-${Math.round((1 - 0.75 ** n) * 100)}%`]]));
+    (st.abs || []).slice(0, 3).forEach((a, slot) => {
+      const r = pk['ab' + slot] || 0, asc = !!(pk['up' + slot]);
+      if (!r && !asc) return;
+      const srcs = [];
+      if (r) srcs.push({ icon: '⬆', name: `${a.name} Rank Upgrades`, count: r, note: `+${r * 18}% DMG · -${r * 6}% CD` });
+      if (asc) srcs.push({ icon: '★', name: `Ascended ${a.name}`, count: 1, note: 'Echo cast (+80%)' });
+      const val = asc ? `★ Echo · +${r * 18}%` : `+${r * 18}% DMG · -${r * 6}% CD`;
+      out.push({ icon: a.key, label: a.name, baseTxt: '', augTxt: val, val, sources: srcs, tone: asc ? 'gold' : '' });
+    });
+    return out;
+  };
+  const castleModifiers = () => {
+    const mods = C()?.mods || {}, sk = U.stacks || {}, out = [];
+    const add = (icon, label, baseTxt, augTxt, sources, always = false) => { if (always || sources.length) out.push({ icon, label, baseTxt, augTxt, val: augTxt ? `${baseTxt} (${augTxt})` : baseTxt, sources, tone: sources.length ? '' : 'dim' }); };
+    const tdPct = Math.round(((mods.towerDmg || 1) - 1) * 100);
+    add('⚔️', 'Tower Damage', `${Math.round((mods.towerDmg || 1) * 100)}%`, tdPct ? pctSigned(tdPct) : '', srcList(sk, [['tdmg', (n) => `+${Math.round((1.2 ** n - 1) * 100)}%`], ['bastion', (n) => `+${Math.round((1.25 ** n - 1) * 100)}%`]]), true);
+    const trPct = Math.round(((mods.towerRate || 1) - 1) * 100);
+    add('🔥', 'Tower Fire Rate', `${Math.round((mods.towerRate || 1) * 100)}%`, trPct ? pctSigned(trPct) : '', srcList(sk, [['trate', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`], ['bastion', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`]]), true);
+    const trng = +(mods.towerRange || 0).toFixed(1);
+    add('🔭', 'Tower Range', trng ? `+${trng} m` : 'Base', trng ? `+${trng} m` : '', srcList(sk, [['trng', (n) => `+${(n * 1.2).toFixed(1)} m`]]), true);
+    const bldPct = Math.round(((mods.build || 1) - 1) * 100);
+    add('🔨', 'Build Speed', `${Math.round((mods.build || 1) * 100)}%`, bldPct ? pctSigned(bldPct) : '', srcList(sk, [['bld', (n) => `+${Math.round((1.3 ** n - 1) * 100)}%`], ['bastion', (n) => `+${Math.round((1.35 ** n - 1) * 100)}%`]]), true);
+    const postAdd = (sk.post || 0) * 500;
+    add('🏰', 'Post Bonus HP', `+${postAdd} HP`, postAdd ? `+${postAdd}` : '', srcList(sk, [['post', (n) => `+${n * 500} HP`]]), false);
+    return out;
+  };
+  const modTipHtml = (m, baseHint = '') => {
+    const hdr = baseHint ? `<div class="mbase">${esc(baseHint)}</div>` : '';
+    return hdr + (m.sources.length
+      ? `<small>Delivered by</small>${m.sources.map((s) => `<div><span>${s.icon} ${esc(s.name)}${s.count > 1 ? ' ×' + s.count : ''}</span><em>${esc(s.note)}</em></div>`).join('')}`
+      : '<small>Base stat — no perks yet</small>');
+  };
+  const previewRowsFor = (st, perk) => {
+    const baseRows = heroModifiers(st);
+    if (!perk || !st) return baseRows;
+    if (perk.kind === 'base') {
+      const beforeC = castleModifiers();
+      const simMods = { ...(C()?.mods || {}) };
+      const simStacks = { ...U.stacks, [perk.id]: (U.stacks[perk.id] || 0) + 1 };
+      perk.up(simMods);
+      const afterC = (() => {
+        const out = [];
+        const add = (icon, label, baseTxt, augTxt, sources, always = false) => { if (always || sources.length) out.push({ icon, label, baseTxt, augTxt, val: augTxt ? `${baseTxt} (${augTxt})` : baseTxt, sources, tone: sources.length ? '' : 'dim' }); };
+        const tdPct = Math.round(((simMods.towerDmg || 1) - 1) * 100);
+        add('⚔️', 'Tower Damage', `${Math.round((simMods.towerDmg || 1) * 100)}%`, tdPct ? pctSigned(tdPct) : '', srcList(simStacks, [['tdmg', (n) => `+${Math.round((1.2 ** n - 1) * 100)}%`], ['bastion', (n) => `+${Math.round((1.25 ** n - 1) * 100)}%`]]), true);
+        const trPct = Math.round(((simMods.towerRate || 1) - 1) * 100);
+        add('🔥', 'Tower Fire Rate', `${Math.round((simMods.towerRate || 1) * 100)}%`, trPct ? pctSigned(trPct) : '', srcList(simStacks, [['trate', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`], ['bastion', (n) => `+${Math.round((1.15 ** n - 1) * 100)}%`]]), true);
+        const trng = +(simMods.towerRange || 0).toFixed(1);
+        add('🔭', 'Tower Range', trng ? `+${trng} m` : 'Base', trng ? `+${trng} m` : '', srcList(simStacks, [['trng', (n) => `+${(n * 1.2).toFixed(1)} m`]]), true);
+        const bldPct = Math.round(((simMods.build || 1) - 1) * 100);
+        add('🔨', 'Build Speed', `${Math.round((simMods.build || 1) * 100)}%`, bldPct ? pctSigned(bldPct) : '', srcList(simStacks, [['bld', (n) => `+${Math.round((1.3 ** n - 1) * 100)}%`], ['bastion', (n) => `+${Math.round((1.35 ** n - 1) * 100)}%`]]), true);
+        const postAdd = (simStacks.post || 0) * 500;
+        add('🏰', 'Post Bonus HP', `+${postAdd} HP`, postAdd ? `+${postAdd}` : '', srcList(simStacks, [['post', (n) => `+${n * 500} HP`]]), false);
+        return out;
+      })();
+      const changedCastle = [];
+      for (const a of afterC) {
+        const b = beforeC.find((x) => x.label === a.label);
+        if (!b || b.val !== a.val) {
+          changedCastle.push({ ...a, previewFrom: b ? b.baseTxt : 'Base', previewTo: a.val, isCastle: true });
+        }
+      }
+      return [...changedCastle, ...baseRows];
+    }
+    const simPm = { ...(st.pm || {}), ab: [...(st.pm?.ab || [1, 1, 1])], up: [...(st.pm?.up || [0, 0, 0])] };
+    const simPerks = { ...(st.perks || {}), [perk.id]: (st.perks?.[perk.id] || 0) + 1 };
+    perk.up(simPm);
+    const simBase = st.base ? {
+      ...st.base,
+      nowMax: Math.round(st.base.max * (simPm.hp || 1)),
+      nowDmg: Math.round(st.base.dmg * (simPm.dmg || 1)),
+    } : null;
+    const afterRows = heroModifiers({ ...st, pm: simPm, perks: simPerks, base: simBase });
+    const beforeMap = new Map(baseRows.map((r) => [r.label, r]));
+    return afterRows.map((a) => {
+      const b = beforeMap.get(a.label);
+      if (!b) return { ...a, previewFrom: 'NEW', previewTo: a.val };
+      if (b.val !== a.val) {
+        const negPrev = a.label === 'Damage Taken' && (simPm.taken || 1) > (st.pm?.taken || 1);
+        return { ...a, previewFrom: b.baseTxt || b.val, previewTo: a.val, negPrev };
+      }
+      return b;
+    });
+  };
+  const renderModRows = (rows) => rows.map((m, idx) => {
+    const isPrev = m.previewTo !== undefined;
+    const valHtml = isPrev
+      ? (m.previewFrom === 'NEW'
+          ? `<span class="mnew">${esc(m.previewTo)}</span>`
+          : `<span class="mb">${esc(m.previewFrom)}</span><span class="marr">→</span><span class="mnew">${esc(m.previewTo)}</span>`)
+      : (m.baseTxt && m.augTxt && m.baseTxt !== m.augTxt
+          ? `<span class="mb">${esc(m.baseTxt)}</span><span class="ma">${esc(m.augTxt)}</span>`
+          : esc(m.val));
+    return `<div class="up-mod${isPrev ? ' preview' : ''}${m.negPrev ? ' neg-prev' : ''}" data-mi="${idx}"><span class="ml"><i>${m.icon}</i>${esc(m.label)}${m.isCastle ? '<span class="mtag">Castle</span>' : ''}</span><span class="mv ${m.tone || ''}">${valHtml}</span></div>`;
+  }).join('');
   // Give hero n a perk. Hero perks change only that hero; base perks change the team. Returns false if the hero already has it maxed.
   const apply = (id, n, quiet) => {
     const p = PERKS.find((x) => x.id === id), c = C(), st = c?.perkHero?.(n); if (!p || !st || left(st.perks, p) <= 0) return false;
@@ -232,6 +452,7 @@ export const initUpgrades = (cx) => {
     const o = U.offer; if (!o || !o[i]) return; const c = C();
     if (guest()) { if (!apply(o[i].id, c.my)) return; bus.ask('pick', { id: o[i].id }); } else if (!choose(o[i].id, c.my)) return;
     U.pending--; nextOffer();
+    if (U.pending <= 0 && U.teamOpen) setTeam(false);
   };
   bus.on('ask:pick', (d, from) => {
     if (!d || typeof d !== 'object' || typeof d.id !== 'string') return;
@@ -248,12 +469,12 @@ export const initUpgrades = (cx) => {
   };
   bus.on('promote', () => { for (const h of C().perkHeroes()) { Object.assign(h.pm, C().hm()); for (const p of PERKS) if (own(p)) for (let k = h.perks[p.id] || 0; k > 0; k--) p.up(h.pm); } C().reapply(); aiCatchUp(); });
 
-  // ---------------------------------------------------------------- Simplified Perks Drawer (Choice + Clean Build Summary)
+  // ---------------------------------------------------------------- Simplified Perks Drawer (Choice + Stat/Ability Modifiers)
   let teamKey = '';
   const renderTeam = (force) => {
     if (!U.teamOpen) return;
     const c = C(); if (!c?.perkHeroes) return; const st = me();
-    const key = `${U.pending}|${U.rerolled}|${(U.offer || []).map((p) => p.id).join(',')}|${JSON.stringify(st?.perks || {})}|${JSON.stringify(U.stacks)}`;
+    const key = `${U.pending}|${U.rerolled}|${U.autoPerks ? 1 : 0}|${(U.offer || []).map((p) => p.id).join(',')}|${JSON.stringify(st?.perks || {})}`;
     if (!force && key === teamKey) return; teamKey = key;
 
     let draftHtml = '';
@@ -262,34 +483,47 @@ export const initUpgrades = (cx) => {
         const v = view(p, st);
         return `<div class="up-card${v.asc ? ' asc' : ''}" data-i="${i}" style="--c:${v.color}"><div class="ic">${v.icon}</div><b>${v.name}</b><kbd>${i + 1}</kbd><span>${v.desc}</span><u>${v.tag}</u></div>`;
       }).join('');
-      draftHtml = `<div class="up-pickhdr"><div class="t"><b>PICK 1 OF ${U.offer.length}</b><small>${U.pending} to pick · ↑↓ Enter · 1–3</small></div><div><button type="button" data-rr="1" ${rerollsLeft() > 0 ? '' : 'disabled'}>🎲 Reroll (${Math.max(0, rerollsLeft())})</button><button type="button" data-auto="1" title="Auto-pick best perks for remaining points">⚡ Auto${U.pending > 1 ? ' All' : ''}</button></div></div><div class="up-dlist">${cards}</div>`;
+      draftHtml = `<div class="up-pickhdr"><div class="t"><b>PICK 1 OF ${U.offer.length}</b><small>${U.pending} to pick · ↑↓ Enter · 1–3</small></div><div><button type="button" data-rr="1" ${rerollsLeft() > 0 ? '' : 'disabled'}>🎲 Reroll (${Math.max(0, rerollsLeft())})</button></div></div><div class="up-dlist">${cards}</div>`;
     }
 
-    const abPills = (st?.abs || []).slice(0, 3).map((a, slot) => {
-      const r = rankOf(st?.perks || {}, slot), asc = !!(st?.perks?.['up' + slot]);
-      return `<div class="up-ab" style="--c:${asc ? '#ffd34d' : (a.color || '#9fd8ff')}"><b>${a.key} · ${esc(a.name)}</b><i>${asc ? '★ ASCENDED' : `Rank ${r}/5`}</i></div>`;
-    }).join('');
+    const allModRows = heroModifiers(st);
+    const modRows = allModRows.filter((r) => r.sources?.length > 0);
 
-    const myStats = st ? PERKS.filter((p) => p.kind === 'hero' && st.perks[p.id]).map((p) => {
-      const n = st.perks[p.id];
-      return `<span title="${esc(p.desc)}">${p.icon} ${esc(p.name)}${n > 1 ? ' ×' + n : ''}</span>`;
-    }).join('') : '';
-
-    const teamBase = PERKS.filter((p) => p.kind === 'base' && U.stacks[p.id]).map((p) => {
-      const n = U.stacks[p.id];
-      return `<span class="base" title="${esc(p.desc)}">${p.icon} ${esc(p.name)}${n > 1 ? ' ×' + n : ''}</span>`;
-    }).join('');
-
-    teamEl.innerHTML = `<h4>⭐ HERO PERKS · ${esc((st?.name || 'Hero').replace(/ · AI$/, ''))} <span data-x="1">P · Esc ✕</span></h4>
+    teamEl.innerHTML = `<h4><span>⭐ HERO PERKS · ${esc((st?.name || 'Hero').replace(/ · AI$/, ''))}</span><span style="display:inline-flex;align-items:center;gap:6px"><button type="button" class="up-autobtn${U.autoPerks ? ' auto-on' : ''}" data-auto="1" title="Toggle Auto-Perks (or right-click P button)">⚡ Auto: ${U.autoPerks ? 'On' : 'Off'}</button><span data-x="1">P · Esc ✕</span></span></h4>
       ${draftHtml}
-      <div class="up-sec"><h5>Ability Ranks</h5><div class="up-abs">${abPills || '<em>Loading…</em>'}</div></div>
-      <div class="up-sec"><h5>Your Hero Perks</h5><div class="up-pk">${myStats || '<em>Level up to draft perks!</em>'}</div></div>
-      <div class="up-sec"><h5>Team Castle Perks</h5><div class="up-pk">${teamBase || '<em>None yet</em>'}</div></div>`;
+      <div class="up-sec"><h5><span>Augments</span><small data-mhint="1">hover for perks</small></h5><div class="up-mods">${modRows.length ? renderModRows(modRows) : '<span class="none">No augments yet — hover or pick a perk above.</span>'}</div></div>`;
 
+    hideModTip();
+    const modsBox = teamEl.querySelector('.up-mods'), mHint = teamEl.querySelector('[data-mhint]');
+    const bindModTips = (rows) => {
+      modsBox?.querySelectorAll('.up-mod').forEach((row) => {
+        const m = rows[+row.dataset.mi]; if (!m) return;
+        const baseHint = m.label === 'Max Health' && st?.base ? `Base ${st.base.max} → ${st.base.nowMax} HP`
+          : m.label === 'Basic Damage' && st?.base ? `Base ${st.base.dmg} → ${st.base.nowDmg} DMG`
+          : m.label === 'Crit Chance' && st?.base ? `Base ${st.base.crit}% → ${m.baseTxt}`
+          : m.label === 'Damage Taken' && st?.base ? `Base ${st.base.taken}% → ${m.baseTxt}`
+          : m.label === 'Move Speed' && st?.base ? `Base ${st.base.spd}% → ${m.baseTxt}` : '';
+        row.onmouseenter = () => showModTip(row, modTipHtml(m, baseHint), 'left');
+        row.onmouseleave = hideModTip;
+      });
+    };
+    const showPreview = (perk) => {
+      if (!modsBox) return;
+      const rows = perk ? previewRowsFor(st, perk).filter((r) => r.sources?.length > 0 || r.previewTo !== undefined) : modRows;
+      modsBox.innerHTML = rows.length ? renderModRows(rows) : '<span class="none">No augments yet — hover or pick a perk above.</span>';
+      if (mHint) mHint.textContent = perk ? `previewing ${view(perk, st).name}` : 'hover for perks';
+      bindModTips(rows);
+    };
+    bindModTips(modRows);
     teamEl.querySelector('[data-x]')?.addEventListener('click', (e) => { e.stopPropagation(); setTeam(false); });
     teamEl.querySelector('[data-rr]')?.addEventListener('click', (e) => { e.stopPropagation(); reroll(); });
-    teamEl.querySelector('[data-auto]')?.addEventListener('click', (e) => { e.stopPropagation(); autoPickAll(); });
-    teamEl.querySelectorAll('.up-card').forEach((card) => { card.onclick = (e) => { e.stopPropagation(); pick(+card.dataset.i); }; });
+    teamEl.querySelectorAll('[data-auto]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); toggleAutoPerks(); }; });
+    teamEl.querySelectorAll('.up-card').forEach((card) => {
+      const idx = +card.dataset.i;
+      card.onclick = (e) => { e.stopPropagation(); hideModTip(); pick(idx); };
+      card.onmouseenter = card.onfocus = () => { if (U.offer?.[idx]) showPreview(U.offer[idx]); };
+      card.onmouseleave = card.onblur = () => showPreview(null);
+    });
     // a fresh hand of cards is dealt in: each card springs in from the right, a beat after the one above it
     const dealKey = U.offer && U.pending > 0 ? U.offer.map((p) => p.id).join(',') + '|' + U.pending : '';
     if (dealKey && dealKey !== dealt) {
@@ -304,7 +538,7 @@ export const initUpgrades = (cx) => {
     U.teamOpen = !!v;
     teamEl.style.display = U.teamOpen ? 'flex' : 'none';
     pkTab.classList.toggle('open', U.teamOpen);
-    if (!U.teamOpen) dealt = '';
+    if (!U.teamOpen) { dealt = ''; hideModTip(); }
     if (U.teamOpen) {
       U.fresh = 0;
       if (U.pending > 0 && !U.offer) nextOffer();
@@ -312,6 +546,7 @@ export const initUpgrades = (cx) => {
     }
   };
   pkTab.onclick = (e) => { e.stopPropagation(); setTeam(!U.teamOpen); };
+  pkTab.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); toggleAutoPerks(); });
 
   // ---------------------------------------------------------------- crafted items
   const heroes = () => (C()?.players || []).filter((P) => !P.H.dead).map((P) => (P.host ? getLeader() : P.ent)).filter(Boolean);
@@ -487,17 +722,164 @@ export const initUpgrades = (cx) => {
     },
     // WAR BANNER. Anticipation: it is hurled down from the sky, cloth streaming upward, its shadow tightening on the ground.
     // Climax: the spiked pole drives into the earth (dust skirt, clods, embers) and the whole banner whips on a damped spring.
-    // Aftermath: the cloth flaps in a gusting wind (lit, real normals), and courage visibly flows from it to every hero while it stands;
-    // when it expires it topples over under its own weight, thuds, and sinks away.
+    // Aftermath: an ornate crimson-and-gold heraldic war standard flaps in a gusting wind (lit, real normals, swallowtail shadow),
+    // shedding warm embers as courage flows to every hero; when it expires it topples over under its own weight, thuds, and sinks away.
     banner(x0, z0) {
+      // Shared procedural heraldic cloth texture + emissive trim map (built once)
+      const tex = (() => {
+        if (fxRun._bannerTex) return fxRun._bannerTex;
+        const W = 512, H = 320;
+        const c = document.createElement('canvas'); c.width = W; c.height = H;
+        const ctx = c.getContext('2d');
+        const e = document.createElement('canvas'); e.width = W; e.height = H;
+        const ect = e.getContext('2d');
+
+        // Swallowtail notched war-banner silhouette clip
+        const drawShape = (g2) => {
+          g2.beginPath();
+          g2.moveTo(0, 6);
+          g2.lineTo(W - 8, 6);
+          // Notched swallowtail fly edge with subtle battle-worn serration
+          g2.lineTo(W - 4, 82);
+          g2.lineTo(W - 84, H * 0.5);
+          g2.lineTo(W - 4, H - 82);
+          g2.lineTo(W - 10, H - 10);
+          g2.lineTo(0, H - 10);
+          g2.closePath();
+        };
+
+        ctx.save();
+        drawShape(ctx);
+        ctx.clip();
+
+        // Deep rich woven crimson fabric gradient
+        const bg = ctx.createLinearGradient(0, 0, W, H);
+        bg.addColorStop(0, '#9e191d');
+        bg.addColorStop(0.45, '#bf2024');
+        bg.addColorStop(0.85, '#7e1217');
+        bg.addColorStop(1, '#580b0f');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle cloth weave & diagonal damask sheen
+        ctx.strokeStyle = 'rgba(255,220,170,0.05)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < W; i += 6) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke(); }
+        for (let j = 0; j < H; j += 6) { ctx.beginPath(); ctx.moveTo(0, j); ctx.lineTo(W, j); ctx.stroke(); }
+
+        // Darker hoist & bottom hem shading for fabric depth
+        const sh = ctx.createLinearGradient(0, 0, 0, H);
+        sh.addColorStop(0, 'rgba(0,0,0,0.28)');
+        sh.addColorStop(0.14, 'rgba(0,0,0,0)');
+        sh.addColorStop(0.82, 'rgba(0,0,0,0)');
+        sh.addColorStop(1, 'rgba(0,0,0,0.36)');
+        ctx.fillStyle = sh;
+        ctx.fillRect(0, 0, W, H);
+
+        // Double ornate golden brocade trim along top, bottom, hoist & swallowtail
+        const drawTrim = (g2, col1, col2) => {
+          g2.strokeStyle = col1; g2.lineWidth = 14;
+          drawShape(g2); g2.stroke();
+          g2.strokeStyle = col2; g2.lineWidth = 4;
+          g2.strokeRect(18, 24, W - 118, H - 48);
+          // Gold corner diamond rivets
+          g2.fillStyle = col1;
+          for (const [rx, ry] of [[24, 30], [24, H - 30], [W - 106, 30], [W - 106, H - 30]]) {
+            g2.save(); g2.translate(rx, ry); g2.rotate(Math.PI / 4); g2.fillRect(-6, -6, 12, 12); g2.restore();
+          }
+          // Bottom gold fringe ticks
+          g2.fillStyle = col1;
+          for (let fx2 = 10; fx2 < W - 18; fx2 += 12) g2.fillRect(fx2, H - 16, 6, 10);
+        };
+        drawTrim(ctx, '#e8b948', '#ffd978');
+        drawTrim(ect, '#5a3a08', '#8a5d14');
+
+        // Center War Crest: radiant sunburst + crossed greatswords + heraldic shield
+        const cx2 = W * 0.43, cy2 = H * 0.5;
+        const drawCrest = (g2, goldA, goldB, inner) => {
+          g2.save(); g2.translate(cx2, cy2);
+          // Sunburst rays behind crest
+          g2.fillStyle = goldB;
+          for (let k = 0; k < 12; k++) {
+            const a = (k / 12) * Math.PI * 2;
+            g2.save(); g2.rotate(a);
+            g2.beginPath(); g2.moveTo(0, -18); g2.lineTo(7, -56); g2.lineTo(0, -82); g2.lineTo(-7, -56); g2.closePath();
+            g2.fill(); g2.restore();
+          }
+          // Crossed greatswords
+          for (const dir of [-1, 1]) {
+            g2.save(); g2.rotate(dir * 0.72);
+            g2.fillStyle = '#f2e8d0';
+            g2.beginPath(); g2.moveTo(0, -92); g2.lineTo(10, -68); g2.lineTo(8, 36); g2.lineTo(-8, 36); g2.lineTo(-10, -68); g2.closePath(); g2.fill();
+            g2.fillStyle = goldA;
+            g2.fillRect(-26, 30, 52, 10); // crossguard
+            g2.fillRect(-5, 40, 10, 28); // grip
+            g2.beginPath(); g2.arc(0, 72, 9, 0, Math.PI * 2); g2.fill(); // pommel
+            g2.restore();
+          }
+          // Central war shield emblem
+          g2.beginPath();
+          g2.moveTo(0, -54); g2.lineTo(44, -36); g2.lineTo(38, 16); g2.quadraticCurveTo(0, 56, 0, 60); g2.quadraticCurveTo(0, 56, -38, 16); g2.lineTo(-44, -36); g2.closePath();
+          g2.fillStyle = inner; g2.fill();
+          g2.lineWidth = 7; g2.strokeStyle = goldA; g2.stroke();
+          // Inner golden chevron & star
+          g2.fillStyle = goldB;
+          g2.beginPath(); g2.moveTo(0, -34); g2.lineTo(10, -6); g2.lineTo(30, 0); g2.lineTo(10, 6); g2.lineTo(0, 34); g2.lineTo(-10, 6); g2.lineTo(-30, 0); g2.lineTo(-10, -6); g2.closePath(); g2.fill();
+          g2.restore();
+        };
+        drawCrest(ctx, '#f2c14e', '#ffe48c', '#6e0d12');
+        drawCrest(ect, '#9a6816', '#c88c22', '#260405');
+
+        ctx.restore();
+
+        const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+        const emMap = new THREE.CanvasTexture(e); emMap.colorSpace = THREE.SRGBColorSpace;
+        return (fxRun._bannerTex = { map, emMap });
+      })();
+
       const x = x0 + 1.6, z = z0 - 0.8, y = gy(x, z), g = new THREE.Group(), mast = new THREE.Group(); g.position.set(x, y, z); g.add(mast);
-      const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.8 }), gold = new THREE.MeshStandardMaterial({ color: 0xffd34d, metalness: 0.6, roughness: 0.35, emissive: 0x6a4200, emissiveIntensity: 0.6 });
-      const clothMat = new THREE.MeshStandardMaterial({ color: 0xd8342e, roughness: 0.75, side: THREE.DoubleSide, emissive: 0x3a0604, emissiveIntensity: 0.4 });
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.4, 8), wood); pole.position.y = 1.7; pole.castShadow = true; mast.add(pole);
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.6, 6), wood); bar.rotation.z = Math.PI / 2; bar.position.set(0.75, 3.33, 0); mast.add(bar);
-      const cgeo = new THREE.PlaneGeometry(1.5, 0.95, 12, 6); cgeo.translate(0.75, 0, 0);
-      const cloth = new THREE.Mesh(cgeo, clothMat); cloth.position.set(0, 2.83, 0); cloth.castShadow = true; mast.add(cloth);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.32, 8), gold); tip.position.y = 3.56; mast.add(tip);
+      const wood = new THREE.MeshStandardMaterial({ color: 0x4b311c, roughness: 0.78, metalness: 0.08 });
+      const iron = new THREE.MeshStandardMaterial({ color: 0x3b424d, roughness: 0.45, metalness: 0.72 });
+      const gold = new THREE.MeshStandardMaterial({ color: 0xf4c44e, metalness: 0.65, roughness: 0.28, emissive: 0x6e4406, emissiveIntensity: 0.5 });
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0xff5a36, roughness: 0.15, metalness: 0.1, emissive: 0xff4a1a, emissiveIntensity: 1.6 });
+      const clothMat = new THREE.MeshStandardMaterial({
+        map: tex.map, emissive: 0xffb850, emissiveMap: tex.emMap, emissiveIntensity: 0.55,
+        roughness: 0.72, metalness: 0.12, side: THREE.DoubleSide, alphaTest: 0.45,
+      });
+
+      // Forged war-standard pole with iron bands & ground plinth collar
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.068, 3.45, 10), wood); pole.position.y = 1.72; pole.castShadow = true; mast.add(pole);
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.26, 8), iron); plinth.position.y = 0.26; plinth.castShadow = true; mast.add(plinth);
+      for (const ry of [0.55, 1.55, 2.55, 3.28]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.08, 10), ry > 3 ? gold : iron);
+        band.position.y = ry; mast.add(band);
+      }
+
+      // Crossbar with brass end-caps, mounting collar, and gold curtain rings
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.68, 8), wood); bar.rotation.z = Math.PI / 2; bar.position.set(0.79, 3.33, 0); bar.castShadow = true; mast.add(bar);
+      const barCap = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), gold); barCap.position.set(1.64, 3.33, 0); mast.add(barCap);
+      const barCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.1, 8), gold); barCollar.rotation.z = Math.PI / 2; barCollar.position.set(1.56, 3.33, 0); mast.add(barCollar);
+      for (let r = 0; r < 5; r++) {
+        const ringM = new THREE.Mesh(new THREE.TorusGeometry(0.048, 0.011, 6, 12), gold);
+        ringM.position.set(0.14 + r * 0.34, 3.31, 0); ringM.rotation.y = Math.PI / 2; mast.add(ringM);
+      }
+
+      // Ornate winged golden spearhead finial with pulsing ruby battle-gem
+      const finial = new THREE.Group(); finial.position.y = 3.44;
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.44, 4), gold); blade.position.y = 0.28; blade.scale.set(1.15, 1, 0.42); blade.castShadow = true; finial.add(blade);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.055, 0.07), gold); guard.position.y = 0.06; finial.add(guard);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), gemMat); gem.position.y = 0.12; finial.add(gem);
+      mast.add(finial);
+
+      // Dangling golden-crimson tassels from crossbar end & hoist collar
+      const tasselGeo = new THREE.ConeGeometry(0.042, 0.24, 7); tasselGeo.translate(0, -0.16, 0);
+      const tasselA = new THREE.Mesh(tasselGeo, gold); tasselA.position.set(1.62, 3.29, 0); mast.add(tasselA);
+      const tasselB = new THREE.Mesh(tasselGeo, gold); tasselB.position.set(0.06, 3.29, 0.03); mast.add(tasselB);
+
+      // High-detail billowing swallowtail war cloth (same iconic 1.56 x 0.98 footprint!)
+      const cgeo = new THREE.PlaneGeometry(1.56, 0.98, 16, 8); cgeo.translate(0.78, 0, 0);
+      const cloth = new THREE.Mesh(cgeo, clothMat); cloth.position.set(0.04, 2.81, 0); cloth.castShadow = true; mast.add(cloth);
+
       const shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: poolTex, color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
       shadow.position.set(x, y + 0.03, z); things.add(shadow);
       const H0 = 9; g.position.y = y + H0; things.add(g);
@@ -506,7 +888,7 @@ export const initUpgrades = (cx) => {
       const sp = { ax: 0, az: 0, vx: 0, vz: 0 }, fall = { on: false, th: 0, w: 0, dir: rand(0, 6.283), thud: false, sink: 0 };
       if (!guest()) C().mods.surge = Math.max(C().mods.surge, 25); const fx = { dead: false };
       sfx.whoosh?.();
-      const dispose = () => { things.remove(g); things.remove(shadow); g.traverse((o) => o.geometry?.dispose()); for (const m of [wood, gold, clothMat, shadow.material]) m.dispose(); shadow.geometry.dispose(); fx.dead = true; };
+      const dispose = () => { things.remove(g); things.remove(shadow); g.traverse((o) => o.geometry?.dispose()); for (const m of [wood, iron, gold, gemMat, clothMat, shadow.material]) m.dispose(); shadow.geometry.dispose(); fx.dead = true; };
       spawn({ update(dt) {
         t += dt; if (fx.dead) return false;
         if (!landed) {
@@ -517,27 +899,38 @@ export const initUpgrades = (cx) => {
             landed = true; g.position.y = y - 0.25; things.remove(shadow);
             sp.vx = rand(-1, 1) * 5; sp.vz = rand(2.5, 4) * (Math.random() < 0.5 ? -1 : 1);
             shake(0.5); sfx.boom?.(0.45); sfx.thud?.();
-            flash(V(x, y + 1.2, z), { color: 0xff6a4a, k: 14, life: 0.35, dist: 6 });
-            ring(V(x, y, z), { r: 5.5, color: 0xffa07a, life: 0.6, mult: 1.6 });
+            flash(V(x, y + 1.4, z), { color: 0xff8040, k: 14, life: 0.4, dist: 7 });
+            poolGlow(V(x, y, z), 4.6, 0.9, 0.42, 0xff7a3a);
             debris(V(x, y + 0.2, z), { n: 18, speed: 5.5, size: 0.13, colors: [0x6b4a2a, 0x4f3a24, 0x4f8f3a] });
-            for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; puff(V(x + Math.cos(a) * 0.3, y + 0.15, z + Math.sin(a) * 0.3), { size: 0.55, grow: 2, life: 1.1, color: 0x8a7a5c, a0: 0.45, vel: V(Math.cos(a) * 2.6, 0.5, Math.sin(a) * 2.6) }); }
-            sparks(V(x, y + 0.3, z), { n: 18, speed: 5, dir: V(0, 1, 0), cone: 0.9, color: 0xffc070, mult: 3.5, life: 0.8, grav: 12 });
+            for (let i = 0; i < 7; i++) { const a = i / 7 * 6.283; puff(V(x + Math.cos(a) * 0.3, y + 0.15, z + Math.sin(a) * 0.3), { size: 0.55, grow: 2, life: 1.1, color: 0x8a7a5c, a0: 0.45, vel: V(Math.cos(a) * 2.6, 0.5, Math.sin(a) * 2.6) }); }
+            sparks(V(x, y + 0.3, z), { n: 22, speed: 5.2, dir: V(0, 1, 0), cone: 0.9, color: 0xffd070, mult: 3.8, life: 0.85, grav: 12 });
           }
         } else if (!fall.on) {
           tl += dt;
           // the mast whips on a stiff damped spring after the slam
           sp.vx += (-140 * sp.ax - 5 * sp.vx) * dt; sp.vz += (-140 * sp.az - 5 * sp.vz) * dt; sp.ax += sp.vx * dt; sp.az += sp.vz * dt;
           mast.rotation.set(sp.ax * 0.1, 0, sp.az * 0.1);
+          // Warm pulsing ruby war-gem & subtle embroidered crest firelight
+          const glowPulse = 0.5 + 0.5 * Math.sin(t * 4.2);
+          gemMat.emissiveIntensity = 1.1 + glowPulse * 1.1;
+          clothMat.emissiveIntensity = 0.38 + glowPulse * 0.24;
+          // Steady rising battle embers from the banner finial & fluttering fly edge
+          if ((ember -= dt) <= 0) {
+            ember = 0.11;
+            const ex = x + (Math.random() < 0.45 ? rand(-0.08, 0.08) : rand(0.4, 1.55));
+            const ey = y + (Math.random() < 0.45 ? 3.55 : rand(2.35, 3.25));
+            gpuFx.emitGlow(ex, ey, z + rand(-0.18, 0.18), rand(0.3, 0.9), rand(0.9, 1.8), rand(-0.3, 0.3), rand(0.65, 1.15), rand(0.08, 0.14), Math.random() < 0.5 ? 0xffd36a : 0xff6b3a, 2.8, 0, 0.6, -0.4);
+          }
           if (tl > 0.15 && (pulse -= dt) <= 0) {
-            pulse = 2.2; poolGlow(V(x, y, z), 3.2, 1.1, 0.3, 0xff6a5a);
-            for (const h of heroes()) { const hy = gy(h.x, h.z); if (Math.hypot(h.x - x, h.z - z) < 14) sparks(V(h.x, hy + 0.2, h.z), { n: 4, speed: 1.8, dir: V(0, 1, 0), cone: 0.4, color: 0xff9a8a, mult: 3.5, life: 0.7, grav: -1.5, size: 0.5 }); }
+            pulse = 2.0; poolGlow(V(x, y, z), 3.6, 1.2, 0.34, 0xff7a4a);
+            for (const h of heroes()) { const hy = gy(h.x, h.z); if (Math.hypot(h.x - x, h.z - z) < 14) sparks(V(h.x, hy + 0.2, h.z), { n: 4, speed: 1.8, dir: V(0, 1, 0), cone: 0.4, color: 0xffb86a, mult: 3.5, life: 0.7, grav: -1.5, size: 0.5 }); }
           }
           // courage flows from the banner to every hero while it stands: motes drift along to them
           if ((flow -= dt) <= 0) {
             flow = 0.35;
             for (const h of heroes()) {
               const hy = gy(h.x, h.z) + 1.1, L = Math.min(1.6, Math.max(0.5, Math.hypot(h.x - x, h.z - z) / 7)), sx = x + rand(0.2, 1.3), sy = y + 2.85 + rand(-0.3, 0.3);
-              gpuFx.emitGlow(sx, sy, z, (h.x - sx) / L, (hy - sy) / L, (h.z - z) / L, L, 0.14, 0xff8a6a, 2.6, 0, 0, -0.3);
+              gpuFx.emitGlow(sx, sy, z, (h.x - sx) / L, (hy - sy) / L, (h.z - z) / L, L, 0.14, 0xffa85a, 2.8, 0, 0, -0.3);
             }
           }
           if (t > 25) { fall.on = true; fall.w = 0.4; }
@@ -549,12 +942,21 @@ export const initUpgrades = (cx) => {
           } else { fall.sink += dt; g.position.y = y - 0.25 - fall.sink * fall.sink * 1.6; if (fall.sink > 1.0) { dispose(); return false; } }
           mast.rotation.set(Math.sin(fall.dir) * fall.th, 0, -Math.cos(fall.dir) * fall.th);
         }
-        // cloth: streams upward while it falls; afterwards a travelling wave driven by a gusting wind, plus the mast's own whip
-        const pa = cgeo.attributes.position, A = pa.array, gust = 0.7 + 0.3 * Math.sin(t * 0.9) * Math.sin(t * 2.3 + 1), whip = landed ? (sp.vx + sp.vz) * 0.05 : 0;
+        // cloth & tassels: stream upward while falling; afterwards a layered multi-harmonic billowing wind + mast whip
+        const pa = cgeo.attributes.position, A = pa.array, gust = 0.72 + 0.28 * Math.sin(t * 0.95) * Math.sin(t * 2.35 + 1), whip = landed ? (sp.vx + sp.vz) * 0.05 : 0;
+        tasselA.rotation.z = landed ? Math.sin(t * 4.8) * 0.22 * gust + whip * 1.2 : 1.1;
+        tasselA.rotation.x = landed ? Math.cos(t * 3.7) * 0.16 * gust : 0;
+        tasselB.rotation.z = landed ? Math.sin(t * 5.2 + 1) * 0.18 * gust + whip : 1.1;
         for (let i = 0; i < A.length; i += 3) {
-          const u = base[i] / 1.5, v = base[i + 1];
+          const u = base[i] / 1.56, v = base[i + 1];
           if (!landed) { A[i] = base[i] * 0.55; A[i + 1] = v + u * 0.75 + Math.sin(t * 30 + u * 6) * 0.05; A[i + 2] = Math.sin(t * 22 - u * 7) * 0.12 * u; }
-          else { A[i] = base[i] * (1 - 0.06 * u * gust); A[i + 1] = v - u * u * 0.12 * (1 - gust) + Math.sin(t * 5 - u * 4) * 0.035 * u; A[i + 2] = (Math.sin(t * 6.5 * gust - u * 5 + v * 1.5) * 0.2 * gust + whip) * u; }
+          else {
+            const wave1 = Math.sin(t * 6.5 * gust - u * 5.2 + v * 1.4) * 0.21 * gust;
+            const wave2 = Math.sin(t * 11.2 - u * 9.5 - v * 2.2) * 0.045 * u;
+            A[i] = base[i] * (1 - 0.065 * u * gust);
+            A[i + 1] = v - u * u * 0.11 * (1 - gust) + Math.sin(t * 5.1 - u * 4.2) * 0.04 * u;
+            A[i + 2] = (wave1 + wave2 + whip) * u;
+          }
         }
         pa.needsUpdate = true; cgeo.computeVertexNormals();
         return true;
@@ -712,9 +1114,17 @@ export const initUpgrades = (cx) => {
   let shopKey = '';
   const renderShop = (force) => {
     const key = CRAFTS.map((d) => d.id + (EC().canPay(d.cost) ? 1 : 0) + have(d.id)).join(); if (!force && key === shopKey) return; shopKey = key;
-    shopEl.innerHTML = `<h4>⚗️ BATTLE GADGETS <span data-x="1">V · Esc ✕</span></h4><p class="sub">Craft 1-shot battlefield tools — trigger anytime with keys <b>6–0</b>.</p>` + CRAFTS.map((d, i) => `<div class="up-craft" style="--c:${d.color}"><div class="ic">${d.icon}</div><b>[${KEYNAME[i]}] ${d.name}${have(d.id) ? ` ×${have(d.id)}` : ''}</b><div class="cost">${costHtml(d.cost)}</div><button data-id="${d.id}" ${EC().canPay(d.cost) && have(d.id) < 9 ? '' : 'disabled'}>CRAFT</button><p>${d.desc}</p></div>`).join('');
+    shopEl.innerHTML = `<h4>⚗️ BATTLE GADGETS <span data-x="1">V · Esc ✕</span></h4><p class="sub">Click a card to craft (<b>Shift-click</b> to keep open) · keys <b>6–0</b> to trigger.</p>` + CRAFTS.map((d, i) => {
+      const cnt = have(d.id), full = cnt >= 9, ok = EC().canPay(d.cost) && !full;
+      return `<button type="button" class="up-craft" data-id="${d.id}" style="--c:${d.color}" ${ok ? '' : 'disabled'} aria-label="Craft ${d.name} (${KEYNAME[i]})">
+        <span class="ic">${gadgetSvg(d.id)}</span>
+        <span class="uhd"><kbd>${KEYNAME[i]}</kbd><b>${d.name}</b><span class="qty">${cnt ? `<span class="have">${full ? 'MAX' : '×' + cnt}</span>` : ''}${ok ? '<span class="add">+1</span>' : ''}</span></span>
+        <p>${d.desc}</p>
+        <span class="cost">${costHtml(d.cost)}</span>
+      </button>`;
+    }).join('');
     shopEl.querySelector('[data-x]')?.addEventListener('click', (e) => { e.stopPropagation(); setShop(false); });
-    shopEl.querySelectorAll('button').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); craft(b.dataset.id); }; });
+    shopEl.querySelectorAll('.up-craft').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); craft(b.dataset.id); if (!e.shiftKey) setShop(false); }; });
   };
   const setShop = (v) => {
     const next = !!(v && unlocked());
@@ -855,7 +1265,7 @@ export const initUpgrades = (cx) => {
 
   // ---------------------------------------------------------------- every frame
   const clear = () => {
-    U.stacks = {}; U.pending = 0; U.offer = null; U.inv = {}; U.level = 0; U.rerolled = 0; U.seq = 0; U.fresh = 0; setShop(false); setTeam(false); renderHot.k = ''; shopKey = '';
+    U.stacks = {}; U.pending = 0; U.offer = null; U.inv = {}; U.level = 0; U.rerolled = 0; U.seq = 0; U.fresh = 0; U.autoPerks = false; setShop(false); setTeam(false); renderHot.k = ''; shopKey = '';
     LV.call = false; LV.callKey = ''; LV.pend = 0; calloutEl.style.display = 'none'; clearTimeout(LV.titleT); titleEl.style.display = 'none';
   };
   onTick((dt) => {
@@ -869,13 +1279,16 @@ export const initUpgrades = (cx) => {
       U.ct = 0.5; const n = CRAFTS.filter((d) => EC().canPay(d.cost) && have(d.id) < 9).length, k = String(n);
       if (tabEl.dataset.k !== k) { tabEl.dataset.k = k; if (cx.tray?.btn) tabEl.innerHTML = cx.tray.btn('gadgets', 'Gadgets', 'V', n || '', 'background:#c9a8ff;color:#1a0f2e'); }
     }
-    // Single clean writer for Perks button — badge shows ONLY unspent points (zero flicker!)
+    // Single clean writer for Perks button — badge shows ONLY unspent points + action-bar auto treatment when Auto-Perks is active!
     pkTab.style.display = live ? 'flex' : 'none';
-    const pkKey = `${U.pending}|${U.teamOpen}`;
+    const pkKey = `${U.pending}|${U.teamOpen}|${U.autoPerks ? 1 : 0}`;
     if (pkTab.dataset.k !== pkKey) {
       pkTab.dataset.k = pkKey;
-      pkTab.innerHTML = cx.tray?.btn ? cx.tray.btn('perks', 'Perks', 'P', U.pending > 0 ? '+' + U.pending : '') : `<span class="dk-i">⭐</span><span class="dk-k">P</span>${U.pending > 0 ? `<span class="dk-b">+${U.pending}</span>` : ''}`;
+      const baseBtn = cx.tray?.btn ? cx.tray.btn('perks', 'Perks', 'P', U.pending > 0 ? '+' + U.pending : '') : `<span class="dk-i">⭐</span><span class="dk-k">P</span>${U.pending > 0 ? `<span class="dk-b">+${U.pending}</span>` : ''}`;
+      pkTab.innerHTML = baseBtn + '<span class="ac"></span><span class="spk"><i></i><b></b><b></b><b></b></span>';
       pkTab.classList.toggle('has-pts', U.pending > 0);
+      pkTab.classList.toggle('auto', U.autoPerks);
+      pkTab.dataset.tip = U.autoPerks ? 'Auto-Perks: On · right-click to turn off' : 'Spend level-up points on perks · right-click for Auto-Perks';
       if (U.pending > LV.pend && live) springAnimate(pkTab, 1.5, 1, (s) => ({ scale: String(s) }), { stiffness: 380, damping: 10 });
       LV.pend = U.pending;
     }
@@ -890,8 +1303,17 @@ export const initUpgrades = (cx) => {
     else if (type === 'level') {
       U.level = d.lvl; const st = me();
       if (st && !st.ai) {
-        U.pending = owed(st, d.lvl); if (U.pending > 0 && !U.offer) nextOffer(); else showDraft();
-        if (C()?.on && active() && !C().extracted) { levelMoment(); showTitle(d.lvl, U.pending > 0); dropOldBanner(); }
+        U.pending = owed(st, d.lvl);
+        if (U.autoPerks && U.pending > 0 && !C().run?.over && !C().run?.allBots) {
+          autoPickAll();
+          if (C()?.on && active() && !C().extracted) { levelMoment(); showTitle(d.lvl, false); dropOldBanner(); }
+        } else {
+          if (U.pending > 0 && !U.offer) nextOffer(); else showDraft();
+          if (C()?.on && active() && !C().extracted) {
+            levelMoment(); showTitle(d.lvl, U.pending > 0); dropOldBanner();
+            if (U.pending > 0 && !U.teamOpen && !C().run?.over && !C().run?.allBots && !window.__anyDrawerOpen?.('perks')) setTeam(true);
+          }
+        }
       }
       aiCatchUp();
     }
@@ -900,7 +1322,7 @@ export const initUpgrades = (cx) => {
   const api = {
     PERKS, CRAFTS, gadgetSvg, stacks: () => U.stacks, inv: () => U.inv, craft, use, pick, apply: (id) => apply(id, C().my, true), fx: (id, x, z) => EFX[id]?.(x, z), clear, levelFx: () => { LV.last = 0; levelMoment(); }, pendingPerks: () => U.pending || 0,
     grant: (id) => { if (!CRAFTS.some((d) => d.id === id)) return false; U.inv[id] = Math.min(9, have(id) + 1); syncInv(); renderHot(); return true; },
-    on: (f) => listeners.push(f), get offer() { return U.offer; }, get shop() { return U.shopOpen; }, setShop, setTeam,
+    on: (f) => listeners.push(f), get offer() { return U.offer; }, get shop() { return U.shopOpen; }, get teamOpen() { return U.teamOpen; }, get autoPerks() { return U.autoPerks; }, setAutoPerks, toggleAutoPerks, heroModifiers, castleModifiers, showModTip, hideModTip, modTipHtml, setShop, setTeam,
   };
   window.__upgrades = api; // dev/test hook (FX checks, harnesses)
   return api;

@@ -106,7 +106,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 const r1 = (v) => Math.round(v * 10) / 10;
 const ang = (dx, dz) => Math.atan2(dx, dz);
 
-export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], botFiles = [], botHunt = true, onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
+export function createServerSim({ seed, len = RAID_PACE_SEC, netMode = 'lan', diff = 'standard', teamSize = 0, humans = [], botFiles = [], botHunt = true, onWorldEvent = null, onInstantPush = null, rng = Math.random } = {}) {
   const rand = (a, b) => a + rng() * (b - a);
   const mode = NET_MODES[netMode] ? netMode : 'lan';
   const cfg = NET_MODES[mode];
@@ -123,11 +123,12 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const walkAt = (x, z) => isWalkable(tileAt(x, z));
 
   const R = {
-    on: true, over: false, endless: false, t: 0, len: Number(len) || 180, diff: diffCfg.id,
+    on: true, over: false, endless: true, t: 0, len: Number(len) || RAID_PACE_SEC, diff: diffCfg.id,
     kills: 0, towerKills: 0, towerDmg: 0, towerHeals: 0, taken: 0, deaths: 0, gems: 0, lords: 0, beamed: false,
     hunt: { portals: 0, camps: 0, chests: 0, minis: 0 },
+    milestones: { postBuilt: null, postTier2: null, postTier3: null, firstMini: null, bossEngage: null, bossDead: null, extractStart: null, extractEnd: null, postExtract: null },
     team: teamSize > 0 ? Math.max(Math.min(8, humans.length), Math.min(8, teamSize)) : Math.max(4, Math.min(8, humans.length || 4)),
-    extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || 180) <= 300 ? 52 : 125, adapt: 1,
+    extract: null, dm: null, mut: null, lastMut: '', event: null, lastEv: '', nextEvAt: (Number(len) || RAID_PACE_SEC) <= 300 ? 52 : 125, adapt: 1,
   };
   const mods = baseMods();
   // Small-squad Garrison Bonus: Solo & Duo players rely heavily on castle towers to cover multiple bridge approaches
@@ -317,6 +318,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (m.type === 'warlord') R.lords++;
     if (m === beast) {
       R.lords++; R.hunt.minis++; beastCleared = true;
+      if (R.milestones.firstMini == null) R.milestones.firstMini = Math.round(R.t);
       emitWorld('wookarDefeated', {}, true, 'wookar-defeat');
       emitWorld('drop', { x: beastLair.x, z: beastLair.z, tier: 'mini' }, true, 'wookar-cache');
     }
@@ -582,14 +584,57 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       if (t && !viewpoints.has(t)) { viewpoints.add(t); markVisibleHexes(W, t.q, t.r, HERO_SIGHT, explored); }
     }
     if (post?.built || !players.some((p) => p.ai && !p.H.dead)) return;
+    const knownNodes = post ? [...nodes.values()].filter((nd) => nd.amount > 0 && explored[tileQR(nd.q, nd.r)?.i]).map((nd) => ({ t: tileQR(nd.q, nd.r), node: nd })) : [];
+    const needKinds = post ? ['wood', 'stone'].filter((k) => (stock[k] || 0) < (k === 'wood' ? 10 : 5)) : [];
     openingOrders = planCoopHivemind({
       players, live, structs, W, posOf: (p) => p, openingSite: post,
+      nodes: knownNodes, needKinds,
       chests: chestTiles.filter((t) => explored[t.i] && !openedChests.has(t)),
       isKnown: (x, z) => !!explored[tileAt(x, z)?.i], awakeM: (m) => m.state !== 'spawn' && m.state !== 'idle',
-      permissions: { hunt: botHunt, harvest: false },
+      permissions: { hunt: botHunt, harvest: !!post && !post.built, build: true },
     });
   };
-  const followOpeningOrder = (P, order, step) => {
+  const followOpeningOrder = (P, order, step, dt) => {
+    // If carrying a resource load for the Command Post site, deliver it first
+    if (P.carry && post && !post.built) {
+      P.status = `Delivering ${RES[P.carry.kind]?.name || P.carry.kind}`;
+      const dPost = dist(P.x, P.z, post.x, post.z);
+      if (dPost <= 2.4) {
+        stock[P.carry.kind] = (stock[P.carry.kind] || 0) + P.carry.n;
+        emitWorld('stock', { ...stock }, true, 'stock');
+        P.carry = null; nextOpeningPlan = 0;
+        return;
+      }
+      const pt = tileQR(post.q, post.r);
+      if (pt) {
+        if (P.openingFlow?.tile !== pt) P.openingFlow = { tile: pt, d: floodFrom(W, pt) };
+        const [dx, dz] = stepTowardTile(W, P.openingFlow, tileAt, P, post.x, post.z);
+        if (moveMobOnTerrain(W, P, dx, dz, Math.min(dPost, step))) P.ry = ang(dx, dz);
+      }
+      return;
+    }
+    if (order.kind === 'gather' && order.node?.node?.amount > 0 && post && !post.built) {
+      const nd = order.node.node, t = order.node.t;
+      const d = dist(P.x, P.z, t.x, t.z);
+      if (d <= 2.1) {
+        P.status = nd.kind === 'wood' ? 'Chopping Wood' : `Mining ${RES[nd.kind]?.name || nd.kind}`;
+        P.gatherT = (P.gatherT || 0) + dt;
+        if (P.gatherT >= 2.8) {
+          P.gatherT = 0;
+          const got = Math.min(nd.amount, 6);
+          nd.amount = Math.max(0, nd.amount - got);
+          emitWorld('node', { q: nd.q, r: nd.r, a: nd.amount }, true, `node:${nd.q},${nd.r}`);
+          if (got > 0) P.carry = { kind: nd.kind, n: got };
+        }
+        return;
+      }
+      P.gatherT = 0;
+      P.status = `Heading to ${RES[nd.kind]?.name || nd.kind}`;
+      if (P.openingFlow?.tile !== t) P.openingFlow = { tile: t, d: floodFrom(W, t) };
+      const [dx, dz] = stepTowardTile(W, P.openingFlow, tileAt, P, t.x, t.z);
+      if (moveMobOnTerrain(W, P, dx, dz, Math.min(d, step))) P.ry = ang(dx, dz);
+      return;
+    }
     const d = dist(P.x, P.z, order.x, order.z);
     if (order.kind === 'chest' && d < CHEST_REACH) {
       openSupplyChest(P, order.target); nextOpeningPlan = 0;
@@ -607,6 +652,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (H.buff > 0) H.buff = Math.max(0, H.buff - dt);
     if (H.atkCd > 0) H.atkCd = Math.max(0, H.atkCd - dt);
     if (H.dead) {
+      P.status = 'Fallen';
       // Teammate standing by tomb revives faster
       const rescuer = players.find((o) => o !== P && !o.H.dead && dist(o.x, o.z, P.x, P.z) < 2.8);
       if (rescuer) {
@@ -627,15 +673,18 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (P.ai) {
       const sealer = players.find((hero) => hero.seal && !hero.H.dead);
       if (sealer && dist(P.x, P.z, sealer.x, sealer.z) > 6) {
+        P.status = 'Guarding portal';
         const [dx, dz] = stepTowardTile(W, sealer.flow, tileAt, P, sealer.x, sealer.z, () => false);
         moveMobOnTerrain(W, P, dx, dz, 4.6 * (P.meta.spd || 1) * P.pm.spd * dt);
         P.ry = ang(dx, dz);
         return;
       }
       const order = !R.over && !post?.built && !sealer && openingOrders.get(P);
-      const tgt = focusFor(P) || bestTargetFor(P, order && order.kind !== 'defend' ? Math.max(5, P.meta.rng) : 22);
+      const focusTgt = focusFor(P);
+      const tgt = focusTgt || bestTargetFor(P, order && order.kind !== 'defend' ? Math.max(5, P.meta.rng) : 22);
       const sp = 4.6 * (P.meta.spd || 1) * P.pm.spd;
       if (tgt) {
+        P.status = tgt.d?.boss ? 'Fighting Raid Boss' : tgt.d?.elite ? 'Fighting Mini-Boss' : focusTgt ? 'Focusing target' : 'Fighting enemies';
         const d = dist(P.x, P.z, tgt.x, tgt.z), want = P.meta.rng > 4 ? P.meta.rng * 0.72 : 1.3;
         const dx = tgt.x - P.x, dz = tgt.z - P.z, l = Math.hypot(dx, dz) || 1;
         P.ry = ang(dx, dz);
@@ -657,11 +706,16 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
           let n = 0; mobGrid.query(cxp, czp, ab.aoe, (m) => { if (m.state !== 'dead' && dist(m.x, m.z, cxp, czp) <= ab.aoe) n++; });
           if (n >= ab.aiCast || (tgt.d.elite && !ab.self)) { castAbility(P, i); break; }
         }
-      } else if (order) {
-        followOpeningOrder(P, order, sp * dt);
+      } else if (order || (P.carry && post && !post.built)) {
+        P.status = order?.label || (order?.kind === 'chest' ? 'Claiming chest' : order?.kind === 'escort' ? 'Escorting hero' : 'Scouting frontier');
+        followOpeningOrder(P, order || { kind: 'escort', x: post.x, z: post.z }, sp * dt, dt);
       } else if (!sealer && post && post.built && dist(P.x, P.z, post.x, post.z) > 6) {
+        P.carry = null; P.gatherT = 0;
+        P.status = 'Returning to base';
         const [dx, dz] = stepTowardTile(W, postFlow, tileAt, P, post.x, post.z);
         if (moveMobOnTerrain(W, P, dx, dz, sp * dt)) P.ry = ang(dx, dz);
+      } else {
+        P.status = sealer ? 'Guarding portal' : post?.built ? 'Guarding Command Post' : 'Patrolling';
       }
     }
     // Auto basic attack
@@ -947,10 +1001,6 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     iterMobs.length = mobs.length;
     for (let i = 0; i < mobs.length; i++) iterMobs[i] = mobs[i];
     for (let i = 0; i < iterMobs.length; i++) stepMob(iterMobs[i], dt);
-    if (!R.over && !R.endless && R.t >= R.len) {
-      R.over = true;
-      pushEv('end', { win: true, gg: '', title: 'VICTORY', r: rsum(true) }, true);
-    }
   };
 
   const rsum = (stats) => {
@@ -958,6 +1008,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     if (stats) {
       s.tower = [Math.round(R.towerDmg), R.towerKills, Math.round(R.towerHeals)];
       s.heroes = players.map(({ nid, stats: p }) => [nid, Math.round(p.dmg), p.kills, Math.round(p.heals), Math.round(p.taken), p.rev, p.deaths]);
+      s.ms = { ...R.milestones };
     }
     return s;
   };
@@ -982,10 +1033,10 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
       const tq = (p) => [r1(p.t.x), r1(p.t.z)];
       s.wv = [WV.n, +WV.at.toFixed(1), WV.left, WV.lanes.map(tq), WV.quiet ? tq(WV.quiet) : 0, WV.k, +dir.next.toFixed(1), dir.n, +dir.lord.toFixed(0), +WV.acc.toFixed(2), +WV.calmUntil.toFixed(1)];
     }
-    const sig = players.map((P) => `${P.nid}:${P.file}:${P.name}:${P.ai ? 1 : 0}`).join('|');
+    const sig = players.map((P) => `${P.nid}:${P.file}:${P.name}:${P.ai ? 1 : 0}:${P.ai ? (P.status || '') : ''}`).join('|');
     if (sig !== hsSig || --hsT <= 0) {
       hsSig = sig; hsT = 40;
-      s.hs = players.map((P) => ({ n: P.nid, f: P.file, nm: P.name, ai: P.ai ? 1 : 0, pk: P.perks }));
+      s.hs = players.map((P) => ({ n: P.nid, f: P.file, nm: P.name, ai: P.ai ? 1 : 0, pk: P.perks, ...(P.ai && P.status ? { st: P.status } : {}) }));
     }
     const json = { t: 's', from: 0, s, ev: evQueue.splice(0) };
     if (key) baseKey = (baseKey + 1) & 0xffff;
@@ -1078,6 +1129,45 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
   const canPay = (c) => validCost(c) && Object.keys(c).every((k) => (stock[k] || 0) >= c[k]);
   const pay = (c, sign = -1) => { for (const k of Object.keys(c)) if (STOCK_KEYS.includes(k)) stock[k] = Math.max(0, Math.round(stock[k] + sign * c[k])); emitWorld('stock', { ...stock }, true, 'stock'); };
   const workers = createWorkers({ W, tileAt, nodes, explored, stock, structs, players, canPay, pay, gainXp, emitWorld });
+  // Transport any hero, helper worker, or mob standing on a newly solid building/post hex to the nearest open walkable hex
+  const evictTile = (t) => {
+    if (!t) return;
+    const openFor = (x, z) => {
+      const seen = new Set([`${t.q},${t.r}`]), q = [t];
+      let best = null, bd = 1e9, bestRing = 99;
+      for (let i = 0; i < q.length && i < 120; i++) {
+        const cur = q[i];
+        const ringD = hexDist(t.q, t.r, cur.q, cur.r);
+        if (best && ringD > bestRing) break;
+        for (const [dq, dr] of DIRS) {
+          const k = `${cur.q + dq},${cur.r + dr}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const n = W.map.get(k);
+          if (!n) continue;
+          if (isWalkable(n)) {
+            const nr = hexDist(t.q, t.r, n.q, n.r);
+            const d = Math.hypot(n.x - x, n.z - z);
+            if (!best || nr < bestRing || (nr === bestRing && d < bd)) { best = n; bd = d; bestRing = nr; }
+          }
+          if (hexDist(t.q, t.r, n.q, n.r) < 5) q.push(n);
+        }
+      }
+      return best;
+    };
+    const onTile = (x, z) => tileAt(x, z) === t || Math.hypot(x - t.x, z - t.z) < 0.95;
+    for (const P of players) {
+      if (P.extracted || !onTile(P.x, P.z)) continue;
+      const n = openFor(P.x, P.z);
+      if (n) { P.x = n.x; P.z = n.z; P.ep = (P.ep || 0) + 1; }
+    }
+    workers.evict(t, openFor);
+    for (const m of mobs) {
+      if (m.state === 'dead' || !onTile(m.x, m.z)) continue;
+      const n = openFor(m.x, m.z);
+      if (n) { m.x = n.x; m.z = n.z; }
+    }
+  };
   const inventory = {}, wells = [];
   const syncInventory = () => emitWorld('inv', { ...inventory }, true, 'inv');
   const useGadget = (id, actor) => {
@@ -1192,12 +1282,14 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         const postHp = POST_HP;
         post = { q: t.q, r: t.r, x: t.x, z: t.z, hp: postHp, max: postHp, rad: 1.4, built: false, dead: false, lvl: 1, calmT: 0 };
         t.solid = true;
+        evictTile(t);
         emitWorld('post', { q: t.q, r: t.r }, true, 'post');
         break;
       }
       case 'ask:buildpost':
         if (post && !post.built && Math.hypot(actor.x - post.x, actor.z - post.z) <= 8.5) {
           post.built = true; rebuildStructs(); buildPostFlow(W, structs, tileAt, postFlow, true);
+          if (R.milestones.postBuilt == null) R.milestones.postBuilt = Math.round(R.t);
           emitWorld('postbuilt', {}, true, 'postbuilt');
         }
         break;
@@ -1210,6 +1302,8 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         post.lvl = (post.lvl || 1) + 1;
         post.max += nx.hpBonus || 1200;
         post.hp = post.max;
+        if (post.lvl === 2 && R.milestones.postTier2 == null) R.milestones.postTier2 = Math.round(R.t);
+        if (post.lvl === 3 && R.milestones.postTier3 == null) R.milestones.postTier3 = Math.round(R.t);
         emitWorld('b', { type: 'postlvl', d: { v: post.lvl } }, true, 'postlvl');
         gainXp(0); // Release any XP banked at the previous Hero Power cap!
         break;
@@ -1225,6 +1319,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
         if (!def || !t || t.solid || !isWalkable(t) || t.type === 'bridge' || adjBridge || (liveNode && liveNode.amount > 0) || !post?.built || !inZone || !canBuildType(d.type, post.lvl || 1) || !canPay(def.cost)) break;
         pay(def.cost, -1);
         t.solid = true;
+        evictTile(t);
         const b = { id: nextBuildId++, type: d.type, def, q: t.q, r: t.r, x: t.x, z: t.z, hp: def.hp, max: def.hp, rad: def.rad, lvl: 1, dead: false, cd: 0 };
         builds.push(b); rebuildStructs(); buildPostFlow(W, structs, tileAt, postFlow, true);
         emitWorld('b', { type: 'place', d: { id: b.id, q: t.q, r: t.r, type: d.type } }, true, 'b:' + b.id);
@@ -1352,7 +1447,7 @@ export function createServerSim({ seed, len = 180, netMode = 'lan', diff = 'stan
     hasPlayer: (nid) => !!byNid(nid),
     posOf: (nid) => { const P = byNid(nid); return P ? [P.x, P.z] : [spawnCenter.x, spawnCenter.z]; },
     spots: () => Object.fromEntries(players.map((P) => [P.nid, [P.x, P.z]])),
-    coreBeamed: () => { R.beamed = true; },
+    coreBeamed: () => { R.beamed = true; if (R.milestones.extractEnd == null) R.milestones.extractEnd = Math.round(R.t); },
     damagePost: (amt) => { if (post) hitStruct(post, amt); },
     hurtHeroByNid: (nid, amt) => { const P = byNid(nid); if (P) hurtHero(P, amt); },
     get post() { return post; },

@@ -12,7 +12,7 @@ import { findSlamDanger, pickSmartTarget, autonomy, setAutonomyPreset, planCoopH
 import { DIFFICULTIES, pickWaveMutator, pickIslandEvent, calcAdaptiveMul, calcTeamScale } from '../sim/mutators.js';
 import { POST_TIERS, canBuildType, heroCapForPost, maxTowerLvlForPost, calcActStatus } from '../sim/progression.js';
 import { raidBossHpFor, isBehindPillar, hideSpotBehindPillar, inRotatingFissure, evalMeteorSoak, calcEnclosureRatio } from '../sim/raid-math.js';
-import { analyzeDebrief, fmtK } from '../client/fx-debrief.js';
+import { analyzeDebrief, buildEventPhases, renderDebriefHTML, fmtK } from '../client/fx-debrief.js';
 import { TUNE, TUNE_DEFAULTS, sanitizeTune, setTune, resetTune, tuneDiff, rampMul, spawnVolume, enemyHitScale } from '../sim/director.js';
 import { stepWookar } from '../sim/wookar.js';
 
@@ -685,4 +685,35 @@ test('watchGatherer: no delivery for 45 s drops the deposit for a minute; a deli
   B.node = node; B.lastDel = 60;
   for (let t = 46; t < 100; t += 0.5) assert.equal(watchGatherer(P, t, 'stone'), false, 'delivered at 60 s: not stalled before 105 s');
   B.carry = { kind: 'stone', n: 6 }; assert.equal(watchGatherer(P, 120, 'stone'), false, 'carrying a load home');
+});
+
+test('debrief breaks matches into actual event-driven phases (I–VII) instead of time buckets', () => {
+  // Early defeat before Command Post: only Phase I. Survival
+  const early = buildEventPhases({ timeSec: 150, milestones: {} });
+  assert.deepEqual(early.map((p) => p.label), ['I. Survival']);
+  assert.deepEqual([early[0].startT, early[0].endT], [0, 150]);
+
+  // Mid-run loss at T2 Keep: only Phases I, II, III
+  const mid = buildEventPhases({ timeSec: 720, milestones: { postBuilt: 85, postTier2: 410 } });
+  assert.deepEqual(mid.map((p) => p.label), ['I. Survival', 'II. Command Post T1', 'III. CP T2']);
+  assert.deepEqual(mid.map((p) => [p.startT, p.endT]), [[0, 85], [85, 410], [410, 720]]);
+
+  // Full clear + Post-Extraction Survival: all 7 phases in exact event order
+  const fullSummary = {
+    win: true, timeSec: 2300, postBuilt: true, postTier: 3, lvl: 22, totalKills: 1800, towerKills: 900,
+    heroes: [{ name: 'Aria · Knight', dmg: 120000, heals: 10000, kills: 900, taken: 8000 }],
+    milestones: { postBuilt: 95, postTier2: 520, postTier3: 1180, bossEngage: 1550, bossDead: 1820, extractStart: 1850, extractEnd: 1920, postExtract: 1920 },
+  };
+  const full = buildEventPhases(fullSummary);
+  assert.deepEqual(full.map((p) => p.label), [
+    'I. Survival', 'II. Command Post T1', 'III. CP T2', 'IV. CP T3',
+    'V. Raid Boss', 'VI. Extraction', 'VII. Post-Extraction / Survival',
+  ]);
+  assert.deepEqual([full[4].startT, full[4].endT], [1550, 1820], 'Raid Boss phase spans engage to defeat');
+  assert.deepEqual([full[5].startT, full[5].endT], [1820, 1920], 'Extraction phase spans post-boss extraction to beam');
+  assert.deepEqual([full[6].startT, full[6].endT], [1920, 2300], 'Post-Extraction phase spans beam to match end');
+
+  const html = renderDebriefHTML(fullSummary);
+  assert.ok(html.includes('VII. Post-Extraction / Survival'), 'rendered report shows event phase breakdown');
+  assert.ok(!/EARLY \(0–/.test(html), 'time-based EARLY/MID/LATE bands are completely removed');
 });

@@ -43,7 +43,35 @@ export const initHunt = (cx) => {
   castBar.innerHTML = '<strong>Channeling portal <b></b></strong><progress aria-label="Portal seal progress"></progress><span>Stand still · Moving interrupts</span>';
   const meter = castBar.querySelector('progress'), timeLeft = castBar.querySelector('b');
   meter.max = SEAL_SECONDS; document.body.appendChild(castBar);
-  css.textContent += `.ht-channel{position:absolute;z-index:16;left:50%;bottom:clamp(150px,22vh,260px);transform:translateX(-50%);width:min(310px,78vw);padding:10px 16px;border-radius:12px;background:#1f142feb;color:#fff;font:650 15px system-ui;pointer-events:none}.ht-channel strong{display:flex;justify-content:space-between;font-size:18px}.ht-channel progress{display:block;width:100%;height:12px;accent-color:#e4a6ff;margin:5px 0}.ht-channel span{color:#eccdfc}`;
+  css.textContent += `.ht-channel{position:absolute;z-index:16;left:50%;bottom:clamp(150px,22vh,260px);transform:translateX(-50%);width:min(310px,78vw);padding:10px 16px;border-radius:12px;background:#1f142feb;color:#fff;font:650 15px system-ui;pointer-events:none}.ht-channel strong{display:flex;justify-content:space-between;font-size:18px}.ht-channel progress{display:block;width:100%;height:12px;accent-color:#e4a6ff;margin:5px 0}.ht-channel span{color:#eccdfc}
+  .ht-sealbar{transform:translate(-50%,-100%);min-width:138px;padding:5px 8px;border-radius:10px;background:rgba(24,14,42,.92);border:1.5px solid #c994ff;box-shadow:0 6px 18px rgba(0,0,0,.55);color:#f3e6ff;font:800 11px/1.2 system-ui,sans-serif;pointer-events:none;white-space:nowrap}
+  .ht-sealbar b{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#f3e6ff}
+  .ht-sealbar b em{font-style:normal;font-family:ui-monospace,monospace;color:#ffd34d}
+  .ht-sealbar u{display:block;height:6px;margin-top:4px;border-radius:4px;background:rgba(255,255,255,.16);overflow:hidden}
+  .ht-sealbar u i{display:block;height:100%;background:linear-gradient(90deg,#a86dff,#ffd34d);border-radius:4px;transition:width .1s linear}`;
+  const sealChips = new Map();
+  const hideSealFor = (e) => { const ch = e && sealChips.get(e); if (ch) { ch.show = false; ch.ttl = 0; } };
+  const paintSealBar = (s, whoName) => {
+    const e = s?.e, p = e?.t; if (!p) return;
+    let ch = sealChips.get(e);
+    if (!ch) {
+      const pos = V();
+      ch = { pos, show: false, key: '', ttl: 0 };
+      ch.el = addChip('ht-sealbar', '', '#c994ff', pos, () => ch.show && active(), true);
+      sealChips.set(e, ch);
+    }
+    const left = Math.max(0, Math.ceil(SEAL_SECONDS - s.t));
+    const pct = Math.max(0, Math.min(100, Math.round((s.t / SEAL_SECONDS) * 100)));
+    ch.pos.set(p.x, gY(p, p.x, p.z) + 4.35, p.z);
+    ch.show = true;
+    ch.ttl = 0.25;
+    const k = `${whoName}|${left}|${pct}`;
+    if (k !== ch.key) {
+      ch.key = k;
+      const safe = String(whoName || 'Ally').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      ch.el.innerHTML = `<b><span>🌀 ${safe}</span><em>${left}s</em></b><u><i style="width:${pct}%"></i></u>`;
+    }
+  };
   css.textContent += `body.boss-hud .ht-ext{top:auto;bottom:24%}`;
   const extHud = document.createElement('div');
   extHud.className = 'ht-ext';
@@ -419,6 +447,7 @@ export const initHunt = (cx) => {
     const p = s.e.t, k = Math.min(1, s.t / SEAL_SECONDS);
     body.ry = Math.atan2(p.x - body.x, p.z - body.z);
     s.e.sealPing = performance.now() / 1000;
+    if (s !== S.seal) paintSealBar(s, body.disp || body.name || 'Sealing');
     if ((s.fxIn = (s.fxIn || 0) - dt) > 0) return;
     s.fxIn = 0.065;
     const y = gY(p, p.x, p.z) + 1.5, bone = handBone(body.c, Math.random() < 0.5 ? 'l' : 'r');
@@ -575,10 +604,14 @@ export const initHunt = (cx) => {
     } else {
       extHud.classList.remove('on');
     }
+    for (const ch of sealChips.values()) {
+      if (ch.show && (ch.ttl -= dt) <= 0) ch.show = false;
+    }
     for (const [n, s] of channels) {
       const P = bySeat(n), body = bodyOf(P);
       if (!guest() || n === bus.my) {
         if (!P || P.ai || P.H.dead || P.extracted || !C().on || C().run.over || s.e.closed || brokeChannel(s, body.x, body.z)) {
+          hideSealFor(s.e);
           if (guest()) { bus.ask('cancelSeal', {}); channels.delete(n); S.seal = null; castBar.hidden = true; if (body?.was === 'channel') body.was = null; }
           else announce({ n, reason: 'interrupted' });
           continue;
@@ -586,9 +619,11 @@ export const initHunt = (cx) => {
       }
       if (guest()) s.t = Math.min(SEAL_SECONDS, s.t + dt);
       else if (advanceChannel(s, dt, C().teamSize(), (type) => C().spawnPortalGuard(s.e, type))) {
+        hideSealFor(s.e);
         announce({ n, reason: 'complete' }); sealPortal(s.e); continue;
       }
       channelArt(s, body, dt);
+      if (n !== bus.my) paintSealBar(s, body?.disp || body?.name || P?.name || 'Sealing');
       if (n === bus.my) { meter.value = s.t; timeLeft.textContent = `${Math.ceil(SEAL_SECONDS - s.t)}s`; }
     }
     if (!live()) { ctxShow = false; return; }
@@ -611,6 +646,7 @@ export const initHunt = (cx) => {
   const undone = []; let gen = 0; // portals and chests changed this run, so a new run on the same map puts them back
   const reset = () => {
     gen++; clearCore(); channels.clear(); castBar.hidden = true;
+    for (const ch of sealChips.values()) { ch.show = false; ch.key = ''; ch.ttl = 0; }
     for (const d of drops) { if (d.col) d.col.dispose?.(); things.remove(d.o); } drops.length = 0; fxs.length = 0; S.seal = null; ctxShow = false; ctxKey = '';
     for (const u of undone) u(); undone.length = 0;
   };

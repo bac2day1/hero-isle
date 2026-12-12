@@ -30,11 +30,30 @@ function routesFrom(W, from) {
 export function createWorkers({ W, tileAt, nodes, explored, stock, structs, players, canPay, pay, gainXp, emitWorld }) {
   const bots = [];
   let serial = 0;
+  const findOpen = (origin, offset = 0) => {
+    const start = W.map.get(`${origin.q},${origin.r}`);
+    if (!start) return null;
+    const seen = new Set([`${start.q},${start.r}`]), q = [start];
+    for (let i = 0; i < q.length && i < 120; i++) {
+      const cur = q[i];
+      for (let k = 0; k < DIRS.length; k++) {
+        const [dq, dr] = DIRS[(k + offset) % DIRS.length];
+        const nk = `${cur.q + dq},${cur.r + dr}`;
+        if (seen.has(nk)) continue;
+        seen.add(nk);
+        const n = W.map.get(nk);
+        if (!n) continue;
+        if (isWalkable(n)) return n;
+        q.push(n);
+      }
+    }
+    return null;
+  };
   const buy = (post) => {
     if (bots.length >= MAX_BOTS) return 'All six helper slots are occupied.';
     const cost = botCost(bots.length);
     if (!canPay(cost)) return 'Not enough materials to hire this helper.';
-    const site = DIRS.map(([dq, dr]) => W.map.get(`${post.q + dq},${post.r + dr}`)).find(isWalkable);
+    const site = findOpen(post, bots.length);
     if (!site) return 'Leave a walkable tile beside the Command Post to hire a helper.';
     const id = ++serial, file = HELPER_FILES[(id - 1) % HELPER_FILES.length];
     const b = { id, file, x: site.x, z: site.z, ry: 0, hp: BOT_HP, ord: idle(), queue: [], wait: 0, anim: 'Idle_A' };
@@ -124,6 +143,14 @@ export function createWorkers({ W, tileAt, nodes, explored, stock, structs, play
       clearJob(b);
     }
   };
-  const snapshot = () => bots.map(b => [b.id, +b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), b.anim, b.carry?.kind || 0, b.carry?.n || 0, b.ord.role, Math.round(b.hp), b.ord.pref || 0, b.ord.x || 0, b.ord.z || 0]);
-  return { buy, order, step, snapshot, bots };
+  const evict = (tile, openFor) => {
+    for (const b of bots) {
+      if (tileAt(b.x, b.z) !== tile && Math.hypot(b.x - tile.x, b.z - tile.z) >= 0.95) continue;
+      const n = openFor ? openFor(b.x, b.z) : findOpen(tile);
+      if (!n) continue;
+      b.x = n.x; b.z = n.z; clearJob(b); b.wait = 0;
+    }
+  };
+  const snapshot = () => bots.map(b => [b.id, +b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), b.anim, b.carry?.kind || 0, b.carry?.n || 0, b.ord.role, Math.round(b.hp), b.ord.pref || 0, b.ord.x || 0, b.ord.z || 0, b.job?.type || 0, b.job?.ref?.kind || 0]);
+  return { buy, order, step, evict, snapshot, bots };
 }

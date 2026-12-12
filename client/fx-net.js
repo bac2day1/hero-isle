@@ -3,13 +3,14 @@
 import { bus } from './fx-bus.js';
 import { autonomy } from './fx-ai.js';
 import { sfx } from './fx-core.js';
-import { heroIconSvg } from './fx-heroes.js';
+import { classLabel, heroIconSvg } from './fx-heroes.js';
 import { TUNE_DEFAULTS, sanitizeTune, setTune } from '../sim/director.js';
+import { RAID_PACE_SEC } from '../sim/progression.js';
 
 export const initNet = (cx) => {
   const { ui, css, toast } = cx;
   const C = () => cx.combat(), N = () => C().net;
-  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', lastRoom: '', players: [], picks: {}, len: 180, diff: 'standard', team: 8, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false, dedicated: false, netMode: 'lan', simPing: 0, lanUrl: '' };
+  const S = { ws: null, id: 0, host: false, hostId: 0, room: '', lastRoom: '', players: [], picks: {}, lobReady: new Set(), pings: {}, botSlots: [], len: RAID_PACE_SEC, diff: 'standard', team: 8, phase: 'off', ready: new Set(), ping: 0, running: false, msg: '', busy: false, seed: 0, t0: 0, reconnecting: false, reconnect: null, hostAway: false, dedicated: false, netMode: 'lan', simPing: 0, lanUrl: '' };
   fetch('/api/lan', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => {
     if (d?.ips?.length) S.lanUrl = `http://${d.ips[0]}:${d.port}`;
   }).catch(() => {});
@@ -210,7 +211,11 @@ export const initNet = (cx) => {
         if (m.resumed) { resumed(m); break; }
         S.id = m.id; S.hostId = m.host; S.host = m.host === m.id; S.room = cleanRoom(m.room); S.lastRoom = S.room; S.players = m.players; S.phase = 'lobby'; S.busy = false; S.msg = '';
         S.dedicated = !!m.dedicated; S.netMode = m.netMode || 'lan';
-        if (m.picks) S.picks = m.picks; if (m.len) S.len = Number(m.len) || S.len; if (m.diff) { S.diff = m.diff; C().run.diff = m.diff; } if (m.team) { S.team = Number(m.team) || S.team; C().run.team = S.team; } S.running = !!m.running;
+        if (m.picks) S.picks = m.picks;
+        S.lobReady = new Set(Array.isArray(m.lobReady) ? m.lobReady : []);
+        S.pings = m.pings && typeof m.pings === 'object' ? { ...m.pings } : {};
+        S.botSlots = Array.isArray(m.botSlots) ? m.botSlots.slice() : [];
+        if (m.len) S.len = Number(m.len) || S.len; if (m.diff) { S.diff = m.diff; C().run.diff = m.diff; } if (m.team) { S.team = Number(m.team) || S.team; C().run.team = S.team; } S.running = !!m.running;
         saveRoomToken(S.room, false);
         bus.online = true; bus.host = simHost(); bus.my = S.id; bus.out = send; bus.reset(); N().setSender(send);
         S.pick = S.pick || defaultPick();
@@ -264,10 +269,34 @@ export const initNet = (cx) => {
       }
       case 'resync': if (simHost()) N().resync?.(); break;
 
+      case 'promoted': {
+        if ('from' in m) break;
+        if (Array.isArray(m.players)) S.players = m.players;
+        if (m.host) {
+          S.hostId = m.host;
+          S.host = m.host === S.id;
+          bus.host = simHost();
+          toast(S.host ? '<b>👑 You were promoted to Host!</b>' : `<b>👑 ${esc(nameOf(m.host))}</b> is now the room Host`, '#ffd34d');
+          sfx.chime?.();
+        }
+        render(); break;
+      }
       case 'closed': case 'error': if ('from' in m) break; S.msg = m.msg; { const w = S.ws; S.ws = null; w?.close(); } teardown(); break;
-      case 'pong': if ('from' in m) break; S.ping = Math.round(performance.now() - m.ts); N().setPing?.(S.ping); break;
+      case 'pong': if ('from' in m) break; S.ping = Math.round(performance.now() - m.ts); S.pings[S.id] = S.ping; N().setPing?.(S.ping); break;
       case 'pick': if (simHost() && heroOf(m.f)) { S.picks[m.from] = m.f; bcastLobby(); render(); } break;
-      case 'lob': if (isFromHost) { S.picks = m.picks || {}; S.len = Number(m.len) || 180; S.running = !!m.running; if (m.netMode) S.netMode = m.netMode; if (m.diff) { S.diff = m.diff; C().run.diff = m.diff; } if (m.team) { S.team = Number(m.team) || S.team; C().run.team = S.team; } render(); } break;
+      case 'lob':
+        if (isFromHost) {
+          S.picks = m.picks || {}; S.len = Number(m.len) || 180; S.running = !!m.running;
+          if (m.host) { S.hostId = m.host; S.host = m.host === S.id; bus.host = simHost(); }
+          if (Array.isArray(m.lobReady)) S.lobReady = new Set(m.lobReady);
+          if (m.pings && typeof m.pings === 'object') S.pings = { ...m.pings };
+          if (Array.isArray(m.botSlots)) S.botSlots = m.botSlots.slice();
+          if (m.netMode) S.netMode = m.netMode;
+          if (m.diff) { S.diff = m.diff; C().run.diff = m.diff; }
+          if (m.team) { S.team = Number(m.team) || S.team; C().run.team = S.team; }
+          render();
+        }
+        break;
       case 'skip':
         if (isFromHost && S.phase === 'loading') {
           if (prepping) prepSkip = true;
@@ -289,6 +318,11 @@ export const initNet = (cx) => {
         if (m.k.startsWith('ask:') ? simHost() : isFromHost) { if (m.kp && isFromHost) bus.record(m.k, m.d, m.key); bus.fire(m.k, m.d, m.from); }
         break;
       case 'chat': toast(`<b style="color:${colorOf(S.picks[m.from])}">${esc(nameOf(m.from))}</b>: ${esc(m.txt)}`, '#9fd8ff'); sfx.ping?.(1.3); break;
+      case 'mping':
+        if (Number.isFinite(m.x) && Number.isFinite(m.z)) {
+          window.__mapPing?.(m.x, m.z, { kind: m.kind === 'dead' ? 'dead' : 'ping', label: m.label || nameOf(m.from), remote: true, ensureVisible: m.kind === 'dead' });
+        }
+        break;
       case 'back': if (isFromHost) backToLobby(); break;
       // Host Tuning panel values (already clamped by the server). The host's own panel owns its local TUNE, so it ignores the echo.
       case 'tune':
@@ -299,7 +333,7 @@ export const initNet = (cx) => {
     }
   };
   let pingT = 0, pendingCfg = null;
-  const startPing = () => { clearInterval(pingT); pingT = setInterval(() => { send({ t: 'ping', ts: performance.now() }); if (S.room && S.ws?.readyState === 1) saveRoomToken(S.room, false); hudUpdate(); }, 1500); };
+  const startPing = () => { clearInterval(pingT); pingT = setInterval(() => { send({ t: 'ping', ts: performance.now(), rtt: S.ping || 0 }); if (S.room && S.ws?.readyState === 1) saveRoomToken(S.room, false); hudUpdate(); }, 1500); };
 
   // ------------------------------------------------------------ starting a run
   const clsOf = (f) => heroOf(f).cls;
@@ -371,7 +405,7 @@ export const initNet = (cx) => {
 
   // ------------------------------------------------------------ lobby screen
   const portrait = (f) => N().portrait(f);
-  const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}">${heroIconSvg(r.file, 20, r.color)}<b>${r.label}</b><small>${r.cls}</small></div>`).join('');
+  const heroTiles = () => roster().map((r) => `<div class="nt-h ${S.pick === r.file ? 'on' : ''}" data-f="${r.file}" style="--c:${r.color}"><img alt="" src="${portrait(r.file)}">${heroIconSvg(r.file, 20, r.color)}<b>${r.label}</b><small>${classLabel(r.cls)}</small></div>`).join('');
   const render = () => {
     if (rename.open && (S.phase !== 'lobby' || S.host || S.reconnecting)) rename.close();
     window.__lobby?.syncNet?.();
@@ -399,12 +433,11 @@ export const initNet = (cx) => {
       <h3>Players (${S.players.length}/${targetTeam} squad)</h3><div class="nt-pl">${slots.map((p, i) => { if (!p) return `<div class="nt-p empty"><span>${i < targetTeam ? 'AI fills slot' : 'Slot off'}</span></div>`; const f = S.picks[p.id]; return `<div class="nt-p ${p.id === S.id ? 'me' : ''}" style="--c:${colorOf(f)}"><img alt="" src="${f ? portrait(f) : ''}"><div>${f ? heroIconSvg(f, 22, colorOf(f)) : ''}<b>${esc(p.name)}</b><span>${p.id === S.hostId ? '👑 ' : ''}${f ? heroOf(f).label : '…'}</span></div></div>`; }).join('')}</div>
       <h3>Your hero</h3><div class="nt-hero">${heroTiles()}</div>
       ${!S.host && S.phase === 'lobby' ? '<button class="nt-btn alt" id="nt-rename">Change name</button>' : ''}
-      <div class="nt-row" style="margin-top:12px">${S.host ? `<span style="opacity:.75">Squad</span>${[4, 6, 8].map((n) => `<button class="nt-btn ${targetTeam === n ? '' : 'alt'}" data-team="${n}">${n}×</button>`).join('')}<span style="opacity:.75;margin-left:6px">Length</span>${[[180, '3 min'], [1200, '20 min']].map(([s, l]) => `<button class="nt-btn ${S.len === s ? '' : 'alt'}" data-len="${s}">${l}</button>`).join('')}<span style="opacity:.75;margin-left:6px">Difficulty</span>${DIFFS.map(([k, l]) => `<button class="nt-btn ${S.diff === k ? '' : 'alt'}" data-diff="${k}">${l}</button>`).join('')}${S.dedicated ? `<span style="opacity:.75;margin-left:6px">Net</span>${[['lan', '⚡ LAN 120Hz'], ['internet', '🌐 Net 30Hz']].map(([k, l]) => `<button class="nt-btn ${S.netMode === k ? '' : 'alt'}" data-mode="${k}">${l}</button>`).join('')}` : ''}` : `<span style="opacity:.75">${targetTeam}× squad · ${S.len >= 600 ? '20 min' : '3 min'} · ${esc(S.diff)}</span>`}
+      <div class="nt-row" style="margin-top:12px">${S.host ? `<span style="opacity:.75">Squad</span>${[4, 6, 8].map((n) => `<button class="nt-btn ${targetTeam === n ? '' : 'alt'}" data-team="${n}">${n}×</button>`).join('')}<span style="opacity:.75;margin-left:6px">Difficulty</span>${DIFFS.map(([k, l]) => `<button class="nt-btn ${S.diff === k ? '' : 'alt'}" data-diff="${k}">${l}</button>`).join('')}${S.dedicated ? `<span style="opacity:.75;margin-left:6px">Net</span>${[['lan', '⚡ LAN 120Hz'], ['internet', '🌐 Net 30Hz']].map(([k, l]) => `<button class="nt-btn ${S.netMode === k ? '' : 'alt'}" data-mode="${k}">${l}</button>`).join('')}` : ''}` : `<span style="opacity:.75">${targetTeam}× squad · ${esc(S.diff)}</span>`}
         <span style="margin-left:auto"></span>${S.host && !S.running ? `<button class="nt-btn" id="nt-start" ${S.phase !== 'lobby' ? 'disabled' : ''}>Start the run</button>` : S.running ? `<button class="nt-btn" id="nt-late" ${S.phase !== 'lobby' ? 'disabled' : ''}>Join the fight</button>` : '<span style="opacity:.75">Waiting for leader…</span>'}<button class="nt-btn alt" id="nt-leave">Leave</button></div>
       <div class="nt-err" style="color:#ffd34d">${status}</div></div>`;
     el.querySelectorAll('.nt-h').forEach((t) => (t.onclick = () => { S.pick = t.dataset.f; if (simHost()) { S.picks[S.id] = S.pick; bcastLobby(); } else send({ t: 'pick', f: S.pick, to: 'host' }); render(); }));
     el.querySelectorAll('[data-team]').forEach((b) => (b.onclick = () => { setCfg({ team: +b.dataset.team }); }));
-    el.querySelectorAll('[data-len]').forEach((b) => (b.onclick = () => { setCfg({ len: +b.dataset.len }); }));
     el.querySelectorAll('[data-diff]').forEach((b) => (b.onclick = () => { setCfg({ diff: b.dataset.diff }); }));
     el.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { setCfg({ netMode: b.dataset.mode }); }));
     el.querySelector('#nt-start')?.addEventListener('click', hostStart);
@@ -452,11 +485,22 @@ export const initNet = (cx) => {
     if (patch.diff) { S.diff = patch.diff; C().run.diff = S.diff; }
     if (patch.team != null) { const tm = Math.max(1, Math.min(8, Math.round(Number(patch.team) || S.team))); S.team = tm; C().run.team = tm; }
     if (patch.netMode) S.netMode = patch.netMode === 'internet' ? 'internet' : 'lan';
+    if (patch.botSlots && Array.isArray(patch.botSlots)) S.botSlots = patch.botSlots.slice();
     if (S.phase === 'off') { pendingCfg = { ...(pendingCfg || {}), ...patch }; return; }
     if (!S.host || S.running) return;
-    if (S.dedicated) send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff, team: S.team, botFiles: window.__lobby?.getBotFiles?.() || [] });
+    if (S.dedicated) send({ t: 'cfg', len: S.len, netMode: S.netMode, diff: S.diff, team: S.team, botSlots: S.botSlots, botFiles: window.__lobby?.getBotFiles?.() || [] });
     else bcastLobby();
     render();
+  };
+  const setReady = (on) => {
+    if (S.phase !== 'lobby' || S.running) return;
+    if (on) S.lobReady.add(S.id); else S.lobReady.delete(S.id);
+    if (S.dedicated) send({ t: 'lobReady', on: !!on });
+    render();
+  };
+  const promoteHost = (targetId) => {
+    if (!S.host || S.phase !== 'lobby' || S.running) return;
+    if (S.dedicated) send({ t: 'promote', id: targetId });
   };
   const joinRunning = (file) => {
     if (S.phase !== 'lobby' || !S.running) return;
@@ -478,7 +522,20 @@ export const initNet = (cx) => {
     if (o.tune) toPlayers(o);
     return false;
   };
-  const api = { open, close: closeLobby, state: S, connect, hostStart, joinRunning, setCfg, leave, send, sendTune, pick, editName, setNetMode, setSimLatency, get active() { return S.phase !== 'off'; }, autoJoin: () => { const c = new URLSearchParams(location.search).get('join'); if (c) { open(c); return true; } return false; } };
+  const sendMapPing = (x, z, kind = 'ping', label = '') => {
+    if (S.phase !== 'run' && S.phase !== 'lobby') return;
+    send({ t: 'mping', x: +Number(x).toFixed(2), z: +Number(z).toFixed(2), kind: kind === 'dead' ? 'dead' : 'ping', label: String(label || S.name || '').slice(0, 24) });
+  };
+  const api = {
+    open, close: closeLobby, state: S, connect, hostStart, joinRunning, setCfg, setReady, promoteHost, sendMapPing, leave, send, sendTune, pick, editName, setNetMode, setSimLatency,
+    get active() { return S.phase !== 'off'; },
+    autoJoin: () => {
+      const c = new URLSearchParams(location.search).get('join');
+      if (!c) return false;
+      if (window.__lobby) { window.__lobby.open({ step: 1, mode: 'join', code: c }); connect(false, c); return true; }
+      open(c); return true;
+    },
+  };
   window.__net = api;
   return api;
 };

@@ -56,6 +56,8 @@ export const ROSTER = [
     passive: { name: 'Blood Pact', icon: 'drop', desc: 'Heals 16% of basic damage. Signature Q: Blood Nova drains packs for 35% HP.' }, basic: 'Blood Bolt', kill: 'Crimson mist hangs where they fell.', stats: [4, 4, 3, 3] },
 ];
 export const CLASSES = ['Knight', 'Ranger', 'Mage'];
+export const CLASS_LABEL = { Knight: 'Tank', Ranger: 'Ranged', Mage: 'Caster' };
+export const classLabel = (cls) => CLASS_LABEL[cls] || cls;
 export const classKey = (cls) => ROSTER.filter((r) => r.cls === cls);
 export const heroByFile = (f) => ROSTER.find((r) => r.file === f) || ROSTER[0];
 // The crest medallion as inline SVG. Gradient ids include the color so differently tinted copies on one page never share a gradient.

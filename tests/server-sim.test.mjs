@@ -541,3 +541,48 @@ test('Command Post HP changes stream immediately in snapshots and takeoverBot pr
   assert.deepEqual([taken.nid, taken.ai, taken.remote, taken.x, taken.z, taken.H.hp], [9, false, true, 7.5, -4.25, 42]);
   assert.ok(sim.worldLog.some(([k, d]) => k === 'perk' && d.id === 'dmg' && d.n === 9), 'perk log updated to new nid');
 });
+
+test('server-sim never stops on a 20-min timer, streams live AI hero status, and stamps milestones', () => {
+  const sim = createServerSim({ seed: 1337, len: 1200, teamSize: 2, humans: [{ nid: 1, name: 'Ann', file: 'Knight.glb' }] });
+  sim.setTune({ paused: true, godMode: true });
+  sim.R.t = 1205;
+  sim.step(1 / 30);
+  assert.equal(sim.R.over, false, 'match continues past 20 min until actual extraction or defeat');
+  const snap = sim.packSnapshot();
+  assert.ok(!snap.json.ev.some((e) => e.e === 'end'), 'no timer victory event emitted');
+  const aiEntry = snap.json.s.hs?.find((h) => h.ai === 1);
+  assert.ok(aiEntry?.st && aiEntry.st.length > 0, `AI hero publishes specific live status (got ${aiEntry?.st})`);
+  const t = sim.W.tiles.find((x) => !x.node && x.type === 'grass' && Math.hypot(x.x, x.z) < 6);
+  sim.players[0].x = t.x; sim.players[0].z = t.z;
+  sim.onAsk('ask:post', { q: t.q, r: t.r }, 1);
+  sim.onAsk('ask:buildpost', {}, 1);
+  assert.equal(sim.R.milestones.postBuilt, 1205, 'postBuilt milestone stamped at actual build time');
+});
+
+test('building on top of a hero or helper bot transports them to a nearby walkable tile, and hired bots spawn on auto', () => {
+  const { sim, ask } = workshop();
+  // Buy a helper bot and verify it spawns on auto
+  Object.assign(sim.stock, botCost(0));
+  ask('buy', {}, 1);
+  sim.requestResync();
+  const snap1 = sim.packSnapshot();
+  const botRow = snap1.json.s.mod.bots?.[0];
+  assert.ok(botRow, 'helper bot hired');
+  assert.equal(botRow[7], 'auto', 'newly hired helper bot spawns set to auto');
+
+  // Stand hero on the same open buildable tile as the helper bot, then build a wall right on top of them
+  const botTile = sim.W.tiles.find((t) => Math.hypot(t.x - botRow[1], t.z - botRow[2]) < 0.25);
+  assert.ok(botTile && !botTile.solid, 'helper bot starts on a valid open tile');
+  const hero = sim.players[0];
+  hero.x = botTile.x; hero.z = botTile.z;
+  const epBefore = hero.ep || 0;
+  sim.stock.wood = 200; sim.stock.stone = 200;
+  ask('b:place', { q: botTile.q, r: botTile.r, type: 'wall' }, 1);
+  assert.equal(botTile.solid, true, 'wall placed on tile');
+  assert.ok(Math.hypot(hero.x - botTile.x, hero.z - botTile.z) > 0.9, 'hero transported off the newly built wall');
+  assert.equal(hero.ep, epBefore + 1, 'hero teleport epoch incremented so online clients snap cleanly');
+  sim.requestResync();
+  const botAfter = sim.packSnapshot().json.s.mod.bots?.[0];
+  assert.ok(Math.hypot(botAfter[1] - botTile.x, botAfter[2] - botTile.z) > 0.9, 'helper bot transported off the newly built wall');
+});
+

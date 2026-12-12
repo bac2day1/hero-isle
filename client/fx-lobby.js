@@ -1,8 +1,8 @@
 // Hero Isle · 3-Step New Game & Multiplayer Lobby Wizard
-// Step 1: Game & Network (Solo / Host Room / Join Room, Difficulty, Squad Size, AI Bot Orders)
-// Step 2: Choose Your Hero (All 13 heroes, strict 1-per-game lock, live 3D turntable, ability reel & kit)
-// Step 3: Squad & Launch (2-8 player party grid, customize/swap/shuffle AI bot heroes, launch!)
-// Strict quality bar: zero scrolling, zero clipping, zero cut-off text across desktop viewports.
+// Step 1: Game & Network (Host/Solo sets Play Mode, Name, Tick, Difficulty, Max Players, AI Bot Orders; Join Room joins & advances)
+// Step 2: Choose Hero (All 13 heroes across Tank, Ranged, Caster; live 3D turntable, ability reel & kit)
+// Step 3: Lobby (Unified party roster: players with hero, ping, ready, promote to host; remaining slots are Bots set to Random with Host click-to-pick overlay)
+import { classLabel } from './fx-heroes.js';
 
 const SQUADS = [
   [1, 'Solo', 'Just you'],
@@ -25,9 +25,9 @@ const ORDERS = [
   { id: 'follow',  ico: '🛡️', name: 'Escort Only', desc: 'Stay by your side and fight; no gathering or building.' },
 ];
 const GROUPS = [
-  { cls: 'Knight', ico: '🛡️', title: 'Tank · Vanguard', col: '#9fd8ff' },
-  { cls: 'Ranger', ico: '🏹', title: 'Skirmisher · Ranger', col: '#9dffb8' },
-  { cls: 'Mage',   ico: '✨', title: 'Caster · Mage', col: '#c9a6ff' },
+  { cls: 'Knight', ico: '🛡️', title: 'Tank',   col: '#9fd8ff' },
+  { cls: 'Ranger', ico: '🏹', title: 'Ranged', col: '#9dffb8' },
+  { cls: 'Mage',   ico: '✨', title: 'Caster', col: '#c9a6ff' },
 ];
 const NET_MODES = [
   ['lan', '⚡ LAN 120Hz'],
@@ -196,30 +196,64 @@ const LOBBY_CSS = `
 .lb-ab b u{text-decoration:none;font:650 9.5px ui-monospace,monospace;color:#9eb0d0;margin-left:auto}
 .lb-ab span{display:block;font:550 10.5px/1.25 system-ui;color:#a9bbd9;margin-top:2px}
 
-/* STEP 3: Squad & Launch */
-.lb-sq-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
-.lb-sq-card{position:relative;display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:13px;border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.045);cursor:pointer;text-align:left;transition:border-color .14s,background .14s}
-.lb-sq-card:hover{background:rgba(255,255,255,.08)}
-.lb-sq-card.you{border-color:rgba(255,211,77,.55);background:linear-gradient(135deg,rgba(255,211,77,.14),rgba(255,211,77,.03));cursor:default}
-.lb-sq-card.hum{border-color:rgba(255,106,136,.5);cursor:default}
-.lb-sq-card.act{border-color:#67d8ff;background:linear-gradient(135deg,rgba(103,216,255,.18),rgba(103,216,255,.05));box-shadow:0 0 18px -6px #67d8ff}
-.lb-sq-info{min-width:0;flex:1}
-.lb-sq-info small{display:block;font:900 10px/1.1 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#67d8ff}
-.lb-sq-card.you .lb-sq-info small{color:#ffd34d}
-.lb-sq-card.hum .lb-sq-info small{color:#ff8ea6}
-.lb-sq-info b{display:block;font:850 14px/1.2 system-ui;color:#fff;margin-top:2px}
-.lb-sq-info span{display:block;font:650 11px/1.15 system-ui;color:#9eb0d0}
-.lb-sq-x{width:30px;height:30px;border-radius:8px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.22);cursor:pointer;font:800 13px system-ui;flex:0 0 auto}
-.lb-sq-x:hover{background:rgba(103,216,255,.22);border-color:#67d8ff}
+/* STEP 3: Unified Lobby */
+.lb-lob-bar{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:9px 14px;border-radius:13px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.11)}
+.lb-lob-bar.online{background:rgba(88,180,255,.08);border-color:rgba(88,180,255,.3)}
+.lb-lob-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex:1;font:750 12.5px system-ui;color:#cfe0ff}
+.lb-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:8px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.1);font:800 11.5px/1 system-ui;color:#dce8ff;white-space:nowrap}
+.lb-pill.ok{border-color:rgba(125,255,160,.45);color:#9dffb8;background:rgba(125,255,160,.1)}
+.lb-pill.gold{border-color:rgba(255,211,77,.5);color:#ffd34d;background:rgba(255,211,77,.12)}
 
-.lb-bot-tray{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
-.lb-btile{position:relative;display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:11px;border:1.5px solid rgba(255,255,255,.11);background:rgba(255,255,255,.045);cursor:pointer;text-align:left;transition:border-color .14s,background .14s}
-.lb-btile:hover{border-color:var(--c);background:rgba(255,255,255,.09)}
-.lb-btile.cur{border-color:#67d8ff;background:rgba(103,216,255,.16);box-shadow:inset 0 0 0 1px #67d8ff}
-.lb-btile.taken{opacity:.52}
-.lb-btile.locked{opacity:.42;cursor:not-allowed}
-.lb-btile b{display:block;font:800 12.5px/1.15 system-ui;color:#fff;white-space:nowrap}
-.lb-btile small{display:block;font:700 10.5px/1.15 system-ui;color:#9eb0d0;white-space:nowrap}
+.lb-roster-grid{display:grid;grid-template-columns:1fr;gap:8px}
+.lb-roster-grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lb-row{display:flex;align-items:center;gap:11px;min-height:58px;padding:8px 12px;border-radius:13px;border:1.5px solid rgba(255,255,255,.11);background:rgba(255,255,255,.04);transition:background .14s,border-color .14s,transform .1s}
+.lb-row.you{border-color:rgba(255,211,77,.55);background:linear-gradient(90deg,rgba(255,211,77,.14),rgba(255,211,77,.03))}
+.lb-row.hum{border-color:rgba(103,216,255,.35);background:linear-gradient(90deg,rgba(103,216,255,.1),rgba(255,255,255,.03))}
+.lb-row.bot{border-style:dashed;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.025)}
+.lb-row.bot.picked{border-style:solid;border-color:color-mix(in srgb,var(--c,#67d8ff) 45%,rgba(255,255,255,.14));background:rgba(255,255,255,.045)}
+.lb-row.bot.edit{cursor:pointer}
+.lb-row.bot.edit:hover{border-color:#67d8ff;background:rgba(103,216,255,.1);transform:translateY(-1px)}
+.lb-row-av{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.12);font-size:20px;flex:0 0 38px}
+.lb-row-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
+.lb-row-top{display:flex;align-items:center;gap:6px;min-width:0}
+.lb-row-top b{font:850 13.5px/1.15 system-ui;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-row-sub{font:700 11.5px/1.15 system-ui;color:#9eb0d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:6px;font:900 9.5px/1.1 system-ui;letter-spacing:.04em;text-transform:uppercase;flex:0 0 auto}
+.lb-badge.host{background:rgba(255,211,77,.2);color:#ffd34d;border:1px solid rgba(255,211,77,.45)}
+.lb-badge.you{background:#ffd34d;color:#1e1400}
+.lb-badge.bot{background:rgba(103,216,255,.16);color:#8be4ff;border:1px solid rgba(103,216,255,.35)}
+.lb-badge.away{background:rgba(255,106,90,.2);color:#ff9a8a;border:1px solid rgba(255,106,90,.4)}
+.lb-row-end{display:flex;align-items:center;gap:7px;flex:0 0 auto}
+.lb-ping{padding:3px 7px;border-radius:7px;font:800 11px/1 ui-monospace,monospace;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.1);color:#9eb0d0;white-space:nowrap}
+.lb-ping.g{color:#7dffa0;border-color:rgba(125,255,160,.35)}
+.lb-ping.y{color:#ffd34d;border-color:rgba(255,211,77,.35)}
+.lb-ping.r{color:#ff8a7a;border-color:rgba(255,106,90,.4)}
+.lb-rdy{padding:4px 8px;border-radius:8px;font:850 11px/1 system-ui;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);color:#9eb0d0;white-space:nowrap}
+.lb-rdy.on{background:rgba(125,255,160,.16);border-color:rgba(125,255,160,.5);color:#7dffa0}
+.lb-edit-hint{font:800 11px/1 system-ui;color:#67d8ff;padding:4px 8px;border-radius:8px;background:rgba(103,216,255,.12);border:1px solid rgba(103,216,255,.3);white-space:nowrap}
+
+/* Bot Hero Picker Overlay */
+.lb-ov{position:absolute;inset:0;z-index:20;display:grid;place-items:center;padding:18px;border-radius:20px;background:rgba(5,9,18,.78);backdrop-filter:blur(6px);animation:lbIn .14s ease-out}
+.lb-ov-card{width:min(820px,96%);display:flex;flex-direction:column;gap:12px;padding:16px 18px;border-radius:16px;background:linear-gradient(180deg,rgba(22,32,56,.99),rgba(11,17,32,.99));border:1.5px solid rgba(103,216,255,.45);box-shadow:0 24px 70px rgba(0,0,0,.78)}
+.lb-ov-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.1)}
+.lb-ov-hd h3{margin:0;font:900 16px/1.1 system-ui;color:#fff}
+.lb-ov-hd small{font:700 11.5px system-ui;color:#9eb0d0}
+.lb-ov-rand{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:12px;border:1.5px dashed rgba(103,216,255,.5);background:rgba(103,216,255,.09);cursor:pointer;text-align:left;transition:background .14s,border-color .14s}
+.lb-ov-rand:hover,.lb-ov-rand.cur{border-style:solid;border-color:#67d8ff;background:rgba(103,216,255,.18)}
+.lb-ov-rand i{font-style:normal;font-size:22px;line-height:1}
+.lb-ov-rand b{display:block;font:850 13.5px/1.15 system-ui;color:#fff}
+.lb-ov-rand span{display:block;font:650 11px/1.2 system-ui;color:#b8d4f0}
+.lb-ov-grps{display:flex;flex-direction:column;gap:9px}
+.lb-ov-g h5{margin:0 0 5px;font:850 10.5px/1 system-ui;letter-spacing:.09em;text-transform:uppercase;color:var(--gc)}
+.lb-bot-tray{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.lb-bot-tray.c3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.lb-btile{position:relative;display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:11px;border:1.5px solid rgba(255,255,255,.11);background:rgba(255,255,255,.045);cursor:pointer;text-align:left;transition:border-color .14s,background .14s}
+.lb-btile:hover{border-color:var(--c);background:rgba(255,255,255,.1)}
+.lb-btile.cur{border-color:#67d8ff;background:rgba(103,216,255,.18);box-shadow:inset 0 0 0 1px #67d8ff}
+.lb-btile.taken{opacity:.62}
+.lb-btile.locked{opacity:.4;cursor:not-allowed}
+.lb-btile b{display:block;font:800 12.5px/1.15 system-ui;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lb-btile small{display:block;font:700 10.5px/1.15 system-ui;color:#9eb0d0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* Footer */
 .lb-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.09);flex:0 0 auto}
@@ -230,10 +264,10 @@ const LOBBY_CSS = `
 .lb-acts{display:flex;align-items:center;gap:8px;flex:0 0 auto}
 
 @media (max-width:960px){
-  .lb-s1-grid,.lb-s2{grid-template-columns:1fr}
+  .lb-s1-grid,.lb-s2,.lb-roster-grid.two{grid-template-columns:1fr}
   .lb-modes{grid-template-columns:1fr}
-  .lb-orders,.lb-sq-grid{grid-template-columns:repeat(2,1fr)}
-  .lb-bot-tray{grid-template-columns:repeat(3,1fr)}
+  .lb-orders{grid-template-columns:repeat(2,1fr)}
+  .lb-bot-tray,.lb-bot-tray.c3{grid-template-columns:repeat(2,1fr)}
   .lb-brand{display:none}
   .lb-card{overflow-y:auto}
 }
@@ -253,7 +287,7 @@ export const createLobby = (deps) => {
   const guest = () => inRoom() && !amHost();
 
   const saved = (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY) || 'null') || {}; } catch { return {}; } })();
-  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ my: L.my, bots: L.bots, mode: L.mode, netMode: L.netMode, name: L.name })); } catch {} };
+  const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ my: L.my, mode: L.mode, netMode: L.netMode, name: L.name })); } catch {} };
 
   const L = {
     isOpen: false,
@@ -264,8 +298,10 @@ export const createLobby = (deps) => {
     code: '',
     rooms: [],
     my: byFile(saved.my) ? saved.my : ROSTER[0].file,
-    bots: Array.isArray(saved.bots) ? saved.bots.filter((f) => f === null || byFile(f)) : [],
-    activeBot: 0,
+    // Each bot slot defaults to null (= Random); Host/Solo may optionally assign a specific hero via the Lobby overlay
+    bots: [],
+    pickBotIdx: -1,
+    autoAdvanceJoin: false,
     msg: null,
     timer: 0,
     roomsAt: 0,
@@ -285,15 +321,23 @@ export const createLobby = (deps) => {
     const S = NS();
     if (!S || S.phase === 'off') return [];
     return (S.players || []).filter((p) => p.id !== S.id).map((p) => ({
-      id: p.id, name: p.name || 'Player', file: byFile(S.picks?.[p.id]) ? S.picks[p.id] : null,
+      id: p.id, name: p.name || 'Player', host: p.id === S.hostId, away: !!p.away,
+      ready: !!S.lobReady?.has?.(p.id),
+      ping: Number.isFinite(S.pings?.[p.id]) ? S.pings[p.id] : null,
+      file: byFile(S.picks?.[p.id]) ? S.picks[p.id] : null,
     }));
   };
-  const teamSize = () => Math.max(1, Math.min(8, Number(st8().team) || 4));
+  const teamSize = () => Math.max(1, Math.min(8, Number((inRoom() ? NS()?.team : null) || st8().team) || 4));
   const botCount = () => Math.max(0, teamSize() - 1 - remotePlayers().length);
+  const canEditBots = () => !inRoom() || amHost();
 
-  // Strict 1-hero-per-game uniqueness across YOU, remote friends, and all AI bots
-  const normalizeBots = () => {
+  // Keep L.bots length matched to botCount(), defaulting new/conflicting slots to null (Random)
+  const syncBotSlots = () => {
     const need = botCount();
+    if (guest() && Array.isArray(NS()?.botSlots)) {
+      L.bots = Array.from({ length: need }, (_, i) => byFile(NS().botSlots[i]) ? NS().botSlots[i] : null);
+      return;
+    }
     const used = new Set([L.my, ...remotePlayers().map((r) => r.file).filter(Boolean)]);
     while (L.bots.length < need) L.bots.push(null);
     if (L.bots.length > need) L.bots.length = need;
@@ -301,16 +345,22 @@ export const createLobby = (deps) => {
       if (L.bots[i] && used.has(L.bots[i])) L.bots[i] = null;
       if (L.bots[i]) used.add(L.bots[i]);
     }
-    const order = ['Knight', 'Mage', 'Ranger'];
+    if (L.pickBotIdx >= need) L.pickBotIdx = -1;
+  };
+
+  // Resolve any null (Random) bot slots into unique random unpicked heroes right at launch
+  const resolveBotFiles = () => {
+    syncBotSlots();
+    const need = botCount();
+    const used = new Set([L.my, ...remotePlayers().map((r) => r.file).filter(Boolean)]);
+    const out = L.bots.slice(0, need);
+    for (const f of out) if (f) used.add(f);
+    const pool = ROSTER.filter((r) => !used.has(r.file)).map((r) => r.file);
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
     for (let i = 0; i < need; i++) {
-      if (L.bots[i]) continue;
-      const prefCls = order[i % 3];
-      const free = ROSTER.filter((r) => !used.has(r.file));
-      const pool = free.filter((r) => r.cls === prefCls);
-      const pick = (pool.length ? pool : free)[0];
-      if (pick) { L.bots[i] = pick.file; used.add(pick.file); }
+      if (!out[i] && pool.length) out[i] = pool.shift();
     }
-    if (L.activeBot >= need) L.activeBot = Math.max(0, need - 1);
+    return out.filter(Boolean);
   };
 
   const ownerOf = (file) => {
@@ -322,15 +372,17 @@ export const createLobby = (deps) => {
     return null;
   };
 
-  const shuffleBots = () => {
+  const pushBotSlots = () => {
+    if (amHost()) netApi()?.setCfg?.({ botSlots: L.bots.slice() });
+  };
+
+  const resetBotsRandom = () => {
     const need = botCount();
-    const used = new Set([L.my, ...remotePlayers().map((r) => r.file).filter(Boolean)]);
-    const free = ROSTER.filter((r) => !used.has(r.file)).map((r) => r.file);
-    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
-    L.bots = free.slice(0, need);
-    L.msg = { tone: 'ok', text: 'Shuffled all ' + need + ' bot heroes (all unique!).' };
-    play('ping', 1.3);
-    persist();
+    L.bots = Array(need).fill(null);
+    L.pickBotIdx = -1;
+    pushBotSlots();
+    L.msg = { tone: 'ok', text: 'All bots reset to Random.' };
+    play('ping', 1.2);
     render();
   };
 
@@ -355,44 +407,54 @@ export const createLobby = (deps) => {
       render();
       return;
     }
-    if (own && own.kind === 'bot') {
-      // Smoothly swap your hero with that bot so no two slots ever share the same hero!
-      L.bots[own.idx] = L.my;
+    if (own && own.kind === 'bot' && canEditBots()) {
+      // Clear that explicitly assigned bot back to Random so your pick never conflicts
+      L.bots[own.idx] = null;
+      pushBotSlots();
     }
     L.my = file;
     const r = byFile(file);
     deps.setLook?.(r.cls, r.file);
     if (inRoom()) netApi()?.pick?.(file);
-    L.msg = { tone: 'ok', text: 'Selected ' + r.label + ' (' + r.title + ').' };
+    L.msg = { tone: 'ok', text: 'Selected ' + r.label + ' (' + classLabel(r.cls) + ' · ' + r.title + ').' };
     play('ping', 1.25);
     persist();
     render();
   };
 
   const setBotHero = (botIdx, file) => {
+    if (!canEditBots() || botIdx < 0 || botIdx >= botCount()) return;
+    if (file === null || file === 'random') {
+      L.bots[botIdx] = null;
+      L.pickBotIdx = -1;
+      pushBotSlots();
+      L.msg = { tone: 'ok', text: 'Bot ' + (botIdx + 2 + remotePlayers().length) + ' set to Random.' };
+      play('ping', 1.15);
+      render();
+      return;
+    }
     if (!byFile(file)) return;
     const own = ownerOf(file);
     if (own && (own.kind === 'you' || own.kind === 'hum')) {
       play('thud');
-      L.msg = { tone: 'warn', text: byFile(file).label + ' is locked by ' + own.label + ' — pick a free hero.' };
+      L.msg = { tone: 'warn', text: byFile(file).label + ' is locked by ' + own.label + ' — pick another hero.' };
       render();
       return;
     }
     if (own && own.kind === 'bot' && own.idx !== botIdx) {
-      L.msg = { tone: 'warn', text: byFile(file).label + ' is taken by ' + own.label + '.', swap: { a: botIdx, b: own.idx, lbl: own.label } };
-      play('thud');
-      render();
-      return;
+      // Swap smoothly with the other bot
+      L.bots[own.idx] = L.bots[botIdx];
     }
     L.bots[botIdx] = file;
+    L.pickBotIdx = -1;
+    pushBotSlots();
     L.msg = { tone: 'ok', text: 'Assigned ' + byFile(file).label + ' to Bot ' + (botIdx + 2 + remotePlayers().length) + '.' };
     play('ping', 1.2);
-    persist();
     render();
   };
 
   const deploy = () => {
-    normalizeBots();
+    const botFiles = resolveBotFiles();
     const r = byFile(L.my) || ROSTER[0];
     deps.setLook?.(r.cls, r.file);
     persist();
@@ -402,7 +464,6 @@ export const createLobby = (deps) => {
       else { L.msg = { tone: 'warn', text: 'Waiting for the room host to launch…' }; render(); }
       return;
     }
-    const botFiles = L.bots.filter(Boolean);
     close();
     deps.onStart?.({ cls: r.cls, file: r.file, botFiles });
   };
@@ -435,6 +496,18 @@ export const createLobby = (deps) => {
     if (studio.ready?.(L.my)) studio.show?.(L.my);
   };
 
+  const hostRoomNow = (advance) => {
+    const net = netApi(); if (!net) { L.msg = { tone: 'err', text: 'Online service not ready yet.' }; render(); return false; }
+    net.state.name = L.name.trim() || net.state.name || 'Host';
+    net.setCfg?.({ netMode: L.netMode, team: teamSize(), diff: st8().diff || 'standard', botSlots: L.bots.slice() });
+    if (!inRoom()) net.connect(true);
+    if (advance) L.step = 2;
+    L.msg = { tone: 'ok', text: 'Room ready (' + (L.netMode === 'lan' ? 'LAN 120Hz' : 'Internet 30Hz') + ') · Choose your hero!' };
+    play('ping', 1.2);
+    render();
+    return true;
+  };
+
   const buildRoot = () => {
     if (mounted) return;
     mounted = true;
@@ -444,32 +517,39 @@ export const createLobby = (deps) => {
     (ui || document.body).appendChild(root);
     root.addEventListener('click', (e) => {
       if (e.target === root) { deps.onCancel?.(); return; }
+      if (e.target.classList?.contains('lb-ov')) { L.pickBotIdx = -1; render(); return; }
       const b = e.target.closest('[data-act]');
       if (!b) return;
       e.stopPropagation();
       const act = b.dataset.act, val = b.dataset.v;
       if (act === 'close') { deps.onCancel?.(); return; }
-      if (act === 'step') { const n = +val; if (n === 3 && teamSize() <= 1) return; L.step = n; L.msg = null; play('ping', 1.15); render(); return; }
-      if (act === 'mode') { if (inRoom()) return; L.mode = val; if (val === 'host' && !L.sizePicked) { deps.setTeam?.(8); normalizeBots(); } L.msg = null; play('ping', 1.15); persist(); if (val === 'join') fetchRooms(true); render(); return; }
-      if (act === 'netmode') { L.netMode = val; netApi()?.setNetMode?.(val); persist(); play('ping', 1.1); render(); return; }
-      if (act === 'host-create') {
-        const net = netApi(); if (!net) { L.msg = { tone: 'err', text: 'Online service not ready yet.' }; render(); return; }
-        net.state.name = L.name.trim() || net.state.name || 'Host';
-        net.setCfg?.({ netMode: L.netMode, team: teamSize(), diff: st8().diff || 'standard' });
-        net.connect(true);
-        L.msg = { tone: 'ok', text: 'Creating ' + (L.netMode === 'lan' ? 'LAN 120Hz' : 'Internet 30Hz') + ' room…' };
+      if (act === 'ov-close') { L.pickBotIdx = -1; render(); return; }
+      if (act === 'step') {
+        const n = +val;
+        if (n === 1 && guest()) return;
+        L.step = n; L.pickBotIdx = -1; L.msg = null; play('ping', 1.15); render(); return;
+      }
+      if (act === 'mode') {
+        if (inRoom()) return;
+        L.mode = val;
+        if (val === 'host' && !L.sizePicked) { deps.setTeam?.(8); syncBotSlots(); }
+        L.msg = null; play('ping', 1.15); persist();
+        if (val === 'join') fetchRooms(true);
         render(); return;
       }
+      if (act === 'netmode') { L.netMode = val; netApi()?.setNetMode?.(val); persist(); play('ping', 1.1); render(); return; }
+      if (act === 'host-create') { hostRoomNow(true); return; }
       if (act === 'join-go') {
         const net = netApi(); const code = cleanCode(val || L.code);
         if (!net) { L.msg = { tone: 'err', text: 'Online service not ready yet.' }; render(); return; }
         if (code.length < 4) { L.msg = { tone: 'warn', text: 'Enter a 4-letter room code first.' }; play('thud'); render(); return; }
         net.state.name = L.name.trim() || net.state.name || 'Hero';
+        L.autoAdvanceJoin = true;
         net.connect(false, code);
         L.msg = { tone: 'ok', text: 'Joining room ' + code + '…' };
         render(); return;
       }
-      if (act === 'leave-room') { netApi()?.leave?.(); L.msg = { tone: 'ok', text: 'Left room.' }; render(); return; }
+      if (act === 'leave-room') { netApi()?.leave?.(); L.pickBotIdx = -1; L.step = 1; L.msg = { tone: 'ok', text: 'Left room.' }; render(); return; }
       if (act === 'copy-link') {
         const code = NS()?.room || '';
         const link = location.origin + location.pathname + '?join=' + code + location.hash;
@@ -477,33 +557,53 @@ export const createLobby = (deps) => {
         return;
       }
       if (act === 'diff') { deps.setDiff?.(val); if (amHost()) netApi()?.setCfg?.({ diff: val }); play('ping', 1.1); render(); return; }
-      if (act === 'size') { L.sizePicked = true; deps.setTeam?.(+val); normalizeBots(); if (amHost()) netApi()?.setCfg?.({ team: +val }); play('ping', 1.15); render(); return; }
+      if (act === 'size') { L.sizePicked = true; deps.setTeam?.(+val); syncBotSlots(); if (amHost()) netApi()?.setCfg?.({ team: +val, botSlots: L.bots.slice() }); play('ping', 1.15); render(); return; }
       if (act === 'join-fight') { deploy(); return; }
       if (act === 'order') { deps.setAutonomyPreset?.(val); play('ping', 1.15); render(); return; }
       if (act === 'pick-me') { setMyHero(val); return; }
       if (act === 'rename') { netApi()?.editName(); return; }
-      if (act === 'sel-bot') { L.activeBot = +val; L.msg = null; play('ping', 1.1); render(); return; }
-      if (act === 'pick-bot') { setBotHero(L.activeBot, val); return; }
-      if (act === 'clear-bot') {
-        const idx = +val;
-        const used = new Set([L.my, ...remotePlayers().map((r) => r.file).filter(Boolean), ...L.bots]);
-        const free = ROSTER.filter((r) => !used.has(r.file));
-        if (free.length) { L.bots[idx] = free[Math.floor(Math.random() * free.length)].file; play('ping', 1.15); persist(); render(); }
-        return;
+      if (act === 'open-bot-pick') {
+        if (!canEditBots()) return;
+        L.pickBotIdx = +val; L.msg = null; play('ping', 1.15); render(); return;
       }
-      if (act === 'swap-bots') {
-        const [a, b2] = val.split(',').map(Number);
-        [L.bots[a], L.bots[b2]] = [L.bots[b2], L.bots[a]];
-        L.msg = { tone: 'ok', text: 'Swapped bot heroes cleanly!' };
-        play('ping', 1.3); persist(); render(); return;
+      if (act === 'pick-bot') { setBotHero(L.pickBotIdx, val === 'random' ? null : val); return; }
+      if (act === 'reset-bots') { resetBotsRandom(); return; }
+      if (act === 'toggle-ready') {
+        const S = NS();
+        const next = !S?.lobReady?.has?.(S.id);
+        netApi()?.setReady?.(next);
+        play('ping', next ? 1.3 : 0.95);
+        render(); return;
       }
-      if (act === 'shuffle') { shuffleBots(); return; }
+      if (act === 'promote') {
+        const tid = +val;
+        if (!amHost() || !tid) return;
+        netApi()?.promoteHost?.(tid);
+        L.pickBotIdx = -1;
+        L.msg = { tone: 'ok', text: 'Host transferred!' };
+        play('ping', 1.3);
+        render(); return;
+      }
       if (act === 'next') {
-        if (L.step === 1) { L.step = 2; L.msg = null; play('ping', 1.2); render(); return; }
-        if (L.step === 2) { if (teamSize() <= 1) deploy(); else { L.step = 3; L.msg = null; play('ping', 1.2); render(); } return; }
+        if (L.step === 1) {
+          if (L.mode === 'host' && !inRoom()) { hostRoomNow(true); return; }
+          if (L.mode === 'join' && !inRoom()) {
+            const code = cleanCode(L.code);
+            if (code.length < 4) { L.msg = { tone: 'warn', text: 'Pick an open room or enter a 4-letter room code first.' }; play('thud'); render(); return; }
+            const net = netApi();
+            if (net) { net.state.name = L.name.trim() || net.state.name || 'Hero'; L.autoAdvanceJoin = true; net.connect(false, code); L.msg = { tone: 'ok', text: 'Joining room ' + code + '…' }; render(); }
+            return;
+          }
+          L.step = 2; L.msg = null; play('ping', 1.2); render(); return;
+        }
+        if (L.step === 2) { L.step = 3; L.pickBotIdx = -1; L.msg = null; play('ping', 1.2); render(); return; }
         deploy(); return;
       }
-      if (act === 'back') { if (L.step > 1) { L.step--; L.msg = null; play('ping', 1.0); render(); } return; }
+      if (act === 'back') {
+        if (L.step === 3) { L.step = 2; L.pickBotIdx = -1; L.msg = null; play('ping', 1.0); render(); return; }
+        if (L.step === 2 && !guest()) { L.step = 1; L.msg = null; play('ping', 1.0); render(); return; }
+        return;
+      }
       if (act === 'deploy') { deploy(); return; }
       if (act === 'ab-beat') { studio?.reel?.jump?.(+val); return; }
     });
@@ -513,18 +613,34 @@ export const createLobby = (deps) => {
     });
     window.addEventListener('keydown', (e) => {
       if (!L.isOpen || document.querySelector('.nt-rename[open]')) return;
-      if (e.key === 'Escape') { e.preventDefault(); deps.onCancel?.(); }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (L.pickBotIdx >= 0) { L.pickBotIdx = -1; render(); return; }
+        deps.onCancel?.();
+      }
     });
+  };
+
+  const pingBadge = (ms, isLocal) => {
+    if (isLocal) return '<span class="lb-ping g">Local</span>';
+    if (!Number.isFinite(ms)) return '<span class="lb-ping">… ms</span>';
+    const cls = ms <= 40 ? 'g' : ms <= 95 ? 'y' : 'r';
+    return `<span class="lb-ping ${cls}">${Math.round(ms)} ms</span>`;
   };
 
   const render = () => {
     if (!root || !L.isOpen) return;
-    normalizeBots();
-    const s = st8(), diff = s.diff || 'standard', sz = teamSize(), preset = autoPresetOf(s.autonomy);
+    syncBotSlots();
+    const s = st8(), diff = (inRoom() ? NS()?.diff : null) || s.diff || 'standard', sz = teamSize(), preset = autoPresetOf(s.autonomy);
     const S = NS(), liveRoom = inRoom(), rems = remotePlayers(), bCnt = botCount();
     const myHero = byFile(L.my) || ROSTER[0];
-    const hasStep3 = sz > 1;
-    if (L.step === 3 && !hasStep3) L.step = 2;
+    const isGuest = guest();
+
+    // Auto-advance newly joined guests straight into Step 2: Choose Hero
+    if (L.autoAdvanceJoin && liveRoom) {
+      L.autoAdvanceJoin = false;
+      if (L.step === 1) L.step = 2;
+    }
 
     // Step 1: Game & Network
     let netBoxHtml = '';
@@ -533,7 +649,7 @@ export const createLobby = (deps) => {
         const playersTxt = (S.players || []).map((p) => esc(p.name) + (p.id === S.id ? ' (Host)' : '')).join(' · ');
         netBoxHtml = `<div class="lb-netbox">
           <div class="lb-codechip"><span>ROOM</span><b>${esc(S.room || '----')}</b></div>
-          <button type="button" class="lb-btn sm" data-act="copy-link">📋 Copy Invite Link</button>
+          <button type="button" class="lb-btn sm" data-act="copy-link">📋 Copy Invite</button>
           <div class="lb-seg">${NET_MODES.map(([id, lbl]) => `<button type="button" class="${S.netMode === id ? 'on' : ''}" data-act="netmode" data-v="${id}">${lbl}</button>`).join('')}</div>
           <div style="flex:1;font:700 12px system-ui;color:#cfe0ff">Connected: <b>${playersTxt || 'Just you'}</b></div>
           <button type="button" class="lb-btn sm red" data-act="leave-room">Leave</button>
@@ -542,14 +658,14 @@ export const createLobby = (deps) => {
         netBoxHtml = `<div class="lb-netbox">
           <div class="lb-fld"><label for="lb-name">Your Name</label><input id="lb-name" class="lb-in" value="${esc(L.name || S?.name || '')}" placeholder="Hero name"></div>
           <div class="lb-fld"><label>Server Tick</label><div class="lb-seg">${NET_MODES.map(([id, lbl]) => `<button type="button" class="${L.netMode === id ? 'on' : ''}" data-act="netmode" data-v="${id}">${lbl}</button>`).join('')}</div></div>
-          <button type="button" class="lb-btn go" data-act="host-create" style="margin-left:auto">🏠 Create Room</button>
+          <button type="button" class="lb-btn go" data-act="host-create" style="margin-left:auto">🏠 Create Room &amp; Choose Hero →</button>
         </div>`;
       }
     } else if (L.mode === 'join') {
       if (liveRoom && !amHost()) {
         netBoxHtml = `<div class="lb-netbox">
           <div class="lb-codechip"><span>JOINED</span><b>${esc(S.room || '----')}</b></div>
-          <div style="flex:1;font:700 12.5px system-ui;color:#9dffb8">${S.running ? 'Battle is in progress — jump in or retake your hero!' : 'Connected to host · Pick your hero in Step 2!'}</div>
+          <div style="flex:1;font:700 12.5px system-ui;color:#9dffb8">${S.running ? 'Battle is in progress — pick your hero or jump in!' : 'Connected to host · Choose your hero in Step 2!'}</div>
           ${S.running ? '<button type="button" class="lb-btn sm go" data-act="join-fight">⚔️ Join the Fight</button>' : ''}
           <button type="button" class="lb-btn sm red" data-act="leave-room">Leave Room</button>
         </div>`;
@@ -560,12 +676,13 @@ export const createLobby = (deps) => {
         netBoxHtml = `<div class="lb-netbox">
           <div class="lb-fld"><label for="lb-name">Your Name</label><input id="lb-name" class="lb-in" value="${esc(L.name || S?.name || '')}" placeholder="Hero name"></div>
           <div class="lb-fld"><label for="lb-code">Room Code</label><input id="lb-code" class="lb-in code" value="${esc(L.code)}" placeholder="ABCD" maxlength="4"></div>
-          <button type="button" class="lb-btn go" data-act="join-go">🔗 Join</button>
+          <button type="button" class="lb-btn go" data-act="join-go">🔗 Join Room</button>
           <div class="lb-rooms">${rmBtns}</div>
         </div>`;
       }
     }
 
+    const showHostSettings = L.mode !== 'join' || amHost();
     const step1Html = `<div class="lb-pane ${L.step === 1 ? 'on' : ''}">
       <div>
         <div class="lb-sec-h"><h4>Play Mode</h4><small>${liveRoom ? 'Connected to Room ' + esc(S.room) : 'Choose Solo or Multiplayer'}</small></div>
@@ -576,23 +693,23 @@ export const createLobby = (deps) => {
         </div>
       </div>
       ${netBoxHtml}
-      <div class="lb-s1-grid">
+      ${showHostSettings ? `<div class="lb-s1-grid">
         <div>
           <div class="lb-sec-h"><h4>Difficulty</h4><small>${DIFF_INFO[diff]?.label || 'Standard'}</small></div>
           <div class="lb-diffs">${Object.entries(DIFF_INFO).map(([id, d]) => `<button type="button" class="lb-diff ${diff === id ? 'on' : ''}" data-act="diff" data-v="${id}" title="${esc(d.label + ' — ' + d.desc)}"><i>${d.ico}</i><b>${d.label}</b><span>${d.desc}</span></button>`).join('')}</div>
         </div>
         <div>
-          <div class="lb-sec-h"><h4>Squad Size</h4><small>${sz}× Total Heroes</small></div>
+          <div class="lb-sec-h"><h4>Max Players / Squad Size</h4><small>${sz}× Total Heroes</small></div>
           <div class="lb-sizes">${SQUADS.map(([n, nm, sub]) => `<button type="button" class="lb-sz ${sz === n ? 'on' : ''}" data-act="size" data-v="${n}"><b>${n}×</b><span>${nm}</span><small>${sub}</small></button>`).join('')}</div>
         </div>
       </div>
       ${sz > 1 ? `<div>
-        <div class="lb-sec-h"><h4>AI Bot Orders</h4><small>${bCnt} AI Hero${bCnt === 1 ? '' : 'es'} in Squad</small></div>
+        <div class="lb-sec-h"><h4>AI Bot Orders</h4><small>Empty slots fill with Random bots · customize in Lobby</small></div>
         <div class="lb-orders">${ORDERS.map((o) => `<button type="button" class="lb-ord ${preset === o.id ? 'on' : ''}" data-act="order" data-v="${o.id}"><b><span>${o.ico}</span>${o.name}</b><span>${o.desc}</span></button>`).join('')}</div>
-      </div>` : ''}
+      </div>` : ''}` : ''}
     </div>`;
 
-    // Step 2: Choose Your Hero
+    // Step 2: Choose Your Hero (Tank · Ranged · Caster)
     const tileHtml = (r) => {
       const own = ownerOf(r.file);
       const isMe = own?.kind === 'you';
@@ -600,7 +717,7 @@ export const createLobby = (deps) => {
       const isBot = own?.kind === 'bot';
       const rdy = studio?.ready?.(r.file);
       const tag = isMe ? '<span class="lb-tag you">YOU ✓</span>' : isHum ? `<span class="lb-tag hum">${esc(own.label)}</span>` : isBot ? `<span class="lb-tag bot">${esc(own.label)}</span>` : '';
-      return `<button type="button" class="lb-tile ${isMe ? 'on' : ''} ${isHum ? 'taken' : ''} ${rdy ? '' : 'wait'}" style="--c:${r.color}" data-act="pick-me" data-v="${r.file}" title="${isHum ? 'Taken by ' + esc(own.label) : isBot ? 'Held by ' + esc(own.label) + ' (click to swap)' : r.label}">
+      return `<button type="button" class="lb-tile ${isMe ? 'on' : ''} ${isHum ? 'taken' : ''} ${rdy ? '' : 'wait'}" style="--c:${r.color}" data-act="pick-me" data-v="${r.file}" title="${isHum ? 'Taken by ' + esc(own.label) : isBot ? 'Held by ' + esc(own.label) + ' (click to take)' : r.label}">
         ${tag}
         <span class="lb-por"><img alt="" src="${rdy ? studio.url(r.file) : ''}"><span class="ico">${heroIconSvg(r, 22)}</span></span>
         <b>${esc(r.label)}</b>
@@ -611,7 +728,7 @@ export const createLobby = (deps) => {
     const curBeat = abs[L.beat] || abs[0];
 
     const step2Html = `<div class="lb-pane ${L.step === 2 ? 'on' : ''}">
-      ${guest() && S.phase === 'lobby' ? `<div class="lb-sec-h"><b>${esc(S.players.find(p => p.id === S.id)?.name)}</b><button type="button" class="lb-btn sm" data-act="rename">Change name</button></div>` : ''}
+      ${isGuest && S.phase === 'lobby' ? `<div class="lb-sec-h"><b>${esc(S.players.find(p => p.id === S.id)?.name)} · Room ${esc(S.room)}</b><button type="button" class="lb-btn sm" data-act="rename">Change name</button></div>` : ''}
       <div class="lb-s2">
         <div class="lb-roster">
           ${GROUPS.map((g) => {
@@ -634,7 +751,7 @@ export const createLobby = (deps) => {
           <div class="lb-hero-hdr">
             ${heroIconSvg(myHero, 38)}
             <div>
-              <h3>${esc(myHero.label)}<em>${esc(myHero.title)}</em></h3>
+              <h3>${esc(myHero.label)}<em>${esc(classLabel(myHero.cls))} · ${esc(myHero.title)}</em></h3>
               <p>${esc(myHero.tag)}</p>
             </div>
           </div>
@@ -652,95 +769,177 @@ export const createLobby = (deps) => {
       </div>
     </div>`;
 
-    // Step 3: Squad & Launch
-    const activeBotNum = L.activeBot + 2 + rems.length;
-    const squadCards = [
-      `<div class="lb-sq-card you">
-        ${heroIconSvg(myHero, 34)}
-        <div class="lb-sq-info"><small>YOU · LEADER</small><b>${esc(myHero.label)}</b><span>${esc(myHero.cls)} · ${esc(myHero.title)}</span></div>
-      </div>`,
-      ...rems.map((rem) => {
-        const rh = byFile(rem.file) || ROSTER[0];
-        return `<div class="lb-sq-card hum">
-          ${heroIconSvg(rh, 34)}
-          <div class="lb-sq-info"><small>PLAYER</small><b>${esc(rem.name)}</b><span>${esc(rh.label)} · Locked</span></div>
-        </div>`;
-      }),
-      ...L.bots.map((bf, idx) => {
-        const bh = byFile(bf) || ROSTER[0];
-        const act = idx === L.activeBot;
-        const num = idx + 2 + rems.length;
-        return `<div class="lb-sq-card ${act ? 'act' : ''}" data-act="sel-bot" data-v="${idx}">
-          ${heroIconSvg(bh, 34)}
-          <div class="lb-sq-info"><small>BOT ${num}${act ? ' · PICKING' : ''}</small><b>${esc(bh.label)}</b><span>${esc(bh.cls)}</span></div>
-          <button type="button" class="lb-sq-x" data-act="clear-bot" data-v="${idx}" title="Roll another random unique hero for Bot ${num}">🎲</button>
-        </div>`;
-      }),
-    ].join('');
+    // Step 3: Unified Lobby
+    const myName = liveRoom ? (S.players?.find((p) => p.id === S.id)?.name || L.name || S.name || 'You') : (L.name || 'You');
+    const myReady = liveRoom ? !!S.lobReady?.has?.(S.id) : true;
+    const myPing = liveRoom ? (Number.isFinite(S.ping) ? S.ping : S.pings?.[S.id]) : null;
+    const humans = [
+      { id: liveRoom ? S.id : 0, name: myName, isMe: true, host: !liveRoom || amHost(), away: false, ready: myReady, ping: myPing, hero: myHero },
+      ...rems.map((rem) => ({ id: rem.id, name: rem.name, isMe: false, host: rem.host, away: rem.away, ready: rem.ready, ping: rem.ping, hero: byFile(rem.file) || ROSTER[0] })),
+    ].sort((a, b) => (b.host ? 1 : 0) - (a.host ? 1 : 0));
 
-    const botTray = ROSTER.map((r) => {
-      const own = ownerOf(r.file);
-      const isCur = L.bots[L.activeBot] === r.file;
-      const isLocked = own && (own.kind === 'you' || own.kind === 'hum');
-      const isOtherBot = own && own.kind === 'bot' && own.idx !== L.activeBot;
-      const sub = isCur ? 'Selected' : isLocked ? 'Taken · ' + own.label : isOtherBot ? 'Taken · ' + own.label : r.cls;
-      return `<button type="button" class="lb-btile ${isCur ? 'cur' : ''} ${isLocked ? 'locked' : ''} ${isOtherBot ? 'taken' : ''}" style="--c:${r.color}" data-act="pick-bot" data-v="${r.file}" ${isLocked ? 'disabled' : ''}>
-        ${heroIconSvg(r, 26)}
-        <div style="min-width:0"><b>${esc(r.label)}</b><small>${esc(sub)}</small></div>
-      </button>`;
-    }).join('');
+    const readyHumans = humans.filter((h) => h.ready).length;
+    const anyCustomBot = L.bots.some(Boolean);
+    const orderName = ORDERS.find((o) => o.id === preset)?.name || 'Full Auto';
+    const diffMeta = DIFF_INFO[diff] || DIFF_INFO.standard;
+
+    const lobTopBar = liveRoom
+      ? `<div class="lb-lob-bar online">
+          <div class="lb-codechip"><span>ROOM</span><b>${esc(S.room || '----')}</b></div>
+          <button type="button" class="lb-btn sm" data-act="copy-link">📋 Copy Invite</button>
+          <div class="lb-lob-meta">
+            <span class="lb-pill">${S.netMode === 'internet' ? '🌐 Internet 30Hz' : '⚡ LAN 120Hz'}</span>
+            <span class="lb-pill">${diffMeta.ico} ${esc(diffMeta.label)}</span>
+            <span class="lb-pill">👥 ${humans.length}/${sz} Players</span>
+            ${sz > 1 ? `<span class="lb-pill">🤖 ${esc(orderName)}</span>` : ''}
+            <span class="lb-pill ${readyHumans === humans.length ? 'ok' : ''}">✓ ${readyHumans}/${humans.length} Ready</span>
+          </div>
+          ${canEditBots() && anyCustomBot ? '<button type="button" class="lb-btn sm" data-act="reset-bots">🎲 Reset Bots</button>' : ''}
+          <button type="button" class="lb-btn sm red" data-act="leave-room">Leave</button>
+        </div>`
+      : `<div class="lb-lob-bar">
+          <div class="lb-lob-meta">
+            <span class="lb-pill gold">⚔️ Solo Expedition</span>
+            <span class="lb-pill">${diffMeta.ico} ${esc(diffMeta.label)}</span>
+            <span class="lb-pill">👥 ${sz}× Squad</span>
+            ${sz > 1 ? `<span class="lb-pill">🤖 ${esc(orderName)}</span>` : ''}
+          </div>
+          ${anyCustomBot ? '<button type="button" class="lb-btn sm" data-act="reset-bots">🎲 All Bots Random</button>' : ''}
+        </div>`;
+
+    const humanRows = humans.map((h) => {
+      const canPromote = amHost() && !h.isMe && !h.away && !S?.running;
+      const canRename = isGuest && h.isMe && S?.phase === 'lobby';
+      return `<div class="lb-row ${h.isMe ? 'you' : 'hum'}">
+        <div class="lb-row-av">${heroIconSvg(h.hero, 32)}</div>
+        <div class="lb-row-main">
+          <div class="lb-row-top">
+            <b>${esc(h.name)}</b>
+            ${h.isMe ? '<span class="lb-badge you">YOU</span>' : ''}
+            ${h.host ? '<span class="lb-badge host">👑 Host</span>' : ''}
+            ${h.away ? '<span class="lb-badge away">Away</span>' : ''}
+            ${canRename ? '<button type="button" class="lb-btn sm" style="min-height:22px;padding:0 7px;font-size:10.5px" data-act="rename">✎</button>' : ''}
+          </div>
+          <div class="lb-row-sub">${esc(h.hero.label)} · ${esc(classLabel(h.hero.cls))}</div>
+        </div>
+        <div class="lb-row-end">
+          ${pingBadge(h.ping, !liveRoom)}
+          ${liveRoom ? `<span class="lb-rdy ${h.ready ? 'on' : ''}">${h.ready ? '✓ Ready' : 'Not Ready'}</span>` : '<span class="lb-rdy on">✓ Ready</span>'}
+          ${canPromote ? `<button type="button" class="lb-btn sm" data-act="promote" data-v="${h.id}" title="Promote ${esc(h.name)} to room host">👑 Promote</button>` : ''}
+        </div>
+      </div>`;
+    });
+
+    const botRows = Array.from({ length: bCnt }, (_, idx) => {
+      const bf = L.bots[idx] || null;
+      const bh = bf ? byFile(bf) : null;
+      const num = humans.length + idx + 1;
+      const editable = canEditBots();
+      return `<div class="lb-row bot ${bh ? 'picked' : ''} ${editable ? 'edit' : ''}" ${bh ? `style="--c:${bh.color}"` : ''} ${editable ? `data-act="open-bot-pick" data-v="${idx}" role="button" tabindex="0" title="Click to choose hero for Bot ${num}"` : ''}>
+        <div class="lb-row-av">${bh ? heroIconSvg(bh, 32) : '🎲'}</div>
+        <div class="lb-row-main">
+          <div class="lb-row-top">
+            <b>${bh ? esc(bh.label) : 'Random Hero'}</b>
+            <span class="lb-badge bot">🤖 Bot ${num}</span>
+          </div>
+          <div class="lb-row-sub">${bh ? `${esc(classLabel(bh.cls))} · ${esc(bh.title)}` : 'Picks a unique hero on launch'}</div>
+        </div>
+        <div class="lb-row-end">
+          ${editable ? `<span class="lb-edit-hint">${bh ? 'Change' : 'Choose'}</span>` : '<span class="lb-rdy on">AI Ready</span>'}
+        </div>
+      </div>`;
+    });
 
     const step3Html = `<div class="lb-pane ${L.step === 3 ? 'on' : ''}">
+      ${lobTopBar}
       <div>
         <div class="lb-sec-h">
-          <h4>Your Squad Lineup (${sz} Unique Heroes)</h4>
-          <div style="display:flex;align-items:center;gap:8px">
-            <small>Click any Bot card below to customize its hero</small>
-            ${bCnt > 0 ? '<button type="button" class="lb-btn sm" data-act="shuffle">🎲 Shuffle All Bots</button>' : ''}
-          </div>
+          <h4>Party Roster (${sz} Slot${sz === 1 ? '' : 's'})</h4>
+          <small>${bCnt > 0 ? (canEditBots() ? 'Empty slots are Random Bots — click any Bot row to pick its hero' : 'Empty slots fill with AI Bots') : 'Full human squad'}</small>
         </div>
-        <div class="lb-sq-grid">${squadCards}</div>
+        <div class="lb-roster-grid ${sz > 4 ? 'two' : ''}">${humanRows.join('')}${botRows.join('')}</div>
       </div>
-      ${bCnt > 0 ? `<div>
-        <div class="lb-sec-h"><h4>Assign Hero to Bot ${activeBotNum}</h4><small>Each hero can only be picked once per game</small></div>
-        <div class="lb-bot-tray">${botTray}</div>
-      </div>` : ''}
     </div>`;
 
-    const recap = `${DIFF_INFO[diff]?.label || 'Standard'} · ${sz}× Squad${sz > 1 ? ' · ' + (ORDERS.find((o) => o.id === preset)?.name || 'Full Auto') : ''}`;
+    // Overlay for Host/Solo to pick a hero for a specific Bot row
+    let overlayHtml = '';
+    if (L.step === 3 && L.pickBotIdx >= 0 && L.pickBotIdx < bCnt && canEditBots()) {
+      const botSlotNum = humans.length + L.pickBotIdx + 1;
+      const curFile = L.bots[L.pickBotIdx] || null;
+      overlayHtml = `<div class="lb-ov">
+        <div class="lb-ov-card" role="dialog" aria-label="Choose Hero for Bot ${botSlotNum}">
+          <div class="lb-ov-hd">
+            <div><h3>🤖 Choose Hero for Bot ${botSlotNum}</h3><small>Leave on Random or assign any unpicked hero</small></div>
+            <button type="button" class="lb-x" data-act="ov-close" title="Close">✕</button>
+          </div>
+          <button type="button" class="lb-ov-rand ${!curFile ? 'cur' : ''}" data-act="pick-bot" data-v="random">
+            <i>🎲</i>
+            <div><b>Random Hero</b><span>Automatically picks a unique unpicked hero when the expedition launches</span></div>
+          </button>
+          <div class="lb-ov-grps">
+            ${GROUPS.map((g) => {
+              const list = ROSTER.filter((r) => r.cls === g.cls);
+              return `<div class="lb-ov-g" style="--gc:${g.col}">
+                <h5>${g.ico} ${g.title}</h5>
+                <div class="lb-bot-tray ${list.length <= 3 ? 'c3' : ''}">
+                  ${list.map((r) => {
+                    const own = ownerOf(r.file);
+                    const isCur = curFile === r.file;
+                    const isLocked = own && (own.kind === 'you' || own.kind === 'hum');
+                    const isOtherBot = own && own.kind === 'bot' && own.idx !== L.pickBotIdx;
+                    const sub = isCur ? 'Selected' : isLocked ? 'Taken · ' + own.label : isOtherBot ? 'Swap · ' + own.label : r.title;
+                    return `<button type="button" class="lb-btile ${isCur ? 'cur' : ''} ${isLocked ? 'locked' : ''} ${isOtherBot ? 'taken' : ''}" style="--c:${r.color}" data-act="pick-bot" data-v="${r.file}" ${isLocked ? 'disabled' : ''}>
+                      ${heroIconSvg(r, 26)}
+                      <div style="min-width:0"><b>${esc(r.label)}</b><small>${esc(sub)}</small></div>
+                    </button>`;
+                  }).join('')}
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>
+      </div>`;
+    }
+
+    const recap = `${diffMeta.label} · ${sz}× Squad${sz > 1 ? ' · ' + orderName : ''}`;
     let msgHtml = `<div class="lb-msg">${esc(recap)}</div>`;
     if (L.msg) {
-      const swapBtn = L.msg.swap ? `<button type="button" class="lb-btn sm go" data-act="swap-bots" data-v="${L.msg.swap.a},${L.msg.swap.b}">⇄ Swap with ${esc(L.msg.swap.lbl)}</button>` : '';
-      msgHtml = `<div class="lb-msg ${L.msg.tone || ''}"><span>${esc(L.msg.text)}</span>${swapBtn}</div>`;
+      msgHtml = `<div class="lb-msg ${L.msg.tone || ''}"><span>${esc(L.msg.text)}</span></div>`;
     }
 
     const leftBtn = L.step === 1
       ? '<button type="button" class="lb-btn" data-act="close">Cancel</button>'
-      : '<button type="button" class="lb-btn" data-act="back">← Back</button>';
+      : (L.step === 2 && isGuest)
+        ? '<button type="button" class="lb-btn red" data-act="leave-room">Leave Room</button>'
+        : `<button type="button" class="lb-btn" data-act="back">← ${L.step === 3 ? 'Choose Hero' : 'Game & Network'}</button>`;
     const inRunningRoom = liveRoom && !!S?.running;
+    const readyToggleBtn = (L.step === 3 && liveRoom && !inRunningRoom)
+      ? `<button type="button" class="lb-btn ${myReady ? 'hero' : ''}" style="--c:#7dffa0" data-act="toggle-ready">${myReady ? '✓ Ready' : 'Mark Ready'}</button>`
+      : '';
     const rightBtn = inRunningRoom
       ? `<button type="button" class="lb-btn go" data-act="deploy">⚔️ Join the Fight (${myHero.label})</button>`
       : L.step === 1
-        ? '<button type="button" class="lb-btn go" data-act="next">Next: Choose Hero →</button>'
-        : L.step === 2 && hasStep3
-          ? `<button type="button" class="lb-btn hero" style="--c:${myHero.color}" data-act="next">Next: Squad &amp; Bots →</button>`
-          : `<button type="button" class="lb-btn go" data-act="deploy" ${guest() ? 'disabled' : ''}>⚔️ ${guest() ? 'Waiting for Host…' : 'Launch Expedition (' + myHero.label + ')'}</button>`;
+        ? `<button type="button" class="lb-btn go" data-act="next">${L.mode === 'host' && !liveRoom ? 'Create Room & Choose Hero →' : L.mode === 'join' && !liveRoom ? 'Join & Choose Hero →' : 'Next: Choose Hero →'}</button>`
+        : L.step === 2
+          ? `<button type="button" class="lb-btn hero" style="--c:${myHero.color}" data-act="next">Next: Lobby →</button>`
+          : `<button type="button" class="lb-btn go" data-act="deploy" ${isGuest ? 'disabled' : ''}>⚔️ ${isGuest ? 'Waiting for Host…' : 'Launch Expedition'}</button>`;
 
     const card = root.querySelector('.lb-card');
     card.innerHTML = `
       <div class="lb-head">
         <div class="lb-brand"><b>HERO ISLE</b><span>New Expedition</span></div>
         <div class="lb-steps" role="tablist">
-          <button type="button" class="lb-step ${L.step === 1 ? 'on' : L.step > 1 ? 'done' : ''}" data-act="step" data-v="1"><i>${L.step > 1 ? '✓' : '1'}</i>Game &amp; Network</button>
+          <button type="button" class="lb-step ${L.step === 1 ? 'on' : L.step > 1 ? 'done' : ''}" data-act="step" data-v="1" ${isGuest ? 'disabled' : ''}><i>${L.step > 1 ? '✓' : '1'}</i>Game &amp; Network</button>
           <button type="button" class="lb-step ${L.step === 2 ? 'on' : L.step > 2 ? 'done' : ''}" data-act="step" data-v="2"><i>${L.step > 2 ? '✓' : '2'}</i>Choose Hero</button>
-          <button type="button" class="lb-step ${L.step === 3 ? 'on' : ''}" data-act="step" data-v="3" ${hasStep3 ? '' : 'hidden'}><i>3</i>Squad &amp; Launch</button>
+          <button type="button" class="lb-step ${L.step === 3 ? 'on' : ''}" data-act="step" data-v="3"><i>3</i>Lobby</button>
         </div>
         <button type="button" class="lb-x" data-act="close" title="Close">✕</button>
       </div>
       ${step1Html}
       ${step2Html}
       ${step3Html}
-      <div class="lb-foot">${leftBtn}${msgHtml}<div class="lb-acts">${rightBtn}</div></div>
+      <div class="lb-foot">${leftBtn}${msgHtml}<div class="lb-acts">${readyToggleBtn}${rightBtn}</div></div>
+      ${overlayHtml}
     `;
     if (L.step === 2) mountStudioIntoStep2();
   };
@@ -754,16 +953,17 @@ export const createLobby = (deps) => {
       if (byFile(roomPick)) L.my = roomPick;
       else if (!byFile(L.my)) L.my = byFile(s.look?.Knight) ? s.look.Knight : ROSTER[0].file;
       if (S && S.phase !== 'off') L.mode = S.host ? 'host' : 'join';
-      L.step = opts.step || 1;
+      L.step = opts.step || (guest() ? 2 : 1);
+      L.pickBotIdx = -1;
       L.msg = null;
       L.beat = 0;
     }
     if (opts.mode) L.mode = opts.mode;
-    if (opts.code) { L.code = cleanCode(opts.code); L.mode = 'join'; }
+    if (opts.code) { L.code = cleanCode(opts.code); L.mode = 'join'; L.autoAdvanceJoin = true; }
     L.isOpen = true;
     root.classList.add('on');
     attachStudio();
-    normalizeBots();
+    syncBotSlots();
     render();
     if (L.mode === 'join' && !inRoom()) fetchRooms(true);
     clearInterval(L.timer);
@@ -776,13 +976,14 @@ export const createLobby = (deps) => {
   const close = () => {
     if (!L.isOpen) return;
     L.isOpen = false;
+    L.pickBotIdx = -1;
     clearInterval(L.timer); L.timer = 0;
     root?.classList.remove('on');
     try { studio?.stop?.(); } catch {}
   };
 
   const syncNet = () => { if (L.isOpen) render(); };
-  const getBotFiles = () => { normalizeBots(); return L.bots.filter(Boolean); };
+  const getBotFiles = () => resolveBotFiles();
 
   return { open, close, isOpen: () => L.isOpen, getBotFiles, syncNet };
 };

@@ -7,8 +7,8 @@ export const POST_TIERS = [
   null,
   {
     tier: 1,
-    name: 'Outpost',
-    badge: 'T1 Outpost',
+    name: 'Command Post',
+    badge: 'Tier 1 - Command Post',
     heroCap: 8,
     maxTowerLvl: 1,
     buildR: 12, // hexes from the Command Post (fx-build and the server both read this)
@@ -18,7 +18,7 @@ export const POST_TIERS = [
   {
     tier: 2,
     name: 'Keep',
-    badge: 'T2 Keep',
+    badge: 'Tier 2 - Keep',
     cost: { wood: 24, stone: 24, copper: 8, iron: 6 },
     hpBonus: 1200,
     heroCap: 12,
@@ -30,7 +30,7 @@ export const POST_TIERS = [
   {
     tier: 3,
     name: 'Grand Citadel',
-    badge: 'T3 Citadel',
+    badge: 'Tier 3 - Grand Citadel',
     // stone was 45 (79 for a 4x squad): co-op squads sat 60+ stone short for minutes while mining near the mob paths
     cost: { stone: 30, iron: 14, silver: 8, gold: 6 },
     hpBonus: 2000,

@@ -647,21 +647,50 @@ export const initBuild = (cx) => {
     const rows = [1, 2, 3].map((lv) => {
       const s = towerStats(type, lv), t = tierForLvl(type, lv), c = lv === 1 ? d.cost : upgCost({ def: d, type, level: lv - 1 });
       const main = type === 'wall' ? '—' : type === 'sanctuary' ? `${pct(s.heal)}%` : f1(s.dmg);
-      return `<tr class="${lvlPost.v >= t ? '' : 'lk'}"><td>Lv${lv}</td><td>${main}</td><td>${s.hp}</td><td>${s.range ? f1(s.range) : '—'}</td><td>T${t}</td><td class="c">${cost(c)}</td></tr>`;
+      return `<tr class="${lvlPost.v >= t ? '' : 'lk'}"><td>Lv${lv}</td><td>${main}</td><td>${s.hp}</td><td>${s.range ? f1(s.range) : '—'}</td><td>Tier ${t}</td><td class="c">${cost(c)}</td></tr>`;
     }).join('');
     const build = d.need / ((C()?.mods.build || 1) * (TUNE.buildMul || 1));
-    return `<h5><span>${d.icon} ${d.name}</span>${locked ? `<em class="lk">🔒 Unlocks at T${req} ${postTierOf(req).name}</em>` : `<em>${st.role}</em>`}</h5>
+    return `<h5><span>${d.icon} ${d.name}</span>${locked ? `<em class="lk">🔒 Unlocks at ${postTierOf(req).badge}</em>` : `<em>${st.role}</em>`}</h5>
       <p>${st.what}</p><div class="st">${statGrid(st)}<div><span>Build</span> ${f1(build)}s</div></div>
       <div class="sp">✦ ${st.special}</div>
       <table><tr><th></th><th>${type === 'sanctuary' ? 'Heal' : 'Dmg'}</th><th>HP</th><th>Rng</th><th>Base</th><th>Cost</th></tr>${rows}</table>
       <div class="ft">Lv2/Lv3 upgrades: stand near it and press <b>U</b>, or select it</div>`;
   };
+  const postInfoHtml = () => {
+    const up = postRequirements();
+    if (!up) return '';
+    const cost = (c) => Object.keys(c).map((k) => `<span>${iconSvg(k, RES[k].color, 11)}${c[k]}</span>`).join('');
+    const unlocks = ORDER.filter((k) => (TOWER_TIER[k] || TYPES[k].tier || 1) === up.tier).map((k) => `${TYPES[k].icon} ${TYPES[k].name}`);
+    const curT = postTierOf(lvlPost.v), nxT = postTierOf(up.tier);
+    return `<h5><span>🏰 ${nxT.badge}</span><em style="color:${up.ready ? '#7dffa0' : '#ffd34d'}">${up.ready ? '✓ Ready to upgrade' : 'Upgrade Base'}</em></h5>
+      <p>${up.desc}</p>
+      <div class="st">
+        <div><span>Base HP</span> +${up.hpBonus || 1000}</div>
+        <div><span>Build Zone</span> ${curT.buildR} → ${nxT.buildR} hexes</div>
+        <div><span>Tower Cap</span> Lv ${maxTowerLvlForPost(lvlPost.v)} → Lv ${maxTowerLvlForPost(up.tier)}</div>
+        <div><span>Hero Cap</span> Lv ${curT.heroCap || '—'} → Lv ${nxT.heroCap || '—'}</div>
+      </div>
+      ${unlocks.length ? `<div class="sp">✦ Unlocks: ${unlocks.join(' · ')}</div>` : ''}
+      ${up.gate.progress ? `<div class="sp" style="color:${up.gate.ok ? '#7dffa0' : '#ffb86c'}">⚑ ${up.gate.progress}</div>` : ''}
+      <div class="ft">Cost: <span class="c" style="display:inline-flex;gap:6px;vertical-align:middle;margin-left:4px">${cost(up.cost)}</span></div>`;
+  };
   const info = document.createElement('div'); info.className = 'wx bd-info'; ui.appendChild(info);
   const INF = { details: false, hover: null, kbdT: 0, key: '' };
   const showInfo = () => {
-    const type = INF.details ? (INF.hover || B.sel) : null;
+    const type = INF.hover === 'post' ? (INF.details ? 'post' : null) : (INF.details ? (INF.hover || B.sel) : null);
     if (!B.open || !type || pal.style.display === 'none') { info.style.display = 'none'; INF.key = ''; return; }
-    if (INF.key !== type + palKey) { INF.key = type + palKey; info.innerHTML = infoHtml(type); info.classList.toggle('locked', !canBuildType(type, lvlPost.v)); }
+    if (INF.key !== type + palKey) {
+      INF.key = type + palKey;
+      if (type === 'post') {
+        const html = postInfoHtml();
+        if (!html) { info.style.display = 'none'; return; }
+        info.innerHTML = html;
+        info.classList.toggle('locked', !postRequirements()?.ready);
+      } else {
+        info.innerHTML = infoHtml(type);
+        info.classList.toggle('locked', !canBuildType(type, lvlPost.v));
+      }
+    }
     info.style.display = 'block';
     const Z = window.__uiZ || 1, ir = info.getBoundingClientRect();
     const ur = ui.getBoundingClientRect(), pr = pal.getBoundingClientRect(), card = pal.querySelector(`[data-k="${type}"]`)?.getBoundingClientRect() || pr, w = ir.width, h = ir.height;
@@ -682,7 +711,7 @@ export const initBuild = (cx) => {
     const sk = B.sel + '|' + lvlPost.v + '|' + C().teamSize() + '|' + (up?.gate.progress || '') + '|' + upgReady.length + '|' + B.list.length + '|' + Object.values(EC().stock).join(',');
     if (!force && sk === palKey) return; palKey = sk;
     const postCard = up ? `<div class="bd-upbox${up.ready ? '' : ' no'}" data-k="post" title="${up.desc} · ${missingTip(up.cost)}">
-      <div style="flex:1;min-width:0"><b>🏰 Upgrade Base → T${up.tier} ${up.name}</b><small>${costText(up.cost)}</small>${up.gate.progress ? `<small>${up.gate.progress}</small>` : ''}${up.gate.need ? '<small>Select a tower and press U to upgrade it.</small>' : ''}</div>
+      <div style="flex:1;min-width:0"><b>🏰 Upgrade → ${postTierOf(up.tier).badge}</b><small>${costText(up.cost)}</small>${up.gate.progress ? `<small>${up.gate.progress}</small>` : ''}${up.gate.need ? '<small>Select a tower and press U to upgrade it.</small>' : ''}</div>
       <span style="font:900 10.5px ui-monospace;color:${up.ready ? '#7dffa0' : '#ffd34d'};flex:none">${up.ready ? '✓ Ready' : 'Locked'}</span>
     </div>` : '';
     const placedList = B.list.filter((S) => S.built && !S.dead);
@@ -693,7 +722,7 @@ export const initBuild = (cx) => {
       : nextNeed
         ? `⬆ ${nextNeed.name} Lv ${nextNeed.level + 1}: need ${lack(upgCost(nextNeed))}`
         : nextCapLocked
-          ? `🔒 Upgrade Base to T${lvlPost.v + 1} above to unlock Lv ${maxLv + 1} towers`
+          ? `🔒 Upgrade to ${postTierOf(lvlPost.v + 1).badge} above to unlock Lv ${maxLv + 1} towers`
           : `✅ All ${placedList.length} buildings at max Lv ${maxLv}`;
     const quickBar = placedList.length > 0 ? `<div class="bd-quick">
       <span>${quickHint}</span>
@@ -702,7 +731,7 @@ export const initBuild = (cx) => {
     const keepScroll = pal.querySelector('.bd-list')?.scrollTop || 0;
     pal.innerHTML = `<h4>Build · ${curTier.badge} <button type="button" data-details aria-pressed="${INF.details}">${INF.details ? 'Hide stats' : 'Tower stats'}</button><span data-x="1">Esc ✕</span></h4>${postCard}${quickBar}<div class="bd-list">` + ORDER.map((k, i) => {
       const d = TYPES[k], req = d.tier || 1, locked = lvlPost.v < req, ok = !locked && EC().canPay(d.cost);
-      const lockTag = locked ? `<span class="lkt" title="Unlocks at Tier ${req} · ${postTierOf(req).name}">🔒 T${req}</span>` : costHtml(d.cost);
+      const lockTag = locked ? `<span class="lkt" title="Unlocks at ${postTierOf(req).badge}">🔒 Tier ${req}</span>` : costHtml(d.cost);
       return `<div class="bd-card${B.sel === k ? ' sel' : ''}${ok ? '' : ' no'}${locked ? ' lk' : ''}" data-k="${k}"><div class="ic">${d.icon}</div><div class="hd"><b>${d.name}</b><div class="bd-cost">${lockTag}</div></div><div class="role">${towerStats(k, 1).role}</div></div>`;
     }).join('') +
       `</div><div class="bd-msg">${defaultMsg()}</div>`;
@@ -715,8 +744,11 @@ export const initBuild = (cx) => {
       if (cand) { upgrade(cand); renderPal(true); }
     });
     // clicks come from the mouse or from fx-menu-nav stepping with arrows / wheel: either way the detail panel follows the selection
-    for (const c of pal.querySelectorAll('.bd-card,.bd-upbox')) c.onclick = (e) => { e.stopPropagation(); choose(c.dataset.k, true); };
-    for (const c of pal.querySelectorAll('.bd-card')) { c.onmouseenter = () => { INF.hover = c.dataset.k; showInfo(); }; c.onmouseleave = () => { if (INF.hover === c.dataset.k) INF.hover = null; showInfo(); }; }
+    for (const c of pal.querySelectorAll('.bd-card,.bd-upbox')) {
+      c.onclick = (e) => { e.stopPropagation(); choose(c.dataset.k, true); };
+      c.onmouseenter = () => { INF.hover = c.dataset.k; showInfo(); };
+      c.onmouseleave = () => { if (INF.hover === c.dataset.k) INF.hover = null; showInfo(); };
+    }
     if (B.open && ghost) updateGhost();
   };
   const choose = (k, kbd) => {
@@ -1050,10 +1082,11 @@ export const initBuild = (cx) => {
     for (const r of rims.values()) if (r.obj?.parent) things.remove(r.obj);
   };
   const fmtN = (n) => (n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(Math.round(n)));
-  const selHtml = (S) => {
-    const c = C(), hurt = S.hp < S.max - 1, hpP = Math.max(0, S.hp / S.max), maxLv = maxTowerLvlForPost(lvlPost.v);
+  const selHtml = (S, walkUp = false) => {
+    const hurt = S.hp < S.max - 1, hpP = Math.max(0, S.hp / S.max), maxLv = maxTowerLvlForPost(lvlPost.v);
     let st = '';
-    if (S.post) st = `<div><span>Garrison</span> 14 dmg</div><div><span>Range</span> 8.5</div><div><span>Tier</span> ${postTierOf(lvlPost.v).name}</div>`;
+    const curTier = postTierOf(lvlPost.v);
+    if (S.post) st = `<div><span>Garrison</span> 14 dmg</div><div><span>Range</span> 8.5</div><div><span>Build Zone</span> ${curTier.buildR} hex</div><div><span>Tower Cap</span> Lv ${maxLv}</div>`;
     else if (S.type === 'wall') st = `<div><span>Linked</span> ${Math.max(0, wallGroup(S).length - 1)} walls</div><div><span>Armor</span> −${pct(Math.min(FXK.wallLinkMax, S.links || 0) * FXK.wallLink)}%</div>`;
     else {
       const ts = towerStats(S.type, S.level); ts.range = rangeOf(S);
@@ -1065,9 +1098,11 @@ export const initBuild = (cx) => {
     const next = S.post ? postRequirements() : null;
     const up = next?.cost || (!S.post && S.level < 3 ? upgCost(S) : null);
     const act = (key, label, cost) => { const ok = !cost || EC().canPay(cost); return `<div class="a ${ok ? (cost ? 'go' : '') : 'no'}" data-act="${key}"><kbd>${key}</kbd>${label}${cost ? ' ' + (ok ? costMini(cost) : `<span class="m">need ${lack(cost)}</span>`) : ''}</div>`; };
-    const upgradeAction = up ? `<div class="a ${!tierLocked && (next ? next.ready : EC().canPay(up)) ? 'go' : 'no'}" data-act="U"><kbd>U</kbd>${next ? `Tier ${next.tier} ${next.name}` : `Lv ${S.level + 1}`}</div><div>${costText(up)}</div>${tierLocked ? `<div>Requires T${S.level + 1} ${postTierOf(S.level + 1).name}</div>` : next?.gate.progress ? `<div>${next.gate.progress}</div>` : ''}` : '<div class="a">★ Max level</div>';
+    const upLabel = next ? postTierOf(next.tier).badge : `Lv ${S.level + 1}`;
+    const upgradeAction = up ? `<div class="a ${!tierLocked && (next ? next.ready : EC().canPay(up)) ? 'go' : 'no'}" data-act="U"><kbd>U</kbd>${upLabel}</div><div style="margin-top:2px">${costText(up)}</div>${tierLocked ? `<div style="color:#ffb86c;margin-top:2px">🔒 Requires ${postTierOf(S.level + 1).badge}</div>` : next?.gate.progress ? `<div style="color:${next.gate.ok ? '#7dffa0' : '#ffb86c'};margin-top:2px">${next.gate.progress}</div>` : ''}` : '<div class="a">★ Max level</div>';
     const acts = (hurt ? act('H', 'Repair', rc) : '') + upgradeAction + (S.post ? '' : act('X', 'Salvage (+50%)', null));
-    return `<h5>${S.name}<em>Lv ${S.level}</em></h5>${S.post ? '' : `<div class="role">${towerStats(S.type, S.level).role}</div>`}<div class="hp${hpP < 0.35 ? ' low' : ''}" style="--p:${(hpP * 100).toFixed(1)}%"><i></i></div><div class="hpt">${Math.ceil(S.hp)} / ${S.max} HP</div><div class="st">${st}</div><div class="acts">${acts}</div><div class="tip">Esc / right-click to deselect</div>`;
+    const titleHtml = S.post ? `<h5>🏰 ${curTier.badge}</h5>` : `<h5>${S.name}<em>Lv ${S.level}</em></h5>`;
+    return `${titleHtml}${S.post ? '' : `<div class="role">${towerStats(S.type, S.level).role}</div>`}<div class="hp${hpP < 0.35 ? ' low' : ''}" style="--p:${(hpP * 100).toFixed(1)}%"><i></i></div><div class="hpt">${Math.ceil(S.hp)} / ${S.max} HP</div><div class="st">${st}</div><div class="acts">${acts}</div>${walkUp ? '' : '<div class="tip">Esc / right-click to deselect</div>'}`;
   };
   const tickSel = (dt) => {
     const S = SEL.S; if (!S) return;
@@ -1677,11 +1712,17 @@ export const initBuild = (cx) => {
     const showCtx = !!S && !(ep && (ep.pri || ep.d < dist(l.x, l.z, S.x, S.z)));
     EC()?.mutePrompt?.(showCtx);
     if (showCtx) {
-      if (!ctxChip) { ctxChip = { el: addChip('bd-ctx', '', '#9fd8ff', ctxPos, () => ctxShow && active(), true) }; }
-      // the "COMMAND POST BUILT" / "TIER n" float rises from just above the roof for ~3 s: the post's pill steps down below it meanwhile
-      const pb = !!post()?.built; if (pb && !lblWatch.built) lblWatch.at = performance.now() / 1000; lblWatch.built = pb;
-      const lblUp = S.post && performance.now() / 1000 - lblWatch.at < 3.5;
-      ctxPos.set(S.x, S.t.y + (S.post ? (lblUp ? 1.1 : 2.7) : S.def.h + 1.3), S.z); const k = ctxHtml(S); if (k !== ctxKey) { ctxKey = k; ctxChip.el.innerHTML = k; }
+      if (!ctxChip) {
+        ctxChip = { el: addChip('bd-sel', '', '#9fd8ff', ctxPos, () => ctxShow && active(), true), S: null };
+        ctxChip.el.addEventListener('click', (e) => { const a = e.target.closest?.('[data-act]'); e.stopPropagation(); if (a && ctxChip.S) actOn(ctxChip.S, 'Key' + a.dataset.act); });
+        ctxChip.el.addEventListener('pointerdown', (e) => e.stopPropagation());
+      }
+      ctxChip.S = S;
+      const col = SEL_COL[selType(S)] || 0x9fd8ff;
+      ctxPos.set(S.x, S.t.y + selH(S) * 0.55, S.z);
+      { const x = parseFloat(ctxChip.el.style.left) || 0, half = (ctxChip.el.parentElement?.clientWidth || innerWidth) / 2, side = x > half ? 'calc(-100% - 70px)' : '70px'; if (ctxChip.el.dataset.side !== side) { ctxChip.el.dataset.side = side; ctxChip.el.style.transform = `translate(${side},-50%)`; } }
+      const k = selHtml(S, true);
+      if (k !== ctxKey) { ctxKey = k; ctxChip.el.innerHTML = k; ctxChip.el.style.setProperty('--c', '#' + new THREE.Color(col).getHexString()); }
     }
     ctxShow = showCtx;
     if (B.open) { INF.kbdT = Math.max(0, INF.kbdT - dt); showInfo(); } else if (info.style.display !== 'none') showInfo();

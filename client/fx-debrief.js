@@ -200,6 +200,8 @@ const buildTimelineMoments = (summary, steps) => {
       raw.push({ t: Math.max(0, Math.min(T, s.t)), ico: m.ico, short: shortCap(m.short, m.detail), detail: m.detail, col: m.col, prio: m.prio, pin: !!m.pin });
     }
   }
+  if (summary.milestones?.extractStart != null) push(summary.milestones.extractStart, '🛸', 'Extraction', 'Extraction Siege Started', '#7dffa0', 5);
+  if (summary.milestones?.postExtract != null) push(summary.milestones.postExtract, '☠️', 'Post-Extract', 'Post-Extraction Survival Begun', '#ff6a5a', 5);
   if (summary.win) push(T, '🛸', 'Extracted', 'Squad Extracted with Core!', '#7dffa0', 5);
   else push(T, '💀', 'Defeat', summary.cause || 'Expedition Ended', '#ff6a5a', 5);
 
@@ -242,8 +244,60 @@ const buildTimelineMoments = (summary, steps) => {
   return picked.slice(0, 12);
 };
 
-// Full-Width 4-Phase Championship Story Timeline SVG with Labeled Icon Medallions + Instant Hover Crosshair!
-const buildStorySvg = (summary, steps) => {
+// Pure event-driven phase breakdown (NO fake time buckets):
+// I. Survival -> II. Command Post T1 -> III. CP T2 -> IV. CP T3 -> V. Raid Boss -> VI. Extraction -> VII. Post-Extraction / Survival
+export const buildEventPhases = (summary) => {
+  const T = Math.max(1, Number(summary?.timeSec) || 1);
+  const ms = summary?.milestones || {};
+  const clampT = (v) => (v !== null && v !== undefined && Number.isFinite(Number(v)) ? Math.max(0, Math.min(T, Number(v))) : null);
+
+  const tCP1 = clampT(ms.postBuilt);
+  const tCP2 = clampT(ms.postTier2);
+  const tCP3 = clampT(ms.postTier3);
+  const tBossStart = clampT(ms.bossEngage);
+  const tBossEnd = clampT(ms.bossDead);
+  const tExtRaw = clampT(ms.extractStart);
+  const tExtEnd = clampT(ms.extractEnd);
+  const tPostExt = clampT(ms.postExtract) ?? (tExtEnd != null && tExtEnd < T ? tExtEnd : null);
+  // Extraction begins when the Raid Boss falls (unlocking the extraction run) or when the extraction beacon starts charging
+  const tExtStart = (tBossEnd != null && (tExtRaw != null || tExtEnd != null || summary?.win))
+    ? (tExtRaw != null ? Math.min(tBossEnd, tExtRaw) : tBossEnd)
+    : tExtRaw;
+
+  const starts = [
+    { id: 'survival', num: 'I',   label: 'I. Survival',                   short: 'I · SURVIVAL', col: '#94a3b8', fill: 'rgba(148,163,184,.08)', t: 0 },
+  ];
+  if (tCP1 != null) starts.push({ id: 'cp1', num: 'II',  label: 'II. Command Post T1', short: 'II · CP T1',    col: '#58b4ff', fill: 'rgba(88,180,255,.08)',  t: tCP1 });
+  if (tCP2 != null) starts.push({ id: 'cp2', num: 'III', label: 'III. CP T2',          short: 'III · CP T2',   col: '#818cf8', fill: 'rgba(129,140,248,.08)', t: tCP2 });
+  if (tCP3 != null) starts.push({ id: 'cp3', num: 'IV',  label: 'IV. CP T3',           short: 'IV · CP T3',    col: '#ffd34d', fill: 'rgba(255,211,77,.08)',  t: tCP3 });
+  if (tBossStart != null) starts.push({ id: 'boss', num: 'V', label: 'V. Raid Boss',   short: 'V · RAID BOSS', col: '#d18bff', fill: 'rgba(180,120,255,.10)', t: tBossStart, endAt: tBossEnd });
+  if (tExtStart != null) starts.push({ id: 'extract', num: 'VI', label: 'VI. Extraction', short: 'VI · EXTRACT', col: '#7dffa0', fill: 'rgba(125,255,160,.09)', t: tExtStart });
+  if (tPostExt != null && tPostExt < T) starts.push({ id: 'post', num: 'VII', label: 'VII. Post-Extraction / Survival', short: 'VII · SURVIVAL', col: '#ff6a5a', fill: 'rgba(255,90,90,.10)', t: tPostExt });
+
+  // Stable sort by actual event time
+  starts.sort((a, b) => a.t - b.t);
+  const phases = [];
+  for (let i = 0; i < starts.length; i++) {
+    const cur = starts[i];
+    const nextT = i + 1 < starts.length ? starts[i + 1].t : T;
+    const endT = (cur.endAt != null && cur.endAt >= cur.t && cur.endAt <= nextT && i + 1 === starts.length) ? cur.endAt : nextT;
+    if (endT <= cur.t && i + 1 < starts.length) continue;
+    phases.push({
+      id: cur.id, num: cur.num, label: cur.label, short: cur.short, col: cur.col, fill: cur.fill,
+      startT: cur.t, endT: Math.max(cur.t, endT), a: cur.t / T, b: Math.max(cur.t, endT) / T,
+    });
+  }
+  if (!phases.length) {
+    phases.push({ id: 'survival', num: 'I', label: 'I. Survival', short: 'I · SURVIVAL', col: '#94a3b8', fill: 'rgba(148,163,184,.08)', startT: 0, endT: T, a: 0, b: 1 });
+  } else {
+    phases[phases.length - 1].endT = T;
+    phases[phases.length - 1].b = 1;
+  }
+  return phases;
+};
+
+// Full-Width Event-Phased Championship Story Timeline SVG with Labeled Icon Medallions + Instant Hover Crosshair!
+const buildStorySvg = (summary, steps, phases) => {
   const tl = summary.timeline || [];
   const totalSec = Math.max(10, summary.timeSec || 60);
   const win = !!summary.win;
@@ -283,24 +337,15 @@ const buildStorySvg = (summary, steps) => {
     return { hp: last.hp, post: last.post, kills: Math.round(last.k || 0) };
   };
 
-  // Distinct Phase Chapters derived from ACTUAL match milestones (Build -> Fortify/Hunt -> Raid Boss -> Finale)
-  const b1 = Math.max(0.14, Math.min(0.32, (summary.milestones?.postTier2 || totalSec * 0.25) / totalSec));
-  const b2 = Math.max(b1 + 0.18, Math.min(0.76, (summary.milestones?.bossEngage || totalSec * 0.65) / totalSec));
-  const b3 = Math.max(b2 + 0.08, Math.min(0.92, (summary.milestones?.bossDead || totalSec * 0.87) / totalSec));
-  const phases = [
-    { a: 0,  b: b1, lbl: 'I · OUTPOST',        col: '#58b4ff', fill: 'rgba(88,180,255,.07)' },
-    { a: b1, b: b2, lbl: 'II · FORTIFY & HUNT',col: '#a5b4fc', fill: 'rgba(130,150,210,.035)' },
-    { a: b2, b: b3, lbl: 'III · RAID BOSS',    col: '#d18bff', fill: 'rgba(180,120,255,.08)' },
-    { a: b3, b: 1,  lbl: win ? 'IV · EXTRACT' : 'IV · FINAL STAND', col: win ? '#7dffa0' : '#ff6a5a', fill: win ? 'rgba(125,255,160,.075)' : 'rgba(255,90,90,.09)' },
-  ];
-
+  // Event-driven phase bands derived strictly from actual match milestones (no time-based fallbacks)
   const bandSvg = phases.map((ph, idx) => {
     const x0 = pL + ph.a * plotW, w = Math.max(1, (ph.b - ph.a) * plotW);
+    const caption = w > 110 ? ph.label.toUpperCase() : w > 54 ? ph.short : w > 24 ? ph.num : '';
     return `<rect x="${x0.toFixed(1)}" y="${plotTop}" width="${w.toFixed(1)}" height="${plotH}" fill="${ph.fill}"/>
       <rect x="${x0.toFixed(1)}" y="${pT}" width="${w.toFixed(1)}" height="${hdrH - 2}" fill="${ph.col}" fill-opacity=".15"/>
       <line x1="${x0.toFixed(1)}" y1="${pT}" x2="${(x0 + w).toFixed(1)}" y2="${pT}" stroke="${ph.col}" stroke-opacity=".6" stroke-width="1.5"/>
-      ${idx > 0 ? `<line x1="${x0.toFixed(1)}" y1="${pT}" x2="${x0.toFixed(1)}" y2="${H - pB}" stroke="${ph.col}" stroke-opacity=".30" stroke-width="1"/>` : ''}
-      ${w > 54 ? `<text x="${(x0 + w / 2).toFixed(1)}" y="${pT + 11.5}" fill="${ph.col}" font-size="8.5" font-weight="900" letter-spacing=".07em" text-anchor="middle">${ph.lbl}</text>` : ''}`;
+      ${idx > 0 ? `<line x1="${x0.toFixed(1)}" y1="${pT}" x2="${x0.toFixed(1)}" y2="${H - pB}" stroke="${ph.col}" stroke-opacity=".35" stroke-width="1"/>` : ''}
+      ${caption ? `<text x="${(x0 + w / 2).toFixed(1)}" y="${pT + 11.5}" fill="${ph.col}" font-size="8.2" font-weight="900" letter-spacing=".05em" text-anchor="middle">${esc(caption)}</text>` : ''}`;
   }).join('');
 
   const gridSvg = [0.25, 0.5, 0.75, 1.0].map((v) => {
@@ -448,7 +493,7 @@ const METRICS = [
 //  - Left Y-Axis scales strictly to HEROES (so heroes always fill 100% height and are NEVER dwarfed by Towers!)
 //  - Right Y-Axis (gold) scales Castle Towers independently (toggleable via 1-click chip!)
 //  - Instant vertical hover crosshair displays exact ranked values at the hovered minute!
-const buildMetricBandSvg = (seriesData, metricId, win) => {
+const buildMetricBandSvg = (seriesData, metricId, phases) => {
   const { times, T, curves } = seriesData;
   const heroCurves = curves.filter((c) => !c.isTower);
   const towerCurve = curves.find((c) => c.isTower);
@@ -464,15 +509,12 @@ const buildMetricBandSvg = (seriesData, metricId, win) => {
   const yHero = (v) => H - pB - (Math.max(0, v) / yMaxH) * plotH;
   const yTower = (v) => H - pB - (Math.max(0, v) / yMaxT) * plotH;
 
-  const bands = [
-    { a: 0.00, b: 0.28, lbl: `EARLY (0–${Math.round(T * 0.28 / 60)}m)`,  fill: 'rgba(95,120,175,.10)' },
-    { a: 0.28, b: 0.68, lbl: `MID (${Math.round(T * 0.28 / 60)}–${Math.round(T * 0.68 / 60)}m)`, fill: 'rgba(110,145,210,.045)' },
-    { a: 0.68, b: 1.00, lbl: `LATE (${Math.round(T * 0.68 / 60)}–${Math.round(T / 60)}m)`, fill: win ? 'rgba(130,110,230,.12)' : 'rgba(220,90,90,.10)' },
-  ];
-  const bandSvg = bands.map((b) => {
-    const x0 = pL + b.a * plotW, w = (b.b - b.a) * plotW;
-    return `<rect x="${x0.toFixed(1)}" y="${pT}" width="${w.toFixed(1)}" height="${plotH}" fill="${b.fill}"/>
-      <text x="${(x0 + w / 2).toFixed(1)}" y="${pT + 13}" fill="#7f93b8" font-size="9" font-weight="800" letter-spacing=".06em" text-anchor="middle">${b.lbl}</text>`;
+  const bandSvg = phases.map((ph, idx) => {
+    const x0 = pL + ph.a * plotW, w = Math.max(1, (ph.b - ph.a) * plotW);
+    const caption = w > 110 ? ph.label.toUpperCase() : w > 54 ? ph.short : w > 24 ? ph.num : '';
+    return `<rect x="${x0.toFixed(1)}" y="${pT}" width="${w.toFixed(1)}" height="${plotH}" fill="${ph.fill}"/>
+      ${idx > 0 ? `<line x1="${x0.toFixed(1)}" y1="${pT}" x2="${x0.toFixed(1)}" y2="${H - pB}" stroke="${ph.col}" stroke-opacity=".35" stroke-width="1"/>` : ''}
+      ${caption ? `<text x="${(x0 + w / 2).toFixed(1)}" y="${pT + 13}" fill="${ph.col}" font-size="8.5" font-weight="800" letter-spacing=".05em" text-anchor="middle">${esc(caption)}</text>` : ''}`;
   }).join('');
 
   const yTicksL = [0, 0.25, 0.5, 0.75, 1.0].map((f) => {
@@ -579,11 +621,18 @@ export const renderDebriefHTML = (summary) => {
       : `<div class="ig-aw" style="--c:#ffd34d"><span class="ig-av" style="--c:#ffd34d;width:40px;height:40px">${crestSvg('towers', '#ffd34d', 40)}</span><div class="ig-awt"><i>🏰 FORTRESS</i><b>Castle Towers <em>(${summary.towers || 0})</em></b><span>💀 ${fmtK(summary.towerKills || 0)} (${towerShare}%)</span></div></div>`,
   ].filter(Boolean).join('');
 
+  // Event-driven phases shared across Tab 1 Story, Phase Breakdown strip, and Tab 2 Power Graphs
+  const phases = buildEventPhases(summary);
+  const phaseStrip = phases.map((ph) => {
+    const dur = Math.max(0, Math.round(ph.endT - ph.startT));
+    return `<div class="ig-ph" style="--c:${ph.col}" title="${esc(ph.label)} (${fmt(ph.startT)} – ${fmt(ph.endT)})"><b>${esc(ph.label)}</b><span>${fmt(ph.startT)}–${fmt(ph.endT)} · ${fmt(dur)}</span></div>`;
+  }).join('');
+
   // Tab 2: Dual-Y-Axis Banded Power Curves + 1-Click Hero/Tower Filter Chips + Auto-Sorting Ranked Table
   const seriesData = buildSeriesData({ ...summary, heroes });
   const sortJs = "var pane=this.closest('.ig-pane'),m=this.dataset.m;pane.querySelectorAll('.ig-mb').forEach(b=>b.classList.toggle('on',b.dataset.m===m));pane.querySelectorAll('.ig-bsvg').forEach(s=>s.classList.toggle('on',s.dataset.bm===m));var tb=pane.querySelector('.ig-tbl tbody');if(tb){var rows=[...tb.querySelectorAll('tr.hrow')],tw=tb.querySelector('tr.twr');rows.sort((a,b)=>(+b.dataset[m]||0)-(+a.dataset[m]||0));var mx=Math.max(1,...rows.map(r=>+r.dataset[m]||0));rows.forEach(r=>{var v=+r.dataset[m]||0,u=r.querySelector('.ig-sbar u');if(u)u.style.width=Math.min(100,Math.round(v/mx*100))+'%';tb.appendChild(r);});if(tw)tb.appendChild(tw);pane.querySelectorAll('.ig-tbl th').forEach(th=>th.classList.toggle('sort-on',th.dataset.m===m));pane.querySelectorAll('.ig-tbl td').forEach(td=>td.classList.toggle('sort-on',td.dataset.m===m));}";
   const metricBtns = METRICS.map((m, i) => `<button type="button" class="ig-mb ${i === 0 ? 'on' : ''}" data-m="${m.id}" onclick="${sortJs}">${m.ico} ${m.label}</button>`).join('');
-  const bandSvgs = METRICS.map((m) => buildMetricBandSvg(seriesData, m.id, win)).join('');
+  const bandSvgs = METRICS.map((m) => buildMetricBandSvg(seriesData, m.id, phases)).join('');
   const heroChips = seriesData.curves.map((c, idx) => `<button type="button" class="ig-chip on ${c.isTower ? 'is-twr' : ''}" data-ci="${idx}" style="--c:${c.color}" onclick="var card=this.closest('.ig-bcard');var chips=[...card.querySelectorAll('.ig-chip')];if(this.classList.contains('is-twr')){this.classList.toggle('on');}else{var hChips=chips.filter(x=>!x.classList.contains('is-twr'));var solo=hChips.filter(x=>x.classList.contains('on')).length===1&&this.classList.contains('on');if(solo){hChips.forEach(x=>x.classList.add('on'));}else if(hChips.every(x=>x.classList.contains('on'))){hChips.forEach(x=>x.classList.toggle('on',x===this));}else{this.classList.toggle('on');if(!hChips.some(x=>x.classList.contains('on')))hChips.forEach(x=>x.classList.add('on'));}}var on=new Set(chips.filter(x=>x.classList.contains('on')).map(x=>x.dataset.ci));card.querySelectorAll('.ig-pline').forEach(g=>g.style.opacity=on.has(g.dataset.ci)?'1':'.06');card.querySelectorAll('.ig-taxis').forEach(g=>g.style.opacity=on.has(g.dataset.ci)?'1':'.12');"><i></i><b>${esc(c.label)}</b><span>${c.isTower ? '(2nd Axis)' : '(' + esc(c.cls) + ')'}</span></button>`).join('');
 
   // Share bar in the individual squad table scales against TOP HERO and re-sorts dynamically by chosen metric!
@@ -647,7 +696,8 @@ export const renderDebriefHTML = (summary) => {
     </div>
 
     <div class="ig-pane on" data-igp="story">
-      ${buildStorySvg(summary, steps)}
+      ${buildStorySvg(summary, steps, phases)}
+      <div class="ig-phases">${phaseStrip}</div>
       <div class="ig-aws">${spotlights}</div>
     </div>
 
@@ -714,6 +764,10 @@ export const DEBRIEF_CSS = `
   .ig-tr span{flex:1;color:#cfe0ff;font-size:10px}
   .ig-tr b{font:800 10.5px ui-monospace,monospace;color:#fff}
   .ig-pin{cursor:default}
+  .ig-phases{display:flex;gap:6px;flex-wrap:wrap}
+  .ig-ph{flex:1 1 auto;min-width:96px;padding:5px 7px;border-radius:9px;background:color-mix(in srgb,var(--c,#94a3b8) 10%,rgba(10,16,30,.92));border:1px solid color-mix(in srgb,var(--c,#94a3b8) 34%,rgba(255,255,255,.08));border-top:2px solid var(--c,#94a3b8);display:flex;flex-direction:column;gap:1px}
+  .ig-ph b{font:850 10px/1.15 system-ui;color:var(--c,#eef4ff);white-space:nowrap}
+  .ig-ph span{font:700 9.5px/1.15 ui-monospace,monospace;color:#b8c8e6;white-space:nowrap}
   .ig-aws{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
   .ig-aw{display:flex;align-items:center;gap:9px;padding:9px 10px;border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,var(--c,#ffd34d) 12%,rgba(14,22,40,.92)),rgba(10,16,30,.94));border:1px solid color-mix(in srgb,var(--c,#ffd34d) 34%,rgba(255,255,255,.08));border-left:3.5px solid var(--c,#ffd34d)}
   .ig-aw.is-you{box-shadow:0 0 0 1px rgba(255,211,77,.55),0 6px 18px rgba(255,211,77,.15)}

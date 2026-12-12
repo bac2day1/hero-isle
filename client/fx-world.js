@@ -367,7 +367,9 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
 
   // ------------------------------------------------------------------ UI
   const css = document.createElement('style');
-  const wxHudHide = `body.in-run .wx-hud,body.in-run .cb-run,body.in-run .cb-xp,body.in-run .ec-bar > :not(.ec-goal){display:none !important}
+  const wxHudHide = `body.in-run .cb-run,body.in-run .cb-xp,body.in-run .ec-bar > :not(.ec-goal){display:none !important}
+  body.in-run .wx-hud{display:none}
+  body.in-run .wx-hud.open{display:block !important}
   body.in-run .cb-boss{top:64px !important}
   body.in-run .st-gear{top:7px;right:8px;width:38px;height:38px;font-size:19px}
   body.in-run .wx-mini{top:88px !important;border-radius:0 0 10px 10px !important;border-color:rgba(159,216,255,.22) !important}
@@ -381,6 +383,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     box-shadow:0 6px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09);transition:transform .22s cubic-bezier(.3,1.7,.5,1),border-color .12s,box-shadow .15s,background .15s}
   .hi-tray > *:hover{transform:translateY(-2px);border-color:var(--c) !important;box-shadow:0 10px 22px rgba(0,0,0,.5),0 0 14px -4px var(--c),inset 0 1px 0 rgba(255,255,255,.14)}
   .hi-tray > *:active{transform:translateY(1px) scale(.96);transition-duration:.06s}
+  .hi-tray > *[style*="display: none"],.hi-tray > *[style*="display:none"]{display:none !important}
   .hi-tray > *.open{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 34%,#162033),color-mix(in srgb,var(--c) 10%,#0b111d)) !important;border-color:var(--c) !important;box-shadow:0 0 0 1.5px var(--c),0 8px 20px rgba(0,0,0,.5)}
   .hi-tray .dk-i{display:block;width:26px;height:26px;color:var(--c);filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
   .hi-tray .dk-i svg{display:block;width:100%;height:100%}
@@ -397,6 +400,7 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   .hi-spec-pill b{color:#7dffa0}
   body.is-spectating .hi-spec-pill{display:inline-flex}
   body.is-spectating .hi-tray,
+  body.is-spectating .sq-dock,
   body.is-spectating .hi-drawer,
   body.is-spectating .cb-dock,
   body.is-spectating .cb-xp,
@@ -415,9 +419,10 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   body.is-spectating .bt-bar{display:none!important}`;
   css.textContent = `.wx{position:absolute;pointer-events:none;font:600 11px/1.2 system-ui,sans-serif;color:#fff}
   ${wxHudHide}
-  .wx-hud{left:10px;top:10px;background:rgba(12,18,30,.78);border:1px solid rgba(255,255,255,.18);border-radius:10px;padding:8px 10px;min-width:150px;backdrop-filter:blur(3px)}
-  .wx-hud b{display:block;font-size:13px;margin-bottom:2px}.wx-hud small{opacity:.7;display:block;margin-bottom:5px}
-  .wx-row{display:flex;justify-content:space-between;gap:10px;opacity:.45;margin-top:2px}.wx-row.on{opacity:1}.wx-row i{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+  .wx-hud{display:none;left:auto;right:calc(var(--mini-w,290px) + 22px);top:88px;z-index:8;pointer-events:auto;background:rgba(12,18,30,.92);border:1px solid rgba(159,216,255,.28);border-radius:12px;padding:10px 12px;min-width:196px;box-shadow:0 12px 28px rgba(0,0,0,.55);backdrop-filter:blur(6px)}
+  .wx-hud.open{display:block}
+  .wx-hud b{display:block;font-size:13px;margin-bottom:2px;color:#ffd34d}.wx-hud small{opacity:.72;display:block;margin-bottom:6px}
+  .wx-row{display:flex;justify-content:space-between;gap:12px;opacity:.48;margin-top:3px;font-size:11.5px}.wx-row.on{opacity:1}.wx-row i{font-style:normal;display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
   .wx-toasts{right:calc(var(--mini-w,290px) + 22px);top:122px;max-width:min(520px,34vw);transition:top .25s ease;display:flex;flex-direction:column;gap:5px;align-items:flex-end;z-index:5}
   .wx-toast{background:rgba(12,18,30,.88);border:1px solid rgba(255,255,255,.22);border-left:4px solid var(--c);border-radius:8px;padding:5px 10px;font-size:12px;animation:wxin .35s ease-out, wxout .5s 3.2s forwards;backdrop-filter:blur(4px)}
   @keyframes wxin{from{transform:translateY(-14px);opacity:0}}@keyframes wxout{to{opacity:0;transform:translateY(-8px)}}
@@ -429,7 +434,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   /* solid dark backdrop (no backdrop blur: too costly at 4K) so the 3D world never shows through the map; it sits above the 2D overlay canvas too */
   .wx-mini{right:10px;top:64px;width:var(--mw,156px);height:var(--mh,135px);background:radial-gradient(120% 90% at 50% 40%,#16233a 0%,#0d1626 70%,#0a111e 100%);border:1px solid rgba(255,255,255,.14);border-radius:10px;padding:4px;pointer-events:auto;z-index:6;box-shadow:0 8px 22px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.35)}
   .wx-mini canvas{display:block;border-radius:6px;width:var(--mw,156px);height:var(--mh,135px)}
-  .wx-mini-z{position:absolute;left:7px;bottom:7px;width:26px;height:26px;padding:0;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(10,16,28,.82);color:#fff;font:800 15px/1 system-ui,sans-serif;cursor:pointer;pointer-events:auto;z-index:2}.wx-mini-z:hover{background:rgba(40,60,96,.95)}
+  .wx-mini-z,.wx-mini-i{position:absolute;left:7px;bottom:7px;width:26px;height:26px;padding:0;border-radius:8px;border:1px solid rgba(255,255,255,.4);background:rgba(10,16,28,.82);color:#fff;font:800 15px/1 system-ui,sans-serif;cursor:pointer;pointer-events:auto;z-index:2;display:grid;place-items:center;transition:background .12s,border-color .12s,color .12s}.wx-mini-z:hover,.wx-mini-i:hover{background:rgba(40,60,96,.95)}
+  .wx-mini-i{left:38px;font:900 13.5px/1 Georgia,serif;font-style:italic}.wx-mini-i.on{border-color:#ffd34d;background:rgba(255,211,77,.24);color:#ffd34d;box-shadow:0 0 10px -2px rgba(255,211,77,.6)}
   .wx-keys{left:50%;bottom:158px;transform:translateX(-50%);background:rgba(10,16,28,.82);border:1px solid rgba(255,255,255,.15);border-radius:999px;padding:5px 14px;font:600 11px/1 system-ui,sans-serif;white-space:nowrap;opacity:0;transition:opacity .6s;pointer-events:none;z-index:5}.wx-keys.on{opacity:.92}`;
   document.head.appendChild(css);
   const ui = document.createElement('div'); ui.className = 'wx'; ui.style.cssText = 'inset:0;overflow:hidden;display:none'; stage.appendChild(ui);
@@ -448,11 +454,21 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (!m) return;
     const mr = m.getBoundingClientRect(), sr = stage.getBoundingClientRect();
     // the tray and the drawers zoom with the HUD (--ui), so visual px measured here go back to their own CSS px
-    const Z = window.__uiZ || 1, w = Math.max(196, Math.round(mr.width / Z));
-    const top = Math.max(52, Math.round((mr.bottom - sr.top) / Z) + 6);
+    const Z = window.__uiZ || 1, w = Math.max(220, Math.round(mr.width / Z));
+    const baseTop = Math.max(52, Math.round((mr.bottom - sr.top) / Z) + 6);
+    const botDock = stage.querySelector('.sq-dock');
+    let dockTop = baseTop;
+    if (botDock) {
+      botDock.style.width = w + 'px';
+      stage.style.setProperty('--botbar-top', baseTop + 'px');
+      if (botDock.classList.contains('has-ai') && document.body.classList.contains('in-run')) {
+        const bh = Math.round(botDock.getBoundingClientRect().height / Z) || 90;
+        dockTop = baseTop + bh + 6;
+      }
+    }
     tray.style.width = w + 'px'; stage.style.setProperty('--mini-w', Math.round(mr.width / Z) + 'px');
-    stage.style.setProperty('--dock-top', top + 'px');
-    stage.style.setProperty('--dock-bottom', (top + 68) + 'px');
+    stage.style.setProperty('--dock-top', dockTop + 'px');
+    stage.style.setProperty('--dock-bottom', (dockTop + 68) + 'px');
   };
   new ResizeObserver(syncDockPos).observe(stage);
   window.__syncDock = syncDockPos;
@@ -461,6 +477,16 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     if (keep !== 'perks') window.__upg?.setTeam?.(false);
     if (keep !== 'gadgets') window.__upg?.setShop?.(false);
     if (keep !== 'bots') window.__bots?.setWheel?.(false);
+  };
+  window.__anyDrawerOpen = (except) => {
+    if (except !== 'build' && window.__build?.open) return true;
+    if (except !== 'perks' && window.__upg?.teamOpen) return true;
+    if (except !== 'gadgets' && window.__upg?.shop) return true;
+    if (except !== 'bots' && window.__bots?.open) return true;
+    if (document.querySelector('.so-wrap.on, .tn.on, .hm-modal.on, .lb.on, .nt.on, .nt-rename[open]')) return true;
+    const chat = document.querySelector('.nt-chat');
+    if (chat && chat.style.display === 'block') return true;
+    return false;
   };
   const hudEl = document.createElement('div'); hudEl.className = 'wx wx-hud'; ui.appendChild(hudEl);
   const toasts = document.createElement('div'); toasts.className = 'wx wx-toasts'; ui.appendChild(toasts);
@@ -1431,11 +1457,70 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
   };
   const miniZoomBtn = document.createElement('button'); miniZoomBtn.className = 'wx-mini-z'; miniZoomBtn.type = 'button'; miniEl.appendChild(miniZoomBtn);
   miniZoomBtn.addEventListener('click', (e) => { e.stopPropagation(); setMiniMode(miniMode === 'island' ? 'local' : 'island'); });
+  const miniInfoBtn = document.createElement('button'); miniInfoBtn.className = 'wx-mini-i'; miniInfoBtn.type = 'button'; miniInfoBtn.textContent = 'i'; miniInfoBtn.title = 'Toggle island map inventory (deposits, bosses, portals & camps)'; miniInfoBtn.setAttribute('aria-pressed', 'false'); miniEl.appendChild(miniInfoBtn);
+  miniInfoBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = hudEl.classList.toggle('open');
+    miniInfoBtn.classList.toggle('on', open);
+    miniInfoBtn.setAttribute('aria-pressed', String(open));
+    sfx.ping?.(open ? 1.15 : 0.95);
+  });
+  // Minimap + 3D world ping system: left-click minimap or click a dead hero in party frames to ping for everyone
+  const mapPings = [];
+  let lastPingAt = 0;
+  const addMapPing = (x, z, opts = {}) => {
+    if (!W || !Number.isFinite(x) || !Number.isFinite(z)) return;
+    const now = performance.now();
+    if (!opts.remote && now - lastPingAt < 250) return;
+    if (!opts.remote) lastPingAt = now;
+    const kind = opts.kind === 'dead' ? 'dead' : 'ping';
+    const label = String(opts.label || '').slice(0, 24);
+    if (!miniOn) { miniOn = true; miniEl.style.display = 'block'; }
+    syncMiniView();
+    // If requested (e.g. clicking a dead hero off the local minimap), auto-switch to "show the whole island" first
+    if (opts.ensureVisible && miniMode === 'local') {
+      const px = mxp(x), py = myp(z);
+      if (px < 24 || px > MW - 24 || py < 24 || py > MH - 24) setMiniMode('island');
+    }
+    mapPings.push({ x, z, kind, label, t: 0, dur: 4.2 });
+    if (mapPings.length > 8) mapPings.shift();
+    sfx.mapPing?.(kind);
+    // Soft 3D ground beacon at the pinged location (no hard geometric shapes: soft beam + rising embers)
+    const gy = gY(tileAt(x, z), x, z), col = kind === 'dead' ? 0xff5a6a : 0x58d8ff;
+    const beam = lightColumn(things, { color: col, r: 0.55, h: 11, pos: V(x, gy, z), gain: 0.45 });
+    let bt = 0;
+    spawn({ update(dt) {
+      bt += dt;
+      const k = bt < 0.2 ? bt / 0.2 : Math.max(0, 1 - (bt - 0.2) / 2.2);
+      beam.k = k * (0.75 + 0.25 * Math.sin(bt * 8));
+      if (bt > 2.4) { things.remove(beam.g); return false; }
+      return true;
+    } });
+    sparks(V(x, gy + 0.35, z), { n: 10, speed: 2.2, dir: V(0, 1, 0), cone: 0.45, color: col, mult: 3.4, life: 0.75, grav: -1.6, size: 0.48 });
+    if (opts.broadcast && !opts.remote) window.__net?.sendMapPing?.(x, z, kind, label);
+    drawView(0.016);
+  };
+  window.__mapPing = addMapPing;
+  mini.style.cursor = 'crosshair';
+  mini.addEventListener('pointerdown', (e) => { if (e.button === 0) e.stopPropagation(); });
+  mini.addEventListener('click', (e) => {
+    if (e.button !== 0 || !W) return;
+    e.stopPropagation();
+    const r = mini.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    syncMiniView();
+    const u = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+    const v = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height));
+    const wx = mv.x0 + u * mv.w, wz = mv.z0 + v * mv.h;
+    const myName = window.__net?.state?.name || 'Ping';
+    addMapPing(wx, wz, { kind: 'ping', label: myName, broadcast: true });
+  });
   setMiniMode('local');
   const _vd = V(), VCORN = [[-1, 1], [1, 1], [1, -1], [-1, -1]];
   let viewSm = null;
   const drawView = (dt = 0.016) => {
     syncMiniView();
+    for (let i = mapPings.length - 1; i >= 0; i--) { mapPings[i].t += dt; if (mapPings[i].t >= mapPings[i].dur) mapPings.splice(i, 1); }
     camera.updateMatrixWorld();
     const cp = camera.position, maxReach = Math.max(140, cp.y * 5), raw = VCORN.map(([nx, ny]) => {
       _vd.set(nx, ny, 0.5).unproject(camera).sub(cp).normalize();
@@ -1443,8 +1528,8 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
       const t = Math.min(_vd.y < -0.02 ? -cp.y / _vd.y : 1e9, maxReach / hl);
       return [mxp(cp.x + _vd.x * t), myp(cp.z + _vd.z * t)];
     });
-    // Nothing to repaint while the camera footprint and all lane badges are stationary.
-    let dirty = !viewSm || raw.some(([x, y], i) => Math.abs(x - viewSm[i][0]) > 0.02 || Math.abs(y - viewSm[i][1]) > 0.02);
+    // Nothing to repaint while the camera footprint, lane badges, and map pings are stationary.
+    let dirty = mapPings.length > 0 || !viewSm || raw.some(([x, y], i) => Math.abs(x - viewSm[i][0]) > 0.02 || Math.abs(y - viewSm[i][1]) > 0.02);
     for (const e of ents) if (e.kind === 'portal') {
       const badge = e.closed ? 0 : e.assault ? 2 : e.quiet ? 1 : 0;
       if (e.viewBadge !== badge) { e.viewBadge = badge; dirty = true; }
@@ -1487,6 +1572,43 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     const bx = mx + ux * 3, by = my + uy * 3, px = -uy, py = ux;
     c.beginPath(); c.moveTo(bx + ux * 30, by + uy * 30); c.lineTo(bx + px * 19, by + py * 19); c.lineTo(bx - px * 19, by - py * 19); c.closePath();
     c.lineWidth = 6; c.strokeStyle = 'rgba(0,0,0,.85)'; c.stroke(); c.fillStyle = '#ffe14d'; c.fill();
+    // Active tactical & fallen-hero pings on the minimap
+    for (const p of mapPings) {
+      const X = mxp(p.x), Y = myp(p.z);
+      const life = Math.max(0, 1 - p.t / p.dur), fade = Math.min(1, life * 3);
+      const isDead = p.kind === 'dead';
+      const rgb = isDead ? '255,90,106' : '88,216,255';
+      const hex = isDead ? '#ff5a6a' : '#58d8ff';
+      c.save();
+      // Two soft glowing pulse waves
+      for (let w = 0; w < 2; w++) {
+        const ph = (p.t * 1.15 + w * 0.5) % 1;
+        const rad = 10 + ph * 46;
+        const g2 = c.createRadialGradient(X, Y, rad * 0.5, X, Y, rad);
+        g2.addColorStop(0, `rgba(${rgb},0)`);
+        g2.addColorStop(0.75, `rgba(${rgb},${(0.65 * (1 - ph) * fade).toFixed(3)})`);
+        g2.addColorStop(1, `rgba(${rgb},0)`);
+        c.fillStyle = g2;
+        c.beginPath(); c.arc(X, Y, rad, 0, 6.283); c.fill();
+      }
+      // Crisp bright center beacon dot
+      const glow = c.createRadialGradient(X, Y, 2, X, Y, 18);
+      glow.addColorStop(0, `rgba(255,255,255,${(0.95 * fade).toFixed(3)})`);
+      glow.addColorStop(0.45, `rgba(${rgb},${(0.85 * fade).toFixed(3)})`);
+      glow.addColorStop(1, `rgba(${rgb},0)`);
+      c.fillStyle = glow;
+      c.beginPath(); c.arc(X, Y, 18, 0, 6.283); c.fill();
+      if (p.label) {
+        c.font = '800 20px system-ui,sans-serif';
+        c.textAlign = 'center'; c.textBaseline = 'bottom';
+        const lx = Math.max(58, Math.min(MW - 58, X)), ly = Math.max(32, Y - 18);
+        c.lineWidth = 5; c.strokeStyle = `rgba(5,9,20,${(0.9 * fade).toFixed(3)})`;
+        c.strokeText(p.label, lx, ly);
+        c.fillStyle = hex; c.globalAlpha = fade;
+        c.fillText(p.label, lx, ly);
+      }
+      c.restore();
+    }
   };
 
   // ------------------------------------------------------------------ demos
@@ -1539,11 +1661,43 @@ export default async function ({ scenes, wait, goCam, portalMat }) {
     worldText(V(t.x, 2.6, t.z), label, '#bfe6ff'); buildings.push({ t, rad, obj: o }); toast(`<b>${label}</b> · reveals ${rad} hexes around it`, '#9fd8ff');
     t.solid = true; evict(t); return o;
   };
-  // a building takes the whole hex: anyone standing on it when it finishes is moved to the nearest open hex beside it
+  // a building takes the whole hex: anyone standing on it (heroes, helper bots, mobs) is transported to the nearest available open hex
   const evict = (t) => {
-    const out = (x, z) => { let best = null, bd = 1e9; for (const [dq, dr] of DIRS) { const n = W.map.get((t.q + dq) + ',' + (t.r + dr)); if (!n || !isWalkable(n)) continue; const d = Math.hypot(n.x - x, n.z - z); if (d < bd) { bd = d; best = n; } } return best; };
-    if (tileAt(leader.x, leader.z) === t) { const n = out(leader.x, leader.z); if (n) { cancelWalk(); leader.x = n.x; leader.z = n.z; } }
-    for (const m of combat?.mobs?.() || []) if (tileAt(m.x, m.z) === t) { const n = out(m.x, m.z); if (n) { m.x = n.x; m.z = n.z; } }
+    const out = (x, z) => {
+      const seen = new Set([`${t.q},${t.r}`]), q = [t];
+      let best = null, bd = 1e9, bestRing = 99;
+      for (let i = 0; i < q.length && i < 120; i++) {
+        const cur = q[i];
+        const ringD = hexDist(t.q, t.r, cur.q, cur.r);
+        if (best && ringD > bestRing) break;
+        for (const [dq, dr] of DIRS) {
+          const k = (cur.q + dq) + ',' + (cur.r + dr);
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const n = W.map.get(k);
+          if (!n) continue;
+          if (isWalkable(n)) {
+            const nr = hexDist(t.q, t.r, n.q, n.r);
+            const d = Math.hypot(n.x - x, n.z - z);
+            if (!best || nr < bestRing || (nr === bestRing && d < bd)) { best = n; bd = d; bestRing = nr; }
+          }
+          if (hexDist(t.q, t.r, n.q, n.r) < 5) q.push(n);
+        }
+      }
+      return best;
+    };
+    const onTile = (x, z) => tileAt(x, z) === t || Math.hypot(x - t.x, z - t.z) < 0.95;
+    if (onTile(leader.x, leader.z)) {
+      const n = out(leader.x, leader.z);
+      if (n) { cancelWalk(); leader.x = n.x; leader.z = n.z; leader.c?.wrap?.position.set(n.x, gY(n, n.x, n.z), n.z); ring(V(n.x, gY(n, n.x, n.z) + 0.1, n.z), { r: 1.0, color: 0x9fd8ff, life: 0.35, mult: 2 }); }
+    }
+    for (const a of ALLY) {
+      if (a.gone || !onTile(a.x, a.z)) continue;
+      const n = out(a.x, a.z);
+      if (n) { a.x = n.x; a.z = n.z; a.c?.wrap?.position.set(n.x, gY(n, n.x, n.z), n.z); }
+    }
+    bots?.evict?.(t, out, onTile);
+    for (const m of combat?.mobs?.() || []) if (onTile(m.x, m.z)) { const n = out(m.x, m.z); if (n) { m.x = n.x; m.z = n.z; } }
   };
   const here = () => { const h = fromWorld(leader.x, leader.z); return W.map.get(h.q + ',' + h.r); };
 

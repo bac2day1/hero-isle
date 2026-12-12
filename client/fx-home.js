@@ -17,7 +17,7 @@ const bufToB64u = (buf) => {
 };
 
 export const initHome = ({ stage, combat, net, toast }) => {
-  let user = null, achievements = [], googleClientId = '', openRooms = [], leaderboard = [], histFilter = 'all', achSubTab = 'ach', activeTab = '', dark = false;
+  let user = null, achievements = [], googleClientId = '', leaderboard = [], histFilter = 'all', achSubTab = 'ach', activeTab = '', dark = false;
 
   const style = document.createElement('style');
   style.textContent = `
@@ -105,10 +105,6 @@ export const initHome = ({ stage, combat, net, toast }) => {
       paintNav();
     }
   };
-  const refreshRooms = async () => {
-    try { const r = await fetch('/api/rooms', { cache: 'no-store' }); openRooms = await r.json(); } catch { openRooms = []; }
-  };
-
   const paintNav = () => {
     const kindBadge = user?.kind === 'google' ? 'G' : user?.kind === 'passkey' ? '🔑' : '👤';
     const achN = user ? `${user.achievements.length}/${achievements.length || 12}` : '0/12';
@@ -203,36 +199,7 @@ export const initHome = ({ stage, combat, net, toast }) => {
   const renderTab = () => {
     paintNav();
     if (!activeTab) return;
-    if (activeTab === 'play') {
-      const roomsHtml = openRooms.length
-        ? openRooms.map((r) => `<div class="hm-room"><div><b>${esc(r.code)}</b> · ${esc(r.hostName)} · ${r.players}/${r.max} players · ${r.netMode === 'lan' ? '⚡ LAN 120Hz' : '🌐 Internet 30Hz'} ${r.running ? '(in progress)' : '(lobby)'}</div><button class="hm-btn ok" data-join="${esc(r.code)}">Join</button></div>`).join('')
-        : '<div style="opacity:.65;font-size:13px">No open LAN rooms yet — host one and share the 4-letter code!</div>';
-      card.innerHTML = `<div class="hm-top"><h2>⚔ Play Hero Isle</h2><button class="hm-close" id="hm-x">Close</button></div>
-        <div class="hm-grid">
-          <div class="hm-box">
-            <h3>Solo / Co-Op with Smart AI</h3>
-            <p style="margin:4px 0 10px;opacity:.78;font-size:13px">Pick your hero, squad size (1–8), and AI autonomy. Command your team with F1–F5.</p>
-            <div class="hm-row"><button class="hm-btn gold" id="hm-solo">⚔ Pick Hero &amp; Deploy</button></div>
-          </div>
-          <div class="hm-box">
-            <h3>Dedicated Server · Host or Join</h3>
-            <p style="margin:4px 0 10px;opacity:.78;font-size:13px">Server runs authoritative 120 Hz LAN / 30 Hz Internet physics so every browser stays 144+ FPS.</p>
-            <div class="hm-row">
-              <button class="hm-btn" id="hm-host">⚡ Host Dedicated Game</button>
-              <input class="hm-in code" id="hm-code" maxlength="4" placeholder="CODE">
-              <button class="hm-btn ok" id="hm-join">Join</button>
-            </div>
-          </div>
-        </div>
-        <div class="hm-box" style="margin-top:12px">
-          <h3>Open LAN Rooms on This Server</h3>
-          ${roomsHtml}
-        </div>`;
-      card.querySelector('#hm-solo').onclick = () => { close(); window.__attract?.stop?.(); combat()?.reset?.(); combat()?.showPicker?.(); };
-      card.querySelector('#hm-host').onclick = () => { close(); window.__attract?.stop?.(); combat()?.reset?.(); net()?.open?.(); net()?.connect?.(true); };
-      card.querySelector('#hm-join').onclick = () => { const c = card.querySelector('#hm-code').value.trim().toUpperCase(); if (c.length === 4) { close(); window.__attract?.stop?.(); combat()?.reset?.(); net()?.open?.(c); } };
-      card.querySelectorAll('[data-join]').forEach((b) => (b.onclick = () => { close(); window.__attract?.stop?.(); combat()?.reset?.(); net()?.open?.(b.dataset.join); }));
-    } else if (activeTab === 'profile') {
+    if (activeTab === 'profile') {
       const st = user?.stats || {}, hist = user?.history || [];
       const filtered = hist.filter((h) => histFilter === 'all' ? true : histFilter === 'wins' ? h.win : histFilter === 'dm' ? (h.dmRound || 0) > 0 : !!h.online);
       const acctLabel = user?.kind === 'google' ? `Google Account (${esc(user.email)})` : user?.kind === 'passkey' ? `Passkey Account (${user.passkeyCount} key${user.passkeyCount === 1 ? '' : 's'})` : 'Guest Account (saved via secure cookie)';
@@ -351,11 +318,19 @@ export const initHome = ({ stage, combat, net, toast }) => {
   const openTab = async (tab) => {
     // settings live in the shared full-screen overlay (fx-settings-ui.js), the same one the in-game gear opens
     if (tab === 'settings') { if (activeTab) close(); openSettings(); return; }
+    // Start a Run opens the unified New Expedition screen directly (Solo, Host Room, Join Room)
+    if (tab === 'play') {
+      if (activeTab) close();
+      sfx.ping?.(1.1);
+      window.__attract?.stop?.();
+      combat()?.reset?.();
+      combat()?.showPicker?.();
+      return;
+    }
     sfx.ping?.(1.1);
     activeTab = tab;
     modal.classList.add('on');
-    if (tab === 'play') await refreshRooms();
-    else if (tab === 'profile' || tab === 'ach') await loadAccount();
+    if (tab === 'profile' || tab === 'ach') await loadAccount();
     renderTab();
   };
 

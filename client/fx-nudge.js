@@ -77,11 +77,9 @@ export const initNudge = ({ stage, ui, things, combat, econ, build, coach, world
   document.head.appendChild(css);
 
   const top = document.createElement('div'); top.className = 'nx-top';
-  const roleChip = document.createElement('div'); roleChip.className = 'nx-chip role'; roleChip.style.display = 'none';
   const strip = document.createElement('div'); strip.className = 'nx-strip';
   const waveChip = document.createElement('div'); waveChip.className = 'nx-chip'; waveChip.style.display = 'none';
-  top.append(roleChip, strip, waveChip);
-  roleChip.addEventListener('click', (ev) => { ev.stopPropagation(); window.__squad?.showRoleCall?.(); });
+  top.append(strip, waveChip);
   const edge = document.createElement('div'); edge.className = 'nx-edge';
   const arrEl = document.createElement('div'); arrEl.className = 'nx-arr'; arrEl.style.display = 'none';
   const cpEl = document.createElement('div'); cpEl.className = 'nx-arr cp'; cpEl.style.display = 'none';
@@ -415,28 +413,17 @@ export const initNudge = ({ stage, ui, things, combat, econ, build, coach, world
         else if (!n) add({ id: 'scout:' + k.k, prio: 1.95, icon: '🧭', text: `Find ${RES[k.k].name} — scout the fog (minimap)`, short: `Find ${RES[k.k].name}`, target: null, tone: 'blue' });
       }
     }
-    // ---- a lane is genuinely leaking: walls if it already has towers, else a tower there, else gather what the tower costs
+    // ---- a lane is genuinely leaking: build a tower there, else gather what the tower costs
     const coveredBy = (lane) => { const r = D.paths.get(lane.id); if (!r) return 0; const rng = arrow?.range || 9.5; return towersL.filter((t) => r.tiles.some((q) => dist(q.x, q.z, t.x, t.z) < rng)).length; };
-    const wallPair = wallT && e.canPay({ wood: (wallT.cost.wood || 0) * 2, stone: (wallT.cost.stone || 0) * 2 });
-    // walls are suggested whenever the stone left after the line still pays for one Arrow Tower (towers come first), max 6 per lane
-    const wallOk = (n) => { const wc = wallT?.cost || {}, st = e.stock || {}; return (st.wood || 0) >= (wc.wood || 0) * n && (st.stone || 0) - (wc.stone || 0) * n >= (arrow?.cost?.stone || 0); };
-    const wallFor = (lane, prio, why) => { const left = 6 - (D.wallN[lane.id] || 0); if (!wallT || left < 4) return false; const w = wallSpot(lane, left); if (!w || !wallOk(w.left)) return false; add({ id: 'wall:' + lane.id, prio, icon: '🧱', text: `Wall the ${laneName(lane)} lane — ${w.left} walls add ${w.gain} steps${why}`, line: w.left, short: `Wall the ${laneName(lane)} lane`, key: b.open ? 'Enter' : 'B', target: { x: w.x, z: w.z, y: w.y }, label: '🧱 WALL HERE', hint: { q: w.q, r: w.r, x: w.x, z: w.z, y: w.y, type: 'wall', line: w.line }, peekAt: w.mid, tone: 'amber' }); return true; };
     if (S.leak && !sites.length) {
       const sg = suggestTower(S.leak), cov = coveredBy(S.leak);
       // a lane already under three towers does not need a fourth Arrow Tower at this tier: the next tier (Lv 2 towers, cannons) is the fix,
       // so its savings are not eaten (solo seed 2024 sat at T1 with 15 Arrow Towers, each leak alarm buying another one)
       const overBuilt = cov >= 3 && !!up;
-      if (!(cov >= 2 && wallPair && wallFor(S.leak, 1, '')) && !overBuilt) {
+      if (!overBuilt) {
         if (canArrow && sg) add({ id: 'leak:' + S.leak.id, prio: 1, icon: '🏹', text: `${laneName(S.leak)} lane leaking — build an Arrow Tower there`, short: `${laneName(S.leak)} leaking — build Arrow Tower`, key: b.open ? 'Enter' : 'B', target: { x: sg.x, z: sg.z, y: sg.y }, label: '🏹 BUILD HERE', hint: sg, tone: 'amber' });
         else if (arrow && !carrying) { const k = lack(arrow.cost); const n = k && nearestNode(k.k); add({ id: 'leakg:' + S.leak.id, prio: 1, icon: '🪓', text: `${laneName(S.leak)} lane is leaking — gather ${k ? k.n + ' ' + RES[k.k].name.toLowerCase() : 'wood'}`, short: `${laneName(S.leak)} leaking — get ${k ? k.n + ' ' + RES[k.k].name.toLowerCase() : 'wood'}`, key: 'F', target: n, label: k ? (k.k === 'wood' ? 'CHOP' : 'MINE') : '', near: true, gather: k?.k || 'wood', tone: 'amber' }); }
       }
-    }
-    // ---- mobs still reach the Command Post through a lane that already has towers: a short wall line makes them walk the long way
-    // (≥3 through one lane in 20 s, or the Post under 80% with that lane leaking at all); even while saving, if the stone allows it
-    if (!S.leak && !sites.length && wallT) {
-      const cpHurt = !!(ps?.built && ps.ratio < 0.8);
-      const cand = active.filter((l) => (l.leaks20 || 0) >= 3 || (cpHurt && (l.leaks20 || 0) >= 1)).sort((a, z) => (z.leaks20 || 0) - (a.leaks20 || 0));
-      for (const lane of cand) if (coveredBy(lane) >= 1 && wallFor(lane, (lane.leaks20 || 0) >= 3 ? 1.85 : 2.05, ` (${lane.leaks20} got through)`)) break;
     }
     // ---- stock sitting idle while a tower would help (not while saving for the next tier); quick while a lane has no tower yet
     if (canArrow) { if (!D.stockSince) D.stockSince = now; } else D.stockSince = 0;
@@ -654,9 +641,6 @@ export const initNudge = ({ stage, ui, things, combat, econ, build, coach, world
       // the build menu is open on a goal whose spot is off-screen (or under a panel): glide over once per goal
       if (BD()?.open && G.cur?.hint && S.off && D.peekedFor !== G.cur.id && !world.peeking?.()) { D.peekedFor = G.cur.id; peekGoal(); }
       if (!BD()?.open) D.peekedFor = null;
-      // role chip beside the strip once the role call has folded away
-      const mr = myRole(); const rk = mr ? mr.role : '';
-      if (mr && !window.__squad?.roleCallOpen?.()) { roleChip.style.display = ''; if (roleChip.dataset.k !== rk) { roleChip.dataset.k = rk; roleChip.style.setProperty('--c', '#9fd8ff'); roleChip.innerHTML = `${ROLE_ICO[mr.role] || ''} <b>${ROLE_NAME[mr.role] || mr.role}</b>`; roleChip.title = 'Your role — click to change'; } } else roleChip.style.display = 'none';
       // wave chip: build window, or the next wave's lanes when it is close
       const wi = S.wave, t = c.run?.t || 0;
       // the build window is only real when it is calm: time left and no wave still marching on the post (it can trail the spawn stream by a minute)

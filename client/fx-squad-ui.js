@@ -17,11 +17,30 @@ const statusIcon = (s = '', dead = false, pct = 100) => {
   if (dead) return '💀';
   if (pct < 35) return '⚠️';
   const t = s.toLowerCase();
-  if (/reviv|heal|regroup/.test(t)) return '🏥';
-  if (/fight|boss|warlord|kite|guard|portal|defend|hold/.test(t)) return '⚔️';
-  if (/chop|mine|wood|stone|ore|deliver|gather|carry/.test(t)) return '🪵';
-  if (/build|repair/.test(t)) return '🔨';
-  if (/gem|chest/.test(t)) return '💎';
+  if (/extract|beam/.test(t)) return '🛸';
+  if (/reviv/.test(t)) return '✚';
+  if (/heal|retreat|flee|regroup|rest/.test(t)) return '🏃';
+  if (/colossus|raid boss/.test(t)) return '🌋';
+  if (/mini|warlord|wookar|boss/.test(t)) return '👹';
+  if (/portal|seal/.test(t)) return '🌀';
+  if (/defend|guard|hold|peel|flank|cover/.test(t)) return '🛡️';
+  if (/dodg/.test(t)) return '💨';
+  if (/focus|target/.test(t)) return '🎯';
+  if (/fight|attack|kite|combat|slay|camp/.test(t)) return '⚔️';
+  if (/repair|fix/.test(t)) return '🔧';
+  if (/build|site|post/.test(t)) return '🏗️';
+  if (/deliver|carry/.test(t)) return '📦';
+  if (/wood|chop/.test(t)) return '🪓';
+  if (/stone/.test(t)) return '🪨';
+  if (/copper/.test(t)) return '🟠';
+  if (/iron/.test(t)) return '⚙️';
+  if (/silver/.test(t)) return '⚪';
+  if (/gold/.test(t)) return '🟡';
+  if (/chest|cache|loot/.test(t)) return '🎁';
+  if (/gem/.test(t)) return '💎';
+  if (/mine|ore|gather|harvest/.test(t)) return '⛏️';
+  if (/scout|explor|fog/.test(t)) return '🔭';
+  if (/follow|rally|escort|with me/.test(t)) return '🤝';
   return '🧭';
 };
 const fmt = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
@@ -39,24 +58,29 @@ const RES_TIP = {
 export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, iconSvg }) => {
   const style = document.createElement('style');
   style.textContent = `
-  .ig-bar{position:absolute;left:0;right:0;top:0;z-index:8;height:52px;display:none;align-items:center;justify-content:space-between;gap:14px;
-    padding:0 58px 0 16px;background:rgba(10,16,28,.90);color:#eaf1ff;font:600 15px/1 system-ui,sans-serif;
-    backdrop-filter:blur(8px);pointer-events:none;overflow:visible}
-  body.in-run .ig-bar{display:flex}
-  .ig-badge{display:inline-flex;align-items:center;gap:8px;font:900 14.5px system-ui,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#7dffa0;white-space:nowrap;flex:none}
-  .ig-badge i{width:8px;height:8px;border-radius:50%;background:#7dffa0;box-shadow:0 0 8px #7dffa0}
-  .ig-diff{font:800 12.5px system-ui;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#ffd34d;margin-left:4px}
-  .ig-ev{font:800 12.5px system-ui;padding:4px 10px;border-radius:999px;background:rgba(255,100,100,.24);border:1px solid rgba(255,120,120,.5);color:#ffd0d6;margin-left:6px;display:none}
+  .ig-bar{position:absolute;left:0;right:0;top:0;z-index:8;height:50px;display:none;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;
+    padding:0 104px 0 16px;background:linear-gradient(180deg,rgba(14,21,38,.94),rgba(9,14,26,.96));color:#eaf1ff;font:700 13.5px/1 system-ui,sans-serif;
+    font-variant-numeric:tabular-nums;backdrop-filter:blur(8px);pointer-events:none;overflow:visible}
+  body.in-run .ig-bar{display:grid}
+  .ig-badge{display:inline-flex;align-items:center;gap:9px;font:900 13.5px system-ui,sans-serif;letter-spacing:.07em;text-transform:uppercase;color:#7dffa0;white-space:nowrap;min-width:0}
+  .ig-badge i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 8px #4ade80;flex:none}
+  .ig-badge .hi-tip{margin:0}
+  .ig-diff{display:inline-flex;align-items:center;gap:5px;font:850 11.5px system-ui;padding:5px 10px;border-radius:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:#ffd34d;letter-spacing:.04em}
+  .ig-ev{font:850 11.5px system-ui;padding:5px 10px;border-radius:8px;background:rgba(255,96,96,.18);border:1px solid rgba(255,120,120,.4);color:#ffb3ad;letter-spacing:.04em;display:none}
   .ig-ev.on{display:inline-flex;align-items:center;gap:5px}
-  .ig-center{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:14px;white-space:nowrap;min-width:0;overflow:visible}
-  .ig-sep{width:1px;height:20px;background:rgba(255,255,255,.22);flex:none}
-  .ig-kv{display:inline-flex;align-items:center;gap:12px;white-space:nowrap}
-  .ig-kv > span{display:inline-flex;align-items:center;gap:5px;font-size:16.5px}
-  .ig-kv b{color:#fff;font-weight:800;font-size:15.5px;font-variant-numeric:tabular-nums}
-  .ig-res{display:inline-flex;align-items:center;gap:10px;white-space:nowrap;font-weight:700}
-  .ig-res > span{display:inline-flex;align-items:center;gap:4px;font-size:15px}
-  .ig-res b{color:#fff;font-weight:800;font-size:15px;font-variant-numeric:tabular-nums}
+  .ig-res{display:inline-flex;align-items:center;justify-content:center;gap:10px;white-space:nowrap;font-weight:700}
+  .ig-res > span{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:8px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.07);font-size:14px;margin:0}
+  .ig-res b{display:inline-block;min-width:2.8ch;text-align:right;color:#fff;font-weight:850;font-size:14px;font-variant-numeric:tabular-nums}
+  .ig-right{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px;white-space:nowrap}
+  .ig-stat{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:9px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.11);font-size:14px;margin:0;transition:background .18s,border-color .18s,color .18s}
+  .ig-stat b{display:inline-block;text-align:right;color:#fff;font-weight:850;font-size:14px;font-variant-numeric:tabular-nums}
+  .ig-stat b.w-lv{min-width:3.8ch}
+  .ig-stat b.w-kl{min-width:4.4ch}
+  .ig-stat b.w-mb{min-width:3.6ch}
+  .ig-stat.hot{border-color:rgba(255,110,90,.48);background:rgba(255,90,70,.16);color:#ffd2cc}
+  .ig-stat.hot b{color:#ffd2cc}
   .hi-tip{position:relative;pointer-events:auto;cursor:help;padding:5px 7px;margin:-5px -4px;border-radius:8px;transition:background .1s ease}
+  .ig-bar .hi-tip{margin:0}
   .hi-tip:hover{background:rgba(159,216,255,.15)}
   .hi-tip::after{content:attr(data-tip);position:absolute;left:50%;top:calc(100% + 9px);transform:translateX(-50%) translateY(-4px);
     padding:7px 11px;border-radius:9px;background:rgba(10,16,28,.97);border:1px solid rgba(159,216,255,.42);color:#eef4ff;
@@ -69,7 +93,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .hi-tip.tip-l::after{left:0;transform:translateY(-4px)}.hi-tip.tip-l:hover::after{transform:translateY(0)}
   .hi-tip.tip-r::after{left:auto;right:0;transform:translateY(-4px)}.hi-tip.tip-r:hover::after{transform:translateY(0)}
   .hi-tip[data-tip=""]::after,.hi-tip[data-tip=""]::before{display:none}
-  .ig-xp{position:absolute;left:0;right:0;top:52px;height:5px;z-index:7;display:none;background:rgba(10,16,28,.88);border-bottom:1px solid rgba(159,216,255,.22);pointer-events:none}
+  .ig-xp{position:absolute;left:0;right:0;top:50px;height:4px;z-index:7;display:none;background:rgba(10,16,28,.88);border-bottom:1px solid rgba(159,216,255,.22);pointer-events:none}
   body.in-run .ig-xp{display:block}
   .ig-xp u{display:block;height:100%;width:0;background:linear-gradient(90deg,#2a9bd8,#7dffa0);transition:width .25s ease-out}
 
@@ -88,21 +112,50 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .sq-hdr b{font:900 10.5px system-ui;letter-spacing:.06em;color:#9fd8ff;display:inline-flex;align-items:center;gap:5px}
   .sq-hdr .st-pill{padding:1px 6px;border-radius:999px;background:rgba(125,255,160,.16);border:1px solid rgba(125,255,160,.4);color:#7dffa0;font:800 9.5px system-ui}
   .sq-hdr .tog{font:800 9.5px ui-monospace,monospace;color:#8fa3c7}
-  .sq-bar{pointer-events:auto;display:none;grid-template-columns:1fr 1fr;gap:3px;padding:4px;background:rgba(10,16,28,.86);border:1px solid rgba(159,216,255,.22);border-radius:9px}
-  .sq-bar.has-ai{display:grid}
-  .sq-btn{display:flex;align-items:center;gap:4px;min-width:0;border:1px solid rgba(255,255,255,.08);border-radius:7px;background:rgba(255,255,255,.06);color:#dce8ff;font:800 9.5px/1 system-ui,sans-serif;padding:4px 4px;cursor:pointer;white-space:nowrap;text-align:left;transition:background .12s,border-color .12s,box-shadow .12s}
-  .sq-btn:hover,.sq-btn:focus-visible{background:rgba(159,216,255,.16);border-color:rgba(159,216,255,.45);outline:none}
-  .sq-btn i{font-style:normal;font-size:12px;line-height:1;flex:none}
-  .sq-btn span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-  .sq-btn em{display:block;font:700 8.5px/1.1 system-ui;font-style:normal;opacity:.75;margin-top:1px;overflow:hidden;text-overflow:ellipsis}
-  .sq-btn kbd{flex:none;font:800 7.5px/1 ui-monospace,monospace;padding:2px 2px;border-radius:3px;background:rgba(255,255,255,.14);color:#cfe0ff}
-  .sq-btn.on{background:#7dffa0;color:#081610;border-color:#7dffa0;box-shadow:0 0 10px -2px #7dffa0}
-  .sq-btn.on kbd{background:rgba(8,22,16,.22);color:#081610}
-  .sq-btn.rally{grid-column:1/-1;padding:5px 7px;font-size:11.5px;background:linear-gradient(135deg,rgba(88,180,255,.26),rgba(125,255,160,.16));border-color:rgba(127,212,255,.6);color:#eaf7ff}
-  .sq-btn.rally i{font-size:15px}
-  .sq-btn.rally:hover,.sq-btn.rally:focus-visible{background:linear-gradient(135deg,rgba(88,180,255,.38),rgba(125,255,160,.26))}
-  .sq-btn.rally.on{background:linear-gradient(135deg,#7fd4ff,#7dffa0);color:#04121c;border-color:#bff0ff;box-shadow:0 0 14px -2px #7fd4ff}
-  .sq-card{position:absolute;left:calc(100% + 8px);z-index:9;width:214px;display:none;pointer-events:none;padding:8px 10px;border-radius:10px;background:rgba(10,16,28,.97);border:1px solid rgba(159,216,255,.42);box-shadow:0 10px 26px rgba(0,0,0,.58);color:#eef4ff;font:600 11px/1.35 system-ui,sans-serif}
+  /* Bot Control Bar docked right above the B · P · V · C tray — matches .hi-tray's exact beveled glass, SVG glyph & gold keycap craft */
+  .sq-dock{position:absolute;right:10px;top:var(--botbar-top,276px);z-index:8;display:none;flex-direction:column;gap:6px;padding:0;box-sizing:border-box;
+    pointer-events:none;font-family:system-ui,sans-serif;color:#eef4ff}
+  body.in-run .sq-dock.has-ai{display:flex}
+  .sq-combo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;pointer-events:auto}
+  .sq-cbtn{--c:#7dffa0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:0;min-height:54px;padding:9px 3px 6px;
+    border-radius:12px;cursor:pointer;user-select:none;text-align:center;color:#eef4ff;font:800 11px/1.1 system-ui,sans-serif;
+    background:linear-gradient(180deg,color-mix(in srgb,var(--c) 14%,#162033),#0b111d 88%);
+    border:1.5px solid color-mix(in srgb,var(--c) 44%,transparent);
+    box-shadow:0 6px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09);
+    transition:transform .22s cubic-bezier(.3,1.7,.5,1),border-color .12s,box-shadow .15s,background .15s}
+  .sq-cbtn:hover,.sq-cbtn:focus-visible{transform:translateY(-2px);border-color:var(--c);outline:none;
+    box-shadow:0 10px 22px rgba(0,0,0,.5),0 0 14px -4px var(--c),inset 0 1px 0 rgba(255,255,255,.14)}
+  .sq-cbtn:active{transform:translateY(1px) scale(.96);transition-duration:.06s}
+  .sq-cbtn.on{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 36%,#162033),color-mix(in srgb,var(--c) 12%,#0b111d));
+    border-color:var(--c);box-shadow:0 0 0 1.5px var(--c),0 8px 20px rgba(0,0,0,.5),0 0 16px -4px var(--c)}
+  .sq-cbtn .sq-i{display:block;width:22px;height:22px;color:var(--c);filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))}
+  .sq-cbtn .sq-i svg{display:block;width:100%;height:100%}
+  .sq-cbtn span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+  .sq-cbtn kbd,.sq-spell kbd{position:absolute;left:5px;top:5px;min-width:18px;height:17px;padding:0 3.5px;box-sizing:border-box;display:grid;place-items:center;border-radius:5px;
+    background:linear-gradient(180deg,#fff6cf,#ffd34d 58%,#eab01c);color:#241a00;font:900 9.5px/1 system-ui,sans-serif;border-bottom:2px solid #a8740a;box-shadow:0 1px 3px rgba(0,0,0,.55)}
+  .sq-acts{display:grid;grid-template-columns:1fr 1fr;gap:6px;pointer-events:auto}
+  .sq-spell,.sq-tog{--c:#7fd4ff;position:relative;overflow:hidden;min-height:38px;display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 10px;border-radius:11px;
+    font:800 11.5px/1 system-ui,sans-serif;color:#eef4ff;cursor:pointer;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.55);
+    background:linear-gradient(180deg,color-mix(in srgb,var(--c) 16%,#162033),#0b111d 88%);
+    border:1.5px solid color-mix(in srgb,var(--c) 48%,transparent);
+    box-shadow:0 6px 16px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09);
+    transition:transform .22s cubic-bezier(.3,1.7,.5,1),border-color .12s,box-shadow .15s,background .15s,opacity .15s}
+  .sq-spell{padding-left:28px}
+  .sq-spell kbd{top:50%;transform:translateY(-50%);left:6px;min-width:19px;height:19px;font-size:10.5px}
+  .sq-spell:not(.cd):hover,.sq-tog:hover{transform:translateY(-2px);border-color:var(--c);
+    box-shadow:0 10px 22px rgba(0,0,0,.5),0 0 14px -4px var(--c),inset 0 1px 0 rgba(255,255,255,.15)}
+  .sq-spell:not(.cd):active,.sq-tog:active{transform:translateY(1px) scale(.96);transition-duration:.06s}
+  .sq-spell.cd{opacity:.68;--c:#6f83a8;background:linear-gradient(180deg,#121a2a,#090e19);border-color:rgba(255,255,255,.16);color:#9eb0d0;cursor:not-allowed}
+  .sq-spell .cdbar{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,rgba(127,212,255,.26),rgba(127,212,255,.12));pointer-events:none;transition:width .25s linear}
+  .sq-spell > *:not(.cdbar){position:relative;z-index:1}
+  .sq-spell .sq-si,.sq-tog .sq-si{display:block;width:16px;height:16px;color:var(--c);flex:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.55))}
+  .sq-spell .sq-si svg,.sq-tog .sq-si svg{display:block;width:100%;height:100%}
+  .sq-tog{--c:#ffb83a}
+  .sq-tog .dot{width:7px;height:7px;border-radius:50%;background:#5c6e8e;box-shadow:inset 0 1px 2px rgba(0,0,0,.6);flex:none;transition:background .14s,box-shadow .14s}
+  .sq-tog.on{background:linear-gradient(180deg,color-mix(in srgb,var(--c) 34%,#162033),color-mix(in srgb,var(--c) 12%,#0b111d));
+    border-color:var(--c);color:#fff2c6;box-shadow:0 0 0 1.5px var(--c),0 8px 20px rgba(0,0,0,.5),0 0 14px -4px var(--c)}
+  .sq-tog.on .dot{background:#ffd34d;box-shadow:0 0 8px #ffd34d}
+  .sq-card{position:absolute;right:calc(100% + 8px);top:0;z-index:9;width:214px;display:none;pointer-events:none;padding:8px 10px;border-radius:10px;background:rgba(10,16,28,.97);border:1px solid rgba(159,216,255,.42);box-shadow:0 10px 26px rgba(0,0,0,.58);color:#eef4ff;font:600 11px/1.35 system-ui,sans-serif}
   .sq-card.on{display:block}
   .sq-card b{display:flex;align-items:center;justify-content:space-between;gap:6px;font:900 12.5px system-ui;color:#fff}
   .sq-card kbd{font:800 9.5px ui-monospace,monospace;padding:2px 5px;border-radius:4px;background:#ffd34d;color:#1b1200}
@@ -157,11 +210,26 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .sq-ptr{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;background:rgba(12,18,30,.92);border:1.5px solid var(--c,#ff6a5a);color:#fff;font:800 10.5px system-ui;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.55)}
   .sq-ptr.dead{background:rgba(125,20,24,.95);border-color:#ff5a4a}
   .sq-hint{font:600 9px system-ui;opacity:.65;text-align:center;padding-top:3px;border-top:1px solid rgba(255,255,255,.08);color:#9eb0d0}
-  /* hero hover card: everything about a hero (you or a teammate) beside the party frame, gallery-card style */
-  .sq-hc{position:absolute;left:calc(100% + 10px);top:0;z-index:9;width:286px;box-sizing:border-box;display:none;flex-direction:column;gap:8px;padding:11px 12px 10px;pointer-events:none;
-    border-radius:14px;background:linear-gradient(180deg,rgba(24,32,52,.98),rgba(10,15,26,.98));border:1px solid rgba(255,211,77,.32);border-top:2px solid #ffd34d;
+  /* hero & command post hover card beside the party frame, gallery-card style */
+  .sq-hc{position:absolute;left:calc(100% + 8px);top:0;z-index:9;width:296px;box-sizing:border-box;display:none;flex-direction:column;gap:8px;padding:11px 12px 10px;pointer-events:auto;
+    border-radius:14px;background:linear-gradient(180deg,rgba(24,32,52,.98),rgba(10,15,26,.98));border:1px solid rgba(255,211,77,.32);border-top:2px solid var(--c,#ffd34d);
     box-shadow:0 16px 40px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.06);color:#e8eefc;font:600 11.5px/1.3 system-ui,sans-serif;transform-origin:0 20px}
-  .sq-hc.on{display:flex;animation:sqHcIn .26s cubic-bezier(.3,1.6,.5,1)}
+  .sq-hc.on{display:flex;animation:sqHcIn .22s cubic-bezier(.3,1.6,.5,1)}
+  .sq-hc .mtbl{display:flex;flex-direction:column;border-radius:9px;background:rgba(8,14,26,.62);border:1px solid rgba(255,255,255,.08);overflow:hidden}
+  .sq-hc .mrow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;border-bottom:1px solid rgba(255,255,255,.06);cursor:help;transition:background .12s}
+  .sq-hc .mrow:last-child{border-bottom:none}
+  .sq-hc .mrow:hover{background:rgba(46,66,104,.55)}
+  .sq-hc .mrow .ml{display:inline-flex;align-items:center;gap:6px;font:700 11px system-ui;color:#dbe7ff}
+  .sq-hc .mrow .ml i{font-style:normal;font-size:12px;min-width:15px;text-align:center;color:#ffd34d}
+  .sq-hc .mrow .mv{display:inline-flex;align-items:center;gap:5px;font:900 11px ui-monospace,monospace;color:#7dffa0;white-space:nowrap}
+  .sq-hc .mrow .mv .mb{color:#9eb0d0;font-weight:700}
+  .sq-hc .mrow .mv.neg{color:#ff8a7a}.sq-hc .mrow .mv.gold{color:#ffd34d}.sq-hc .mrow .mv.dim{color:#9eb0d0;font-weight:700}
+  .sq-hc .mrow .mtip{display:none;position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);min-width:200px;max-width:270px;z-index:20;padding:7px 9px;border-radius:9px;
+    background:rgba(8,14,26,.98);border:1px solid rgba(255,211,77,.48);box-shadow:0 10px 26px rgba(0,0,0,.68);pointer-events:none}
+  .sq-hc .mrow:hover .mtip{display:flex;flex-direction:column;gap:4px}
+  .sq-hc .mtip small{font:800 9px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#8fa3c7}
+  .sq-hc .mtip div{display:flex;justify-content:space-between;align-items:center;gap:8px;font:700 10.8px system-ui;color:#eef4ff}
+  .sq-hc .mtip div em{font-style:normal;font:800 10px ui-monospace,monospace;color:#ffd34d;white-space:nowrap}
   @keyframes sqHcIn{from{opacity:0;transform:translateX(-8px) scale(.96)}to{opacity:1;transform:none}}
   .sq-hc .hd{display:flex;align-items:center;gap:9px}
   .sq-hc .em{flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,var(--c) 38%,#18223a),#0d1424);border:1.5px solid color-mix(in srgb,var(--c) 70%,transparent)}
@@ -193,24 +261,16 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   .sq-hc .ft{display:flex;justify-content:space-between;gap:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.08);font:600 10.5px system-ui,sans-serif;color:#9eb0d0}.sq-hc .ft b{color:#e8eefc;font-weight:800}`;
   document.head.appendChild(style);
 
-  // Unified Top HUD Bar (large readable stats + instant hover info popovers!)
+  // Option D Minimal Slim Top HUD Bar (3 anchored grid zones, locked tabular digit widths, zero duplicates)
   const topBar = document.createElement('div');
   topBar.className = 'ig-bar';
-  topBar.innerHTML = `<span class="ig-badge"><i></i><span>HERO ISLE</span><span class="ig-diff hi-tip" data-f="diff" data-tip="Difficulty Tier — scales enemy health, damage & wave size">⚔ Standard</span><span class="ig-ev hi-tip" data-f="ev" data-tip="Active Island Event or Wave Mutator"></span></span>
-    <div class="ig-center">
-      <span class="ig-kv">
-        <span class="hi-tip" data-f="postW" data-tip="Command Post — Fortress tier & health. Keep it alive to hold the island!">🏰<b data-f="post">—</b></span>
-        <span class="hi-tip" data-f="lvW" data-tip="Team Level — Shared squad level. Upgrade Command Post to unlock higher caps (6 → 12 → 20)">⭐<b data-f="lv">1</b></span>
-        <span class="hi-tip" data-f="baseW" data-tip="Fortifications — towers 🗼 · walls 🧱. Press B to build">🗼<b data-f="base">0</b></span>
-      </span>
-      <span class="ig-sep"></span>
-      <span class="ig-res" data-f="res"></span>
-      <span class="ig-sep"></span>
-      <span class="ig-kv">
-        <span class="hi-tip" data-tip="Enemies Defeated — Total monsters slain by heroes and towers this run">💀<b data-f="kills">0</b></span>
-        <span class="hi-tip" data-tip="Enemies Alive — Active monsters currently attacking or marching on the island">⚔<b data-f="alive">0</b></span>
-      </span>
-    </div>`;
+  topBar.innerHTML = `<span class="ig-badge"><i></i><span>HERO ISLE</span><span class="ig-diff hi-tip tip-l" data-f="diff" data-tip="Difficulty Tier — scales enemy health, damage & wave size">⚔ Standard</span><span class="ig-ev hi-tip tip-l" data-f="ev" data-tip="Active Island Event or Wave Mutator"></span></span>
+    <span class="ig-res" data-f="res"></span>
+    <span class="ig-right">
+      <span class="ig-stat hi-tip tip-r" data-f="lvW" data-tip="Team Level — Shared squad level. Upgrade Command Post to unlock higher caps (8 → 12 → Uncapped)">⭐<b class="w-lv" data-f="lv">1</b></span>
+      <span class="ig-stat hi-tip tip-r" data-tip="Enemies Defeated — Total monsters slain by heroes and towers this run">💀<b class="w-kl" data-f="kills">0</b></span>
+      <span class="ig-stat hi-tip tip-r" data-f="aliveW" data-tip="Enemies Alive — Active monsters currently attacking or marching on the island">⚔<b class="w-mb" data-f="alive">0</b></span>
+    </span>`;
   const xpLine = document.createElement('div');
   xpLine.className = 'ig-xp';
   xpLine.innerHTML = '<u data-f="xp"></u>';
@@ -224,34 +284,43 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   const hdr = document.createElement('div');
   hdr.className = 'sq-hdr';
   hdr.title = 'Click or press L to toggle Compact / Expanded Squad & Objectives view';
-  const bar = document.createElement('div');
-  bar.className = 'sq-bar';
-  bar.setAttribute('role', 'toolbar');
-  bar.setAttribute('aria-label', 'Squad orders');
-  const card = document.createElement('div');
-  card.className = 'sq-card';
   const ack = document.createElement('div');
   ack.className = 'sq-ack';
   ack.setAttribute('role', 'status');
   const list = document.createElement('div');
   list.className = 'sq-list';
-  const recBtn = document.createElement('button');
-  recBtn.className = 'sq-rec';
-  recBtn.type = 'button';
-  recBtn.title = 'Squad Recall (Y) — Teleport all living AI teammates directly to your side (2:00 cooldown)';
-  recBtn.onclick = (e) => { e.stopPropagation(); combat()?.recallBots?.(); };
-  const objBox = document.createElement('div');
-  const spendBtn = document.createElement('button');
-  spendBtn.type = 'button'; spendBtn.className = 'sq-rec';
-  spendBtn.title = 'Pause all bot purchases, including repairs. Heroes still fight and gather; you can spend normally.';
-  spendBtn.onclick = (e) => { e.stopPropagation(); botBudget.frozen = !botBudget.frozen; sfx.ping?.(1); };
-  objBox.className = 'sq-obj';
   const hc = document.createElement('div');
   hc.className = 'sq-hc';
-  wrap.append(hdr, bar, ack, list, recBtn, spendBtn, objBox, card, hc);
+  wrap.append(hdr, ack, list, hc);
+
+  // Bot Control Bar above the B · P · V · C dock: 4-way Stance Combo Toggle + Recall spell (w/ CD) + Pause Build toggle
+  const botDock = document.createElement('div');
+  botDock.className = 'sq-dock';
+  botDock.setAttribute('role', 'toolbar');
+  botDock.setAttribute('aria-label', 'Bot controls');
+  const bar = document.createElement('div');
+  bar.className = 'sq-combo';
+  bar.setAttribute('role', 'radiogroup');
+  bar.setAttribute('aria-label', 'Squad stance');
+  const actsRow = document.createElement('div');
+  actsRow.className = 'sq-acts';
+  const recBtn = document.createElement('button');
+  recBtn.className = 'sq-spell';
+  recBtn.type = 'button';
+  recBtn.title = 'Recall (Y) — Teleport all living AI teammates directly to your side (2:00 cooldown)';
+  recBtn.onclick = (e) => { e.stopPropagation(); if (!recBtn.classList.contains('cd')) combat()?.recallBots?.(); };
+  const spendBtn = document.createElement('button');
+  spendBtn.type = 'button'; spendBtn.className = 'sq-tog';
+  spendBtn.title = 'Toggle Pause Build — pause all bot building & spending (including repairs). Heroes still fight and gather.';
+  spendBtn.onclick = (e) => { e.stopPropagation(); botBudget.frozen = !botBudget.frozen; sfx.ping?.(botBudget.frozen ? 0.9 : 1.15); acc = 0; };
+  const card = document.createElement('div');
+  card.className = 'sq-card';
+  actsRow.append(recBtn, spendBtn);
+  botDock.append(bar, actsRow, card);
+
   const edgeLayer = document.createElement('div');
   edgeLayer.className = 'sq-edge';
-  stage.append(topBar, xpLine, miniBar, wrap, edgeLayer);
+  stage.append(topBar, xpLine, miniBar, wrap, botDock, edgeLayer);
   // Host Live Tuning panel (F9 / 🎛 Tune pill, host only)
   initTuning({ stage, combat, econ, toast, mountBtn: topBar.querySelector('.ig-badge') });
 
@@ -288,18 +357,29 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     ack.classList.remove('on'); void ack.offsetWidth; ack.classList.add('on');
     clearTimeout(ackT); ackT = setTimeout(() => ack.classList.remove('on'), 3200);
   };
+  const COMBO_IDS = ['auto', 'defend', 'gather', 'rally'];
+  const COMBO_COL = { auto: '#7dffa0', defend: '#6ab4ff', gather: '#ffb83a', rally: '#7fd4ff' };
+  const BOT_SVG = {
+    auto:   '<path d="M5 19L19 5M14 5h5v5M5 5l6.5 6.5M12.5 12.5L19 19M5 14v5h5" fill="none"/>',
+    defend: '<path d="M12 2.8 19.4 5.8V11.8c0 4.6-3 7.8-7.4 9.4-4.4-1.6-7.4-4.8-7.4-9.4V5.8Z"/>',
+    gather: '<path d="M14.5 4.2 19.8 9.5l-2.6 2.6-5.3-5.3Z"/><path d="M13 8.5 4.5 17a1.5 1.5 0 0 0 2.1 2.1l8.5-8.5" fill="none"/>',
+    rally:  '<path d="M6 3.2V21M6 4.4h11.8l-2.8 4.2 2.8 4.2H6"/>',
+    recall: '<path d="M13.6 2.4 5.2 13.4h6l-1.4 8.2 9-11.2h-6Z"/>',
+    pause:  '<rect x="6" y="4.5" width="4.2" height="15" rx="1.4"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.4"/>',
+    build:  '<path d="M14 5.5 18.5 10l-2.3 2.3L11.7 7.8Z"/><path d="M12.5 9 4.5 17a1.5 1.5 0 0 0 2.1 2.1l8-8" fill="none"/>',
+  };
+  const botSvg = (id) => `<svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="currentColor" fill-opacity=".3">${BOT_SVG[id] || BOT_SVG.auto}</svg>`;
   const showCard = (b) => {
     const m = SQUAD_MODES.find((x) => x.id === b?.dataset.sq);
     if (!m) { card.classList.remove('on'); return; }
-    card.innerHTML = `<b>${m.ico} ${escA(m.label)}<kbd>${escA(m.key)}</kbd></b><p>${escA(modeDesc(m))}</p><small>${squadCmd.mode === m.id ? '● Active order' : `Click or press ${escA(m.key)}`}</small>`;
-    card.style.top = (bar.offsetTop + b.offsetTop) + 'px';
+    card.innerHTML = `<b>${m.ico} ${escA(m.label)}<kbd>${escA(m.key)}</kbd></b><p>${escA(modeDesc(m))}</p><small>${squadCmd.mode === m.id ? '● Active stance' : `Click or press ${escA(m.key)}`}</small>`;
     card.classList.add('on');
   };
   const paintBar = () => {
     card.classList.remove('on');
-    const order = [...SQUAD_MODES].sort((a, b) => (b.id === 'rally') - (a.id === 'rally'));
-    bar.innerHTML = order.map((m) =>
-      `<button type="button" class="sq-btn${m.id === 'rally' ? ' rally' : ''}${squadCmd.mode === m.id ? ' on' : ''}" data-sq="${m.id}" aria-label="${escA(m.label)} (${escA(m.key)}): ${escA(modeDesc(m))}" aria-pressed="${squadCmd.mode === m.id}"><i>${m.ico}</i><span>${escA(m.label)}${m.id === 'rally' && m.tip ? `<em>${escA(m.tip)}</em>` : ''}</span><kbd>${escA(m.key)}</kbd></button>`
+    const items = COMBO_IDS.map((id) => SQUAD_MODES.find((x) => x.id === id)).filter(Boolean);
+    bar.innerHTML = items.map((m) =>
+      `<button type="button" class="sq-cbtn${squadCmd.mode === m.id ? ' on' : ''}" style="--c:${COMBO_COL[m.id] || '#7dffa0'}" data-sq="${m.id}" role="radio" aria-checked="${squadCmd.mode === m.id}" aria-label="${escA(m.label)} (${escA(m.key)}): ${escA(modeDesc(m))}"><kbd>${escA(m.key)}</kbd><span class="sq-i">${botSvg(m.id)}</span><span>${escA(m.label)}</span></button>`
     ).join('');
     bar.querySelectorAll('[data-sq]').forEach((b) => {
       b.onclick = (e) => { e.stopPropagation(); const id = b.dataset.sq; issue(id); showCard(bar.querySelector(`[data-sq="${id}"]`)); };
@@ -310,39 +390,100 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
   paintBar();
   squadCmd.listeners?.push((mode) => { paintBar(); showAck(SQUAD_MODES.find((x) => x.id === mode)); acc = 0; });
 
-  // ------------------------------------------------------------------ hero hover card: hovering a party row shows that hero's sheet beside the frame
-  let hcIdx = -1, hcKey = '';
+  // ------------------------------------------------------------------ hero & command post hover card beside the party frame
+  let hcMode = 'none', hcIdx = -1, hcKey = '', hcHideT = 0;
   const hcPips = (n, up) => `<span class="pp${up ? ' up' : ''}">${[0, 1, 2, 3, 4].map((q) => `<i${q < n ? ' class="f"' : ''}></i>`).join('')}</span>`;
+  const renderHcMods = (rows, emptyMsg) => {
+    if (!rows?.length) return `<span class="none">${escA(emptyMsg)}</span>`;
+    return `<div class="mtbl">${rows.map((m, idx) => {
+      const dim = !m.sources?.length ? ' dim' : '';
+      const valHtml = m.baseTxt && m.augTxt && m.baseTxt !== m.augTxt
+        ? `<span class="mb">${escA(m.baseTxt)}</span><span>${escA(m.augTxt)}</span>`
+        : escA(m.val);
+      return `<div class="mrow" data-mi="${idx}"><span class="ml"><i>${m.icon}</i>${escA(m.label)}</span><span class="mv ${m.tone || ''}${dim}">${valHtml}</span></div>`;
+    }).join('')}</div>`;
+  };
+  const bindHcModTips = (rows, baseObj) => {
+    const U = window.__upgrades;
+    if (!U?.showModTip) return;
+    hc.querySelectorAll('.mrow').forEach((row) => {
+      const m = rows[+row.dataset.mi]; if (!m) return;
+      const baseHint = m.label === 'Max Health' && baseObj ? `Base ${baseObj.max} → ${baseObj.nowMax} HP`
+        : m.label === 'Basic Damage' && baseObj ? `Base ${baseObj.dmg} → ${baseObj.nowDmg} DMG`
+        : m.label === 'Crit Chance' && baseObj ? `Base ${baseObj.crit}% → ${m.baseTxt}`
+        : m.label === 'Damage Taken' && baseObj ? `Base ${baseObj.taken}% → ${m.baseTxt}`
+        : m.label === 'Move Speed' && baseObj ? `Base ${baseObj.spd}% → ${m.baseTxt}` : '';
+      row.onmouseenter = () => U.showModTip(row, U.modTipHtml(m, baseHint), 'right');
+      row.onmouseleave = () => U.hideModTip?.();
+    });
+  };
   const paintHc = () => {
-    const c = combat(), d = hcIdx >= 0 ? c?.heroCard?.(hcIdx) : null;
-    if (!d || !c?.on) { if (hc.classList.contains('on')) hc.classList.remove('on'); hcKey = ''; return; }
-    const P = c.players[hcIdx], b = (c.botStatus?.() || [])[hcIdx] || {}, U = window.__upgrades;
+    const c = combat(), U = window.__upgrades;
+    if (!c?.on || hcMode === 'none') { if (hc.classList.contains('on')) { hc.classList.remove('on'); U?.hideModTip?.(); } hcKey = ''; return; }
+    if (hcMode === 'post') {
+      const p = econ?.post, pMax = Math.max(1, econ?.postMax || 1), pTier = build?.level || 1, tInfo = postTierOf(pTier);
+      const pDead = !!p?.dead || (p?.built && p.hp <= 0), pHp = p?.built && !pDead ? Math.ceil(p.hp) : 0;
+      const pPct = p?.built && !pDead ? Math.max(0, Math.min(100, Math.round((p.hp / pMax) * 100))) : 0;
+      const bList = build?.list?.() || [], twN = bList.filter((s) => s.type !== 'wall' && !s.dead).length, wlN = bList.filter((s) => s.type === 'wall' && !s.dead).length;
+      const cap = heroCapForPost(pTier), capTxt = Number.isFinite(cap) ? `Lv ${cap}` : 'Uncapped';
+      const castleRows = U?.castleModifiers?.() || [];
+      const html = `<div class="hd"><span class="em" style="font-size:21px">🏰</span><div class="nmw"><b>${escA(tInfo.name)}</b><small>${escA(tInfo.badge)} · ${p?.built ? (pDead ? 'Destroyed' : 'Active Fortress') : p ? 'Under Construction' : 'Not Placed Yet'}</small></div><span class="lv">Tier ${pTier}</span></div>`
+        + `<div class="hpb${pPct < 35 ? ' low' : ''}"><u style="width:${pPct}%"></u><span>${!p ? 'NOT BUILT' : !p.built ? 'BUILDING…' : pDead ? 'FALLEN' : `${pHp} / ${Math.round(pMax)}`}</span></div>`
+        + `<div class="st"><div><b>${twN}</b><span>Towers</span></div><div><b>${wlN}</b><span>Walls</span></div><div><b>${capTxt}</b><span>Hero Cap</span></div></div>`
+        + `<h6>Castle Stats &amp; Perk Modifiers</h6>${renderHcMods(castleRows, 'No castle modifiers yet')}`
+        + `<div class="ft"><span>Hover any modifier for source perks</span><span>Press <b>B</b> to build</span></div>`;
+      hc.style.setProperty('--c', '#ffd34d');
+      if (html !== hcKey) { hcKey = html; hc.innerHTML = html; bindHcModTips(castleRows, null); }
+      if (!hc.classList.contains('on')) hc.classList.add('on');
+      hc.style.top = '0px';
+      return;
+    }
+    const d = hcIdx >= 0 ? c?.heroCard?.(hcIdx) : null;
+    if (!d) { if (hc.classList.contains('on')) { hc.classList.remove('on'); U?.hideModTip?.(); } hcKey = ''; return; }
+    const P = c.players[hcIdx], b = (c.botStatus?.() || [])[hcIdx] || {};
     const pct = d.dead ? 0 : Math.max(0, Math.min(100, Math.round((d.hp / Math.max(1, d.max)) * 100)));
     const n1 = (v) => (v >= 100 ? Math.round(v) : v >= 10 ? v.toFixed(0) : v.toFixed(1));
     const ab = (a) => `<div class="ab" style="--c:${a.color}">${a.ico}<b>${escA(a.name)}</b><kbd>${escA(a.key)}</kbd>${hcPips(a.rank, a.up)}<span class="ac${a.auto ? (a.held ? ' held' : ' on') : ''}">${!a.smart ? 'manual' : a.held ? 'paused' : a.auto ? 'auto' : 'off'}</span></div>`;
-    const perks = Object.entries(d.perks || {}).filter(([, n]) => n > 0).map(([id, n]) => { const p = U?.PERKS?.find((x) => x.id === id); return p ? `<span${p.kind === 'base' ? ' class="base"' : ''}>${p.icon} ${escA(p.name)}${n > 1 ? ` <em>×${n}</em>` : ''}</span>` : ''; }).join('');
+    const statMods = U?.heroModifiers ? U.heroModifiers({ pm: P?.pm || {}, perks: d.perks || {}, abs: d.ab || [], base: d.base }) : [];
     const inv = d.me && U?.inv ? U.inv() : null;
     const gad = inv && U.CRAFTS ? U.CRAFTS.map((g) => { const n = inv[g.id] || 0; return `<span class="${n ? '' : 'no'}" style="--c:${g.color}">${U.gadgetSvg ? U.gadgetSvg(g.id) : g.icon}${n ? `<em>${n}</em>` : ''}</span>`; }).join('') : '';
     const role = P?.ai ? getHeroRole(P) : '';
-    const foot = d.me ? '<span>That\'s you</span><span>Right-click an ability: <b>auto-cast</b></span>' : `<span>${escA(b.status || 'Ready')}</span>${P?.ai ? `<span>Click: role <b>${escA(role)}</b></span>` : ''}`;
-    const html = `<div class="hd"><span class="em">${heroIconSvg(d.file, 26, d.color)}</span><div class="nmw"><b>${escA(d.name)}${d.me && !/^you$/i.test(d.name) ? ' <small style="display:inline;color:#ffd34d">· YOU</small>' : ''}</b><small>${escA(d.cls)}${d.role ? ' · ' + escA(d.role) : ''}</small></div><span class="lv">Lv ${d.lvl || 1}</span></div>`
+    const foot = d.me ? '<span>That\'s you</span><span>Hover a modifier for perks</span>' : `<span>${escA(b.status || 'Ready')}</span>${P?.ai ? `<span>Click: role <b>${escA(role)}</b></span>` : ''}`;
+    const subCls = [d.cls, d.archetype && d.archetype !== d.cls ? d.archetype : '', d.role].filter(Boolean).join(' · ');
+    const html = `<div class="hd"><span class="em">${heroIconSvg(d.file, 26, d.color)}</span><div class="nmw"><b>${escA(d.name)}${d.me && !/^you$/i.test(d.name) ? ' <small style="display:inline;color:#ffd34d">· YOU</small>' : ''}</b><small>${escA(subCls)}</small></div><span class="lv">Lv ${d.lvl || 1}</span></div>`
       + `<div class="hpb${pct < 35 ? ' low' : ''}"><u style="width:${pct}%"></u><span>${d.dead ? 'DOWN' : `${Math.ceil(d.hp)} / ${Math.round(d.max)}`}</span></div>`
       + `<div class="st"><div><b>${fmtN(d.dealt)}</b><span>Damage</span></div><div><b>${n1(d.dps)}</b><span>DPS</span></div><div><b>${d.kills}</b><span>Kills</span></div></div>`
       + (d.passive ? `<div class="ps">${d.passive.ico}<div><b>${escA(d.passive.name)}</b><span>${escA(d.passive.desc)}</span></div></div>` : '')
       + `<h6>Abilities</h6><div class="abs"><div class="ab" style="--c:${d.color}">${d.basic.ico}<b>${escA(d.basic.name)}</b><kbd class="no"></kbd><span></span><span class="ac">basic</span></div>${d.ab.map(ab).join('')}</div>`
-      + `<h6>Perks</h6><div class="pk">${perks || '<span class="none">None picked yet</span>'}</div>`
+      + `<h6>Stats &amp; Augments</h6><div class="pk" style="display:block">${renderHcMods(statMods, 'No stat modifiers yet')}</div>`
       + (gad ? `<h6>Gadgets</h6><div class="gd">${gad}</div>` : '')
       + `<div class="ft">${foot}</div>`;
     hc.style.setProperty('--c', d.color);
-    if (html !== hcKey) { hcKey = html; hc.innerHTML = html; }
+    if (html !== hcKey) { hcKey = html; hc.innerHTML = html; bindHcModTips(statMods, d.base); }
     if (!hc.classList.contains('on')) hc.classList.add('on');
     // beside the hovered row, kept on screen
     const row = list.querySelector(`.sq-row[data-i="${hcIdx}"]`);
     const Z = window.__uiZ || 1, maxTop = stage.clientHeight / Z - 64 - hc.offsetHeight - 12;
     hc.style.top = Math.max(0, Math.min(maxTop, row ? row.offsetTop - 12 : 0)) + 'px';
   };
-  list.addEventListener('pointermove', (e) => { const r = e.target.closest?.('.sq-row'); const i = r && r.dataset.i !== undefined ? +r.dataset.i : -1; if (i !== hcIdx) { hcIdx = i; hc.classList.remove('on'); void hc.offsetWidth; paintHc(); } });
-  list.addEventListener('pointerleave', () => { hcIdx = -1; paintHc(); });
+  const scheduleHcHide = () => { clearTimeout(hcHideT); hcHideT = setTimeout(() => { hcMode = 'none'; hcIdx = -1; paintHc(); }, 120); };
+  const cancelHcHide = () => { clearTimeout(hcHideT); };
+  list.addEventListener('pointermove', (e) => {
+    cancelHcHide();
+    const postRow = e.target.closest?.('.sq-post');
+    if (postRow) {
+      if (hcMode !== 'post') { hcMode = 'post'; hcIdx = -1; hc.classList.remove('on'); void hc.offsetWidth; paintHc(); }
+      return;
+    }
+    const r = e.target.closest?.('.sq-row');
+    const i = r && r.dataset.i !== undefined ? +r.dataset.i : -1;
+    if (i >= 0) {
+      if (hcMode !== 'hero' || i !== hcIdx) { hcMode = 'hero'; hcIdx = i; hc.classList.remove('on'); void hc.offsetWidth; paintHc(); }
+    }
+  });
+  list.addEventListener('pointerleave', scheduleHcHide);
+  hc.addEventListener('pointerenter', cancelHcHide);
+  hc.addEventListener('pointerleave', scheduleHcHide);
 
   window.addEventListener('keydown', (e) => {
     if (!document.body.classList.contains('in-run') || /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -358,7 +499,7 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     acc -= dt; if (acc > 0) return; acc = 0.25;
     const c = combat();
     const active = !!(c?.on && !c.run.picking && document.body.classList.contains('in-run'));
-    if (!active) { wrap.classList.remove('on'); return; }
+    if (!active) { wrap.classList.remove('on'); botDock.classList.remove('has-ai'); return; }
     syncMini();
 
     // Always populate Top Bar live (works in standard play, co-op, AND Raid Boss demo!)
@@ -374,37 +515,32 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     const lvCap = heroCapForPost(postTier);
     f('lv').textContent = H0.lvl >= lvCap && postTier < 3 ? `${H0.lvl}/${lvCap}🔒` : String(H0.lvl || 1);
     f('lvW').dataset.tip = H0.lvl >= lvCap && postTier < 3
-      ? `Team Level ${H0.lvl} (Capped at ${lvCap} — Upgrade Command Post to Tier ${postTier + 1}!)`
+      ? `Team Level ${H0.lvl} (Capped at ${lvCap} — Upgrade to ${postTierOf(postTier + 1).badge}!)`
       : `Team Level ${H0.lvl || 1} (${Math.round(H0.xp || 0)} / ${Math.round(H0.need || 22)} XP · ${Number.isFinite(lvCap) ? 'Cap ' + lvCap : 'Uncapped until extraction'})`;
     f('xp').style.width = `${Math.min(100, Math.round(((H0.xp || 0) / Math.max(1, H0.need || 16)) * 100))}%`;
     const p = econ?.post, st = econ?.stock || {};
-    f('post').textContent = p?.built ? `${postTierOf(postTier).badge} · ${Math.round((p.hp / Math.max(1, econ.postMax)) * 100)}%` : p ? 'Building…' : 'No Post';
-    f('postW').dataset.tip = p?.built
-      ? `Command Post (${postTierOf(postTier).badge}) — ${Math.ceil(p.hp)} / ${econ.postMax} HP · Defend it to hold the island!`
-      : 'Command Post — Place & build your fortress (B) to unlock towers & higher hero levels';
-    const bList = build?.list?.() || [];
-    const twN = bList.filter((s) => s.type !== 'wall' && !s.dead).length;
-    const wlN = bList.filter((s) => s.type === 'wall' && !s.dead).length;
-    f('base').textContent = `${twN} · 🧱${wlN}`;
-    f('baseW').dataset.tip = `🗼 ${twN} tower${twN === 1 ? '' : 's'} · 🧱 ${wlN} wall${wlN === 1 ? '' : 's'} — press B to build`;
     const resKeys = ['wood', 'stone', 'copper', 'iron', 'silver', 'gold'];
     const resSig = resKeys.map((k) => st[k] || 0).join(',');
     if (f('res').dataset.sig !== resSig) {
       f('res').dataset.sig = resSig;
       f('res').innerHTML = resKeys.map((k) => {
-        const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 19) : '';
+        const n = st[k] || 0, r = RES[k], ico = iconSvg ? iconSvg(k, r.color, 18) : '';
         return `<span class="hi-tip" data-tip="${r.name} (${n}) — ${RES_TIP[k]}" style="opacity:${n > 0 ? 1 : 0.45}">${ico}<b>${n}</b></span>`;
       }).join('');
     }
     f('kills').textContent = fmtN(c.run.kills || 0);
-    f('alive').textContent = String(c.comingCount?.() ?? 0);
+    const aliveN = c.comingCount?.() ?? 0;
+    f('alive').textContent = String(aliveN);
+    f('aliveW')?.classList.toggle('hot', aliveN >= 200);
     f('wv').textContent = c.waveShort?.() || 'W1';
     f('time').textContent = fmt(c.run.t || 0);
 
-    // Always render Dual-State Top-Left Party & Tactical Frame during active run
+    // Always render Dual-State Top-Left Party Frame & Right-Side Bot Control Bar during active run
     wrap.classList.add('on');
     const hasAi = c.players.some((q) => q.ai || q.seatAI);
-    bar.classList.toggle('has-ai', hasAi);
+    const prevDock = botDock.classList.contains('has-ai');
+    botDock.classList.toggle('has-ai', hasAi);
+    if (hasAi !== prevDock) window.__syncDock?.();
     const curMode = SQUAD_MODES.find((x) => x.id === squadCmd.mode) || SQUAD_MODES[0];
     hdr.innerHTML = `<b>⚔ SQUAD${hasAi ? ` <span class="st-pill">${curMode.ico} ${curMode.label}</span>` : ''}</b><span class="tog">${expanded ? '▾ L' : '▸ L'}</span>`;
 
@@ -471,9 +607,17 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
       btn.className = `sq-row${isMe ? ' me' : ''}${b.dead ? ' dead' : ''}${!b.dead && pct < 35 ? ' low' : ''}`;
       btn.style.setProperty('--c', b.color);
       btn.dataset.i = idx;
-      btn.setAttribute('aria-label', isMe ? 'Your hero' : `${b.name} — ${b.status} · role ${rl} (click to change)`);
-      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe && !/^you$/i.test(b.name) ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span><span class="act">${actIco}</span></b><small>${b.dead ? '💀 REZ' : pct + '%'}${locTxt ? `<span class="loc">${locTxt}</span>` : ''}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · Lv ${b.lvl || 1}${perksN ? ` · ${perksN}p` : ''}</span></div>`;
-      if (P.ai) {
+      btn.setAttribute('aria-label', b.dead ? `${b.name} is fallen — click to ping location on minimap` : isMe ? 'Your hero' : `${b.name} — ${b.status} · role ${rl} (click to change)`);
+      btn.innerHTML = `<b>${heroIconSvg(b.file, 14, b.color)}<span>${b.name}${isMe && !/^you$/i.test(b.name) ? ' · YOU' : ''}${ROLE_BADGE[rl] ? ' ' + ROLE_BADGE[rl] : ''}</span><span class="act" title="${escA(isMe ? 'You' : b.status)}">${actIco}</span></b><small>${b.dead ? '💀 REZ' : pct + '%'}${locTxt ? `<span class="loc">${locTxt}</span>` : ''}</small><div class="hp"><u style="width:${pct}%"></u></div><div class="sq-sub"><em>${isMe ? 'Player' : b.status}</em><span>${dpsTxt}/s · Lv ${b.lvl || 1}${perksN ? ` · ${perksN}p` : ''}</span></div>`;
+      if (b.dead) {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const gx = P.H.tomb?.pos?.x ?? b.x ?? ent?.x, gz = P.H.tomb?.pos?.z ?? b.z ?? ent?.z;
+          if (Number.isFinite(gx) && Number.isFinite(gz)) {
+            window.__mapPing?.(gx, gz, { kind: 'dead', label: '💀 ' + b.name, ensureVisible: true, broadcast: true });
+          }
+        };
+      } else if (P.ai) {
         btn.onclick = (e) => {
           e.stopPropagation();
           const nxt = cycleHeroRole(P);
@@ -484,64 +628,33 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
       list.appendChild(btn);
     });
     edgeLayer.innerHTML = sosHtml;
-    if (hcIdx >= 0) paintHc();
+    if (hcMode !== 'none') paintHc();
 
-    // Show Squad Recall button whenever AI hero bots are present in a player run!
-    const showRecall = hasAi && !c.run.allBots && !c.run.ghost;
-    spendBtn.style.display = hasAi && expanded && !c.run.ghost ? 'flex' : 'none';
-    spendBtn.textContent = botBudget.frozen ? 'Resume bot spending' : 'Freeze bot spending';
-    spendBtn.setAttribute('aria-pressed', String(botBudget.frozen));
-    recBtn.style.display = showRecall ? 'flex' : 'none';
-    if (showRecall) {
-      const cd = c.recallCd || 0;
+    // Update Recall spell (with cooldown progress) and Pause Build toggle in the Bot Control Bar
+    const showActs = hasAi && !c.run.allBots && !c.run.ghost;
+    actsRow.style.display = showActs ? 'grid' : 'none';
+    if (showActs) {
+      const cd = c.recallCd || 0, cdPct = cd > 0 ? Math.min(100, Math.round((cd / 120) * 100)) : 0;
       recBtn.classList.toggle('cd', cd > 0);
+      recBtn.disabled = cd > 0;
       recBtn.innerHTML = cd > 0
-        ? `<span>⚡ Recall Bots</span><span style="font-family:ui-monospace,monospace">⏱ ${fmt(Math.ceil(cd))}</span>`
-        : `<span>⚡ Recall Bots to Me</span><kbd>Y</kbd>`;
+        ? `<span class="cdbar" style="width:${cdPct}%"></span><kbd>Y</kbd><span class="sq-si">${botSvg('recall')}</span><span>${fmt(Math.ceil(cd))}</span>`
+        : `<kbd>Y</kbd><span class="sq-si">${botSvg('recall')}</span><span>Recall</span>`;
+      const paused = !!botBudget.frozen;
+      spendBtn.classList.toggle('on', paused);
+      spendBtn.setAttribute('aria-pressed', String(paused));
+      spendBtn.innerHTML = `<span class="dot"></span><span class="sq-si">${botSvg(paused ? 'pause' : 'build')}</span><span>${paused ? 'Paused' : 'Pause Build'}</span>`;
     }
 
     // the "what now" line lives in the Next strip (fx-nudge.js); this panel stays a roster
     void sosGoal;
-
-    if (expanded) {
-      const hunt = c.run.hunt || {};
-      const nextTier = postTier < 3 ? `${postTierOf(postTier + 1).name} · B for requirements` : 'Citadel · Hero levels uncapped';
-      objBox.innerHTML = `
-        <div class="sq-obj-r"><span>🏰 Base Tier</span><b>${postTierOf(postTier).badge}</b></div>
-        <div class="sq-obj-r"><span>🎯 Next Tech</span><b style="color:#7dffa0">${nextTier}</b></div>
-        <div class="sq-obj-r"><span>☠️ Mini-Bosses</span><b>${hunt.minis || 0} / 5</b></div>
-        <div class="sq-obj-r"><span>🌀 Portals Sealed</span><b>${hunt.portals || 0} / 6</b></div>
-        <div class="sq-hint">${hasAi ? 'F1–F5 squad stance · Click hero to lock role · L to collapse' : 'Press L to collapse'}</div>`;
-    }
   });
 
-  // ------------------------------------------------------------------ Role Call: at landing every hero gets a job (auto by class, editable), shown for a few seconds
-  // as one strip top-centre; afterwards the local role sits as a small chip beside the Next strip (fx-nudge.js). Bots only change behaviour
-  // when a player re-assigns them here (then the role locks their brain like a squad-row click).
-  const RC_ICO = { build: '🏗', hold: '🛡', gather: '🪓', scout: '🧭' }, RC_NAME = { build: 'Build', hold: 'Hold', gather: 'Gather', scout: 'Scout' };
+  // ------------------------------------------------------------------ Internal squad role assignments (used by AI teammates; no Role Call banner)
   const RC_NEXT = { build: 'hold', hold: 'gather', gather: 'scout', scout: 'build' }, RC_AI = { build: 'auto', hold: 'defend', gather: 'gather', scout: 'auto' };
   const RC_PAT = ['build', 'hold', 'gather', 'hold', 'build', 'hold', 'gather', 'hold'];
-  const RC = { run: null, map: new Map(), shownAt: -1, open: false, hover: false, t: 0, el: null, key: '' };
-  const rcCss = document.createElement('style');
-  rcCss.textContent = `
-  .rc-strip{position:absolute;left:50%;top:122px;z-index:8;display:none;flex-direction:column;align-items:center;gap:6px;pointer-events:auto;transform-origin:50% 0;font-family:system-ui,sans-serif}
-  .rc-strip.on{display:flex}
-  .rc-strip h5{margin:0;font:900 12px system-ui;letter-spacing:.14em;color:#9fd8ff;text-shadow:0 2px 6px #000}
-  .rc-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:calc(92vw / var(--ui,1))}
-  .rc-chip{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:14px;border:2px solid var(--c,#9fd8ff);background:linear-gradient(180deg,rgba(26,38,60,.96),rgba(10,16,28,.96));
-    color:#fff;font:800 14px/1.1 system-ui;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.5);opacity:0;transform:translateY(-12px) scale(.9);animation:rcIn .5s cubic-bezier(.3,1.6,.5,1) forwards}
-  .rc-chip:hover{filter:brightness(1.15)}
-  .rc-chip .who{display:flex;flex-direction:column;gap:2px}.rc-chip .who small{font:700 .72em system-ui;opacity:.7}
-  .rc-chip .job{display:flex;align-items:center;gap:5px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.1);font:900 .95em system-ui}
-  .rc-chip.me{border-color:#ffd34d}
-  .rc-chip.bump{animation:rcBump .35s cubic-bezier(.3,1.8,.5,1)}
-  @keyframes rcIn{to{opacity:1;transform:none}}@keyframes rcBump{0%{transform:scale(.92)}60%{transform:scale(1.06)}100%{transform:none}}
-  .rc-strip small.tip{font:700 11.5px system-ui;color:#cfe0ff;opacity:.8;text-shadow:0 1px 3px #000}`;
-  document.head.appendChild(rcCss);
-  const rcEl = document.createElement('div'); rcEl.className = 'rc-strip'; stage.appendChild(rcEl); RC.el = rcEl;
-  rcEl.addEventListener('mouseenter', () => { RC.hover = true; }); rcEl.addEventListener('mouseleave', () => { RC.hover = false; });
+  const RC = { run: null, map: new Map(), laneSig: '' };
   const laneList = () => window.__nudge?.lanes?.() || [];
-  const laneName = (l) => l?.label || l?.compass || '';
   const autoAssign = (c) => {
     RC.map.clear(); const ps = c.players || [], n = ps.length, want = RC_PAT.slice(0, Math.max(1, n)), rows = c.botStatus?.() || [], fileOf = (P) => rows[ps.indexOf(P)]?.file;
     const free = ps.slice();
@@ -567,35 +680,16 @@ export const initSquadBar = ({ stage, combat, econ, build, bots, world, toast, i
     const c = combat(); if (c?.setRole) c.setRole(P, role);
     const r = RC.map.get(P) || {}; r.role = role; RC.map.set(P, r); spreadLanes();
     if (P.ai && !c?.setRole) squadCmd.roles.set(P, RC_AI[role]);
-    RC.key = '';
   };
   const cycleRole = (P) => { const cur = (combat()?.roles?.() || rolesNow()).find((x) => x.P === P)?.role || 'build'; setRole(P, RC_NEXT[cur] || 'build'); sfx.ping?.(1.25); };
-  const paintRoleCall = () => {
-    const pl = combat()?.players || [], rs = (combat()?.roles?.() || rolesNow()).map((r) => ({ ...r, me: r.P === pl[0] && !r.P?.ai })), L = laneList();
-    const key = rs.map((r) => r.name + r.role + (r.laneId || '')).join('|') + L.map((l) => laneName(l)).join(); if (key === RC.key) return; const first = !RC.key; RC.key = key;
-    const rows = combat()?.botStatus?.() || [];
-    rcEl.innerHTML = `<h5>ROLE CALL</h5><div class="rc-row">${rs.map((r, i) => { const b = rows[i] || {}, lane = r.role === 'hold' && r.laneId ? ' ' + laneName(L.find((l) => l.id === r.laneId)) : '';
-      return `<div class="rc-chip${r.me ? ' me' : ''}" data-i="${i}" style="--c:${b.color || '#9fd8ff'};animation-delay:${first ? i * 0.07 : 0}s">${heroIconSvg(b.file || 'Knight.glb', 26, b.color || '#9fd8ff')}<span class="who">${escA(r.name)}${r.me ? '<small>YOU</small>' : ''}</span><span class="job">${RC_ICO[r.role] || ''} ${RC_NAME[r.role] || r.role}${lane}</span></div>`; }).join('')}</div><small class="tip">Click a hero to change their job</small>`;
-    if (!first) for (const ch of rcEl.querySelectorAll('.rc-chip')) ch.style.animation = 'none', ch.style.opacity = 1, ch.style.transform = 'none';
-    rcEl.querySelectorAll('.rc-chip').forEach((ch) => { ch.onclick = (e) => { e.stopPropagation(); const P = combat()?.players?.[+ch.dataset.i]; if (!P) return; cycleRole(P); RC.t = Math.max(RC.t, 2.5); paintRoleCall(); const nc = rcEl.querySelector(`.rc-chip[data-i="${ch.dataset.i}"]`); nc?.classList.add('bump'); }; });
-  };
-  onTick((dt) => {
+  onTick(() => {
     const c = combat();
-    if (!c?.on || c.run.picking) { if (RC.open) { RC.open = false; rcEl.classList.remove('on'); document.body.classList.remove('rc-open'); } return; }
-    if (RC.run !== c.run) { RC.run = c.run; RC.shownAt = -1; RC.key = ''; autoAssign(c); }
+    if (!c?.on || c.run.picking) return;
+    if (RC.run !== c.run) { RC.run = c.run; autoAssign(c); }
     if (RC.map.size !== (c.players || []).length) { const had = new Map(RC.map); autoAssign(c); for (const [P, r] of had) if (c.players.includes(P)) RC.map.set(P, r); }
-    const t = c.run.t || 0;
-    if (RC.shownAt < 0 && t >= 2.8 && !document.querySelector('.cb-banner') && (c.players || []).length > 1 && !c.run.allBots) { RC.shownAt = t; RC.open = true; RC.t = 6; rcEl.classList.add('on'); document.body.classList.add('rc-open'); }
-    if (RC.open) {
-      if (!RC.hover) RC.t -= dt;
-      if (stage.querySelector('.cb-banner')) RC.t = Math.min(RC.t, 0.35); // a big moment takes the top-centre: the role call folds away
-      paintRoleCall();
-      const k = Math.max(0, Math.min(1, RC.t / 0.35)); rcEl.style.transform = `translateX(-50%) scale(${(0.85 + 0.15 * k).toFixed(3)})`; rcEl.style.opacity = k.toFixed(3);
-      if (RC.t <= 0) { RC.open = false; rcEl.classList.remove('on'); document.body.classList.remove('rc-open'); }
-    }
     if (!RC.laneSig || RC.laneSig !== laneList().map((l) => l.id).join()) { RC.laneSig = laneList().map((l) => l.id).join(); spreadLanes(); }
   });
 
-  return { issue, paintBar, toggleExpand, roles: () => rolesNow(), setRole, cycleRole, roleCallOpen: () => RC.open, showRoleCall: () => { RC.open = true; RC.t = 6; RC.key = ''; rcEl.classList.add('on'); document.body.classList.add('rc-open'); } };
+  return { issue, paintBar, toggleExpand, roles: () => rolesNow(), setRole, cycleRole, roleCallOpen: () => false, showRoleCall: () => {} };
 };
 

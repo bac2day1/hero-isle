@@ -30,7 +30,28 @@ export const ORDERS = [
   { id: 'auto', icon: '🤖', name: 'Auto', ord: { role: 'auto', left: Infinity } },
 ];
 const TASK_ORDER_IDS = ['gems', 'build', 'repair', 'follow', 'defend', 'auto'];
-const ICON = { harvest: '⛏️', gems: '💎', build: '🔨', repair: '🔧', follow: '🧭', defend: '🛡️', auto: '🤖' };
+const RES_ICON = { wood: '🪓', stone: '🪨', copper: '🟠', iron: '⚙️', silver: '⚪', gold: '🟡', gems: '💎', ore: '⛏️' };
+const botTask = (b, iconSvg) => {
+  if (b.state === 'dead') return { k: 'dead', icon: '💀', label: 'Lost' };
+  const jt = b.job?.type || b.tjob || '';
+  const rk = b.carry?.kind || b.job?.ref?.node?.kind || b.job?.ref?.kind || b.tkind || (b.ord?.role === 'harvest' ? b.ord.pref : '') || '';
+  const resMeta = rk && RES[rk];
+  const resGlyph = (sz = 13) => (resMeta && iconSvg ? iconSvg(rk, resMeta.color, sz) : (RES_ICON[rk] || '⛏️'));
+  if (b.carry) return { k: 'del:' + rk, icon: `📦${resGlyph(12)}`, label: `Delivering ${resMeta ? resMeta.name : rk}` };
+  if (jt === 'build' || b.ord?.role === 'build') return { k: 'build', icon: '🏗️', label: 'Building site' };
+  if (jt === 'repair' || b.ord?.role === 'repair' || b.anim === 'Hammering') return { k: 'repair', icon: '🔧', label: 'Repairing' };
+  if (jt === 'harvest' || b.ord?.role === 'harvest' || b.anim === 'Chopping' || b.anim === 'Pickaxing') {
+    const k0 = rk || (b.anim === 'Chopping' ? 'wood' : 'ore');
+    const nm = RES[k0]?.name || 'Ore';
+    return { k: 'harv:' + k0, icon: k0 === 'wood' ? '🪓' : resGlyph(13), label: k0 === 'wood' ? 'Chopping Wood' : `Mining ${nm}` };
+  }
+  if (jt === 'gems' || b.ord?.role === 'gems') return { k: 'gems', icon: '💎', label: 'Collecting XP Gems' };
+  if (jt === 'guard' || b.ord?.role === 'defend') return { k: 'defend', icon: '🛡️', label: 'Defending area' };
+  if (jt === 'follow' || b.ord?.role === 'follow') return { k: 'follow', icon: '👣', label: 'Following hero' };
+  if (jt === 'home') return { k: 'home', icon: '🏃', label: 'Returning to Post' };
+  if (b.ord?.role === 'auto') return { k: 'auto', icon: '🤖', label: 'Auto' };
+  return { k: 'idle', icon: '💤', label: 'Idle at Post' };
+};
 const auto = () => ({ role: 'auto', left: Infinity });
 const key = (t) => t.q + ',' + t.r;
 
@@ -38,7 +59,19 @@ export const initBots = (cx) => {
   const { ui, css, toast, addChip, iconSvg, getLeader, active, tileAt, gY, getW, makeBot } = cx;
   const C = () => cx.combat(), EC = () => cx.econ(), BD = () => cx.build();
   const bots = [], pool = [], listeners = [], chips = [], black = new WeakMap(), pending = new Map();
-  let gen = 0, wheelOpen = false, wheelKey = '', buying = 0, nextId = 0, sel = 0; // sel: the bot id the wheel commands (0 = whichever bot fits best)
+  let gen = 0, wheelOpen = false, wheelKey = '', buying = 0, nextId = 0, sel = 0, preloaded = false; // sel: the bot id the wheel commands (0 = whichever bot fits best)
+  const preloadHelpers = () => {
+    if (preloaded) return;
+    preloaded = true;
+    const me = gen;
+    for (const f of FILES) {
+      if (pool.some((p) => p.file === f) || bots.some((b) => b.file === f)) continue;
+      makeBot(f).then((c0) => {
+        if (me !== gen) return;
+        c0.wrap.visible = false; c0.mixer.sleep = true; pool.push({ file: f, c: c0 });
+      }).catch(() => {});
+    }
+  };
   const guest = () => bus.online && !bus.host;
   // whoever gave a bot its order is the one "follow me" follows (the host's own hero when the order came from the host)
   const fp = (b) => { const w = b.ord?.who; if (w != null && w !== bus.my) { const r = C()?.net?.remotes?.().find((q) => q.nid === w); if (r) return r; } return getLeader(); };
@@ -50,42 +83,73 @@ export const initBots = (cx) => {
   .bt-tab{--c:#6fe3d6;display:none}
   .bt-chip{transform:translate(-50%,-100%);background:rgba(12,18,30,.85);border:1px solid #6fe3d6;border-radius:8px;padding:1px 6px;font:800 11px system-ui,sans-serif;white-space:nowrap}
   .bt-chip.sel{background:#6fe3d6;color:#0b1220;box-shadow:0 0 12px #6fe3d6}
-  .bt-wheel{width:284px;padding:10px;display:none;flex-direction:column;gap:8px;color:#eaf2ff;font:600 11.5px system-ui,sans-serif}
-  .bt-hd{display:flex;justify-content:space-between;align-items:center;font:900 12px system-ui;color:#6fe3d6;letter-spacing:.05em}
-  .bt-hd span{opacity:.65;font-weight:700;cursor:pointer}
-  .bt-o.buy{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1.5px solid #ffd34d;background:rgba(255,211,77,.12);color:#fff;font:800 12px system-ui;cursor:pointer;text-align:left}
-  .bt-o.buy:hover{background:rgba(255,211,77,.22)}.bt-o.buy.no{opacity:.48;border-color:rgba(255,255,255,.2)}
-  .bt-o.buy small{font:700 10.5px system-ui;color:#ffd34d;display:block}
-  .bt-ros{display:flex;gap:4px;flex-wrap:wrap}
-  .bt-r{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:8px;border:1.5px solid rgba(255,255,255,.2);background:rgba(18,28,46,.9);color:#fff;font:800 10.5px system-ui;cursor:pointer}
-  .bt-r:hover{border-color:#6fe3d6}.bt-r.sel{border-color:#ffd34d;background:rgba(60,48,10,.95)}.bt-r.dead{opacity:.45}
-  .bt-r b{color:#6fe3d6}.bt-r.sel b{color:#ffd34d}.bt-r small{opacity:.75;font-weight:700}
-  .bt-r u{display:inline-block;width:24px;height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden;vertical-align:middle}.bt-r u i{display:block;height:100%;background:#7dffa0}
-  .bt-sec{font:800 9.5px system-ui;letter-spacing:.07em;text-transform:uppercase;color:#8fa3c7;margin-top:2px}
-  .bt-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:5px}
-  .bt-o.ord{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:9px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#eaf2ff;font:700 11px system-ui;cursor:pointer;text-align:left}
-  .bt-o.ord:hover{border-color:#6fe3d6;background:rgba(111,227,214,.14)}.bt-o.ord b{font-size:15px;line-height:1;display:inline-flex;align-items:center}.bt-o.ord i{font:800 9.5px ui-monospace,monospace;opacity:.65;font-style:normal;margin-left:auto}
-  .bt-o.res{border-color:color-mix(in srgb,var(--rc,#6fe3d6) 40%,rgba(255,255,255,.14));background:color-mix(in srgb,var(--rc,#6fe3d6) 10%,rgba(255,255,255,.04))}
-  .bt-o.res:hover{border-color:var(--rc,#6fe3d6);background:color-mix(in srgb,var(--rc,#6fe3d6) 22%,rgba(14,22,40,.9))}
+  .bt-wheel{width:392px;padding:12px;display:none;flex-direction:column;gap:9px;color:#eaf2ff;font:600 11.5px system-ui,sans-serif}
+  .bt-hd{display:flex;justify-content:space-between;align-items:center;font:900 12.5px system-ui;color:#6fe3d6;letter-spacing:.06em}
+  .bt-hd [data-x]{opacity:.68;font-weight:700;cursor:pointer;padding:2px 6px;border-radius:6px}.bt-hd [data-x]:hover{opacity:1;background:rgba(255,255,255,.1)}
+  .bt-o.buy{width:100%;min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-radius:12px;
+    border:1.5px solid #ffd34d;background:linear-gradient(135deg,rgba(255,211,77,.18),rgba(255,211,77,.06));color:#fff;font:800 13px system-ui;cursor:pointer;text-align:left;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 3px 10px rgba(0,0,0,.28);transition:transform .12s ease,background .14s ease,box-shadow .14s ease,border-color .14s ease}
+  .bt-o.buy:not(.no):hover{transform:translateY(-2px);background:linear-gradient(135deg,rgba(255,211,77,.3),rgba(255,211,77,.12));box-shadow:0 8px 20px -6px rgba(255,211,77,.55),inset 0 1px 0 rgba(255,255,255,.22)}
+  .bt-o.buy:not(.no):active{transform:translateY(1px) scale(.985);box-shadow:inset 0 2px 6px rgba(0,0,0,.45)}
+  .bt-o.buy.no{opacity:.46;border-color:rgba(255,255,255,.18);background:rgba(255,255,255,.04);cursor:not-allowed}
+  .bt-o.buy small{font:700 11px system-ui;color:#ffd34d;display:block;margin-top:1px}
+  .bt-o.buy kbd{padding:3px 7px;border-radius:6px;background:rgba(255,211,77,.2);border:1px solid rgba(255,211,77,.45);color:#ffd34d;font:900 11px ui-monospace,monospace}
+  .bt-ros{display:flex;gap:6px;flex-wrap:wrap}
+  .bt-r{min-height:36px;display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:10px;border:1.5px solid rgba(255,255,255,.18);background:rgba(18,28,46,.92);color:#fff;font:800 11.5px system-ui;cursor:pointer;
+    transition:transform .1s ease,border-color .12s ease,background .12s ease,box-shadow .12s ease}
+  .bt-r:hover{transform:translateY(-1px);border-color:#6fe3d6;background:rgba(30,48,74,.96);box-shadow:0 4px 12px -4px rgba(111,227,214,.45)}
+  .bt-r:active{transform:translateY(1px) scale(.97)}
+  .bt-r.sel{border-color:#ffd34d;background:linear-gradient(135deg,rgba(255,211,77,.24),rgba(60,48,10,.92));box-shadow:0 0 12px -3px rgba(255,211,77,.5)}
+  .bt-r.dead{opacity:.42;cursor:not-allowed}
+  .bt-r b{color:#6fe3d6}.bt-r.sel b{color:#ffd34d}.bt-r .ic{display:inline-flex;align-items:center;font-size:15px;line-height:1}.bt-r small{opacity:.82;font-weight:800;color:#ffd34d}
+  .bt-r u{display:inline-block;width:28px;height:5px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;vertical-align:middle}.bt-r u i{display:block;height:100%;background:#7dffa0}
+  .bt-sec{display:flex;align-items:center;justify-content:space-between;font:850 10px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#8fa3c7;margin-top:2px}
+  .bt-grid{display:grid;gap:7px}
+  .bt-rgrid{grid-template-columns:repeat(4,1fr)}
+  .bt-tgrid{grid-template-columns:repeat(3,1fr)}
+  .bt-o.ord{position:relative;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:8px 6px 7px;border-radius:12px;
+    border:1.5px solid rgba(255,255,255,.16);background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.035));
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.08),0 2px 6px rgba(0,0,0,.24);
+    color:#eaf2ff;font:800 11.5px/1.1 system-ui;cursor:pointer;text-align:center;
+    transition:transform .12s cubic-bezier(.2,.8,.3,1),border-color .14s ease,background .14s ease,box-shadow .14s ease}
+  .bt-o.ord:hover{transform:translateY(-2px);border-color:#6fe3d6;background:linear-gradient(180deg,rgba(111,227,214,.22),rgba(111,227,214,.08));
+    box-shadow:0 8px 18px -6px rgba(111,227,214,.55),inset 0 1px 0 rgba(255,255,255,.18)}
+  .bt-o.ord:active{transform:translateY(1px) scale(.96);box-shadow:inset 0 2px 6px rgba(0,0,0,.45)}
+  .bt-o.ord:focus-visible,.bt-r:focus-visible,.bt-o.buy:focus-visible{outline:2px solid #ffd34d;outline-offset:1px}
+  .bt-o.ord.act{border-color:#7dffa0;background:linear-gradient(180deg,rgba(125,255,160,.22),rgba(125,255,160,.07));box-shadow:0 0 14px -4px rgba(125,255,160,.55)}
+  .bt-o.ord b{font-size:24px;line-height:1;display:grid;place-items:center;transition:transform .12s ease}
+  .bt-o.ord:hover b{transform:scale(1.1)}
+  .bt-o.ord span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .bt-o.ord i{position:absolute;top:5px;right:6px;padding:1px 5px;border-radius:5px;background:rgba(0,0,0,.38);border:1px solid rgba(255,255,255,.14);font:800 9.5px/1.2 ui-monospace,monospace;color:#cfe0ff;font-style:normal}
+  .bt-o.res{min-height:66px;border-color:color-mix(in srgb,var(--rc,#6fe3d6) 42%,rgba(255,255,255,.14));background:linear-gradient(180deg,color-mix(in srgb,var(--rc,#6fe3d6) 15%,rgba(255,255,255,.04)),rgba(12,18,32,.86))}
+  .bt-o.res:hover{border-color:var(--rc,#6fe3d6);background:linear-gradient(180deg,color-mix(in srgb,var(--rc,#6fe3d6) 28%,rgba(20,30,52,.94)),color-mix(in srgb,var(--rc,#6fe3d6) 10%,rgba(12,18,32,.92)));
+    box-shadow:0 8px 18px -6px color-mix(in srgb,var(--rc,#6fe3d6) 65%,transparent),inset 0 1px 0 rgba(255,255,255,.18)}
+  .bt-o.res.act{border-color:var(--rc,#6fe3d6);box-shadow:0 0 16px -4px color-mix(in srgb,var(--rc,#6fe3d6) 70%,transparent),inset 0 0 0 1px var(--rc,#6fe3d6)}
+  .bt-wheel.nobots .bt-grid{opacity:.48}
   .bt-hp{display:block;height:4px;margin:2px -3px 1px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.bt-hp i{display:block;height:100%;background:#7dffa0}
-  .bt-st{font:600 10.5px system-ui;color:#9eb0d0;text-align:center}`;
+  .bt-st{font:700 11px system-ui;color:#9eb0d0;text-align:center;padding-top:2px}`;
   const wheel = document.createElement('div'); wheel.className = 'wx hi-drawer bt-wheel'; ui.appendChild(wheel);
-  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; tab.dataset.tip = 'Hire helper bots to chop, mine, build & repair'; tab.setAttribute('aria-label', 'Bots (C)'); (cx.tray || ui).appendChild(tab); tab.onclick = (e) => { e.stopPropagation(); setWheel(!wheelOpen); };
+  const tab = document.createElement('div'); tab.className = 'wx bt-tab'; tab.dataset.tip = 'Hire helper bots to chop, mine, build & repair'; tab.setAttribute('aria-label', 'Bots (C)');
+  tab.innerHTML = cx.tray?.btn ? cx.tray.btn('bots', 'Bots', 'C') : '<span class="dk-i">🤖</span><span class="dk-k">C</span>';
+  (cx.tray || ui).appendChild(tab); tab.onclick = (e) => { e.stopPropagation(); setWheel(!wheelOpen); };
   const costTxt = (c) => Object.keys(c).map((k) => `${c[k]} ${RES[k].name.toLowerCase()}`).join(', ');
+  const TASK_SHORT = { gems: 'XP Gems', build: 'Build', repair: 'Repair', follow: 'Follow', defend: 'Defend', auto: 'Auto' };
+  const TASK_ICON = { gems: '💎', build: '🏗️', repair: '🔧', follow: '👣', defend: '🛡️', auto: '🤖' };
   const taskOrders = TASK_ORDER_IDS.map((id) => ORDERS.find((o) => o.id === id)).filter(Boolean);
-  wheel.innerHTML = `<div class="bt-hd"><span>🤖 HELPER BOTS</span><span data-x="1">C · Esc ✕</span></div><button class="bt-o buy" data-o="buy"></button><div class="bt-ros"></div><div class="bt-sec">⛏️ Found Resources</div><div class="bt-grid bt-rgrid"></div><div class="bt-sec">⚙️ Base &amp; Squad Orders</div><div class="bt-grid">${taskOrders.map((o, i) => `<button class="bt-o ord" data-o="${o.id}"><b>${o.icon}</b><span>${o.name}</span><i>${i + 1}</i></button>`).join('')}</div><div class="bt-st"></div>`;
-  const buyBtn = wheel.querySelector('.buy'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros'), rGrid = wheel.querySelector('.bt-rgrid');
+  wheel.innerHTML = `<div class="bt-hd"><span>🤖 HELPER BOTS</span><span data-x="1">C · Esc ✕</span></div><button type="button" class="bt-o buy" data-o="buy"><span><b class="bt-bt"></b><small class="bt-bc"></small></span><kbd class="bt-bk">9</kbd></button><div class="bt-ros"></div><div class="bt-sec"><span>⛏️ Gather Resources</span><small>Discovered deposits</small></div><div class="bt-grid bt-rgrid"></div><div class="bt-sec"><span>⚙️ Base &amp; Squad Orders</span><small>Keys 1–6</small></div><div class="bt-grid bt-tgrid">${taskOrders.map((o, i) => `<button type="button" class="bt-o ord" data-o="${o.id}" title="${o.name} (${i + 1})"><i>${i + 1}</i><b>${TASK_ICON[o.id] || o.icon}</b><span>${TASK_SHORT[o.id] || o.name}</span></button>`).join('')}</div><div class="bt-st"></div>`;
+  const buyBtn = wheel.querySelector('.buy'), buyTitle = buyBtn.querySelector('.bt-bt'), buyCostEl = buyBtn.querySelector('.bt-bc'), buyKbd = buyBtn.querySelector('.bt-bk'), stEl = wheel.querySelector('.bt-st'), rosEl = wheel.querySelector('.bt-ros'), rGrid = wheel.querySelector('.bt-rgrid');
+  let buyKey = '', rosKey = '', resKey = '';
   wheel.addEventListener('click', (e) => {
     e.stopPropagation();
     if (e.target.closest('[data-x]')) { setWheel(false); return; }
     const r = e.target.closest('[data-b]'); if (r) { setSel(+r.dataset.b); return; }
     const b = e.target.closest('[data-o]'); if (!b) return; if (b.dataset.o === 'buy') buy(); else order(b.dataset.o, { queue: e.shiftKey });
   });
-  const setSel = (id) => { sel = id; wheelKey = ''; sfx.ping?.(1.2); paintWheel(); };
+  const setSel = (id) => { sel = id; wheelKey = ''; rosKey = ''; sfx.ping?.(1.2); paintWheel(); };
   // [ ] or the left/right arrows step through the bots: 0 = "any bot", then each bot by number
   const stepSel = (d) => { const ids = [0, ...bots.filter((b) => b.state !== 'dead').map((b) => b.id)], i = Math.max(0, ids.indexOf(sel)); setSel(ids[(i + d + ids.length) % ids.length]); };
   const paintWheel = () => {
-    const n = bots.length, c = botCost(n), full = n >= MAX_BOTS, ok = !full && EC()?.canPay(c);
+    const n = bots.length, nEff = n + buying, c = botCost(Math.min(nEff, MAX_BOTS - 1)), full = nEff >= MAX_BOTS, ok = !full && EC()?.canPay(c);
     if (sel && !bots.some((b) => b.id === sel && b.state !== 'dead')) sel = 0;
     const foundCounts = {};
     for (const e of EC()?.nodes?.() || []) {
@@ -93,19 +157,40 @@ export const initBots = (cx) => {
       if (rk && (e.node?.amount || 0) > 0) foundCounts[rk] = (foundCounts[rk] || 0) + 1;
     }
     const foundList = RES_ORDER_KEYS.filter((rk) => foundCounts[rk] > 0);
-    const k = n + '|' + ok + '|' + sel + '|' + foundList.map((rk) => rk + ':' + foundCounts[rk]).join(',') + '|' + bots.map((b) => b.id + b.ord.role + (b.ord.pref || '') + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join();
+    const bKey = nEff + '|' + ok + '|' + full;
+    if (bKey !== buyKey) {
+      buyKey = bKey;
+      buyBtn.classList.toggle('no', !ok);
+      buyTitle.textContent = full ? `🤖 Max Bots Reached (${Math.min(nEff, MAX_BOTS)}/${MAX_BOTS})` : `➕ Hire Helper Bot (${nEff}/${MAX_BOTS})`;
+      buyCostEl.textContent = full ? '' : costTxt(c);
+      buyKbd.style.display = full ? 'none' : '';
+    }
+    const k = n + '|' + buying + '|' + ok + '|' + sel + '|' + foundList.map((rk) => rk + ':' + foundCounts[rk]).join(',') + '|' + bots.map((b) => b.id + botTask(b, iconSvg).k + b.ord.role + (b.ord.pref || '') + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join();
     if (k === wheelKey) return; wheelKey = k;
-    buyBtn.classList.toggle('no', !ok);
-    buyBtn.innerHTML = full ? `<span><b>🤖 Max Bots Reached (${n}/${MAX_BOTS})</b></span>` : `<span><b>➕ Hire Helper Bot (${n}/${MAX_BOTS})</b><small>${costTxt(c)}</small></span><span style="font:800 10px ui-monospace;opacity:.75">9</span>`;
-    rosEl.innerHTML = n ? `<button class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>All</button>` + bots.map((b) => `<button class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}"><b>#${b.id}</b>${ICON[b.ord.role]}<u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`).join('') : '';
-    rGrid.innerHTML = foundList.length
-      ? foundList.map((rk) => {
-          const oid = rk === 'gems' ? 'res_gems' : rk, meta = RES[rk] || { name: rk, color: '#6fe3d6' };
-          const ico = iconSvg ? iconSvg(rk, meta.color, 14) : '⛏️';
-          return `<button class="bt-o ord res" data-o="${oid}" style="--rc:${meta.color}"><b>${ico}</b><span>${meta.name}</span><i>${foundCounts[rk]}</i></button>`;
-        }).join('')
-      : '<div style="grid-column:1/-1;opacity:.65;font-size:10.5px;padding:4px 2px">Explore the island to reveal deposits!</div>';
-    stEl.textContent = n ? `${sel ? 'Commanding Bot #' + sel : 'Commanding All ' + n + ' Bots'} · Shift-click queues` : 'Hire a helper bot above to automate gathering & repairs';
+    wheel.classList.toggle('nobots', n === 0);
+    const nextRosKey = n + '|' + buying + '|' + sel + '|' + bots.map((b) => b.id + botTask(b, iconSvg).k + b.queue.length + Math.round(b.hp / BOT_HP * 10) + b.state).join();
+    if (nextRosKey !== rosKey) {
+      rosKey = nextRosKey;
+      const pendingPills = buying > 0 ? Array.from({ length: buying }, () => '<span class="bt-r" style="opacity:.75;cursor:default"><b>⏳</b>Hiring…</span>').join('') : '';
+      rosEl.innerHTML = (n || buying) ? `<button type="button" class="bt-r ${sel ? '' : 'sel'}" data-b="0"><b>★</b>All</button>` + bots.map((b) => { const tk = botTask(b, iconSvg); return `<button type="button" class="bt-r ${sel === b.id ? 'sel' : ''} ${b.state === 'dead' ? 'dead' : ''}" data-b="${b.id}" title="Bot #${b.id} — ${tk.label}"><b>#${b.id}</b><span class="ic">${tk.icon}</span><u><i style="width:${Math.round(b.hp / BOT_HP * 100)}%"></i></u>${b.queue.length ? `<small>+${b.queue.length}</small>` : ''}</button>`; }).join('') + pendingPills : '';
+    }
+    const activeBots = sel ? bots.filter((b) => b.id === sel && b.state !== 'dead') : bots.filter((b) => b.state !== 'dead');
+    const activeRes = new Set(activeBots.filter((b) => b.ord.role === 'harvest' && b.ord.pref).map((b) => b.ord.pref));
+    const activeTask = new Set(activeBots.map((b) => b.ord.role));
+    const nextResKey = foundList.map((rk) => rk + ':' + foundCounts[rk] + ':' + (activeRes.has(rk) ? 1 : 0)).join(',');
+    if (nextResKey !== resKey) {
+      resKey = nextResKey;
+      rGrid.innerHTML = foundList.length
+        ? foundList.map((rk) => {
+            const oid = rk === 'gems' ? 'res_gems' : rk, meta = RES[rk] || { name: rk, color: '#6fe3d6' };
+            const ico = iconSvg ? iconSvg(rk, meta.color, 26) : '⛏️';
+            const isAct = activeRes.has(rk);
+            return `<button type="button" class="bt-o ord res${isAct ? ' act' : ''}" data-o="${oid}" style="--rc:${meta.color}" title="Send ${sel ? 'Bot #' + sel : 'all bots'} to gather ${meta.name} (${foundCounts[rk]} found)"><i>${foundCounts[rk]}</i><b>${ico}</b><span>${meta.name}</span></button>`;
+          }).join('')
+        : '<div style="grid-column:1/-1;opacity:.65;font-size:11px;padding:8px 4px;text-align:center">Explore the island to reveal deposits!</div>';
+    }
+    wheel.querySelectorAll('.bt-tgrid [data-o]').forEach((btn) => { btn.classList.toggle('act', activeBots.length > 0 && activeTask.has(btn.dataset.o)); });
+    stEl.textContent = n ? `${sel ? 'Commanding Bot #' + sel : 'Commanding All ' + n + ' Bots'} · Shift-click to queue` : 'Hire a helper bot above to automate gathering, building & repairs';
   };
   const setWheel = (on) => {
     const next = !!(on && live());
@@ -265,12 +350,12 @@ export const initBots = (cx) => {
   };
   bus.reg('bots', () => {
     if (guest()) return undefined;
-    const a = bots.filter((b) => !b.spawning && b.state !== 'dead').map((b) => [b.id, +b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), b.anim || 'Idle_A', b.carry ? b.carry.kind : 0, b.carry ? b.carry.n : 0, b.ord.role, Math.round(b.hp), b.ord.pref || 0, b.ord.x ?? 0, b.ord.z ?? 0]);
+    const a = bots.filter((b) => !b.spawning && b.state !== 'dead').map((b) => [b.id, +b.x.toFixed(2), +b.z.toFixed(2), +b.ry.toFixed(2), b.anim || 'Idle_A', b.carry ? b.carry.kind : 0, b.carry ? b.carry.n : 0, b.ord.role, Math.round(b.hp), b.ord.pref || 0, b.ord.x ?? 0, b.ord.z ?? 0, b.job?.type || 0, b.job?.ref?.node?.kind || b.job?.ref?.kind || 0]);
     return a.length ? a : undefined;
   }, (a) => {
-    for (const [id, x, z, ry, anim, ck, cn, role, hp, pref, ax, az] of a) {
+    for (const [id, x, z, ry, anim, ck, cn, role, hp, pref, ax, az, jt, jk] of a) {
       const b = bots.find((q) => q.id === id); if (!b || b.state === 'dead') continue;
-      b.tx = x; b.tz = z; b.try = ry; b.tanim = anim; b.ord = { role, left: Infinity, pref: pref || undefined, x: ax, z: az }; if (hp < b.hp - 0.5) hitFx(b); b.hp = hp;
+      b.tx = x; b.tz = z; b.try = ry; b.tanim = anim; b.tjob = jt || ''; b.tkind = jk || ''; b.ord = { role, left: Infinity, pref: pref || undefined, x: ax, z: az }; if (hp < b.hp - 0.5) hitFx(b); b.hp = hp;
       if (!ck) { if (b.carry) { b.carry = null; dropProp(b); } } else if (!b.carry) { b.carry = { kind: ck, n: cn }; loadProp(b, ck); } else b.carry.n = cn;
     }
   });
@@ -314,6 +399,7 @@ export const initBots = (cx) => {
     const dt = Math.min(dt0, 0.05), on = live();
     tab.style.display = on ? 'flex' : 'none';
     if (on) {
+      preloadHelpers();
       const k = bots.length + '|' + wheelOpen;
       if (tab.dataset.k !== k) {
         tab.dataset.k = k;
@@ -357,22 +443,54 @@ export const initBots = (cx) => {
       b.c.wrap.position.set(b.x, b.y, b.z); b.c.wrap.rotation.y = b.ry;
       const want = b.anim === 'Chopping' ? toolFile('wood') : b.anim === 'Pickaxing' ? toolFile('stone') : null;
       if (want) holdTool(b.c, want); else if (b.c.__tool || b.c.__held) dropTool(b.c);
-      const ch = slotChip(i), hpq = Math.round(b.hp / BOT_HP * 10), k = `${i + 1}${ICON[b.ord.role]}${b.carry ? RES[b.carry.kind].name : ''}|${hpq}|${sel === b.id}`; ch.pos.set(b.x, b.y + 1.55, b.z);
-      if (k !== ch.k) { ch.k = k; ch.el.classList.toggle('sel', sel === b.id); ch.el.innerHTML = `${b.id} ${ICON[b.ord.role]}${b.carry ? ` <small>${b.carry.n} ${RES[b.carry.kind].name}</small>` : ''}${hpq < 10 ? `<span class="bt-hp"><i style="width:${hpq * 10}%;background:${hpq < 4 ? '#ff6a5a' : '#7dffa0'}"></i></span>` : ''}`; }
+      const ch = slotChip(i), hpq = Math.round(b.hp / BOT_HP * 10), tk = botTask(b, iconSvg), k = `${i + 1}${tk.k}${b.carry ? b.carry.n : ''}|${hpq}|${sel === b.id}`; ch.pos.set(b.x, b.y + 1.55, b.z);
+      if (k !== ch.k) { ch.k = k; ch.el.classList.toggle('sel', sel === b.id); ch.el.innerHTML = `${b.id} ${tk.icon}${b.carry ? ` <small>${b.carry.n} ${RES[b.carry.kind].name}</small>` : ''}${hpq < 10 ? `<span class="bt-hp"><i style="width:${hpq * 10}%;background:${hpq < 4 ? '#ff6a5a' : '#7dffa0'}"></i></span>` : ''}`; }
     });
     for (const b of bots.filter((q) => q.state === 'dead' && q.dead > 1.8)) { b.c.wrap.visible = false; b.c.mixer.sleep = true; pool.push({ file: b.file, c: b.c }); bots.splice(bots.indexOf(b), 1); }
   });
 
   // ------------------------------------------------------------ buying and ordering
+  const openSpawnTile = (pt, offset = 0) => {
+    if (!pt) return null;
+    const seen = new Set([key(pt)]), q = [pt];
+    for (let i = 0; i < q.length && i < 120; i++) {
+      const cur = q[i];
+      for (let k = 0; k < 6; k++) {
+        const n = nbr(cur, (k + offset) % 6);
+        if (!n) continue;
+        const nk = key(n);
+        if (seen.has(nk)) continue;
+        seen.add(nk);
+        if (isWalkable(n)) return n;
+        q.push(n);
+      }
+    }
+    return pt;
+  };
+  const loadBotMesh = async (file) => {
+    const ch = pool.findIndex((p) => p.file === file);
+    if (ch >= 0) return { file, c0: pool.splice(ch, 1)[0].c };
+    try { return { file, c0: await makeBot(file) }; } catch {}
+    // Fallback to any pooled helper model or another valid helper file so a single failed asset never breaks hiring
+    if (pool.length) { const p = pool.pop(); return { file: p.file, c0: p.c }; }
+    for (const alt of FILES) {
+      if (alt === file) continue;
+      try { return { file: alt, c0: await makeBot(alt) }; } catch {}
+    }
+    return null;
+  };
   const spawnBot = async (id, file, x, z, ry, by, puppetBot) => {
-    const me = gen, t = tileAt(x, z), ch = pool.findIndex((p) => p.file === file), c0 = ch >= 0 ? pool.splice(ch, 1)[0].c : await makeBot(file);
-    if (me !== gen || (puppetBot && pending.get(id) !== puppetBot)) { c0.wrap.visible = false; c0.mixer.sleep = true; pool.push({ file, c: c0 }); return null; }
+    const me = gen, t = tileAt(x, z), loaded = await loadBotMesh(file);
+    if (!loaded) return null;
+    const { file: actualFile, c0 } = loaded;
+    if (me !== gen || (puppetBot && pending.get(id) !== puppetBot)) { c0.wrap.visible = false; c0.mixer.sleep = true; pool.push({ file: actualFile, c: c0 }); return null; }
     c0.wrap.visible = true; c0.mixer.sleep = false;
-    const b = { id, owner: by, file, c: c0, x, z, y: gY(t, x, z), ry, ord: auto(), queue: [], job: null, path: [], state: 'idle', t: 0, tick: 0, carry: null, prop: null, anim: null, spawning: true, hp: BOT_HP, dead: 0 }; nextId = Math.max(nextId, id);
+    const b = { id, owner: by, file: actualFile, c: c0, x, z, y: gY(t, x, z), ry, ord: auto(), queue: [], job: null, path: [], state: 'idle', t: 0, tick: 0, carry: null, prop: null, anim: null, spawning: true, hp: BOT_HP, dead: 0 }; nextId = Math.max(nextId, id);
     bots.push(b); bots.sort((p, q) => p.id - q.id); c0.wrap.position.set(b.x, b.y, b.z); b.c.play('Spawn_Ground', { once: true, fade: 0.05 }); sfx.chime?.();
     ring(V(x, b.y + 0.1, z), { r: 1.6, color: 0x6fe3d6, life: 0.5, mult: 3 }); sparks(V(x, b.y + 0.8, z), { n: 16, speed: 4, color: 0x9ffff2, mult: 5, life: 0.5 });
-    popText(V(x, b.y + 1.8, z), `BOT ${b.id} READY`, { color: '#6fe3d6', size: 0.4 }); toast(`<b>Bot ${b.id} joined</b> · it works on its own; press C to send it somewhere`, '#6fe3d6');
-    setTimeout(() => { if (me === gen) { b.spawning = false; if (b.state !== 'dead') { b.anim = null; b.state = puppetBot ? 'puppet' : 'think'; } } }, 1000);
+    popText(V(x, b.y + 1.8, z), `BOT ${b.id} READY`, { color: '#6fe3d6', size: 0.4 }); toast(`<b>Bot ${b.id} joined (Auto)</b> · working automatically; press C to reassign`, '#6fe3d6');
+    setTimeout(() => { if (me === gen) { b.spawning = false; if (b.state !== 'dead') { b.anim = null; b.ord = b.ord || auto(); b.state = puppetBot ? 'puppet' : 'think'; } } }, 450);
+    if (wheelOpen) { buyKey = ''; rosKey = ''; wheelKey = ''; paintWheel(); }
     return b;
   };
   const buy = async (by = null) => {
@@ -380,13 +498,22 @@ export const initBots = (cx) => {
     const n = bots.length + buying;
     if (n >= MAX_BOTS) { toast('<b>Bot limit</b> · six helpers is the most one base can feed', '#ffb83a'); return false; }
     const c = botCost(n); if (!EC().canPay(c)) { sfx.thud?.(); toast(`<b>Not enough</b> · a bot costs ${costTxt(c)}`, '#ff8a7a'); return false; }
-    if (guest()) { bus.ask('buy'); return true; }
+    if (guest()) { bus.ask('buy'); sfx.ping?.(1.1); return true; }
     EC().pay(c); buying++;
+    if (wheelOpen) { buyKey = ''; rosKey = ''; wheelKey = ''; paintWheel(); }
+    let spawned = false;
     try {
-      const i = n, id = nextId + 1, file = FILES[(id - 1) % FILES.length], pt = postTile(), t = walkNear(pt) && [0, 1, 2, 3, 4, 5].map((k) => nbr(pt, (k + i) % 6)).find((q) => q && isWalkable(q)) || pt;
-      nextId = id; const b = await spawnBot(id, file, t.x, t.z, Math.atan2(pt.x - t.x, pt.z - t.z), by); if (!b) return false;
-      bus.tell('bot', { id: b.id, file, x: t.x, z: t.z, ry: b.ry }, true, 'bot' + b.id); emit('buy', { id: b.id, by }); return true;
-    } finally { buying--; }
+      const i = n, id = nextId + 1, file = FILES[(id - 1) % FILES.length], pt = postTile(), t = openSpawnTile(pt, i);
+      if (!t) { toast('<b>No room near Command Post</b> · clear a nearby tile to hire a helper', '#ff8a7a'); return false; }
+      const b = await spawnBot(id, file, t.x, t.z, Math.atan2(pt.x - t.x, pt.z - t.z), by);
+      if (!b) { toast('<b>Could not spawn helper bot</b> · resources refunded', '#ff8a7a'); return false; }
+      spawned = true;
+      bus.tell('bot', { id: b.id, file: b.file, x: t.x, z: t.z, ry: b.ry }, true, 'bot' + b.id); emit('buy', { id: b.id, by }); return true;
+    } finally {
+      if (!spawned) EC().pay(c, 1);
+      buying--;
+      if (wheelOpen) { buyKey = ''; rosKey = ''; wheelKey = ''; paintWheel(); }
+    }
   };
   const order = (id, { queue = false, by = null, bot = null, at = null, pick = sel } = {}) => {
     const o = ORDERS.find((x) => x.id === id); if (!o || !live()) return null;
@@ -433,8 +560,21 @@ export const initBots = (cx) => {
   C()?.onWorld?.((type) => { if (type === 'reset') reset(); });
   for (let i = 0; i < MAX_BOTS; i++) BD().addWorker(() => { const b = bots[i]; return b && b.state === 'work' && b.job?.type === 'build' ? { x: b.x, z: b.z, rate: 0.8 } : null; });
 
+  const evict = (t, findOpen, onTile) => {
+    for (const b of bots) {
+      if (b.state === 'dead') continue;
+      const hit = onTile ? onTile(b.x, b.z) : tileAt(b.x, b.z) === t;
+      if (!hit) continue;
+      const n = findOpen(b.x, b.z);
+      if (!n) continue;
+      b.x = n.x; b.z = n.z; b.y = gY(n, n.x, n.z);
+      b.c?.wrap?.position.set(b.x, b.y, b.z);
+      if (b.state !== 'puppet') { b.path = []; b.job = null; if (!b.spawning) b.state = 'think'; }
+      ring(V(b.x, b.y + 0.1, b.z), { r: 0.9, color: 0x6fe3d6, life: 0.35, mult: 2 });
+    }
+  };
   return {
-    ORDERS, buy, order, reset, bots: () => bots, cost: () => botCost(bots.length), on: (f) => listeners.push(f), setWheel,
+    ORDERS, buy, order, reset, evict, bots: () => bots, cost: () => botCost(bots.length), on: (f) => listeners.push(f), setWheel, get open() { return wheelOpen; },
     mini: (c, mx, my) => { c.fillStyle = '#6fe3d6'; c.strokeStyle = '#0b1220'; c.lineWidth = 2; for (const b of bots) { c.beginPath(); c.arc(mx(b.x), my(b.z), 4, 0, 6.3); c.fill(); c.stroke(); } },
   };
 };
